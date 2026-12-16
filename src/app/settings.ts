@@ -10,7 +10,6 @@ export const DEFAULT_SETTINGS: Settings = {
   modelLight: 'claude-sonnet-5-5',
   geminiWrite: '',
   geminiLight: '',
-  targetBytes: 750,
   maskDefault: true,
   schoolNames: [],
   festivalNames: [],
@@ -33,10 +32,6 @@ export function settings(): Settings {
     modelLight: typeof saved.modelLight === 'string' && saved.modelLight ? saved.modelLight : DEFAULT_SETTINGS.modelLight,
     geminiWrite: typeof saved.geminiWrite === 'string' ? saved.geminiWrite.trim() : '',
     geminiLight: typeof saved.geminiLight === 'string' ? saved.geminiLight.trim() : '',
-    targetBytes:
-      typeof saved.targetBytes === 'number' && saved.targetBytes >= 150 && saved.targetBytes <= 1500
-        ? Math.round(saved.targetBytes)
-        : DEFAULT_SETTINGS.targetBytes,
     maskDefault: saved.maskDefault !== false,
     schoolNames: list(saved.schoolNames),
     festivalNames: list(saved.festivalNames),

@@ -25,12 +25,6 @@ export function guessKey(value: string): KeyGuess {
 /** 쉼표·줄바꿈으로 나눈 목록 */
 export const words = (s: string): string[] => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 
-/** 기본 분량(바이트): 150~1500, 숫자가 아니면 이전 값 */
-export function clampTarget(v: string, prev: number): number {
-  const n = Math.round(Number(v));
-  return v.trim() && Number.isFinite(n) ? Math.max(150, Math.min(1500, n)) : prev;
-}
-
 export interface GatewayForm {
   json: string;
   name: string;

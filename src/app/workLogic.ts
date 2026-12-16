@@ -25,9 +25,19 @@ export function limitBytes(kind: Tab, w: Work): number {
   return byteLimit(recordKind(kind, w), w.survey?.firstSemester ?? '');
 }
 
-/** 목표 분량(바이트): 설정의 기본 분량, 한도보다 크면 한도 */
+/** 공통과목인데 1학기 세특을 넣지 않았을 때의 기본 목표(1·2학기 합산 1,500의 절반) */
+export const COMMON_HALF_BYTES = 750;
+
+/**
+ * 목표 분량(바이트)
+ * - 일반 과목 1,500 / 동아리 1,500
+ * - 공통과목: 1학기 세특이 있으면 1,500에서 1학기 바이트를 뺀 남은 양, 없으면 750
+ * 학생별로 늘리고 줄이는 것은 「다시 만들기」 지시로 함
+ */
 export function targetBytes(kind: Tab, w: Work): number {
-  return Math.min(settings().targetBytes, limitBytes(kind, w));
+  const limit = limitBytes(kind, w);
+  if (recordKind(kind, w) === 'commonSubject' && !(w.survey?.firstSemester ?? '').trim()) return Math.min(COMMON_HALF_BYTES, limit);
+  return limit;
 }
 
 export function ruleCheck(kind: Tab, w: Work, text: string): CheckResult {

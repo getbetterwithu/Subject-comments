@@ -8,7 +8,7 @@ import {
 import { clearAll } from '../store';
 import { testKey } from '../ai';
 import { ANTHROPIC_MODELS, KEY_STATUS_LABEL } from '../../ai';
-import { buildGateway, clampTarget, guessKey, kindName, words } from './settings.logic';
+import { buildGateway, guessKey, kindName, words } from './settings.logic';
 
 /** 방금 한 일의 결과 한 줄(다시 그려도 남도록 화면 파일 안에 둠). 키 값은 넣지 않음 */
 let keyErr = '';
@@ -87,7 +87,6 @@ registerScreen({
       </div>
 
       <h3 class="h3">초안</h3>
-      <label class="field short"><span>기본 분량 (바이트)</span><input class="input" id="target" type="number" min="150" max="1500" step="50" value="${s.targetBytes}"></label>
       <div class="rowline">${toggle('maskDefault', s.maskDefault, 'AI 전송 시 학번·이름 제외')}</div>
 
       <h3 class="h3">금지어</h3>
@@ -190,12 +189,6 @@ registerScreen({
     on(root, 'change', '#mlight', (el) => void saveSettings({ modelLight: (el as HTMLSelectElement).value }));
     on(root, 'change', '#gwrite', (el) => void saveSettings({ geminiWrite: (el as HTMLInputElement).value.trim() }));
     on(root, 'change', '#glight', (el) => void saveSettings({ geminiLight: (el as HTMLInputElement).value.trim() }));
-    on(root, 'change', '#target', (el) => {
-      const inp = el as HTMLInputElement;
-      const v = clampTarget(inp.value, settings().targetBytes);
-      inp.value = String(v);
-      saveSettings({ targetBytes: v });
-    });
     on(root, 'change', '#schools', (el) => void saveSettings({ schoolNames: words((el as HTMLInputElement).value) }));
     on(root, 'change', '#fests', (el) => void saveSettings({ festivalNames: words((el as HTMLInputElement).value) }));
   },

@@ -27,7 +27,7 @@ import { replaceState, emptyState, exportJson, update, state } from '../../src/a
 import { settings, resetSettingsCache } from '../../src/app/settings';
 import { listKeys, clearKeys } from '../../src/app/keyStore';
 import { setKeyTester, setMock } from '../../src/app/ai';
-import { buildGateway, clampTarget, guessKey, words } from '../../src/app/screens/settings.logic';
+import { buildGateway, guessKey, words } from '../../src/app/screens/settings.logic';
 
 // 가짜 키(실제 키 아님)
 const ANT = 'sk-ant-api03-TESTONLYzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzAB12';
@@ -65,9 +65,6 @@ describe('설정 계산', () => {
     expect(() => buildGateway({ json: '', name: '', url: 'http://gw.example.com', auth: 'bearer', models: 'm' })).toThrow('https');
   });
   it('분량·목록 다듬기', () => {
-    expect(clampTarget('99', 750)).toBe(150);
-    expect(clampTarget('2000', 750)).toBe(1500);
-    expect(clampTarget('abc', 750)).toBe(750);
     expect(words('한빛고, 한빛고등학교\n한빛제')).toEqual(['한빛고', '한빛고등학교', '한빛제']);
   });
 });
@@ -201,11 +198,7 @@ describe('설정 화면', () => {
     g.value = ' gemini-test ';
     g.dispatchEvent(new Event('change', { bubbles: true }));
     expect(settings().geminiWrite).toBe('gemini-test');
-    const t = $('#target') as HTMLInputElement;
-    t.value = '5000';
-    t.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(settings().targetBytes).toBe(1500);
-    expect(t.value).toBe('1500');
+    expect($('#target')).toBeNull();
     const sc = $('#schools') as HTMLInputElement;
     sc.value = '한빛고, 한빛고등학교';
     sc.dispatchEvent(new Event('change', { bubbles: true }));

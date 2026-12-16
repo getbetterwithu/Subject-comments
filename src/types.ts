@@ -145,8 +145,6 @@ export interface Settings {
   /** Gemini 키를 쓸 때의 모델(기본값 없음, 설정에서 직접 넣음) */
   geminiWrite: string;
   geminiLight: string;
-  /** 기본 분량(바이트) */
-  targetBytes: number;
   /** AI 전송 시 학번·이름 제외 기본값 */
   maskDefault: boolean;
   /** 금지어용 학교명 */
