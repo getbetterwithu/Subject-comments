@@ -1,0 +1,227 @@
+import 'fake-indexeddb/auto';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+// 이 Node는 내장 localStorage가 jsdom 것을 가려 메서드가 없음 → 메모리 저장소로 바꿔 끼움(가져오기보다 먼저)
+vi.hoisted(() => {
+  class MemStorage {
+    private m = new Map<string, string>();
+    get length() { return this.m.size; }
+    key(i: number) { return [...this.m.keys()][i] ?? null; }
+    getItem(k: string) { return this.m.has(k) ? this.m.get(k)! : null; }
+    setItem(k: string, v: string) { this.m.set(k, String(v)); }
+    removeItem(k: string) { this.m.delete(k); }
+    clear() { this.m.clear(); }
+  }
+  for (const name of ['localStorage', 'sessionStorage']) {
+    Object.defineProperty(globalThis, name, { value: new MemStorage(), configurable: true, writable: true });
+  }
+});
+
+// 「시험」 단추가 실제 API로 나가지 않게 가짜 시험기를 꽂음
+const testKeyMock = vi.fn(async () => ({ ok: true, message: '정상 · claude-haiku-5-5' }));
+
+import '../../src/app/screens/start';
+import '../../src/app/screens/settings';
+import { mountShell, show } from '../../src/app/router';
+import { replaceState, emptyState, exportJson, update, state } from '../../src/app/store';
+import { settings, resetSettingsCache } from '../../src/app/settings';
+import { listKeys, clearKeys } from '../../src/app/keyStore';
+import { setKeyTester, setMock } from '../../src/app/ai';
+import { buildGateway, clampTarget, guessKey, words } from '../../src/app/screens/settings.logic';
+
+// 가짜 키(실제 키 아님)
+const ANT = 'sk-ant-api03-TESTONLYzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzAB12';
+const GEM = 'AIzaTESTONLYqqqqqqqqqqqqqqqqqqqqqqqCD34';
+const GWK = 'baze_TESTONLYwwwwwwwwwwwwwwwwwwwwEF56';
+const SAMPLE =
+  '{"providers":{"baze-claude":{"name":"BAZE Claude","baseUrl":"https://api.baze.co/v1/gateway/claude","api":"anthropic-messages","compat":{"forceAdaptiveThinking":true},"authHeader":true,"models":[{"id":"claude-sonnet-5-5"},{"id":"claude-haiku-5-5"}]}}}';
+
+const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
+const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
+const type = (sel: string, v: string) => {
+  const el = $(sel) as HTMLInputElement | HTMLTextAreaElement;
+  el.value = v;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+};
+const flush = async () => {
+  for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+};
+
+describe('설정 계산', () => {
+  it('키 판별 표시', () => {
+    expect(guessKey(ANT)).toEqual({ kind: 'anthropic', label: 'Claude' });
+    expect(guessKey(GEM)).toEqual({ kind: 'gemini', label: 'Gemini' });
+    expect(guessKey('sk-proj-x').kind).toBe('openai');
+    expect(guessKey(GWK)).toEqual({ kind: 'unknown', label: '직접 설정' });
+    expect(guessKey('  ').kind).toBe('empty');
+  });
+  it('게이트웨이: JSON 또는 칸 입력', () => {
+    expect(buildGateway({ json: SAMPLE, name: '', url: '', auth: 'x-api-key', models: '' })).toMatchObject({
+      name: 'BAZE Claude', authHeader: 'bearer', models: ['claude-sonnet-5-5', 'claude-haiku-5-5'],
+    });
+    expect(buildGateway({ json: '', name: '우리 게이트웨이', url: 'https://gw.example.com/', auth: 'x-api-key', models: 'claude-haiku-5-5, claude-sonnet-5-5' })).toMatchObject({
+      name: '우리 게이트웨이', baseUrl: 'https://gw.example.com', authHeader: 'x-api-key', models: ['claude-haiku-5-5', 'claude-sonnet-5-5'],
+    });
+    expect(() => buildGateway({ json: '', name: '', url: 'http://gw.example.com', auth: 'bearer', models: 'm' })).toThrow('https');
+  });
+  it('분량·목록 다듬기', () => {
+    expect(clampTarget('99', 750)).toBe(150);
+    expect(clampTarget('2000', 750)).toBe(1500);
+    expect(clampTarget('abc', 750)).toBe(750);
+    expect(words('한빛고, 한빛고등학교\n한빛제')).toEqual(['한빛고', '한빛고등학교', '한빛제']);
+  });
+});
+
+describe('설정 화면', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    setMock(false);
+    setKeyTester(testKeyMock);
+    resetSettingsCache();
+    clearKeys();
+    testKeyMock.mockClear();
+    replaceState(emptyState());
+    document.body.innerHTML = '<div id="app"></div>';
+    mountShell(document.getElementById('app')!);
+    show('settings');
+  });
+
+  it('키를 붙여 넣으면 종류 표시, 추가하면 끝 4자리만 보이고 값은 화면·JSON·로그 어디에도 없음', async () => {
+    const log = vi.spyOn(console, 'log');
+    const warn = vi.spyOn(console, 'warn');
+    const err = vi.spyOn(console, 'error');
+    type('#kvalue', ANT);
+    expect($('[data-role="kind"]')?.textContent).toBe('Claude');
+    type('#kname', '내 키');
+    $('[data-act="add"]')!.click();
+    type('#kvalue', GEM);
+    expect($('[data-role="kind"]')?.textContent).toBe('Gemini');
+    $('[data-act="add"]')!.click();
+
+    expect(listKeys().map((k) => k.kind)).toEqual(['anthropic', 'gemini']);
+    const rows = $$('.keyrow');
+    expect(rows.length).toBe(2);
+    expect(rows[0]!.textContent).toContain('내 키');
+    expect(rows[0]!.textContent).toContain('…AB12');
+    expect(rows[0]!.textContent).toContain('Claude');
+    expect(rows[0]!.textContent).toContain('정상');
+    expect(rows[1]!.textContent).toContain('…CD34');
+
+    // 화면(입력칸 값 포함), 작업 JSON, 설정, 콘솔에 키 값이 없음
+    const inputs = $$('input, textarea').map((x) => (x as HTMLInputElement).value).join('|');
+    for (const key of [ANT, GEM]) {
+      expect(document.body.innerHTML).not.toContain(key);
+      expect(inputs).not.toContain(key);
+      expect(exportJson()).not.toContain(key);
+      expect(localStorage.getItem('seteuk.settings') ?? '').not.toContain(key);
+    }
+    const logged = [...log.mock.calls, ...warn.mock.calls, ...err.mock.calls].flat().map(String).join('\n');
+    expect(logged).not.toContain(ANT);
+    // 기억 끔(기본): 키는 sessionStorage에만
+    expect(settings().remember).toBe(false);
+    expect(localStorage.getItem('seteuk.keys')).toBeNull();
+    expect(sessionStorage.getItem('seteuk.keys')).toContain('AB12');
+  });
+
+  it('판별 안 되는 키는 「직접 설정」을 열고, 설정 JSON으로 게이트웨이를 추가하면 새로 고침 단추', () => {
+    expect(($('#gw') as HTMLDetailsElement).open).toBe(false);
+    type('#kvalue', GWK);
+    expect($('[data-role="kind"]')?.textContent).toBe('직접 설정');
+    expect(($('#gw') as HTMLDetailsElement).open).toBe(true);
+    $('[data-act="add"]')!.click();
+    expect($('.err')?.textContent).toContain('직접 설정');
+    expect(listKeys()).toEqual([]);
+
+    type('#gjson', SAMPLE);
+    type('#gkey', GWK);
+    $('[data-act="addGw"]')!.click();
+    const k = listKeys()[0]!;
+    expect(k.kind).toBe('gateway');
+    expect(k.gateway?.baseUrl).toBe('https://api.baze.co/v1/gateway/claude');
+    expect($('.keyrow')?.textContent).toContain('BAZE Claude');
+    expect($('[data-act="reload"]')?.textContent).toBe('새로 고침');
+    expect(document.body.innerHTML).not.toContain(GWK);
+  });
+
+  it('칸 입력 게이트웨이: 오류는 한국어로, 키 없으면 추가 안 됨', () => {
+    ($('#gw') as HTMLDetailsElement).open = true;
+    type('#gname', 'GW');
+    type('#gurl', 'https://gw.example.com');
+    type('#gmodels', 'claude-haiku-5-5');
+    $('[data-act="addGw"]')!.click();
+    expect($('.err')?.textContent).toBe('키를 넣어 주세요');
+    type('#gkey', GWK);
+    $('[data-act="addGw"]')!.click();
+    expect(listKeys()[0]?.gateway).toMatchObject({ name: 'GW', authHeader: 'x-api-key', models: ['claude-haiku-5-5'] });
+  });
+
+  it('순서 바꾸기·지우기·시험', async () => {
+    for (const v of [ANT, GEM]) {
+      type('#kvalue', v);
+      $('[data-act="add"]')!.click();
+    }
+    const [a, b] = listKeys();
+    $(`[data-act="down"][data-id="${a!.id}"]`)!.click();
+    expect(listKeys().map((k) => k.id)).toEqual([b!.id, a!.id]);
+    expect(($(`[data-act="up"][data-id="${b!.id}"]`) as HTMLButtonElement).disabled).toBe(true);
+
+    $(`[data-act="test"][data-id="${a!.id}"]`)!.click();
+    expect($(`[data-act="test"][data-id="${a!.id}"]`)?.textContent).toBe('시험 중');
+    await flush();
+    expect(testKeyMock).toHaveBeenCalledTimes(1);
+    expect($(`[data-key="${a!.id}"]`)?.textContent).toContain('정상 · claude-haiku-5-5');
+
+    $(`[data-act="del"][data-id="${b!.id}"]`)!.click();
+    expect(listKeys().map((k) => k.id)).toEqual([a!.id]);
+  });
+
+  it('이 컴퓨터에 기억: 켜면 localStorage로 옮기고, 키 모두 지우기는 두 번 눌러야', () => {
+    type('#kvalue', ANT);
+    $('[data-act="add"]')!.click();
+    $('[data-act="remember"]')!.click();
+    expect(settings().remember).toBe(true);
+    expect(localStorage.getItem('seteuk.keys')).toContain('AB12');
+    expect(sessionStorage.getItem('seteuk.keys')).toBeNull();
+    expect($('[data-act="remember"]')?.getAttribute('aria-pressed')).toBe('true');
+
+    $('[data-act="clearKeys"]')!.click();
+    expect(listKeys().length).toBe(1);
+    $('[data-act="clearKeys"]')!.click();
+    expect(listKeys().length).toBe(0);
+  });
+
+  it('모델·분량·제외 기본값·금지어 저장, 작업 모두 지우기는 두 번', async () => {
+    const sel = $('#mlight') as HTMLSelectElement;
+    expect([...sel.options].map((o) => o.value)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+    sel.value = 'claude-haiku-5-5';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(settings().modelLight).toBe('claude-haiku-5-5');
+    const g = $('#gwrite') as HTMLInputElement;
+    g.value = ' gemini-test ';
+    g.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(settings().geminiWrite).toBe('gemini-test');
+    const t = $('#target') as HTMLInputElement;
+    t.value = '5000';
+    t.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(settings().targetBytes).toBe(1500);
+    expect(t.value).toBe('1500');
+    const sc = $('#schools') as HTMLInputElement;
+    sc.value = '한빛고, 한빛고등학교';
+    sc.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(settings().schoolNames).toEqual(['한빛고', '한빛고등학교']);
+    const before = settings().maskDefault;
+    $('[data-act="maskDefault"]')!.click();
+    expect(settings().maskDefault).toBe(!before);
+
+    update((w) => {
+      w.styleGuide = '지울 것';
+    });
+    $('[data-act="clearWork"]')!.click();
+    await flush();
+    expect(state().works.subj.styleGuide).toBe('지울 것');
+    $('[data-act="clearWork"]')!.click();
+    await flush();
+    expect(state().works.subj.styleGuide).toBe('');
+  });
+});
