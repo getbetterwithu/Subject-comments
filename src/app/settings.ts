@@ -6,8 +6,8 @@ const KEY = 'seteuk.settings';
 
 export const DEFAULT_SETTINGS: Settings = {
   remember: false,
-  modelWrite: 'claude-sonnet-5-5',
-  modelLight: 'claude-haiku-5-5',
+  modelWrite: 'claude-opus-5-5',
+  modelLight: 'claude-opus-5-5',
   geminiWrite: '',
   geminiLight: '',
   targetBytes: 750,

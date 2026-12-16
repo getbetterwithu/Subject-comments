@@ -40,6 +40,15 @@ d.querySelector('[data-act="batch"]')?.click();
 await new Promise((r) => setTimeout(r, 6000));
 const st = [...d.querySelectorAll('#rows tr td:last-child')].map((td) => td.textContent.trim());
 console.log('전체 초안 뒤 상태:', st.join(', '));
+// 모든 화면을 차례로 열어 봄
+const seen = [];
+for (const b of [...d.querySelectorAll('#steps button')].map((x) => x.dataset.go).concat(['settings', 'start'])) {
+  (d.querySelector(`[data-go="${b}"]`))?.click();
+  await new Promise((r) => setTimeout(r, 1500));
+  const scr = d.querySelector('#screen > section');
+  seen.push(`${scr?.dataset.screen}:${scr?.textContent.trim().length ?? 0}자`);
+}
+console.log('화면별 내용 길이:', seen.join(' '));
 console.log('실행 오류:', errors.length ? errors : '없음');
 dom.window.close();
 if (!okHash || !rows || errors.length) process.exit(1);

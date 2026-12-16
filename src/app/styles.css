@@ -297,3 +297,8 @@ textarea.draft{width:100%;min-height:220px;border:1px solid var(--line-2);border
 .resume-m{font-size:19px}
 .start-btns{justify-content:flex-start;margin-top:26px}
 @media (max-width:640px){.addkey,.addkey:has(#gkey){grid-template-columns:minmax(0,1fr)}.keybtns{width:100%}}
+details>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:"";width:10px;height:10px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin-right:6px;flex:none}
+details[open]>summary::after{transform:rotate(-135deg)}
+details>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
