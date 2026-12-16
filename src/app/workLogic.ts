@@ -113,6 +113,14 @@ export function noRoom(kind: Tab, w: Work): boolean {
   return !!w.survey && targetBytes(kind, w) < MIN_TARGET_BYTES;
 }
 
+/**
+ * 동아리 탭인데 동아리명이 비었는지. 비었으면 초안·검수를 부르지 않음
+ * (동아리명이 본문에 들어갔는지 검사하려면 이름이 있어야 함).
+ */
+export function clubNameMissing(kind: Tab, w: Work): boolean {
+  return kind === 'club' && !!w.survey && !w.survey.title.trim();
+}
+
 /* ───── 실행 상태(저장하지 않음) ───── */
 const loading = new Set<Work>();
 const loadingRows = new WeakMap<Work, Set<number>>();
@@ -155,7 +163,7 @@ export function commitInstruction(st: StudentWork): void {
  */
 export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<number, AiStudent>): Promise<boolean> {
   const src = w.survey?.detected.students.find((s) => s.row === row);
-  if (!src || isLoading(w, row) || noRoom(kind, w)) return true;
+  if (!src || isLoading(w, row) || noRoom(kind, w) || clubNameMissing(kind, w)) return true;
   if (shouldSkipDraft(fidelityOf(w, src))) {
     update(() => void (student(w, row).status = '근거 부족'));
     listener(w, row);
@@ -236,7 +244,7 @@ async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): P
 /** 고친 초안을 다시 2·3단계 검수 */
 export async function runReview(kind: Tab, w: Work, row: number): Promise<void> {
   const me = aiStudents(w).get(row);
-  if (!me || isLoading(w, row) || !student(w, row).draft) return;
+  if (!me || isLoading(w, row) || !student(w, row).draft || clubNameMissing(kind, w)) return;
   setLoading(w, row, true);
   listener(w, row);
   try {
@@ -265,7 +273,7 @@ export function restoreDraft(w: Work, row: number): void {
 /** 전체 초안에 들어갈 학생: 아직 초안이 없고 근거 부족이 아닌 학생 */
 export function batchTargets(w: Work, kind?: Tab): number[] {
   const det = w.survey?.detected;
-  if (!det || (kind && noRoom(kind, w))) return [];
+  if (!det || (kind && (noRoom(kind, w) || clubNameMissing(kind, w)))) return [];
   return det.students
     .filter((s) => {
       const st: StudentWork | undefined = w.students[String(s.row)];
@@ -279,7 +287,7 @@ export const BATCH_PARALLEL = 3;
 
 /** 전체 초안: 동시에 3명씩, 끝난 학생부터 채움 */
 export async function runBatch(kind: Tab, w: Work): Promise<void> {
-  if (batchOf(w).running || noRoom(kind, w)) return;
+  if (batchOf(w).running || noRoom(kind, w) || clubNameMissing(kind, w)) return;
   const det = w.survey?.detected;
   if (!det) return;
   // 근거 부족 학생은 표시만 해 둠

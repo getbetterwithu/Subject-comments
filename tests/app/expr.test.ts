@@ -282,6 +282,35 @@ describe('표현 월드컵 화면', () => {
     expect(state().screen).toBe('work');
   });
 
+  it('요청 칩: 이 문장 요청과 앞에서 이어진 요청을 나눠 보임, 다듬기 취소', async () => {
+    await setup();
+    show('expr');
+    await flush();
+    // 다듬기를 열었다가 취소하면 카드의 두 단추로 돌아옴
+    $$('.ver')[0]!.click();
+    $('[data-act="refine"]')!.click();
+    expect($('[data-act="cancel-refine"]')?.textContent).toBe('취소');
+    $('[data-act="cancel-refine"]')!.click();
+    expect($('[data-role="req"]')).toBeNull();
+    expect($('[data-act="choose"]')).toBeTruthy();
+    // 요청 하나로 다듬기
+    $('[data-act="refine"]')!.click();
+    const req = $('[data-role="req"]') as HTMLTextAreaElement;
+    req.value = '협업 장면을 더 구체적으로 넣어 주세요';
+    req.dispatchEvent(new Event('input', { bubbles: true }));
+    $('[data-act="do-refine"]')!.click();
+    await flush();
+    expect($$('#vbar .chip.acc').map((x) => x.textContent)).toEqual(['요청: 협업 장면을 더 구체적…']);
+    expect($('#vbar .chip.acc')?.getAttribute('title')).toBe('협업 장면을 더 구체적으로 넣어 주세요');
+    expect($('#vbar .chip.keep')).toBeNull();
+    // 고르면 다음 문장: 같은 요청이 「앞 요청」 칩으로
+    $$('.ver')[0]!.click();
+    $('[data-act="choose"]')!.click();
+    await flush();
+    expect($('#vbar .chip.acc')).toBeNull();
+    expect($$('#vbar .chip.keep').map((x) => x.textContent)).toEqual(['앞 요청: 협업 장면을 더 구체적…']);
+  });
+
   it('역량 순서가 없으면 역량 월드컵으로 안내', async () => {
     await setup();
     update((w) => {

@@ -1,6 +1,6 @@
 import { AiError } from '../errors';
 import { emptyUsage, type Provider, type Usage } from '../types';
-import { CACHEABLE_PREFIX, type TaskDef } from './common';
+import { CACHEABLE_PREFIX, CHECK_FAILED_MESSAGE, type TaskDef } from './common';
 
 export * from './common';
 export * from './keywords';
@@ -30,7 +30,9 @@ export async function runTask<In, Out>(
     problems = task.check?.(res.data, input) ?? [];
     if (!problems.length) return { ...res, usage };
   }
-  throw new AiError('schema', `${task.name}: 응답이 규칙과 다릅니다(${problems.length}곳).`, { details: problems });
+  // 선생님에게 보이는 문장. 무엇이 걸렸는지는 details에 남김
+  const message = task.failMessage?.(problems) ?? CHECK_FAILED_MESSAGE;
+  throw new AiError('schema', message, { details: problems });
 }
 
 function addUsage(sum: Usage, u: Usage): void {

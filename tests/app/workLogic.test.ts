@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { emptyStudent, emptyWork, importJson, exportJson, replaceState, emptyState, work } from '../../src/app/store';
-import { targetBytes, limitBytes, commitInstruction } from '../../src/app/workLogic';
+import { targetBytes, limitBytes, commitInstruction, clubNameMissing, runDraft, batchTargets } from '../../src/app/workLogic';
 import type { Work } from '../../src/types';
 
 function w(common: boolean, firstSemester = ''): Work {
@@ -63,5 +63,25 @@ describe('다시 만들기 지시 누적', () => {
     expect(s['0']!.instructions).toEqual(['더 짧게']);
     expect(s['1']!.instructions).toEqual([]);
     expect(s['2']!.instructions).toEqual(['가']);
+  });
+});
+
+describe('동아리명이 비면 초안·검수를 부르지 않음', () => {
+  it('동아리 탭에서 이름이 비었을 때만 막음', () => {
+    const x = w(false);
+    x.survey!.title = '  ';
+    expect(clubNameMissing('club', x)).toBe(true);
+    expect(clubNameMissing('subj', x)).toBe(false);
+    x.survey!.title = '방송반';
+    expect(clubNameMissing('club', x)).toBe(false);
+    expect(clubNameMissing('club', emptyWork())).toBe(false);
+  });
+  it('막히면 초안 호출도 일괄 대상도 없음', async () => {
+    const x = w(false);
+    x.survey!.title = '';
+    x.survey!.detected.students = [{ row: 0, studentId: '10101', name: '가나다', answers: { 1: '응답' } } as never];
+    expect(await runDraft('club', x, 0)).toBe(true);
+    expect(x.students['0']).toBeUndefined();
+    expect(batchTargets(x, 'club')).toEqual([]);
   });
 });

@@ -113,6 +113,8 @@ describe('문장 다듬기: 받지 않고 다시 요청', () => {
     expect(err.kind).toBe('schema');
     expect(err.details.join('\n')).toContain('요청을 지키지 않음: 더 짧게');
     expect(p.calls).toHaveLength(2);
+    // 선생님에게 보이는 문장(작업 이름·개발 용어 없음)
+    expect(err.message).toBe('요청을 모두 지킨 문장을 만들지 못했습니다. 요청을 줄이거나 바꿔 주세요.');
   });
 
   it('반영표에서 요청이 빠져도 거부', async () => {

@@ -3,7 +3,7 @@
 import {
   type ComplianceItem, type Question, type StudentResponses, type TaskDef, type WritingMode,
   CUMULATIVE_REQUEST_RULES, checkCompliance, cleanList, clubBodyProblems, complianceSchema, intArr, modeFocus, modeName,
-  obj, renderQuestions, renderRequests, renderStudent, str, strArr,
+  obj, renderQuestions, renderRequests, renderStudent, requestFailMessage, str, strArr,
 } from './common';
 
 export interface DraftInput {
@@ -70,6 +70,7 @@ export const draftText = (out: DraftOutput): string => out.sentences.map((s) => 
 export const draftTask: TaskDef<DraftInput, DraftOutput> = {
   name: 'draft',
   retryOnCheck: 1,
+  failMessage: requestFailMessage,
   build: (input) => {
     const reqs = draftRequests(input);
     const own = cleanList([...(input.instructions ?? []), input.instruction]);

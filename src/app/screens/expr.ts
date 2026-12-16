@@ -221,10 +221,15 @@ registerScreen({
         )}</div>`
       : '';
 
-    const reqChips = play.requests.map((r) => {
+    // 앞 문장·앞 학생에서 이어지는 요청과 이 문장에 한 요청을 나눠 보임(긴 요청은 줄이고 전체는 title)
+    const short = (r: string) => {
       const c = [...r];
-      return html`<span class="chip acc">요청: ${c.slice(0, 12).join('')}${c.length > 12 ? '…' : ''}</span>`;
-    });
+      return `${c.slice(0, 12).join('')}${c.length > 12 ? '…' : ''}`;
+    };
+    const reqChips = [
+      ...globalRequests(play).map((r) => html`<span class="chip keep" title="${r}">앞 요청: ${short(r)}</span>`),
+      ...play.sentReqs.map((r) => html`<span class="chip acc" title="${r}">요청: ${short(r)}</span>`),
+    ];
     const canUndo = !busy() && (fineOpen || play.hist.length > 0);
     const vbar = html`<div class="round" id="vbar"><span class="v-lbl">${
       cur ? html`가상 학생 ${cur.si + 1} / ${vs.length} · 문장 ${cur.step + 1} / ${cur.total} · <span class="v-comp">${cur.comp}</span>` : ''
@@ -239,7 +244,7 @@ registerScreen({
           let act: unknown = '';
           if (isOn) {
             act = fineOpen
-              ? html`<div class="ver-actions"><textarea class="ver-ta" data-role="req" rows="2" placeholder="예: 두 번째 문장을 더 짧게 고쳐 주세요">${fineDraft}</textarea><div class="ver-btns"><button type="button" class="btn sm primary" data-act="do-refine">다듬기</button></div></div>`
+              ? html`<div class="ver-actions"><textarea class="ver-ta" data-role="req" rows="2" placeholder="예: 두 번째 문장을 더 짧게 고쳐 주세요">${fineDraft}</textarea><div class="ver-btns"><button type="button" class="btn sm ghost" data-act="cancel-refine">취소</button><button type="button" class="btn sm primary" data-act="do-refine">다듬기</button></div></div>`
               : html`<div class="ver-actions"><div class="ver-btns"><button type="button" class="btn sm primary" data-act="choose">이 문장으로 할게요</button><button type="button" class="btn sm" data-act="refine">더 다듬어볼게요</button></div></div>`;
           }
           const toneTag = w.tone.used && play.refines === 0 && k === 0 ? html`<span class="vn">파악한 말투</span>` : '';
@@ -293,6 +298,12 @@ registerScreen({
       fineOpen = true;
       refresh();
       root.querySelector<HTMLTextAreaElement>('[data-role="req"]')?.focus();
+    });
+    on(root, 'click', '[data-act="cancel-refine"]', () => {
+      if (busy()) return;
+      fineOpen = false;
+      fineDraft = '';
+      refresh();
     });
     on(root, 'input', '[data-role="req"]', (el) => {
       fineDraft = (el as HTMLTextAreaElement).value;

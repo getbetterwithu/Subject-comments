@@ -7,7 +7,7 @@ import { wordSimilarity } from '../../rules/overlap';
 import {
   type ComplianceItem, type Question, type TaskDef, type WritingMode,
   CUMULATIVE_REQUEST_RULES, checkCompliance, cleanList, clubBodyProblems, complianceSchema, intArr, modeFocus, modeName, normalize, obj,
-  renderRequests, str,
+  renderRequests, requestFailMessage, str,
 } from './common';
 import type { VirtualStudent } from './virtualStudents';
 
@@ -90,6 +90,7 @@ export const sentencePairSchema = obj({
 export const sentencePairTask: TaskDef<SentencePairInput, SentencePairOutput> = {
   name: 'sentencePair',
   retryOnCheck: 1,
+  failMessage: requestFailMessage,
   build: (input) => {
     const qText = new Map((input.questions ?? []).map((q) => [q.no, q.text] as const));
     const answers = input.student.answers

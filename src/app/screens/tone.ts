@@ -85,8 +85,8 @@ registerScreen({
             (t, i) => html`<div class="tone"><textarea class="big" data-i="${i}" aria-label="예전 세특 ${i + 1}" ${busy ? 'disabled' : ''}>${t}</textarea>
               <div class="tone-h"><span data-size="${i}">${sizeText(t)}</span><button type="button" class="tone-x" data-x="${i}" aria-label="지우기" ${busy ? 'disabled' : ''}>×</button></div></div>`,
           )}</div>
-          <button class="btn sm" data-act="add" ${busy ? 'disabled' : ''}>추가</button>
-          <div class="btns"><button class="btn ghost" data-act="skip" ${busy ? 'disabled' : ''}>건너뛰기</button><button class="btn primary" data-act="go" ${busy ? 'disabled' : ''}>다음</button></div>
+          <button type="button" class="btn sm" data-act="add" ${busy ? 'disabled' : ''}>한 편 더 넣기</button>
+          <div class="btns"><button type="button" class="btn ghost" data-act="skip" ${busy ? 'disabled' : ''}>건너뛰기</button><button type="button" class="btn primary" data-act="go" ${busy ? 'disabled' : ''}>다음</button></div>
           ${busy ? aiLoad('AI가 말투를 살피고 있어요', { inline: true }) : ''}
           ${errMsg ? html`<p class="err">${errMsg}</p>` : ''}
         </div>

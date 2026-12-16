@@ -57,7 +57,19 @@ export interface TaskDef<In, Out> {
    * 다시 요청할 때는 걸린 까닭을 user 끝에 붙여 보냄.
    */
   retryOnCheck?: number;
+  /** 다시 요청해도 check에 걸렸을 때 선생님에게 보일 문장. 없으면 공통 문장. */
+  failMessage?(problems: string[]): string;
 }
+
+/** check에 끝내 걸렸을 때의 공통 문장. */
+export const CHECK_FAILED_MESSAGE = 'AI가 낸 글이 맞지 않아 받지 않았습니다. 다시 시도해 주세요.';
+
+/** 요청을 지키지 못한 문제가 있을 때의 문장. */
+export const REQUESTS_FAILED_MESSAGE = '요청을 모두 지킨 문장을 만들지 못했습니다. 요청을 줄이거나 바꿔 주세요.';
+
+/** 요청(반영 확인표·최소 변경)에 걸린 문제가 있으면 요청 문장, 아니면 공통 문장. */
+export const requestFailMessage = (problems: string[]): string =>
+  problems.some((p) => /요청을 지키지 않음|반영 확인표|너무 많이 바뀜/.test(p)) ? REQUESTS_FAILED_MESSAGE : CHECK_FAILED_MESSAGE;
 
 export const modeName = (mode: WritingMode, subjectName: string): string =>
   mode === 'club' ? `동아리활동 특기사항(동아리: ${subjectName})` : `과목별 세부능력 및 특기사항(과목: ${subjectName})`;
