@@ -1,5 +1,6 @@
 /** 설정(키 제외). localStorage에 둠 */
 import type { Settings } from '../types';
+import { local } from './safeStorage';
 
 const KEY = 'seteuk.settings';
 
@@ -21,7 +22,7 @@ export function settings(): Settings {
   if (cache) return cache;
   let saved: Partial<Settings> = {};
   try {
-    saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    saved = JSON.parse(local().getItem(KEY) ?? '{}') as Partial<Settings>;
   } catch {
     saved = {};
   }
@@ -46,7 +47,7 @@ export function settings(): Settings {
 export function saveSettings(patch: Partial<Settings>): Settings {
   cache = { ...settings(), ...patch };
   try {
-    localStorage.setItem(KEY, JSON.stringify(cache));
+    local().setItem(KEY, JSON.stringify(cache));
   } catch {
     /* 저장소를 못 쓰는 환경에서는 이번 창에서만 유지 */
   }

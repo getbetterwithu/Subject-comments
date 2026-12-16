@@ -78,7 +78,11 @@ export default defineConfig({
     assetsInlineLimit: 100_000_000,
     chunkSizeWarningLimit: 5000,
     rollupOptions: {
-      output: { format: 'iife', inlineDynamicImports: true },
+      output: { format: 'iife' },
+      // SDK의 Node 전용 인증 코드에 든 import.meta는 브라우저에서 쓰이지 않음
+      onwarn(w, next) {
+        if (w.code !== 'EMPTY_IMPORT_META') next(w);
+      },
     },
   },
   test: {

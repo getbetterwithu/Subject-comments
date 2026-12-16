@@ -1,0 +1,45 @@
+// 빌드 결과(dist/index.html)를 브라우저 없이 확인: 스크립트 해시가 보안 정책과 맞는지, #demo로 열었을 때 작업 표가 그려지는지
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { JSDOM, VirtualConsole } from 'jsdom';
+import 'fake-indexeddb/auto';
+
+const file = new URL('../dist/index.html', import.meta.url);
+const html = fs.readFileSync(file, 'utf8');
+const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1] ?? '';
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+const hashes = scripts.map((s) => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`);
+const external = [...html.matchAll(/(?:src|href)="(https?:)?\/\/[^"]+"/g)].length;
+console.log('파일 크기', (html.length / 1024).toFixed(0) + 'KB', '· 인라인 스크립트', scripts.length, '· 외부 주소로 불러오는 태그', external);
+console.log('보안 정책:', csp.replace(/'sha256-[^']+'/g, "'sha256-…'"));
+const okHash = hashes.every((h) => csp.includes(h));
+console.log('스크립트 해시가 정책과 일치:', okHash);
+
+const errors = [];
+const vc = new VirtualConsole();
+vc.on('jsdomError', (e) => { if (!/Not implemented/.test(String(e.message))) errors.push(String(e.message).slice(0, 300)); });
+vc.on('error', (...a) => errors.push(a.map(String).join(' ').slice(0, 300)));
+const dom = new JSDOM(html, {
+  url: (process.argv[2] ?? 'https://seteuk.test/index.html') + '#demo',
+  runScripts: 'dangerously',
+  pretendToBeVisual: true,
+  virtualConsole: vc,
+  beforeParse(w) { w.indexedDB = globalThis.indexedDB; w.scrollTo = () => {};
+    // jsdom에 없는 브라우저 기본 기능은 Node 것을 빌려 줌
+    for (const k of ["ReadableStream", "WritableStream", "TransformStream", "TextEncoder", "TextDecoder", "fetch", "Headers", "Request", "Response", "AbortController", "structuredClone", "crypto"]) if (!(k in w)) w[k] = globalThis[k]; },
+});
+await new Promise((r) => setTimeout(r, 400));
+const d = dom.window.document;
+const rows = d.querySelectorAll('#rows tr').length;
+const steps = d.querySelectorAll('#steps button').length;
+const connect = [...d.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map((m) => m.content).find((c) => c.startsWith('connect-src')) ?? '';
+console.log('#demo: 단계', steps, '· 작업 표 줄', rows, '· 상세 응답 칸', d.querySelectorAll('#detail .qa > div').length);
+console.log('접속 허용:', connect);
+// 전체 초안 눌러 보기(가짜 응답)
+d.querySelector('[data-act="batch"]')?.click();
+await new Promise((r) => setTimeout(r, 6000));
+const st = [...d.querySelectorAll('#rows tr td:last-child')].map((td) => td.textContent.trim());
+console.log('전체 초안 뒤 상태:', st.join(', '));
+console.log('실행 오류:', errors.length ? errors : '없음');
+dom.window.close();
+if (!okHash || !rows || errors.length) process.exit(1);

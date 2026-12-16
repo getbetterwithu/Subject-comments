@@ -4,6 +4,7 @@
  */
 import type { GatewayConfig, KeyStatus } from '../ai';
 import { settings, saveSettings } from './settings';
+import { local, session } from './safeStorage';
 
 export type KeyKind = 'anthropic' | 'gemini' | 'gateway';
 
@@ -24,7 +25,7 @@ const KEYS = 'seteuk.keys';
 const GATEWAYS = 'seteuk.gateways';
 
 function box(): Storage {
-  return settings().remember ? localStorage : sessionStorage;
+  return settings().remember ? local() : session();
 }
 
 function read(s: Storage): KeyEntry[] {
@@ -102,7 +103,7 @@ export function setKeyStatus(id: string, status: KeyStatus, lastError?: string):
 
 /** 키 모두 지우기(두 저장소 모두) */
 export function clearKeys(): void {
-  for (const s of [sessionStorage, localStorage]) {
+  for (const s of [session(), local()]) {
     s.removeItem(KEYS);
     s.removeItem(GATEWAYS);
   }
@@ -112,7 +113,7 @@ export function clearKeys(): void {
 /** 「이 컴퓨터에 기억」 바꾸기: 키를 새 저장소로 옮기고 옛 저장소에서는 지움 */
 export function setRemember(v: boolean): void {
   const list = listKeys();
-  for (const s of [sessionStorage, localStorage]) {
+  for (const s of [session(), local()]) {
     s.removeItem(KEYS);
     s.removeItem(GATEWAYS);
   }
@@ -125,7 +126,7 @@ export function setRemember(v: boolean): void {
 /** 페이지를 열 때 허용된 게이트웨이 주소(index.html 맨 앞 스크립트가 읽은 것과 같은 값) */
 const allowedAtBoot: string[] = (() => {
   const out: string[] = [];
-  for (const s of [sessionStorage, localStorage]) {
+  for (const s of [session(), local()]) {
     try {
       const v = JSON.parse(s.getItem(GATEWAYS) ?? '[]') as unknown;
       if (Array.isArray(v)) out.push(...v.filter((x): x is string => typeof x === 'string'));

@@ -11,6 +11,7 @@ import { mountShell } from './router';
 import { loadSaved, saveNow, setMemoryOnly, replaceState, emptyState } from './store';
 import { settings } from './settings';
 import { demoState } from './demo';
+import { installRealAi } from './realAi';
 
 async function boot(): Promise<void> {
   const demo = /(^#|[#&])demo\b/.test(location.hash);
@@ -21,6 +22,7 @@ async function boot(): Promise<void> {
     const had = await loadSaved(settings().maskDefault);
     if (!had) replaceState(emptyState(settings().maskDefault));
   }
+  installRealAi();
   mountShell(document.getElementById('app')!);
   window.addEventListener('pagehide', () => void saveNow());
 }
