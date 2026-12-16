@@ -40,6 +40,26 @@ let memoryOnly = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let pending: Promise<void> = Promise.resolve();
 const savedListeners = new Set<(at: string | null) => void>();
+/** 저장하지 않은 고친 것이 있는지 */
+let dirty = false;
+/** 이 창이 마지막으로 읽거나 쓴 저장본의 시각. 저장소의 것이 이보다 새로우면 다른 창이 쓴 것 */
+let knownSavedAt: string | null = null;
+/**
+ * 자동 저장을 멈춘 까닭. null이면 정상.
+ * - load: 남은 작업을 읽지 못함(덮어쓰면 그 작업이 사라지므로 멈춤)
+ * - newer: 다른 창이 더 새로 저장함(덮어쓰면 그 창의 작업이 사라지므로 멈춤)
+ */
+export type SaveBlock = 'load' | 'newer' | null;
+let blocked: SaveBlock = null;
+export const saveBlock = (): SaveBlock => blocked;
+/** 사용자가 지금 상태로 덮어쓰기로 정했을 때(새 작업, 작업 불러오기, 작업 모두 지우기) */
+export function unblockSave(): void {
+  blocked = null;
+  knownSavedAt = null;
+  forceNext = true;
+}
+let forceNext = false;
+export const isDirty = (): boolean => dirty;
 
 /** 전체 상태(읽기용). 고칠 때는 update()로 */
 export const state = (): AppState => current;
@@ -66,6 +86,7 @@ export function setMemoryOnly(v: boolean): void {
 }
 
 function scheduleSave(): void {
+  dirty = true;
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
@@ -79,18 +100,41 @@ export function saveNow(): Promise<void> {
     clearTimeout(timer);
     timer = null;
   }
+  if (blocked) {
+    savedListeners.forEach((f) => f(null));
+    return Promise.resolve();
+  }
   const at = new Date().toISOString();
   current.savedAt = at;
+  dirty = false;
   if (memoryOnly) {
     savedListeners.forEach((f) => f(at));
     return Promise.resolve();
   }
   const snapshot = JSON.parse(JSON.stringify(current)) as AppState;
+  const force = forceNext;
+  forceNext = false;
   pending = pending
-    .then(() => idbSet(KEY, snapshot))
+    .then(async () => {
+      if (blocked) throw new Error('blocked');
+      if (!force) {
+        // 다른 창이 더 새로 저장했으면 덮어쓰지 않음
+        const stored = await idbGet<{ savedAt?: unknown }>(KEY);
+        const theirs = stored && typeof stored.savedAt === 'string' ? stored.savedAt : null;
+        if (theirs && theirs !== knownSavedAt && (!knownSavedAt || theirs > knownSavedAt)) {
+          blocked = 'newer';
+          throw new Error('newer');
+        }
+      }
+      await idbSet(KEY, snapshot);
+      knownSavedAt = at;
+    })
     .then(
       () => savedListeners.forEach((f) => f(at)),
-      () => savedListeners.forEach((f) => f(null)),
+      () => {
+        dirty = true;
+        savedListeners.forEach((f) => f(null));
+      },
     );
   return pending;
 }
@@ -100,17 +144,35 @@ export function onSaved(fn: (at: string | null) => void): void {
   savedListeners.add(fn);
 }
 
-/** 이 브라우저에 남은 작업 불러오기. 있었으면 true */
-export async function loadSaved(maskDefault = true): Promise<boolean> {
-  if (memoryOnly) return false;
+/**
+ * 이 브라우저에 남은 작업 불러오기.
+ * - loaded: 읽음 / none: 남은 작업 없음
+ * - failed: 읽기 오류이거나 형식이 달라 읽지 못함 → 남은 작업을 덮어쓰지 않도록 자동 저장을 멈춤
+ */
+export async function loadSaved(maskDefault = true): Promise<'loaded' | 'none' | 'failed'> {
+  if (memoryOnly) return 'none';
+  let v: unknown;
   try {
-    const v = await idbGet<unknown>(KEY);
-    if (!v) return false;
-    current = normalize(v, maskDefault);
-    return true;
+    v = await idbGet<unknown>(KEY);
   } catch {
-    return false;
+    blocked = 'load';
+    return 'failed';
   }
+  if (!v) return 'none';
+  try {
+    current = normalize(v, maskDefault);
+  } catch {
+    blocked = 'load';
+    return 'failed';
+  }
+  knownSavedAt = current.savedAt;
+  dirty = false;
+  return 'loaded';
+}
+
+/** 저장을 예약하지 않고 상태만 놓음(시작할 때) */
+export function setInitial(next: AppState): void {
+  current = next;
 }
 
 export function replaceState(next: AppState): void {
@@ -123,6 +185,9 @@ export async function clearAll(maskDefault = true): Promise<void> {
   if (timer) clearTimeout(timer);
   timer = null;
   current = emptyState(maskDefault);
+  blocked = null;
+  knownSavedAt = null;
+  dirty = false;
   if (!memoryOnly) await pending.then(() => idbDel(KEY));
   savedListeners.forEach((f) => f(null));
 }
@@ -154,6 +219,8 @@ export function importJson(text: string, maskDefault = true): void {
     throw new FormatError('JSON 아님');
   }
   current = normalize(v, maskDefault);
+  // 사용자가 고른 파일로 바꾸는 것이므로 멈춘 저장을 풀고 덮어씀
+  unblockSave();
   scheduleSave();
 }
 
@@ -207,6 +274,7 @@ function fixStudents(v: unknown): Record<string, StudentWork> {
       reviewedDraft: typeof raw.reviewedDraft === 'string' ? raw.reviewedDraft : '',
       instruction: typeof raw.instruction === 'string' ? raw.instruction : '',
       error: typeof raw.error === 'string' ? raw.error : '',
+      ...(typeof raw.prevDraft === 'string' && raw.prevDraft ? { prevDraft: raw.prevDraft } : {}),
     };
   }
   return out;

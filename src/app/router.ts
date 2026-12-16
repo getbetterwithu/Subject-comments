@@ -1,6 +1,6 @@
 /** 공통 레이아웃(위 막대·탭·단계)과 화면 이동. 사용법은 docs/UI.md */
 import type { ScreenId, Tab } from '../types';
-import { state, update, hasSurvey, onSaved, tab } from './store';
+import { state, update, hasSurvey, onSaved, tab, saveBlock } from './store';
 import { html, on, raw, type Safe } from './ui';
 
 export interface Screen {
@@ -70,6 +70,11 @@ export function mountShell(el: HTMLElement): void {
 function drawSaved(at: string | null): void {
   const el = host?.querySelector('#saved');
   if (!el) return;
+  el.classList.toggle('err', !!saveBlock());
+  if (saveBlock()) {
+    el.textContent = '저장 멈춤';
+    return;
+  }
   if (!at) {
     el.textContent = '';
     return;

@@ -54,7 +54,7 @@ describe('화면 틀', () => {
     });
     await saveNow();
     replaceState(emptyState());
-    expect(await loadSaved()).toBe(true);
+    expect(await loadSaved()).toBe('loaded');
     expect(state().works.subj.students['3']?.draft).toBe('초안임.');
     expect(state().savedAt).toBeTruthy();
   });

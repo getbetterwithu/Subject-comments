@@ -1,12 +1,13 @@
 /** 작업 표가 쓰는 계산과 AI 실행(화면과 떨어져 있어 시험하기 쉬움) */
 import type { Work, Tab, StudentWork } from '../types';
 import type { Question, StudentResponse } from '../survey/types';
-import { maskSurvey } from '../survey/mask';
+import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
 import { checkText, byteLimit, type CheckResult, type RecordKind } from '../rules/check';
 import { ai, AiUnavailable, type AiQuestion, type AiStudent } from './ai';
 import { settings } from './settings';
 import { student, update } from './store';
+import { safeError } from './keyStore';
 
 /** 초안 근거로 쓰는 문항(고른 것만. 고른 것이 없으면 전부) */
 export function usedQuestions(w: Work): Question[] {
@@ -89,13 +90,20 @@ export function aiStudents(w: Work): Map<number, AiStudent> {
  * 설문 응답과 같은 규칙(이 반 학생 이름·학번, 「○○이가」「○○쌤」 꼴)으로 가림
  */
 export function toneSamplesForAi(w: Work): string[] {
-  const texts = w.tone.samples.filter((x) => x.trim());
+  return maskTexts(w, w.tone.samples.filter((x) => x.trim())).texts;
+}
+
+/**
+ * 설문 응답이 아닌 글(예전 세특, 선생님이 고친 초안)을 AI에 보낼 꼴로 가림.
+ * 스위치가 꺼져 있으면 그대로. table은 AI 답 속 가린 말을 되돌릴 때 씀.
+ */
+export function maskTexts(w: Work, texts: string[]): { texts: string[]; table: MaskEntry[] } {
   const det = w.survey?.detected;
-  if (!w.mask || !det || !texts.length) return texts;
+  if (!w.mask || !det || !texts.length) return { texts, table: [] };
   const fake = { row: -1, studentId: '', name: '', answers: Object.fromEntries(texts.map((t, i) => [i, t])) };
   const masked = maskSurvey({ ...det, students: [...det.students, fake] }, { identity: true, bodyNames: true });
   const a = masked.students[masked.students.length - 1]?.answers ?? {};
-  return texts.map((t, i) => a[i] ?? t);
+  return { texts: texts.map((t, i) => a[i] ?? t), table: masked.table };
 }
 
 /** 목표 분량이 이보다 적으면 쓸 자리가 없는 것으로 보고 AI를 부르지 않음 */
@@ -174,6 +182,8 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
     } else {
       update(() => {
         const st = student(w, row);
+        // 고쳐 둔 초안이 있었으면 하나 보관(「되돌리기」)
+        if (st.draft.trim() && st.draft !== out.draft) st.prevDraft = st.draft;
         st.draft = out.draft;
         st.comps = out.comps;
         st.picked = out.picked;
@@ -190,7 +200,7 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
     update(() => {
       const st = student(w, row);
       if (!st.draft) st.status = '오류';
-      st.error = (e as Error).message || '실패';
+      st.error = safeError((e as Error).message || '실패');
     });
   } finally {
     setLoading(w, row, false);
@@ -201,10 +211,13 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
 
 async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): Promise<void> {
   const draft = student(w, row).draft;
-  const issues = await ai().review({ kind, questions: aiQuestions(w), student: me, draft });
+  // 선생님이 고친 초안에 이름이 들어 있을 수 있으므로 응답과 같은 규칙으로 가려 보냄
+  const sent = maskTexts(w, [draft]);
+  const issues = await ai().review({ kind, questions: aiQuestions(w), student: me, draft: sent.texts[0] ?? draft });
   update(() => {
     const st = student(w, row);
-    st.review = issues;
+    // 지적한 문구 속 가린 말은 화면에서 원래 말로
+    st.review = issues.map((i) => ({ ...i, quote: unmaskText(i.quote, sent.table) }));
     st.reviewedDraft = draft;
   });
 }
@@ -219,11 +232,23 @@ export async function runReview(kind: Tab, w: Work, row: number): Promise<void> 
     await runReviewInner(kind, w, row, me);
     update(() => void (student(w, row).error = ''));
   } catch (e) {
-    update(() => void (student(w, row).error = (e as Error).message || '실패'));
+    update(() => void (student(w, row).error = safeError((e as Error).message || '실패')));
   } finally {
     setLoading(w, row, false);
     listener(w, row);
   }
+}
+
+/** 「다시 만들기」 직전 초안으로 되돌림(지금 초안과 맞바꿈) */
+export function restoreDraft(w: Work, row: number): void {
+  const st = student(w, row);
+  if (st.prevDraft === undefined || isLoading(w, row)) return;
+  update(() => {
+    const now = st.draft;
+    st.draft = st.prevDraft ?? '';
+    st.prevDraft = now;
+  });
+  listener(w, row);
 }
 
 /** 전체 초안에 들어갈 학생: 아직 초안이 없고 근거 부족이 아닌 학생 */

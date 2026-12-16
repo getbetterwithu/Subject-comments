@@ -104,6 +104,8 @@ export interface StudentWork {
   instruction: string;
   /** 마지막 오류 한 줄 */
   error: string;
+  /** 「다시 만들기」 직전의 초안 하나(「되돌리기」용) */
+  prevDraft?: string;
 }
 
 /** 한 탭(과목 세특 또는 동아리 특기사항)의 작업 전체 */

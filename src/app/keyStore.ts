@@ -5,6 +5,7 @@
 import type { GatewayConfig, KeyStatus } from '../ai';
 import { settings, saveSettings } from './settings';
 import { local, session } from './safeStorage';
+import { redactSecrets } from '../ai/errors';
 
 export type KeyKind = 'anthropic' | 'gemini' | 'gateway';
 
@@ -96,9 +97,14 @@ export function setKeyStatus(id: string, status: KeyStatus, lastError?: string):
   const k = list.find((x) => x.id === id);
   if (!k) return;
   k.status = status;
-  if (lastError) k.lastError = lastError;
+  if (lastError) k.lastError = safeError(lastError);
   else delete k.lastError;
   write(list);
+}
+
+/** 오류 문구를 저장·표시하기 전에: 넣어 둔 키 값이 섞여 있으면 가림 */
+export function safeError(text: string): string {
+  return redactSecrets(text, listKeys().map((k) => k.value));
 }
 
 /** 키 모두 지우기(두 저장소 모두) */

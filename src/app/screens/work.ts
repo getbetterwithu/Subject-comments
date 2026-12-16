@@ -6,7 +6,7 @@ import { work, tab, update, student, exportJson } from '../store';
 import { html, on, raw, aiLoad, download, type Safe } from '../ui';
 import {
   usedQuestions, limitBytes, ruleCheck, fidelityOf, compOrder, isLoading, batchOf, onWorkChange,
-  runDraft, runReview, runBatch, batchTargets, noRoom,
+  runDraft, runReview, runBatch, batchTargets, noRoom, restoreDraft,
 } from '../workLogic';
 import type { CheckIssue } from '../../rules/check';
 
@@ -184,7 +184,7 @@ function drawDetail(w: Work): void {
     h += html`<div class="sec"><div class="label">검수${stale && !busy ? raw('<button type="button" class="btn sm" data-act="review">다시 검수</button>') : ''}</div><div class="checks" id="checks">${checksHtml(w, st, busy)}</div></div>`.s;
     h += html`${st.error ? html`<p class="err">${st.error}</p>` : ''}
       <div class="sec"><input class="memo" id="inst" aria-label="분량·말투 지시" placeholder="예: 300자로, 문장을 더 짧게" value="${st.instruction}">
-      <div class="btns"><button type="button" class="btn" data-act="draft" ${busy || batchRunning ? raw('disabled') : ''}>다시 만들기</button></div></div>`.s;
+      <div class="btns">${st.prevDraft !== undefined ? html`<button type="button" class="btn" data-act="restore" ${busy ? raw('disabled') : ''}>되돌리기</button>` : ''}<button type="button" class="btn" data-act="draft" ${busy || batchRunning ? raw('disabled') : ''}>다시 만들기</button></div></div>`.s;
   }
   el.innerHTML = h;
   el.querySelector('#drb')?.classList.toggle('over', !!st?.draft && ruleCheck(shownTab, w, st.draft).bytes > limitBytes(shownTab, w));
@@ -255,6 +255,10 @@ registerScreen({
     on(el, 'click', '[data-act="draft"]', () => {
       const s = selected(w);
       if (s) void runDraft(kind, w, s.row);
+    });
+    on(el, 'click', '[data-act="restore"]', () => {
+      const s = selected(w);
+      if (s) restoreDraft(w, s.row);
     });
     on(el, 'click', '[data-act="review"]', () => {
       const s = selected(w);

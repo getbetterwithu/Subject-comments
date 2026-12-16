@@ -8,7 +8,7 @@ import './screens/work';
 import './screens/export';
 import './screens/settings';
 import { mountShell } from './router';
-import { loadSaved, saveNow, setMemoryOnly, replaceState, emptyState } from './store';
+import { loadSaved, saveNow, setMemoryOnly, replaceState, setInitial, isDirty, emptyState } from './store';
 import { settings } from './settings';
 import { demoState } from './demo';
 import { installRealAi } from './realAi';
@@ -31,12 +31,16 @@ async function boot(): Promise<void> {
     setMemoryOnly(true);
     replaceState(demoState());
   } else {
-    const had = await loadSaved(settings().maskDefault);
-    if (!had) replaceState(emptyState(settings().maskDefault));
+    const got = await loadSaved(settings().maskDefault);
+    // 읽지 못했으면 자동 저장이 멈춘 채 빈 화면으로 시작(시작 화면이 까닭을 보임)
+    if (got !== 'loaded') setInitial(emptyState(settings().maskDefault));
   }
   installRealAi();
   mountShell(document.getElementById('app')!);
-  window.addEventListener('pagehide', () => void saveNow());
+  // 고친 것이 있을 때만 저장(다른 창의 더 새 작업을 덮지 않게)
+  window.addEventListener('pagehide', () => {
+    if (isDirty()) void saveNow();
+  });
 }
 
 void boot();

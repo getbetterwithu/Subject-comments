@@ -130,3 +130,94 @@ describe('한도 없음', () => {
     expect(state().works.subj.survey?.common).toBe(true);
   });
 });
+
+import { saveNow, loadSaved, saveBlock, isDirty } from '../../src/app/store';
+import { idbSet, idbGet } from '../../src/app/storage';
+import { runReview, restoreDraft, maskTexts } from '../../src/app/workLogic';
+import { addKey, clearKeys, setKeyStatus, listKeys, safeError } from '../../src/app/keyStore';
+import { mockAi } from '../../src/app/mockAi';
+import { vi } from 'vitest';
+
+describe('자동 저장이 남의 작업을 덮지 않게', () => {
+  it('남은 작업을 읽지 못하면 failed를 돌려주고 저장을 멈춘다', async () => {
+    await idbSet('state', { app: 'seteuk-studio', version: 99, works: { precious: true } });
+    expect(await loadSaved()).toBe('failed');
+    expect(saveBlock()).toBe('load');
+    update((w) => void (w.mask = false));
+    await saveNow();
+    expect((await idbGet<{ version: number }>('state'))?.version).toBe(99);
+    show('start');
+    expect($('#screen .err')?.textContent).toContain('읽지 못해');
+    expect($('#saved')?.textContent).toBe('저장 멈춤');
+  });
+  it('남은 작업이 없으면 none, 있으면 loaded', async () => {
+    expect(await loadSaved()).toBe('none');
+    seed();
+    await saveNow();
+    expect(await loadSaved()).toBe('loaded');
+    expect(saveBlock()).toBeNull();
+  });
+  it('다른 창이 더 새로 저장했으면 덮어쓰지 않고 멈춘다', async () => {
+    seed();
+    await saveNow();
+    const mine = (await idbGet<{ savedAt: string }>('state'))!;
+    const newer = { ...mine, savedAt: new Date(Date.now() + 60_000).toISOString(), tab: 'club' };
+    await idbSet('state', newer);
+    update((w) => void (student(w, 0).draft = '이 창의 옛 초안'));
+    await saveNow();
+    expect(saveBlock()).toBe('newer');
+    expect((await idbGet<{ tab: string }>('state'))?.tab).toBe('club');
+    expect(isDirty()).toBe(true);
+  });
+  it('고친 것이 없으면 고친 것 없음으로 남는다(닫을 때 저장하지 않음)', async () => {
+    seed();
+    await saveNow();
+    expect(isDirty()).toBe(false);
+  });
+});
+
+describe('다시 검수·다시 만들기', () => {
+  it('다시 검수는 고친 초안 속 이름을 가려 보낸다', async () => {
+    seed();
+    const w = work();
+    update(() => void (student(w, 0).draft = '가나다 학생이 라마바와 함께 실험을 정리함.'));
+    const spy = vi.spyOn(mockAi, 'review');
+    await runReview('subj', w, 0);
+    const sent = spy.mock.calls[0]![0].draft;
+    spy.mockRestore();
+    expect(sent).not.toContain('가나다');
+    expect(sent).not.toContain('라마바');
+    expect(sent).toContain('실험을 정리함');
+    expect(w.students['0']!.reviewedDraft).toContain('가나다');
+    expect(maskTexts(w, ['가나다']).table.length).toBeGreaterThan(0);
+  });
+  it('다시 만들기는 직전 초안을 보관하고 「되돌리기」로 돌아온다', async () => {
+    seed();
+    const w = work();
+    await runDraft('subj', w, 0);
+    update(() => void (student(w, 0).draft = '선생님이 고친 초안임.'));
+    update(() => void (student(w, 0).instruction = '더 짧게'));
+    await runDraft('subj', w, 0);
+    expect(w.students['0']!.draft).not.toBe('선생님이 고친 초안임.');
+    expect(w.students['0']!.prevDraft).toBe('선생님이 고친 초안임.');
+    show('work');
+    expect($('[data-act="restore"]')?.textContent).toBe('되돌리기');
+    $('[data-act="restore"]')!.click();
+    expect(work().students['0']!.draft).toBe('선생님이 고친 초안임.');
+    expect(($('#dr') as HTMLTextAreaElement).value).toBe('선생님이 고친 초안임.');
+    restoreDraft(w, 0);
+    expect(work().students['0']!.draft).not.toBe('선생님이 고친 초안임.');
+  });
+});
+
+describe('오류 문구', () => {
+  it('저장하기 전에 키 값을 가린다', () => {
+    clearKeys();
+    const secret = 'sk-ant-' + 'x'.repeat(40);
+    const k = addKey({ name: '시험', value: secret, kind: 'anthropic' });
+    expect(safeError(`401 invalid x-api-key ${secret}`)).not.toContain(secret);
+    setKeyStatus(k.id, 'invalid', `bad key ${secret}`);
+    expect(listKeys()[0]!.lastError).not.toContain(secret);
+    clearKeys();
+  });
+});
