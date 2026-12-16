@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
-  AiError, ERROR_TEXT_MAX, KeyRing, classifyGeminiError, createAnthropicProvider, createGeminiProvider, redactSecrets,
+  AiError, ERROR_TEXT_MAX, KeyRing, classifyGeminiError, createAnthropicProvider, createGeminiProvider, redactAiError, redactSecrets,
 } from '../../src/ai';
 import { FAKE_ANT_KEY, anthropicError, mockFetch } from './helpers';
 
@@ -34,6 +34,25 @@ describe('오류 문구의 키 가리기', () => {
     const e = new AiError('bad_request', `x ${FAKE_ANT_KEY}`, { details: [`y ${GW}`], secrets: [GW] });
     expect(e.message).toBe('x …1234');
     expect(e.details).toEqual(['y …EF56']);
+  });
+});
+
+describe('cause에는 원래 오류 객체를 남기지 않음', () => {
+  it('SDK 오류(요청 머리글 포함)를 받아도 cause는 키를 가린 짧은 문자열', async () => {
+    const m = mockFetch([anthropicError(400, 'invalid_request_error', `echo ${GW}`)]);
+    const p = createAnthropicProvider({ apiKey: GW, model: 'claude-haiku-5-5', baseUrl: 'https://gw.example.com', authHeader: 'bearer', fetch: m.fetch });
+    const err = (await p.generateJSON(params).catch((e) => e)) as AiError;
+    expect(typeof err.cause).toBe('string');
+    expect(String(err.cause)).not.toContain(GW);
+    expect([...String(err.cause)].length).toBeLessThanOrEqual(200);
+    const again = redactAiError(err, [GW]);
+    expect(typeof again.cause).toBe('string');
+    // 오류를 통째로 내보내도(속성 전부) 키가 없음
+    const dump = JSON.stringify(again, Object.getOwnPropertyNames(again)) + JSON.stringify(err, Object.getOwnPropertyNames(err));
+    expect(dump).not.toContain(GW);
+    const raw = new Error(`boom ${FAKE_ANT_KEY}`);
+    const wrapped = new AiError('unknown', 'x', { cause: Object.assign(raw, { headers: { authorization: `Bearer ${FAKE_ANT_KEY}` } }) });
+    expect(wrapped.cause).toBe('Error: boom …1234');
   });
 });
 

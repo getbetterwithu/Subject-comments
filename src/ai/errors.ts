@@ -54,6 +54,15 @@ export function redactSecrets(text: string, secrets: readonly (string | undefine
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : out;
 }
 
+/** 원래 오류 → 「이름: 문구」 한 줄(키 가림, 200자). 객체는 남기지 않음 */
+export function summarizeCause(cause: unknown, secrets: readonly (string | undefined | null)[] = []): string {
+  if (typeof cause === 'string') return redactSecrets(cause, secrets, 200);
+  const e = cause as { name?: unknown; message?: unknown } | null;
+  const name = typeof e?.name === 'string' ? e.name : typeof cause;
+  const msg = typeof e?.message === 'string' ? e.message : '';
+  return redactSecrets(msg ? `${name}: ${msg}` : name, secrets, 200);
+}
+
 export class AiError extends Error {
   readonly kind: AiErrorKind;
   readonly status?: number;
@@ -76,7 +85,8 @@ export class AiError extends Error {
     } = {},
   ) {
     // 모든 AiError 문구·세부 내용은 키를 가리고 길이를 자른 뒤 보관
-    super(redactSecrets(message, opts.secrets), opts.cause === undefined ? undefined : { cause: opts.cause });
+    // cause에는 원래 오류 객체(요청 머리글 등)를 붙이지 않고, 키를 가린 짧은 요약 문자열만 남김
+    super(redactSecrets(message, opts.secrets), opts.cause === undefined ? undefined : { cause: summarizeCause(opts.cause, opts.secrets) });
     this.name = 'AiError';
     this.kind = kind;
     this.status = opts.status;
