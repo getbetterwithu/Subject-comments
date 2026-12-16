@@ -135,8 +135,14 @@ registerScreen({
       const value = val(root, 'gkey');
       try {
         if (!val(root, 'gjson')) throw new Error('받은 설정을 붙여 넣어 주세요');
-        const cfg = buildGateway({ json: val(root, 'gjson'), name: '', url: '', auth: 'x-api-key', models: '' });
         if (!value) throw new Error('키를 넣어 주세요');
+        let cfg;
+        try {
+          cfg = buildGateway({ json: val(root, 'gjson'), name: '', url: '', auth: 'x-api-key', models: '' });
+        } catch {
+          // 설정 글의 세부 오류는 선생님이 고칠 수 없으므로 한 줄로만 알림
+          throw new Error('받은 설정을 읽지 못했습니다. 받은 글을 처음부터 끝까지 그대로 붙여 넣어 주세요');
+        }
         addKey({ name: cfg.name, value, kind: 'gateway', gateway: cfg });
       } catch (e) {
         gwErr = (e as Error).message;

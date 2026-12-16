@@ -154,6 +154,10 @@ describe('설정 화면', () => {
     $('[data-act="addGw"]')!.click();
     expect($('.err')?.textContent).toBe('키를 넣어 주세요');
     expect(listKeys()).toEqual([]);
+    type('#gjson', '{"providers":');
+    type('#gkey', GWK);
+    $('[data-act="addGw"]')!.click();
+    expect($('.err')?.textContent).toBe('받은 설정을 읽지 못했습니다. 받은 글을 처음부터 끝까지 그대로 붙여 넣어 주세요');
     type('#gjson', SAMPLE);
     type('#gkey', GWK);
     $('[data-act="addGw"]')!.click();
