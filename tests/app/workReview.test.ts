@@ -1,0 +1,171 @@
+/** 작업 표의 검토 기능: 확인 진행·봤음, 걸러 보기, 순서, 같은 지적 묶음, 겹치는 문장, 쌓인 지시 */
+import { describe, it, expect, beforeEach } from 'vitest';
+import '../../src/app/screens/work';
+import '../../src/app/screens/settings';
+import { mountShell, show } from '../../src/app/router';
+import { replaceState, emptyState, clearAll, update, work, student, exportJson, importJson, state } from '../../src/app/store';
+import { setMock } from '../../src/app/ai';
+import { setMockDelay } from '../../src/app/mockAi';
+import { detectSurvey } from '../../src/survey/detect';
+import { reviewInfo, visible, groups, overlapWords, FILTERS, OVERLAP_NAME, FIX_INSTRUCTION } from '../../src/app/screens/work.logic';
+import type { SheetTable } from '../../src/survey/types';
+
+const A = '엘니뇨로 인한 기후 이상 뉴스를 여러 번 봤는데 원인과 결과를 인과관계에 맞춰 배우니 이해가 쉬웠다';
+const B = '무역풍이 약해지면서 해수 온도가 바뀌고 그것이 다른 나라의 날씨까지 바꾼다는 점이 흥미로웠다';
+const SAME = '기후 변화의 원인과 결과를 차례로 정리하여 발표함.';
+
+function seed(): void {
+  const t: SheetTable = {
+    sheetName: 's',
+    sheetNames: ['s'],
+    headers: ['응답일시', '자신의 학번과 이름을 쓰시오.(*)', '기억에 남는 단원과 이유(*)', '흥미로웠던 개념과 이유(*)'],
+    rows: [
+      ['2026-12-01', '20201 가나다', A, B],
+      ['2026-12-01', '20202 라마바', B, A],
+      ['2026-12-01', '20203 사아자', A, A],
+      ['2026-12-01', '20204 차카타', '없음', '-'],
+    ],
+  };
+  const detected = detectSurvey(t);
+  update((w) => {
+    w.survey = { fileName: 'a.xlsx', table: t, detected, useQuestions: detected.questions.map((q) => q.no), title: '통합과학2', common: false, firstSemester: '' };
+    // 0·1번은 같은 문장이 겹치고, 1번은 문장 끝도 어김, 2번은 깨끗함, 3번은 근거 부족
+    Object.assign(student(w, 0), { draft: `해수 온도 자료를 찾아 표로 정리함. ${SAME}`, status: '초안', review: [], reviewedDraft: `해수 온도 자료를 찾아 표로 정리함. ${SAME}` });
+    Object.assign(student(w, 1), { draft: `${SAME} 무역풍의 변화를 설명했다`, status: '초안', review: [{ stage: 3, quote: '설명했다', message: '응답에 없는 말' }], reviewedDraft: `${SAME} 무역풍의 변화를 설명했다` });
+    Object.assign(student(w, 2), { draft: '엘니뇨 뉴스를 수업 내용과 연결하여 이해함.', status: '초안', review: [], reviewedDraft: '엘니뇨 뉴스를 수업 내용과 연결하여 이해함.' });
+    student(w, 3).status = '근거 부족';
+  });
+}
+const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
+const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
+
+beforeEach(async () => {
+  setMock(true);
+  setMockDelay(0);
+  await clearAll();
+  replaceState(emptyState());
+  seed();
+  document.body.innerHTML = '<div id="app"></div>';
+  mountShell(document.getElementById('app')!);
+  show('work');
+});
+
+describe('검토 계산', () => {
+  it('학생별 확인할 곳: 규칙·검수·겹치는 문장을 함께 셈', () => {
+    const info = reviewInfo('subj', work());
+    expect(info.map((i) => i.todo > 0)).toEqual([true, true, false, false]);
+    expect(info[0]!.kinds).toEqual([OVERLAP_NAME]);
+    expect(info[1]!.kinds).toEqual(['명사형 어미 아님', '응답에 없는 말', OVERLAP_NAME]);
+    expect(info[0]!.overlaps[0]!.ids).toEqual(['0', '1']);
+    expect(info[3]!.thin).toBe(true);
+  });
+  it('걸러 보기 수와 문제 많은 순, 같은 지적 묶음', () => {
+    const info = reviewInfo('subj', work());
+    const n = (id: string): number => info.filter(FILTERS.find((f) => f.id === id)!.test).length;
+    expect([n('all'), n('rv'), n('over'), n('thin'), n('unseen')]).toEqual([4, 2, 0, 1, 4]);
+    expect(visible(info, 'all', 'todo', null).map((i) => i.s.row)).toEqual([1, 0, 3, 2]);
+    expect(visible(info, 'all', 'no', OVERLAP_NAME).map((i) => i.s.row)).toEqual([0, 1]);
+    expect(groups(info)).toEqual([{ name: OVERLAP_NAME, rows: [0, 1] }]);
+    expect(FIX_INSTRUCTION[OVERLAP_NAME]).toBeTruthy();
+  });
+  it('학생이 많을수록 더 긴 구절만 겹침으로 봄', () => {
+    expect([overlapWords(10), overlapWords(28), overlapWords(56)]).toEqual([4, 5, 6]);
+  });
+  it('고친 뒤 낡은 검수는 세지 않음', () => {
+    update((w) => void (student(w, 1).draft = `${SAME} 무역풍의 변화를 설명함.`));
+    expect(reviewInfo('subj', work())[1]!.kinds).toEqual([OVERLAP_NAME]);
+  });
+});
+
+describe('검토 화면', () => {
+  it('확인 진행, 이름 칸 표시, 겹치는 문장 경고', () => {
+    expect($('#prog')?.textContent).toContain('0 / 4');
+    const tiles = $$('#rows [data-row]');
+    expect(tiles.map((t) => t.textContent)).toEqual(['가나다', '라마바', '사아자', '차카타']);
+    expect(tiles.map((t) => t.classList.contains('has'))).toEqual([true, true, false, false]);
+    expect(tiles[3]!.classList.contains('thin')).toBe(true);
+    expect($$('#checks .row')[3]!.textContent).toContain('2명에게 같은 문장');
+    expect($('#pills')?.textContent).toContain('확인 1');
+  });
+  it('「봤음, 다음 학생」: 표시하고 다음으로, 저장본에 남고, 취소할 수 있음', () => {
+    $('[data-act="seen"]')!.click();
+    expect(work().students['0']!.seen).toBe(true);
+    expect(work().selected).toBe(1);
+    expect($('#prog')?.textContent).toContain('1 / 4');
+    expect($$('#rows [data-row]')[0]!.classList.contains('seen')).toBe(true);
+    const text = exportJson();
+    replaceState(emptyState());
+    importJson(text);
+    expect(state().works.subj.students['0']!.seen).toBe(true);
+    show('work');
+    $$('#rows [data-row]')[0]!.click();
+    expect($('[data-act="seen"]')?.textContent).toBe('봤음 취소');
+    $('[data-act="seen"]')!.click();
+    expect(work().students['0']!.seen).toBeUndefined();
+    expect(work().selected).toBe(0);
+  });
+  it('걸러 보면 해당 없는 학생은 흐려지고 이전·다음은 걸러 본 학생 안에서 움직임', () => {
+    $('[data-f="rv"]')!.click();
+    expect($$('#rows .dim').map((t) => t.textContent)).toEqual(['사아자', '차카타']);
+    $('[data-act="next"]')!.click();
+    expect(work().selected).toBe(1);
+    $('[data-act="next"]')!.click();
+    expect(work().selected).toBe(1);
+    document.querySelector('.screen')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    expect(work().selected).toBe(0);
+    $('[data-f="all"]')!.click();
+    $('[data-sort="todo"]')!.click();
+    expect($$('#rows [data-row]').map((t) => t.textContent)).toEqual(['라마바', '가나다', '차카타', '사아자']);
+    $('[data-sort="no"]')!.click();
+  });
+  it('같은 지적 묶음을 고르면 「n명 한 번에 다시 만들기」: 지적에 맞는 지시가 쌓이고 입력칸은 비움', async () => {
+    expect($('[data-act="bulk"]')).toBeNull();
+    $(`[data-g="${OVERLAP_NAME}"]`)!.click();
+    expect($('[data-act="bulk"]')?.textContent).toBe('2명 한 번에 다시 만들기');
+    $('[data-act="bulk"]')!.click();
+    expect($('#batchLoad')?.textContent).toContain('AI가 초안을 다시 쓰고 있어요');
+    for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 0));
+    for (const row of ['0', '1']) {
+      expect(work().students[row]!.instructions).toEqual([FIX_INSTRUCTION[OVERLAP_NAME]]);
+      expect(work().students[row]!.instruction).toBe('');
+    }
+    expect(work().students['2']!.instructions).toEqual([]);
+    expect($('#batchLoad')?.classList.contains('hide')).toBe(true);
+  });
+  it('쌓인 지시는 칩으로 보이고 하나씩 뺄 수 있음', () => {
+    update((w) => void (student(w, 0).instructions = ['더 짧게', '협업 장면을 넣어']));
+    show('work');
+    expect($$('.insts .word').map((x) => x.textContent)).toEqual(['더 짧게', '협업 장면을 넣어']);
+    $('[data-inst="0"]')!.click();
+    expect(work().students['0']!.instructions).toEqual(['협업 장면을 넣어']);
+    expect($$('.insts .word').length).toBe(1);
+  });
+  it('동아리 탭: 동아리명이 없으면 입력칸이 보이고 초안 단추가 꺼짐', () => {
+    const sv = work().survey!;
+    update((_w, s) => {
+      s.tab = 'club';
+      s.works.club.survey = { ...sv, title: '' };
+    });
+    show('work');
+    expect($('#clubName')?.classList.contains('hide')).toBe(false);
+    expect(($('#batchBtn') as HTMLButtonElement).disabled).toBe(true);
+    expect(($('[data-act="draft"]') as HTMLButtonElement).disabled).toBe(true);
+    ($('#clubNameIn') as HTMLInputElement).value = '과학 탐구반';
+    $('[data-act="clubName"]')!.click();
+    expect(work().survey!.title).toBe('과학 탐구반');
+    expect($('#clubName')?.classList.contains('hide')).toBe(true);
+    expect(($('[data-act="draft"]') as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe('틀', () => {
+  it('지난·지금·다음 단계가 구별되고, 폰 폭용 「작업 표 5 / 6」이 있으며, 설정에서도 단계가 꺼져 보이지 않음', () => {
+    const cls = (): string[] => $$('#steps .step').map((b) => (b.classList.contains('cur') ? 'cur' : b.classList.contains('done') ? 'done' : 'next'));
+    expect(cls()).toEqual(['done', 'done', 'done', 'done', 'cur', 'next']);
+    expect($('#mstep')?.textContent).toBe('작업 표5 / 6');
+    show('settings');
+    expect(cls()).toEqual(['done', 'done', 'done', 'done', 'cur', 'next']);
+    expect($('#steps .step.on')).toBeNull();
+    expect($('#setBtn')?.classList.contains('on')).toBe(true);
+  });
+});

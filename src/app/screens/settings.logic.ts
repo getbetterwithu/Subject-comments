@@ -2,7 +2,7 @@
 import { detectProvider, parseProviderConfig, type GatewayConfig } from '../../ai';
 import type { KeyEntry, KeyKind } from '../keyStore';
 
-export const KIND_LABEL: Record<KeyKind, string> = { anthropic: 'Claude', gemini: 'Gemini', gateway: '직접 설정' };
+export const KIND_LABEL: Record<KeyKind, string> = { anthropic: 'Claude', gemini: 'Gemini', gateway: '공유받은 키' };
 
 export const kindName = (k: Pick<KeyEntry, 'kind' | 'gateway'>): string =>
   k.kind === 'gateway' ? (k.gateway?.name ?? KIND_LABEL.gateway) : KIND_LABEL[k.kind];
@@ -19,7 +19,7 @@ export function guessKey(value: string): KeyGuess {
   const d = detectProvider(value);
   if (d.provider === 'anthropic' || d.provider === 'gemini') return { kind: d.provider, label: KIND_LABEL[d.provider] };
   if (d.provider === 'openai') return { kind: 'openai', label: 'GPT 키는 아직 쓸 수 없습니다' };
-  return { kind: 'unknown', label: '직접 설정' };
+  return { kind: 'unknown', label: KIND_LABEL.gateway };
 }
 
 /** 쉼표·줄바꿈으로 나눈 목록 */

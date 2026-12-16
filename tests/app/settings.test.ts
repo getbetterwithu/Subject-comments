@@ -52,7 +52,7 @@ describe('설정 계산', () => {
     expect(guessKey(ANT)).toEqual({ kind: 'anthropic', label: 'Claude' });
     expect(guessKey(GEM)).toEqual({ kind: 'gemini', label: 'Gemini' });
     expect(guessKey('sk-proj-x').kind).toBe('openai');
-    expect(guessKey(GWK)).toEqual({ kind: 'unknown', label: '직접 설정' });
+    expect(guessKey(GWK)).toEqual({ kind: 'unknown', label: '공유받은 키' });
     expect(guessKey('  ').kind).toBe('empty');
   });
   it('게이트웨이: JSON 또는 칸 입력', () => {
@@ -90,7 +90,6 @@ describe('설정 화면', () => {
     const err = vi.spyOn(console, 'error');
     type('#kvalue', ANT);
     expect($('[data-role="kind"]')?.textContent).toBe('Claude');
-    type('#kname', '내 키');
     $('[data-act="add"]')!.click();
     type('#kvalue', GEM);
     expect($('[data-role="kind"]')?.textContent).toBe('Gemini');
@@ -99,11 +98,16 @@ describe('설정 화면', () => {
     expect(listKeys().map((k) => k.kind)).toEqual(['anthropic', 'gemini']);
     const rows = $$('.keyrow');
     expect(rows.length).toBe(2);
-    expect(rows[0]!.textContent).toContain('내 키');
-    expect(rows[0]!.textContent).toContain('…AB12');
-    expect(rows[0]!.textContent).toContain('Claude');
-    expect(rows[0]!.textContent).toContain('정상');
-    expect(rows[1]!.textContent).toContain('…CD34');
+    expect(rows[0]!.textContent).toContain('Claude 키');
+    expect(rows[0]!.textContent).toContain('끝자리 AB12');
+    expect(rows[0]!.textContent).toContain('연결됨');
+    expect(rows[0]!.textContent).toContain('먼저 씀');
+    expect(rows[1]!.textContent).toContain('Gemini 키');
+    expect(rows[1]!.textContent).toContain('끝자리 CD34');
+    expect(rows[1]!.textContent).not.toContain('먼저 씀');
+    // 모델 이름·모델 칸은 화면 어디에도 없음
+    expect(document.body.textContent).not.toMatch(/claude-|gemini-|모델/i);
+    expect($('#mwrite') ?? $('#mlight') ?? $('#gwrite') ?? $('#glight') ?? $('#kname')).toBeNull();
 
     // 화면(입력칸 값 포함), 작업 JSON, 설정, 콘솔에 키 값이 없음
     const inputs = $$('input, textarea').map((x) => (x as HTMLInputElement).value).join('|');
@@ -121,13 +125,14 @@ describe('설정 화면', () => {
     expect(sessionStorage.getItem('seteuk.keys')).toContain('AB12');
   });
 
-  it('판별 안 되는 키는 「직접 설정」을 열고, 설정 JSON으로 게이트웨이를 추가하면 새로 고침 단추', () => {
+  it('판별 안 되는 키는 공유받은 키 묶음을 열고, 받은 설정으로 추가하면 새로 고침 단추', () => {
+    expect($('#gw summary')?.textContent).toBe('공유받은 키가 있으면 입력해주세요. 재공유는 금지');
     expect(($('#gw') as HTMLDetailsElement).open).toBe(false);
     type('#kvalue', GWK);
-    expect($('[data-role="kind"]')?.textContent).toBe('직접 설정');
+    expect($('[data-role="kind"]')?.textContent).toBe('공유받은 키');
     expect(($('#gw') as HTMLDetailsElement).open).toBe(true);
     $('[data-act="add"]')!.click();
-    expect($('.err')?.textContent).toContain('직접 설정');
+    expect($('.err')?.textContent).toContain('공유받은 키');
     expect(listKeys()).toEqual([]);
 
     type('#gjson', SAMPLE);
@@ -141,30 +146,33 @@ describe('설정 화면', () => {
     expect(document.body.innerHTML).not.toContain(GWK);
   });
 
-  it('칸 입력 게이트웨이: 오류는 한국어로, 키 없으면 추가 안 됨', () => {
+  it('공유받은 키: 받은 설정이나 키가 없으면 한국어로 알리고 추가하지 않음', () => {
     ($('#gw') as HTMLDetailsElement).open = true;
-    type('#gname', 'GW');
-    type('#gurl', 'https://gw.example.com');
-    type('#gmodels', 'claude-haiku-5-5');
+    $('[data-act="addGw"]')!.click();
+    expect($('.err')?.textContent).toBe('받은 설정을 붙여 넣어 주세요');
+    type('#gjson', SAMPLE);
     $('[data-act="addGw"]')!.click();
     expect($('.err')?.textContent).toBe('키를 넣어 주세요');
+    expect(listKeys()).toEqual([]);
+    type('#gjson', SAMPLE);
     type('#gkey', GWK);
     $('[data-act="addGw"]')!.click();
-    expect(listKeys()[0]?.gateway).toMatchObject({ name: 'GW', authHeader: 'x-api-key', models: ['claude-haiku-5-5'] });
+    expect(listKeys()[0]?.gateway).toMatchObject({ name: 'BAZE Claude', authHeader: 'bearer' });
   });
 
-  it('순서 바꾸기·지우기·시험', async () => {
+  it('먼저 쓰기·지우기·연결 확인', async () => {
     for (const v of [ANT, GEM]) {
       type('#kvalue', v);
       $('[data-act="add"]')!.click();
     }
     const [a, b] = listKeys();
-    $(`[data-act="down"][data-id="${a!.id}"]`)!.click();
+    expect($(`[data-act="first"][data-id="${a!.id}"]`)).toBeNull();
+    $(`[data-act="first"][data-id="${b!.id}"]`)!.click();
     expect(listKeys().map((k) => k.id)).toEqual([b!.id, a!.id]);
-    expect(($(`[data-act="up"][data-id="${b!.id}"]`) as HTMLButtonElement).disabled).toBe(true);
+    expect($(`[data-key="${b!.id}"]`)?.textContent).toContain('먼저 씀');
 
     $(`[data-act="test"][data-id="${a!.id}"]`)!.click();
-    expect($(`[data-act="test"][data-id="${a!.id}"]`)?.textContent).toBe('시험 중');
+    expect($(`[data-act="test"][data-id="${a!.id}"]`)?.textContent).toBe('확인 중');
     await flush();
     expect(testKeyMock).toHaveBeenCalledTimes(1);
     expect($(`[data-key="${a!.id}"]`)?.textContent).toContain('정상 · claude-haiku-5-5');
@@ -181,6 +189,7 @@ describe('설정 화면', () => {
     expect(localStorage.getItem('seteuk.keys')).toContain('AB12');
     expect(sessionStorage.getItem('seteuk.keys')).toBeNull();
     expect($('[data-act="remember"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect($('.state')?.textContent).toBe('다음에 열어도 남음');
 
     $('[data-act="clearKeys"]')!.click();
     expect(listKeys().length).toBe(1);
@@ -188,22 +197,19 @@ describe('설정 화면', () => {
     expect(listKeys().length).toBe(0);
   });
 
-  it('모델·분량·제외 기본값·금지어 저장, 작업 모두 지우기는 두 번', async () => {
-    const sel = $('#mlight') as HTMLSelectElement;
-    expect([...sel.options].map((o) => o.value)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
-    sel.value = 'claude-haiku-5-5';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(settings().modelLight).toBe('claude-haiku-5-5');
-    const g = $('#gwrite') as HTMLInputElement;
-    g.value = ' gemini-test ';
-    g.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(settings().geminiWrite).toBe('gemini-test');
+  it('가리기 기본값·쓰면 안 되는 말 저장, 작업 모두 지우기는 두 번', async () => {
     expect($('#target')).toBeNull();
-    const sc = $('#schools') as HTMLInputElement;
-    sc.value = '한빛고, 한빛고등학교';
-    sc.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(settings().schoolNames).toEqual(['한빛고', '한빛고등학교']);
+    expect($('.state')?.textContent).toBe('창을 닫으면 지워짐');
+    type('#wvalue', '한빛고, 한빛고등학교');
+    $('[data-act="addWord"]')!.click();
+    type('#wvalue', '한빛제, 한빛고');
+    $('[data-act="addWord"]')!.click();
+    expect(settings().schoolNames).toEqual(['한빛고', '한빛고등학교', '한빛제']);
+    expect($$('.word').map((x) => x.textContent)).toEqual(['한빛고', '한빛고등학교', '한빛제']);
+    $('[data-word="한빛고등학교"]')!.click();
+    expect(settings().schoolNames).toEqual(['한빛고', '한빛제']);
     const before = settings().maskDefault;
+    expect($('.well')?.textContent).toContain(before ? '학생 A' : '홍길동');
     $('[data-act="maskDefault"]')!.click();
     expect(settings().maskDefault).toBe(!before);
 

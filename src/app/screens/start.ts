@@ -6,6 +6,11 @@ import { state, update, importJson, exportJson, emptyWork, tab, hasDrafts, saveB
 import { settings } from '../settings';
 import { listKeys } from '../keyStore';
 import { isMock } from '../ai';
+import { driveAvailable } from '../../drive';
+import { continueFromDrive } from '../driveFlow';
+
+/** 드라이브에서 이어 하기의 결과 한 줄 */
+let driveErr = '';
 
 const TAB_NAME: Record<Tab, string> = { subj: '과목 세특', club: '동아리 특기사항' };
 
@@ -14,7 +19,7 @@ function savedRow(t: Tab): Safe | '' {
   if (!w.survey) return '';
   const n = w.survey.detected.students.length;
   const drafts = Object.values(w.students).filter((s) => s.draft).length;
-  return html`<div class="rowline"><div><b class="resume-t">${w.survey.title || w.survey.fileName}</b><span class="dim resume-m">${TAB_NAME[t]} · ${n}명 · 초안 ${drafts}</span></div>
+  return html`<div class="line"><div class="grow"><b class="resume-t">${w.survey.title || w.survey.fileName}</b><span class="dim resume-m num">${TAB_NAME[t]} · ${n}명 · 초안 ${drafts}</span></div>
     <button type="button" class="btn primary" data-act="resume" data-t="${t}">이어 하기</button></div>`;
 }
 
@@ -28,14 +33,18 @@ registerScreen({
     root.innerHTML = html`<div class="narrow">
       <h2 class="h2">${TAB_NAME[tab()]}</h2>
       ${block === 'load' ? html`<p class="err">이 브라우저에 남은 작업을 읽지 못해 자동 저장을 멈췄습니다</p>` : ''}
-      ${block === 'newer' ? html`<div class="rowline"><span class="err">다른 창에서 더 새로 저장해 자동 저장을 멈췄습니다</span><button type="button" class="btn sm primary" data-act="reload">새로 고침</button></div>` : ''}
-      ${savedRow('subj')}${savedRow('club')}
+      ${block === 'newer' ? html`<div class="rowline"><span class="err">다른 창에서 더 새로 저장해 자동 저장을 멈췄습니다</span><button type="button" class="btn primary" data-act="reload">새로 고침</button></div>` : ''}
+      ${state().works.subj.survey || state().works.club.survey ? html`<div class="set-panel">${savedRow('subj')}${savedRow('club')}</div>` : ''}
       <div class="btns start-btns">
-        ${noKey ? html`<button type="button" class="btn" data-act="keys">API 키 넣기</button>` : ''}
-        ${hasDrafts() ? html`<button type="button" class="btn" data-act="save">작업 저장 (JSON)</button>` : ''}
-        <button type="button" class="btn" data-act="load">작업 불러오기</button>
         <button type="button" class="btn ${has ? '' : 'primary'}" data-act="new">새 작업</button>
+        <button type="button" class="btn" data-act="load">작업 불러오기</button>
+        ${hasDrafts() ? html`<button type="button" class="btn" data-act="save">파일로 저장</button>` : ''}
+        ${noKey ? html`<button type="button" class="btn" data-act="keys">API 키 넣기</button>` : ''}
       </div>
+      ${driveAvailable()
+        ? html`<div class="drive-go"><input class="input" id="driveUrl" inputmode="url" aria-label="드라이브 스프레드시트 주소" placeholder="드라이브 스프레드시트 주소" autocomplete="off"><button type="button" class="btn" data-act="driveLoad">드라이브에서 이어 하기</button></div>
+            ${driveErr ? html`<p class="err" style="margin-top:8px">${driveErr}</p>` : ''}`
+        : ''}
     </div>`.s;
 
     on(root, 'click', '[data-act="resume"]', (b) => {
@@ -56,6 +65,25 @@ registerScreen({
       show('upload');
     });
     on(root, 'click', '[data-act="reload"]', () => location.reload());
+    on(root, 'click', '[data-act="driveLoad"]', (b) => {
+      const address = (root.querySelector('#driveUrl') as HTMLInputElement).value.trim();
+      if (!address) return void (root.querySelector('#driveUrl') as HTMLInputElement).focus();
+      // 지금 작업에 초안이 있으면 한 번 더 눌러야 바꿈
+      if (hasDrafts() && !pressTwice(b, '지금 작업 바꾸기')) return;
+      driveErr = '';
+      (b as HTMLButtonElement).disabled = true;
+      void continueFromDrive(address).then(
+        () => {
+          update((_w, s) => void (s.screen = 'start'));
+          if (state().works[tab()].survey) show('work');
+          else refresh();
+        },
+        (e: Error) => {
+          driveErr = e.message || '드라이브에서 불러오지 못했습니다';
+          refresh();
+        },
+      );
+    });
     on(root, 'click', '[data-act="save"]', () => download('세특_작업.json', new Blob([exportJson()], { type: 'application/json' })));
     on(root, 'click', '[data-act="load"]', (b) => {
       // 지금 작업에 초안이 있으면 한 번 더 눌러야 바꿈

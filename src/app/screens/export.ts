@@ -15,16 +15,16 @@ registerScreen({
     const w = work();
     const sum = summarize(t, w);
     const stat = (label: string, n: number, warn = false) =>
-      html`<div class="stat"><div class="label">${label}</div><div class="${warn && n ? 'stat-warn' : 'stat-acc'}" style="font-size:33px;font-weight:800">${fmt(n)}</div></div>`;
+      html`<div class="stat"><div class="label">${label}</div><div class="v ${warn && n ? 'warn' : ''}">${fmt(n)}</div></div>`;
     const list = sum.flagged.map(
       (f) => html`<div class="rowline">
-        <span><b>${f.studentId}</b> ${f.name}</span>
-        <span class="chips">${f.over ? html`<span class="chip warn">${fmt(f.bytes)} / ${fmt(f.limit)}바이트</span>` : ''}${f.issues ? html`<span class="chip">검수 ${f.issues}</span>` : ''}</span>
-        <button type="button" class="btn sm" data-go-row="${f.row}">작업 표</button>
+        <span><span class="em-stu">${f.name || f.studentId}</span>${f.name ? html` <span class="dim num">${f.studentId}</span>` : ''}</span>
+        <span class="chips">${f.over ? html`<span class="chip warn">${fmt(f.bytes)} / ${fmt(f.limit)}바이트</span>` : ''}${f.issues ? html`<span class="chip warn">확인 ${f.issues}</span>` : ''}</span>
+        <button type="button" class="btn" data-go-row="${f.row}">작업 표에서 보기</button>
       </div>`,
     );
     root.innerHTML = html`<h2 class="h2">내보내기</h2>
-      <div class="grid2 half" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+      <div class="stats">
         ${stat('받을 학생', sum.exported)}
         ${stat('근거 부족', sum.notEnough, true)}
         ${stat('초안 없음', sum.noDraft, true)}
@@ -32,7 +32,7 @@ registerScreen({
         ${stat('이름 빈 학생', sum.noName, true)}
         ${stat('바이트 초과', sum.over, true)}
       </div>
-      ${sum.flagged.length ? html`<div class="card"><div class="label">다시 볼 학생<span class="opt-tag">${fmt(sum.flagged.length)}명</span></div>${list}</div>` : ''}
+      ${sum.flagged.length ? html`<div class="card"><div class="label"><span>다시 볼 학생</span><span class="opt-tag">${fmt(sum.flagged.length)}명</span></div>${list}</div>` : ''}
       <div class="btns">
         <button type="button" class="btn primary" data-act="xlsx" ${sum.exported ? '' : 'disabled'}>엑셀로 받기</button>
       </div>`.s;

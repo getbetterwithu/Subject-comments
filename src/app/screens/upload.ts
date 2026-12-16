@@ -80,14 +80,21 @@ function limitChip(sv: SurveySlice, t: Tab): Safe {
     : html`<span class="chip line">공통과목 1·2 합산 1,500바이트</span>`;
 }
 
-function roleSelect(sv: SurveySlice, col: number, title: string, cur: RoleChoice | null): Safe {
-  const opts = ROLE_CHOICES.map((r) => html`<option value="${r}" ${r === cur ? raw('selected') : ''}>${ROLE_LABEL[r]}</option>`);
-  const unset = cur === null ? html`<option value="" selected disabled>확인 필요</option>` : '';
-  return html`<select class="select" data-col="${col}" aria-label="${title} 역할">${unset}${opts}</select>`;
+/** 초안이 있을 때 고른 역할: 한 번 더 눌러야 바뀜(초안이 옛 칸 역할로 만들어졌으므로) */
+const pendingRole: Record<Tab, { col: number; choice: RoleChoice } | null> = { subj: null, club: null };
+
+function roleSelect(sv: SurveySlice, col: number, title: string, cur: RoleChoice | null, wait: RoleChoice | null): Safe {
+  const shown = wait ?? cur;
+  const opts = ROLE_CHOICES.map((r) => html`<option value="${r}" ${r === shown ? raw('selected') : ''}>${ROLE_LABEL[r]}</option>`);
+  const unset = shown === null ? html`<option value="" selected disabled>확인 필요</option>` : '';
+  return html`<select class="select" data-col="${col}" aria-label="${title} 역할">${unset}${opts}</select>${
+    wait ? html` <button type="button" class="btn" data-act="applyRole">초안 두고 역할 바꾸기</button>` : ''
+  }`;
 }
 
 /** 칸 역할 표: 칸마다 번호·제목·평균 길이·역할. 확인할 칸과 AI가 정한 칸을 표시 */
-function roleTable(sv: SurveySlice): Safe {
+function roleTable(sv: SurveySlice, t: Tab): Safe {
+  const pend = pendingRole[t];
   const { detected, table } = sv;
   const rows = detected.columns.map((c) => {
     const cur = roleChoiceOf(c, sv);
@@ -104,7 +111,7 @@ function roleTable(sv: SurveySlice): Safe {
       needsCheck(c) ? html` <span class="chip warn">확인 필요</span>` : '',
       c.source === 'ai' ? html` <span class="chip line">AI 판단</span>` : '',
     ];
-    return html`<tr class="${cur === 'exclude' ? 'off' : ''}" data-row-col="${c.col}"><td class="qn">${c.no ?? '—'}</td><td>${c.title || '(제목 없음)'}${marks}</td>${lenCell}<td>${roleSelect(sv, c.col, c.title, cur)}</td></tr>`;
+    return html`<tr class="${cur === 'exclude' ? 'off' : ''}" data-row-col="${c.col}"><td class="qn">${c.no ?? '—'}</td><td>${c.title || '(제목 없음)'}${marks}</td>${lenCell}<td>${roleSelect(sv, c.col, c.title, cur, pend?.col === c.col ? pend.choice : null)}</td></tr>`;
   });
   return html`<div class="qwrap"><table class="qtable"><tr><th>번호</th><th>칸</th><th>평균 길이</th><th>역할</th></tr>${rows}</table></div>`;
 }
@@ -124,15 +131,15 @@ function loadedView(sv: SurveySlice, t: Tab, mask: boolean): Safe {
           ? html`<button type="button" class="toggle ${sv.common ? 'on' : ''}" data-act="common" aria-pressed="${sv.common}"><span class="sw"></span>공통과목</button>`
           : ''}
         ${limitChip(sv, t)}
-${hasDrafts(t) ? html`<button type="button" class="btn sm" data-act="backup">작업 저장 (JSON)</button>` : ''}<button type="button" class="btn sm" data-act="other">다른 파일</button>
+${hasDrafts(t) ? html`<button type="button" class="btn sm" data-act="backup">파일로 저장</button>` : ''}<button type="button" class="btn sm" data-act="other">다른 파일</button>
       </div>
     </div>
     ${t === 'subj' && sv.common
       ? html`<div class="card"><div class="label">1학기 세특<span class="opt-tag">선택 · ${niceBytes(sv.firstSemester).toLocaleString('ko-KR')}바이트</span></div><textarea class="big" data-act="first" aria-label="1학기 세특">${sv.firstSemester}</textarea></div>`
       : ''}
-    ${roleTable(sv)}
+    ${roleTable(sv, t)}
     <div class="btns" style="justify-content:space-between;align-items:center">
-      <button type="button" class="toggle ${mask ? 'on' : ''}" data-act="mask" aria-pressed="${mask}"><span class="sw"></span>AI 전송 시 학번·이름 제외</button>
+      <button type="button" class="toggle ${mask ? 'on' : ''}" data-act="mask" aria-pressed="${mask}"><span class="sw"></span>AI에 보낼 때 학번·이름 가리기</button>
       <button type="button" class="btn primary" data-act="next" ${used ? '' : raw('disabled')}>다음</button>
     </div>`;
 }
@@ -159,6 +166,12 @@ registerScreen({
     on(root, 'click', '[data-act]', (el) => {
       const act = el.dataset.act;
       if (act === 'pick') void choose();
+      else if (act === 'applyRole') {
+        const p = pendingRole[t];
+        pendingRole[t] = null;
+        if (p) update((x) => void (x.survey && (x.survey = changeRole(x.survey, p.col, p.choice))));
+        refresh();
+      }
       else if (act === 'backup') download('세특_작업.json', new Blob([exportJson()], { type: 'application/json' }));
       else if (act === 'other') {
         // 초안이 있으면 한 번 더 눌러야 다른 파일로 바꿈(월드컵·표현 월드컵·초안이 지워지므로)
@@ -187,6 +200,12 @@ registerScreen({
       const col = Number(el.dataset.col);
       const choice = (el as HTMLSelectElement).value as RoleChoice;
       if (!ROLE_CHOICES.includes(choice)) return;
+      if (hasDrafts(t)) {
+        pendingRole[t] = { col, choice };
+        refresh();
+        return;
+      }
+      pendingRole[t] = null;
       update((x) => void (x.survey && (x.survey = changeRole(x.survey, col, choice))));
       refresh();
     });

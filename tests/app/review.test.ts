@@ -66,7 +66,7 @@ describe('지금 작업을 덮어쓰기 전에', () => {
     update((w) => void (student(w, 0).draft = '초안임.'));
     expect(hasDrafts()).toBe(true);
     show('start');
-    expect($('[data-act="save"]')?.textContent).toBe('작업 저장 (JSON)');
+    expect($('[data-act="save"]')?.textContent).toBe('파일로 저장');
     const b = $('[data-act="load"]')!;
     b.click();
     expect(b.textContent).toBe('지금 작업 바꾸기');
@@ -90,7 +90,7 @@ describe('지금 작업을 덮어쓰기 전에', () => {
     seed();
     update((w) => void (student(w, 0).draft = '초안임.'));
     show('upload');
-    expect($('[data-act="backup"]')?.textContent).toBe('작업 저장 (JSON)');
+    expect($('[data-act="backup"]')?.textContent).toBe('파일로 저장');
     const b = $('[data-act="other"]')!;
     b.click();
     expect(b.textContent).toBe('초안 지우고 다른 파일');

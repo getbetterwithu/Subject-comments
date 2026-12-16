@@ -119,7 +119,7 @@ function doneView(cands: Competency[], order: number[]): Safe {
       </div>
       <div>
         <div class="card soft"><div class="label">적용 예</div>${applyExamples(cands, order)}</div>
-        <div class="btns"><button type="button" class="btn" data-act="reset">다시 하기</button><button type="button" class="btn primary" data-act="save">이 순서로 정하기</button></div>
+        <div class="btns"><button type="button" class="btn" data-act="reset">처음부터</button><button type="button" class="btn primary" data-act="save">이 순서로 정하기</button></div>
       </div>
     </div>`;
 }
