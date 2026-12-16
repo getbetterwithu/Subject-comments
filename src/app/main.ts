@@ -12,6 +12,7 @@ import { loadSaved, saveNow, setMemoryOnly, replaceState, setInitial, isDirty, e
 import { settings } from './settings';
 import { demoState } from './demo';
 import { installRealAi } from './realAi';
+import { handleOAuthRedirect } from '../drive';
 
 /** 접속처를 제한하는 정책이 걸려 있는지(index.html 맨 앞 스크립트가 넣음) */
 function hasConnectPolicy(): boolean {
@@ -21,6 +22,8 @@ function hasConnectPolicy(): boolean {
 }
 
 async function boot(): Promise<void> {
+  // 구글 로그인 팝업으로 돌아온 창이면 토큰만 넘기고 닫음(앱을 그리지 않음)
+  if (handleOAuthRedirect()) return;
   // 접속 제한이 없으면 키가 새는 길을 막지 못하므로 시작하지 않음(개발 서버는 예외)
   if (!import.meta.env.DEV && !hasConnectPolicy()) {
     document.getElementById('app')!.textContent = '접속 제한을 걸지 못해 시작하지 않습니다';
