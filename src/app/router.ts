@@ -1,7 +1,7 @@
 /** 공통 레이아웃(위 막대·탭·단계)과 화면 이동. 사용법은 docs/UI.md */
 import type { ScreenId, Tab } from '../types';
 import { state, update, hasSurvey, onSaved, tab, saveBlock } from './store';
-import { html, on, raw, type Safe } from './ui';
+import { html, on, raw, ICON, type Safe } from './ui';
 
 export interface Screen {
   id: ScreenId;
@@ -27,9 +27,9 @@ export const STEPS: { id: ScreenId; label: string }[] = [
   { id: 'export', label: '내보내기' },
 ];
 
-/** 이 탭에서 쓰는 단계. 표현 월드컵은 과목 세특에만(와이어프레임 그대로) */
-export function stepsFor(t: Tab = tab()): { id: ScreenId; label: string }[] {
-  return t === 'club' ? STEPS.filter((s) => s.id !== 'expr') : STEPS;
+/** 이 탭에서 쓰는 단계. 과목 세특과 동아리 특기사항이 같은 단계를 거침 */
+export function stepsFor(_t: Tab = tab()): { id: ScreenId; label: string }[] {
+  return STEPS;
 }
 
 /** 설문을 올리기 전에는 시작·설정·설문 올리기만 */
@@ -47,19 +47,22 @@ export function nextStep(from: ScreenId = state().screen): ScreenId | null {
 }
 
 let host: HTMLElement | null = null;
+/** 마지막으로 있던 단계 화면(설정·시작 화면에서 단계 표시에 씀) */
+let lastStep: ScreenId | null = null;
 
 /** 앱 틀을 한 번 만듦(main.ts가 부름) */
 export function mountShell(el: HTMLElement): void {
   host = el;
-  el.innerHTML = html`<div class="wrap"><div class="app">
-    <div class="appbar">
-      <button type="button" class="brand" data-go="start">세특 작업실</button>
-      <div class="tabs" id="tabs"></div>
-      <div class="bar-right"><span class="saved" id="saved"></span><button type="button" class="btn sm" data-go="settings">설정</button></div>
-    </div>
-    <nav class="steps" id="steps"></nav>
-    <div id="screen"></div>
-  </div></div>`.s;
+  el.innerHTML = html`<div class="app">
+    <aside class="side">
+      <button type="button" class="brand" data-go="start">${raw(ICON.mark)}세특 작업실</button>
+      <div class="side-foot"><span class="saved" id="saved"></span><button type="button" class="btn" id="setBtn" data-go="settings">설정</button></div>
+      <div class="tabs" id="tabs" role="group" aria-label="기록 종류"></div>
+      <nav class="steps" id="steps" aria-label="단계"></nav>
+      <div class="mstep" id="mstep"></div>
+    </aside>
+    <div class="sheet"><div id="screen"></div></div>
+  </div>`.s;
   on(el, 'click', '[data-go]', (b) => show(b.dataset.go as ScreenId));
   on(el, 'click', '[data-tab]', (b) => setTab(b.dataset.tab as Tab));
   onSaved(drawSaved);
@@ -81,7 +84,7 @@ function drawSaved(at: string | null): void {
   }
   const d = new Date(at);
   const p = (n: number): string => String(n).padStart(2, '0');
-  el.textContent = `저장 ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  el.textContent = `저장됨 ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 function drawChrome(): void {
@@ -95,17 +98,26 @@ function drawChrome(): void {
     .map(([t, label]) => html`<button type="button" data-tab="${t}" class="${s.tab === t ? 'on' : ''}">${label}</button>`.s)
     .join('');
   const list = stepsFor();
-  const idx = list.findIndex((x) => x.id === s.screen);
+  const here = list.findIndex((x) => x.id === s.screen);
+  if (here >= 0) lastStep = s.screen;
+  // 설정·시작 화면에서는 마지막으로 있던 단계를 「지금」으로 보임(전부 꺼진 것처럼 보이지 않게)
+  const idx = here >= 0 ? here : list.findIndex((x) => x.id === lastStep && canOpen(x.id));
   const steps = host.querySelector('#steps') as HTMLElement;
-  steps.classList.toggle('hide', s.screen === 'start');
   steps.innerHTML = list
     .map((x, i): Safe => {
       const open = canOpen(x.id);
-      const cls = [x.id === s.screen ? 'on' : '', idx >= 0 && i < idx ? 'done' : '', open ? '' : 'lock'].join(' ');
-      return html`<button type="button" data-go="${x.id}" class="${cls}" ${open ? '' : raw('disabled')}><b>${i + 1}</b>${x.label}</button>`;
+      const cls = ['step', i === here ? 'on' : '', i === idx ? 'cur' : '', idx >= 0 && i < idx ? 'done' : '', open ? '' : 'lock'].filter(Boolean).join(' ');
+      return html`<button type="button" data-go="${x.id}" class="${cls}" ${i === idx ? raw('aria-current="step"') : ''} ${open ? '' : raw('disabled')}><span class="n">${idx >= 0 && i < idx ? raw(ICON.check) : i + 1}</span><span class="l">${x.label}</span></button>`;
     })
     .map((x) => x.s)
     .join('');
+  // 폰 폭: 지금 단계 이름과 「5 / 6」
+  const m = host.querySelector('#mstep') as HTMLElement;
+  m.innerHTML =
+    idx >= 0
+      ? html`<div class="mstep-t"><span>${list[idx]!.label}</span><span class="of">${idx + 1} / ${list.length}</span></div><div class="mbar">${list.map((_, i) => html`<i class="${i < idx ? 'done' : i === idx ? 'cur' : ''}"></i>`)}</div>`.s
+      : '';
+  host.querySelector('#setBtn')?.classList.toggle('on', s.screen === 'settings');
 }
 
 /** 화면 이동. 열 수 없는 화면이면 설문 올리기로 */

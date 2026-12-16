@@ -37,13 +37,13 @@ describe('화면 틀', () => {
     expect(locked.length).toBe(5);
   });
 
-  it('설문을 올리면 열리고, 동아리 탭에는 표현 월드컵이 없다', () => {
+  it('설문을 올리면 열리고, 동아리 탭에도 표현 월드컵이 있다', () => {
     update((w) => void (w.survey = fakeSurvey()));
     show('work');
     expect(state().screen).toBe('work');
     expect(document.querySelector('#screen .work')).toBeTruthy();
     setTab('club');
-    expect(stepsFor().map((s) => s.id)).not.toContain('expr');
+    expect(stepsFor().map((s) => s.id)).toContain('expr');
     expect(state().screen).toBe('upload');
   });
 

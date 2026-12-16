@@ -212,7 +212,7 @@ describe('말투 화면', () => {
     expect(state().screen).toBe('expr');
   });
 
-  it('건너뛰기: 동아리 탭은 작업 표로, 지침 비움', async () => {
+  it('건너뛰기: 동아리 탭도 표현 월드컵으로, 지침 비움', async () => {
     await setup('club');
     update((w) => {
       w.styleGuide = '예전 지침';
@@ -221,7 +221,7 @@ describe('말투 화면', () => {
     $('[data-act="skip"]')!.click();
     expect(work().tone.used).toBe(false);
     expect(work().styleGuide).toBe('');
-    expect(state().screen).toBe('work');
+    expect(state().screen).toBe('expr');
   });
 });
 

@@ -47,7 +47,7 @@ describe('작업 표', () => {
   });
 
   it('학생 줄과 첫 학생 상세가 보인다', () => {
-    expect($$('#rows tr').length).toBe(5);
+    expect($$('#rows [data-row]').length).toBe(5);
     expect($('#detail .qa')?.children.length).toBe(3);
     expect($('#meta')?.textContent).toContain('5명');
     expect($('[data-act="draft"]')?.textContent).toBe('초안 만들기');
@@ -68,7 +68,7 @@ describe('작업 표', () => {
     expect($('#meta')?.textContent).toContain('초안 4');
     expect($('#meta')?.textContent).toContain('근거 부족 1');
     expect($('#dr')).toBeTruthy();
-    expect($$('#checks .row').length).toBe(3);
+    expect($$('#checks .row').length).toBe(4);
   });
 
   it('초안을 고치면 바이트와 1단계 검수가 바로 바뀌고 저장된다', async () => {
@@ -80,10 +80,11 @@ describe('작업 표', () => {
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     expect(work().students['0']!.draft).toBe('전국 대회에서 발표했다');
     expect($('#drb')?.textContent).toContain('32 / 1,500');
-    expect($('#checks')?.textContent).toContain('금지어');
+    expect($('#checks')?.textContent).toContain('쓰면 안 되는 말');
     expect($('#checks')?.textContent).toContain('명사형 어미 아님');
     expect($('[data-act="review"]')).toBeTruthy();
-    expect($('#rows tr')?.textContent).toContain('확인');
+    expect($('#rows [data-row]')?.classList.contains('has')).toBe(true);
+    expect($('#pills')?.textContent).toContain('확인');
     expect(document.activeElement === ta || $('#dr') === ta).toBe(true);
   });
 
@@ -110,8 +111,8 @@ describe('작업 표', () => {
   });
 
   it('다른 학생을 누르면 상세가 바뀐다', () => {
-    $$('#rows tr')[1]!.click();
+    $$('#rows [data-row]')[1]!.click();
     expect(work().selected).toBe(1);
-    expect($('#rows tr.sel')?.getAttribute('data-row')).toBe('1');
+    expect($('#rows .sel')?.getAttribute('data-row')).toBe('1');
   });
 });

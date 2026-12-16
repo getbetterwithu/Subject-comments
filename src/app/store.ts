@@ -279,6 +279,7 @@ function fixStudents(v: unknown): Record<string, StudentWork> {
         : typeof raw.instruction === 'string' && raw.instruction.trim() ? [raw.instruction.trim()] : [],
       error: typeof raw.error === 'string' ? raw.error : '',
       ...(typeof raw.prevDraft === 'string' && raw.prevDraft ? { prevDraft: raw.prevDraft } : {}),
+      ...(raw.seen === true ? { seen: true } : {}),
     };
   }
   return out;

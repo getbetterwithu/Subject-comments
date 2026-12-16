@@ -142,7 +142,7 @@ describe.runIf(fs.existsSync(SCI))('처음부터 끝까지(모의 AI, 통합과�
     const n = (x: string) => st.filter((y) => y === x).length;
     expect(n('초안') + n('근거 부족')).toBe(list.length);
     expect($('#meta')?.textContent).toContain(`초안 ${n('초안')}`);
-    expect($$('#rows tr').length).toBe(list.length);
+    expect($$('#rows [data-row]').length).toBe(list.length);
     // 초안 문장에 원래 이름이 없음
     const drafts = list.map((s) => w.students[String(s.row)]?.draft ?? '').join('\n');
     expect(nameHits(drafts)).toBe(0);
@@ -152,7 +152,7 @@ describe.runIf(fs.existsSync(SCI))('처음부터 끝까지(모의 AI, 통합과�
   it('5 학생 상세: 초안 고치기 → 바이트·1단계 바로 다시, 「다시 검수」 → 3단계 지적', async () => {
     const w = work();
     const row = w.survey!.detected.students.find((s) => w.students[String(s.row)]?.draft)!.row;
-    $(`#rows tr[data-row="${row}"]`)!.click();
+    $(`#rows [data-row="${row}"]`)!.click();
     await until(() => !!$('#dr'));
     const ta = $('#dr') as HTMLTextAreaElement;
     const text = `교내 대회에서 매우 뛰어남. ${ta.value}`;

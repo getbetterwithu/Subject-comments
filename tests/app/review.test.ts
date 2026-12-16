@@ -113,7 +113,7 @@ describe('한도 없음', () => {
     await runDraft('subj', w, 0);
     expect(w.students['0']?.draft ?? '').toBe('');
     show('work');
-    expect($('#rows tr')?.textContent).toContain('한도 없음');
+    expect($('#pills')?.textContent).toContain('한도 없음');
     expect($('#meta')?.textContent).toContain('한도 없음 2');
     expect(($('#batchBtn') as HTMLButtonElement).disabled).toBe(true);
     expect($('[data-act="draft"]')).toBeNull();

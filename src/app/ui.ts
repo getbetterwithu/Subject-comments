@@ -126,3 +126,14 @@ export function setBusy(key: string, v: boolean): void {
   if (v) busySet.add(key);
   else busySet.delete(key);
 }
+
+/** 화면에서 쓰는 작은 그림(인라인 SVG, 고정 문자열) */
+const svg = (d: string, size = 16, sw = 2): string =>
+  `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const ICON = {
+  check: svg('<path d="M3 8.6l3.1 3.1L13 4.7"/>', 14, 2.4),
+  left: svg('<path d="M10 3L5 8l5 5"/>'),
+  right: svg('<path d="M6 3l5 5-5 5"/>'),
+  x: svg('<path d="M4 4l8 8M12 4l-8 8"/>', 14),
+  mark: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9.5 10h6M9.5 14h3"/><path d="M12.5 18l1.8 1.8 3.4-3.9"/></svg>',
+} as const;
