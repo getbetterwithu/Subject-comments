@@ -201,4 +201,25 @@ describe('실제 AI 연결', () => {
     installRealAi({ fetch: mockFetch([ok({ ok: true })]).fetch });
     expect((await appTestKey(listKeys()[0]!)).ok).toBe(true);
   });
+
+  it('오류 글에 섞인 키 값(게이트웨이처럼 모양이 다른 키)을 가림: 키 시험, 키 상태, 던진 오류', async () => {
+    const GW = 'gw-TESTONLY-odd-shape-secret-7777';
+    const k = addKey({
+      name: '게이트웨이', value: GW, kind: 'gateway',
+      gateway: { key: 'gw', name: '시험', baseUrl: 'https://gw.example.test', api: 'anthropic-messages', authHeader: 'bearer', compat: {}, models: ['gw-model-a'] },
+    });
+    const leak = (code: number, type: string) => mockFetch([anthropicError(code, type, `bad key ${GW} rejected`)]).fetch;
+    const r = await testKey(k, { fetch: leak(401, 'authentication_error') });
+    expect(r.ok).toBe(false);
+    expect(r.message).not.toContain(GW);
+    expect(listKeys()[0]!.lastError ?? '').not.toContain(GW);
+    // 작업 호출: 400 오류 글
+    await testKey(listKeys()[0]!, { fetch: mockFetch([ok({ ok: true })]).fetch });
+    const e = (await makeRealAi({ fetch: leak(400, 'invalid_request_error'), sleep: noSleep }).draft(draftArgs).catch((x: unknown) => x)) as Error;
+    expect(e.message).not.toContain(GW);
+    // 작업 호출: 401 → 키 상태의 마지막 오류
+    await makeRealAi({ fetch: leak(401, 'authentication_error'), sleep: noSleep }).draft(draftArgs).catch(() => {});
+    expect(listKeys()[0]!.status).toBe('invalid');
+    expect(listKeys()[0]!.lastError ?? '').not.toContain(GW);
+  });
 });

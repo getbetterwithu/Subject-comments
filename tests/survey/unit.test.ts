@@ -130,3 +130,83 @@ describe('fidelity', () => {
     expect(rep.level).toBe('부족');
   });
 });
+
+describe('학번·이름 칸 판별 보강', () => {
+  const t = (headers: string[], rows: string[][]) => ({ sheetName: 'S', sheetNames: ['S'], headers, rows });
+
+  it('긴 이름 칸 제목(30자 넘음)도 학번·이름 칸', () => {
+    const h = '이번 설문에 답하는 자신의 학번과 이름을 빠짐없이 정확하게 적어 주세요(예: 10201 홍길동)';
+    expect(h.length).toBeGreaterThan(30);
+    const s = detectSurvey(t([h, '느낀 점'], [['10201 김가나', '좋았음'], ['10202 이다라', '보통']]));
+    expect(s.columns[0]!.role).toBe('idName');
+    expect(s.questions.map((q) => q.col)).toEqual([1]);
+  });
+
+  it('「10201 이름」과 「이름」이 섞여 각각 70% 미만이어도 합쳐서 학번·이름 칸', () => {
+    const rows = [['10201 김가나'], ['10202 이다라'], ['박마바'], ['최사아'], ['10205 정자차']].map((r) => [...r, '답']);
+    const s = detectSurvey(t(['이름', '느낀 점'], rows));
+    expect(s.columns[0]!.role).toBe('idName');
+    expect(s.students.map((x) => x.name)).toEqual(['김가나', '이다라', '박마바', '최사아', '정자차']);
+    expect(s.students[2]!.studentId).toBe('');
+    // 제목이 없어도 섞인 값이면
+    const s2 = detectSurvey(t(['누구', '느낀 점'], rows));
+    expect(s2.columns[0]!.role).toBe('idName');
+  });
+
+  it('학번 4~8자리', () => {
+    expect(splitIdName('2026010201 김가나').studentId).toBe('20260102'.slice(0, 8));
+    expect(splitIdName('20260102 김가나')).toEqual({ studentId: '20260102', name: '김가나' });
+    expect(splitIdName('1021 김가나')).toEqual({ studentId: '1021', name: '김가나' });
+  });
+
+  it('「2학년 3반 홍길동」: 학년·반을 이름으로 잡지 않고 마지막 이름', () => {
+    expect(splitIdName('2학년 3반 김가나')).toEqual({ studentId: '', name: '김가나' });
+    expect(splitIdName('2학년 3반 5번 김가나')).toEqual({ studentId: '', name: '김가나' });
+    const s = detectSurvey(t(['학번 이름', '느낀 점'], [['2학년 3반 김가나', '답'], ['2학년 3반 이다라', '답']]));
+    expect(s.columns[0]!.role).toBe('idName');
+    expect(s.students.map((x) => x.name)).toEqual(['김가나', '이다라']);
+  });
+
+  it('애매하면 문항으로 보내지 않고 「확인 필요」(AI 문항 아님)', () => {
+    const rows = [['김가나라고 불러 주세요 저는 과학을 좋아해요', '답'], ['이다라', '답'], ['잘 모르겠어요 그냥 써요', '답']];
+    const s = detectSurvey(t(['이름을 적고 자기소개도 해 주세요', '느낀 점'], rows));
+    expect(s.columns[0]!.role).toBe('unsure');
+    expect(s.questions.map((q) => q.col)).toEqual([1]);
+    expect(s.unsureCols).toEqual([0]);
+    // 다른 학번·이름 칸이 없으면 꺼낼 수 있는 이름은 가리기 명단에 씀
+    expect(s.students[1]!.name).toBe('이다라');
+    const m = maskSurvey(s);
+    expect(JSON.stringify(m.students)).not.toContain('이다라');
+  });
+
+  it('제목에 이름이 없는 보통 문항은 그대로 문항', () => {
+    const s = detectSurvey(t(['학번 이름', '좋아하는 과목'], [['10201 김가나', '과학'], ['10202 이다라', '수학']]));
+    expect(s.columns[1]!.role).toBe('question');
+  });
+});
+
+describe('가리기 조사·호칭 보강', () => {
+  const t = (rows: string[][]) => ({ sheetName: 'S', sheetNames: ['S'], headers: ['학번 이름', '함께한 친구'], rows });
+  it('로·으로·나·이나·야·이야·고·이고·면·이면·라고·이라고, 선배님', () => {
+    const s = detectSurvey(t([
+      ['10201 김민수', '민수로 정했고 민수나 지민이나 상관없음. 민수라고 부름. 민수고 지민이고 다 좋음'],
+      ['10202 박지민', '지민으로 정함. 지민이야 말로 최고. 지민이면 됨. 지민이라고 함. 민수면 됨'],
+      ['10203 최하늘', '오세훈 선배님께 배움. 오세훈선배님도'],
+    ]));
+    const m = maskSurvey(s);
+    const all = m.students.flatMap((x) => Object.values(x.answers)).join('\n');
+    for (const n of ['민수', '지민', '오세훈']) expect(all).not.toContain(n);
+    expect(all).toContain('인물1 선배님');
+  });
+});
+
+describe('호칭 오탐 줄이기', () => {
+  it('띄어 쓴 앞말이 조사·어미로 끝나거나 흔한 말이면 그대로', () => {
+    const s = detectSurvey({ sheetName: 'S', sheetNames: ['S'], headers: ['학번 이름', '소감'], rows: [
+      ['10201 김가나', '그 이유는 선생님이 잘 가르쳐서임. 실험을 보고 선배가 놀람. 현재 선생님께 감사함. 많은 선생님들'],
+    ] });
+    const m = maskSurvey(s);
+    expect(m.students[0]!.answers[2]).toBe('그 이유는 선생님이 잘 가르쳐서임. 실험을 보고 선배가 놀람. 현재 선생님께 감사함. 많은 선생님들');
+    expect(m.table.filter((e) => e.kind === 'person')).toEqual([]);
+  });
+});

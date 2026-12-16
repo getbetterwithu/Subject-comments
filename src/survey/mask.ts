@@ -65,11 +65,11 @@ const HONORIFIC_STOP = new Set(
     '지도 학년 전공 교과 과목 우리반 옆반 친한 좋은 멋진 무서운 착한 친절한 동기 친구 학교 학원 과외 멘토 윤리 경제 ' +
     '지리 정치 독서 문학 작문 화법 확통 미적 기하 일본어 중국어 독일어 한문 작년 올해 예전 개인 반장 부반장 그 ' +
     '이 저 각 두 세 여자 남자 우리학교 실험 탐구 인문 자연 국사 세계사 동아시아 체험 보조 교생 실습 강사 기간제 ' +
-    '대학 고등 중학 초등 선배 후배 형 언니 오빠 누나 쌤 선생님 교과서'
+    '대학 고등 중학 초등 선배 후배 형 언니 오빠 누나 쌤 선생님 교과서 많은 어떤 어느 새로운 그런 이런 저런 어린 나이든 젊은 같은 반 친구들 학원 지난 이번 다음 현재 지금 요즘 항상 평소 같이 함께 정말 진짜 제일 가장 너무 아주'
   ).split(/\s+/),
 );
 
-const HONORIFIC_RE = /(?<![가-힣])([가-힣]{2,3})(\s?)(쌤|선생님|선배|후배|언니|오빠|누나)(?![가-힣])|(?<![가-힣])([가-힣]{2,3})(쌤|선생님|선배님?|후배|언니|오빠|누나)/g;
+const HONORIFIC_RE = /(?<![가-힣])([가-힣]{2,3})(\s?)(쌤|선생님|선배님|선배|후배|언니|오빠|누나)(?=[^가-힣]|$|께|이|가|은|는|을|를|과|와|도|의|한테|에게|랑|이랑|들)|(?<![가-힣])([가-힣]{2,3})(쌤|선생님|선배님?|후배|언니|오빠|누나)/g;
 
 interface NameRule {
   re: RegExp;
@@ -95,16 +95,16 @@ function rosterRules(names: { name: string; label: string }[]): NameRule[] {
     rules.push({ re: new RegExp(escapeRe(name), 'g'), label });
   }
   // 성 뗀 이름 뒤에 오는 조사·호칭
-  const P = '가|는|랑|와|도|를|한테|에게|의|하고|처럼|보다|만|네|께서|님|씨|쌤';
+  const P = '가|는|랑|와|도|를|한테|에게|의|하고|처럼|보다|만|네|께서|님|씨|쌤|로|나|야|고|면|라고';
   const end = '(?=[^가-힣]|$)';
   for (const { name, label } of sorted) {
     if (name.length < 3) continue;
     const g = name.slice(-2);
     const lbl = (givenCount.get(g) ?? 0) > 1 ? '학생' : label;
     const e = escapeRe(g);
-    // 받침 있는 이름(지민): 지민이가·지민이·지민아·지민은 / 없는 이름(민수): 민수가·민수야·민수는
+    // 받침 있는 이름(지민): 지민이가·지민이야·지민이고·지민이라고·지민으로·지민아 / 없는 이름(민수): 민수가·민수로·민수나·민수라고·민수야
     const re = hasBatchim(g.slice(-1))
-      ? new RegExp(`(?<![가-힣])(?:${e}이(?=${P}|[^가-힣]|$)|${e}아${end}|${e}(?=은|을|과|이랑|님|씨|쌤)|${e}${end})`, 'g')
+      ? new RegExp(`(?<![가-힣])(?:${e}이(?=${P}|[^가-힣]|$)|${e}아${end}|${e}(?=은|을|과|으로|이랑|님|씨|쌤)|${e}${end})`, 'g')
       : new RegExp(`(?<![가-힣])(?:${e}야${end}|${e}(?=${P})|${e}${end})`, 'g');
     rules.push({ re, label: lbl });
   }
@@ -176,6 +176,8 @@ export function maskSurvey(survey: DetectedSurvey, opts: MaskOptions = {}): Mask
       const title: string = t1 ?? t2;
       const gap: string = sp ?? '';
       if (HONORIFIC_STOP.has(nameTok) || /^(학생|인물)/.test(nameTok)) return m;
+      // 띄어 쓴 「○○ 선생님」에서 앞말이 조사·어미로 끝나면 이름이 아님(「이유는 선생님」「보고 선배」)
+      if (gap && /[는을를고서에게며면의께한던할된]$/.test(nameTok)) return m;
       // 앞 글자가 과목·직함으로 끝나면(「통합과학쌤」의 앞부분 등) 두지 않음
       if ([...HONORIFIC_STOP].some((w) => w.length >= 2 && nameTok.endsWith(w))) return m;
       return `${personLabel(nameTok)}${gap}${title}`;

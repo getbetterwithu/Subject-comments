@@ -88,7 +88,12 @@ function questionTable(sv: SurveySlice): Safe {
       rows.push(html`<tr><td></td><td class="qn">${c.no}</td><td>${c.title}</td><td></td><td><span class="chip gold">${tag}</span></td></tr>`);
       continue;
     }
-    const q = detected.questions.find((x) => x.no === c.no)!;
+    if (c.role === 'unsure') {
+      rows.push(html`<tr class="off"><td></td><td class="qn">${c.no}</td><td>${c.title}</td><td></td><td><span class="chip warn">확인 필요</span></td></tr>`);
+      continue;
+    }
+    const q = detected.questions.find((x) => x.no === c.no);
+    if (!q) continue;
     const on = use.has(q.no);
     const box = html`<input type="checkbox" class="check" data-q="${q.no}" aria-label="${q.no}번 문항 쓰기" ${on ? raw('checked') : ''}>`;
     const len = avgLen(table.rows.map((r) => r[q.col] ?? ''));

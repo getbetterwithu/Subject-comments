@@ -9,9 +9,10 @@ import { listKeys, setKeyStatus, last4, type KeyEntry, type KeyKind } from './ke
 import { settings } from './settings';
 import { work, tab } from './store';
 import {
-  KeyRing, KEY_STATUS_LABEL, runTask, createAnthropicProvider, createGeminiProvider, classifyAnthropicError,
+  KeyRing, KEY_STATUS_LABEL, runTask, createAnthropicProvider, createGeminiProvider, classifyAnthropicError, classifyGeminiError,
+  redactSecrets, redactAiError,
   keywordsTask, virtualStudentsTask, sentencePairTask, styleGuideTask, draftTask, reviewTask, draftText, obj,
-  isAiError, AiError,
+  isAiError,
   type Provider, type TaskDef, type KeyStatus, type WritingMode, type Question, type StudentResponses,
 } from '../ai';
 import type { VirtualStudent as AiVirtualStudent } from '../ai/tasks/virtualStudents';
@@ -99,6 +100,7 @@ export async function runWithKeys<In, Out>(task: TaskDef<In, Out>, input: In, we
   if (!usable.length) throw new AiUnavailable(blockedMessage(kind, keys));
   // 같은 값의 키가 둘이어도 첫 것으로 충분
   const byValue = new Map(usable.map((k) => [k.value.trim(), k] as const));
+  const secrets = keys.map((k) => k.value);
   const ring = new KeyRing(kind === 'gemini' ? 'gemini' : 'anthropic', usable.map((k) => ({ id: k.id, label: k.name, value: k.value })));
   const res = await ring.run(
     async (value) => {
@@ -112,12 +114,14 @@ export async function runWithKeys<In, Out>(task: TaskDef<In, Out>, input: In, we
   for (const st of res.keys) {
     const before = usable.find((k) => k.id === st.id);
     if (before && (before.status !== st.status || (st.lastError ?? '') !== (before.lastError ?? ''))) {
-      setKeyStatus(st.id, st.status, st.status === 'ok' ? undefined : st.lastError);
+      // 오류 글에 키 값이 섞여 있어도 저장 전에 가림
+      setKeyStatus(st.id, st.status, st.status === 'ok' || !st.lastError ? undefined : redactSecrets(st.lastError, secrets));
     }
   }
   if (res.status === 'ok') return res.value;
   if (res.status === 'ask') throw new AiUnavailable(blockedMessage(kind, listKeys().filter((k) => k.kind === kind)));
-  throw res.error;
+  // 화면에는 message만 쓰지만, 키 값이 섞였을 수 있어 가린 오류로 던짐
+  throw redactAiError(res.error, secrets);
 }
 
 /** AiTasks 구현 */
@@ -288,7 +292,11 @@ export async function testKey(entry: KeyEntry, deps: RealAiDeps = {}): Promise<{
     return { ok: true, message: `${KEY_STATUS_LABEL.ok} · ${p.model}` };
   } catch (raw) {
     if (raw instanceof AiUnavailable) return { ok: false, message: raw.message };
-    const err = isAiError(raw) ? raw : entry.kind === 'gemini' ? new AiError('unknown', String((raw as Error)?.message ?? raw)) : classifyAnthropicError(raw);
+    const err = isAiError(raw)
+      ? redactAiError(raw, [entry.value])
+      : entry.kind === 'gemini'
+        ? classifyGeminiError(raw, [entry.value])
+        : classifyAnthropicError(raw, [entry.value]);
     const st = STATUS_OF[err.kind];
     if (st) setKeyStatus(entry.id, st, err.message);
     return { ok: false, message: st ? `${KEY_STATUS_LABEL[st]}: ${err.message}` : err.message };

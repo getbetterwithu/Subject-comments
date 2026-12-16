@@ -17,9 +17,10 @@ export interface SheetTable {
  * - meta: 설문 도구가 넣은 칸(응답일시, 참여자 등). 문항 번호를 매기지 않음
  * - idName: 학번과 이름이 한 칸에 섞인 문항
  * - id / name: 학번, 이름이 따로 있는 문항
+ * - unsure: 제목이나 값이 학번·이름 칸 같지만 확실하지 않은 칸. AI로 보내지 않고 선생님이 확인
  * - question: 나머지 문항
  */
-export type ColumnRole = 'meta' | 'idName' | 'id' | 'name' | 'question';
+export type ColumnRole = 'meta' | 'idName' | 'id' | 'name' | 'unsure' | 'question';
 
 export interface ColumnInfo {
   /** 시트에서의 칸 위치(0부터) */
@@ -60,4 +61,6 @@ export interface DetectedSurvey {
   students: StudentResponse[];
   /** 학번·이름 칸을 못 찾았을 때 true */
   missingIdentity: boolean;
+  /** 「확인 필요」 칸 위치(AI로 보내지 않음). 예전 저장 파일에는 없을 수 있음 */
+  unsureCols?: number[];
 }
