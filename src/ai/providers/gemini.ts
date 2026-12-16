@@ -2,7 +2,7 @@
 // ai.interactions.create({ model, system_instruction, input, response_format, generation_config, store }).
 
 import { GoogleGenAI } from '@google/genai';
-import { AiError, parseRetryAfter } from '../errors';
+import { AiError, parseRetryAfter, redactAiError } from '../errors';
 import type { Effort, GenerateJSONParams, GenerateJSONResult, Provider } from '../types';
 import { decodeStructured } from './common';
 
@@ -41,13 +41,13 @@ const msgOf = (err: unknown): string => {
 };
 
 /** Gemini 오류 → AiError. Anthropic 표와 같은 규칙이 되도록 맞춤. */
-export function classifyGeminiError(err: unknown): AiError {
-  if (err instanceof AiError) return err;
+export function classifyGeminiError(err: unknown, secrets: readonly (string | undefined | null)[] = []): AiError {
+  if (err instanceof AiError) return secrets.length ? redactAiError(err, secrets) : err;
   const e = err as { status?: unknown; headers?: { get?: (k: string) => string | null } };
   const status = typeof e?.status === 'number' ? e.status : undefined;
   const text = msgOf(err);
   const lower = text.toLowerCase();
-  const base = { status, cause: err };
+  const base = { status, cause: err, secrets };
   if (status === undefined) {
     if (/fetch|network|timeout|econn|abort/i.test(text)) return new AiError('network', '연결하지 못했습니다.', base);
     return new AiError('unknown', text || '알 수 없는 오류', base);
@@ -90,7 +90,7 @@ export function createGeminiProvider(opts: GeminiProviderOptions): Provider {
           store: false,
         });
       } catch (err) {
-        throw classifyGeminiError(err);
+        throw classifyGeminiError(err, [opts.apiKey]);
       }
       if (res.status === 'incomplete') throw new AiError('max_tokens', '응답이 출력 한도에서 잘렸습니다.');
       if (res.status && res.status !== 'completed') {

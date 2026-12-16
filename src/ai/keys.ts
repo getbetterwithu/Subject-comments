@@ -7,7 +7,7 @@
 //  400 등 요청 문제·거절·형식   → 키 바꾸지 않고 오류로 돌려줌
 // 모든 키가 막히면 다른 프로바이더로 넘어가지 않고 「묻기」 상태를 돌려줌.
 
-import { AiError, isAiError } from './errors';
+import { AiError, isAiError, redactAiError } from './errors';
 import { maskKey } from './providers/detect';
 import type { ProviderId } from './types';
 
@@ -122,7 +122,11 @@ export class KeyRing {
           entry.state.status = 'ok';
           return { status: 'ok', value, keyId: entry.state.id, keys: this.states() };
         } catch (raw) {
-          const err = isAiError(raw) ? raw : new AiError('unknown', raw instanceof Error ? raw.message : String(raw), { cause: raw });
+          // 상태(lastError)로 남기 전에 이 키 원문을 한 번 더 가림
+          const secrets = [entry.input.value];
+          const err = isAiError(raw)
+            ? redactAiError(raw, secrets)
+            : new AiError('unknown', raw instanceof Error ? raw.message : String(raw), { cause: raw, secrets });
           switch (err.kind) {
             case 'credit':
               mark(entry, 'credit', err);

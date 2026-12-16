@@ -3,7 +3,7 @@
 // output_config.effort, thinking adaptive, cache_control, 오류 클래스, beta fallbacks.
 
 import Anthropic from '@anthropic-ai/sdk';
-import { AiError, parseRetryAfter } from '../errors';
+import { AiError, parseRetryAfter, redactAiError } from '../errors';
 import { toAnthropicSchema } from '../schema';
 import type { GenerateJSONParams, GenerateJSONResult, Provider, Usage } from '../types';
 import { decodeStructured } from './common';
@@ -83,17 +83,17 @@ function toUsage(u: {
 const textOf = (e: Anthropic.APIError): string =>
   [e.type, e.errorCode, e.apiMessage, e.message].filter(Boolean).join(' ').toLowerCase();
 
-/** SDK 오류 → AiError(키 순환이 쓰는 종류). */
-export function classifyAnthropicError(err: unknown): AiError {
-  if (err instanceof AiError) return err;
+/** SDK 오류 → AiError(키 순환이 쓰는 종류). secrets: 이 호출에 쓴 키(문구에서 가림) */
+export function classifyAnthropicError(err: unknown, secrets: readonly (string | undefined | null)[] = []): AiError {
+  if (err instanceof AiError) return secrets.length ? redactAiError(err, secrets) : err;
   if (err instanceof Anthropic.APIConnectionError) {
-    return new AiError('network', '연결하지 못했습니다.', { cause: err });
+    return new AiError('network', '연결하지 못했습니다.', { cause: err, secrets });
   }
   if (err instanceof Anthropic.APIError) {
     const status = err.status;
     const text = textOf(err);
     const retryAfterMs = parseRetryAfter(err.headers?.get?.('retry-after'));
-    const base = { status, cause: err };
+    const base = { status, cause: err, secrets };
     if (status === 402 || err.type === 'billing_error' || text.includes('credit balance')) {
       return new AiError('credit', '크레딧이 부족하거나 결제에 문제가 있습니다.', base);
     }
@@ -114,7 +114,7 @@ export function classifyAnthropicError(err: unknown): AiError {
     }
     return new AiError('unknown', err.message, base);
   }
-  return new AiError('unknown', err instanceof Error ? err.message : String(err), { cause: err });
+  return new AiError('unknown', err instanceof Error ? err.message : String(err), { cause: err, secrets });
 }
 
 export function createAnthropicProvider(opts: AnthropicProviderOptions): Provider {
@@ -157,7 +157,7 @@ export function createAnthropicProvider(opts: AnthropicProviderOptions): Provide
           ? await client.beta.messages.create({ ...body, betas: [FALLBACK_BETA], fallbacks: 'default' })
           : await client.messages.create(body);
       } catch (err) {
-        throw classifyAnthropicError(err);
+        throw classifyAnthropicError(err, [opts.apiKey]);
       }
 
       if (message.stop_reason === 'refusal') {

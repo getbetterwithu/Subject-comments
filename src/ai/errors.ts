@@ -25,6 +25,35 @@ export type AiErrorKind =
   | 'not_implemented'
   | 'unknown';
 
+/** 오류 문구 최대 길이(이보다 길면 잘라 「…」) */
+export const ERROR_TEXT_MAX = 300;
+
+const tail4 = (s: string): string => `…${s.slice(-4)}`;
+
+// 키처럼 보이는 것: Anthropic, Gemini, OpenAI 키, Bearer 토큰, x-api-key 헤더 값
+const SECRET_PATTERNS: [RegExp, (m: string, ...g: string[]) => string][] = [
+  [/\bBearer\s+([A-Za-z0-9._~+/=-]{8,})/gi, (_m, t) => `Bearer ${tail4(t!)}`],
+  [/(x-api-key["']?\s*[:=]\s*["']?)([A-Za-z0-9._~+/=-]{8,})/gi, (_m, h, t) => `${h}${tail4(t!)}`],
+  [/sk-ant-[A-Za-z0-9_-]{6,}/g, (m) => tail4(m)],
+  [/AIza[0-9A-Za-z_-]{10,}/g, (m) => tail4(m)],
+  [/sk-(?:proj-)?[A-Za-z0-9_-]{10,}/g, (m) => tail4(m)],
+];
+
+/**
+ * 오류 문구에서 키를 가림: 그 호출에 쓴 키 원문(secrets)과 키처럼 보이는 것을 「…끝4자리」로 바꾸고
+ * max자(기본 300)로 자름. 서버 응답 원문이 키 상태·학생 오류로 저장되기 전에 반드시 거침.
+ */
+export function redactSecrets(text: string, secrets: readonly (string | undefined | null)[] = [], max = ERROR_TEXT_MAX): string {
+  let out = String(text ?? '');
+  for (const raw of secrets) {
+    const k = raw?.trim();
+    if (k && k.length >= 8) out = out.split(k).join(tail4(k));
+  }
+  for (const [re, fn] of SECRET_PATTERNS) out = out.replace(re, fn as (m: string, ...g: string[]) => string);
+  const chars = [...out];
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : out;
+}
+
 export class AiError extends Error {
   readonly kind: AiErrorKind;
   readonly status?: number;
@@ -42,16 +71,31 @@ export class AiError extends Error {
       refusalCategory?: string | null;
       details?: string[];
       cause?: unknown;
+      /** 이 호출에 쓴 키 원문. 문구에 섞여 있으면 가림 */
+      secrets?: readonly (string | undefined | null)[];
     } = {},
   ) {
-    super(message, opts.cause === undefined ? undefined : { cause: opts.cause });
+    // 모든 AiError 문구·세부 내용은 키를 가리고 길이를 자른 뒤 보관
+    super(redactSecrets(message, opts.secrets), opts.cause === undefined ? undefined : { cause: opts.cause });
     this.name = 'AiError';
     this.kind = kind;
     this.status = opts.status;
     this.retryAfterMs = opts.retryAfterMs;
     this.refusalCategory = opts.refusalCategory;
-    this.details = opts.details;
+    this.details = opts.details?.map((d) => redactSecrets(d, opts.secrets));
   }
+}
+
+/** 이미 만든 AiError를 그 호출의 키로 한 번 더 가림(키 원문을 아는 쪽에서 부름) */
+export function redactAiError(e: AiError, secrets: readonly (string | undefined | null)[]): AiError {
+  return new AiError(e.kind, e.message, {
+    status: e.status,
+    retryAfterMs: e.retryAfterMs,
+    refusalCategory: e.refusalCategory,
+    details: e.details,
+    cause: e.cause,
+    secrets,
+  });
 }
 
 export const isAiError = (e: unknown): e is AiError => e instanceof AiError;
