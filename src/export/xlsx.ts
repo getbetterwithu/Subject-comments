@@ -1,0 +1,70 @@
+import * as XLSX from 'xlsx';
+import { niceBytes } from '../rules/check';
+
+export interface SubjectRow {
+  studentId: string;
+  name: string;
+  /** 최종 세특 */
+  text: string;
+}
+
+export interface ClubRow {
+  studentId: string;
+  name: string;
+  clubName: string;
+  /** 최종 특기사항 */
+  text: string;
+}
+
+export interface ExportInput {
+  /** 과목명(파일 이름에 씀) */
+  subjectName: string;
+  subject?: SubjectRow[];
+  club?: ClubRow[];
+  /** 파일 이름 날짜(기본 오늘) */
+  date?: Date;
+}
+
+const SUBJECT_HEAD = ['학번', '이름', '최종 세특', '바이트'];
+const CLUB_HEAD = ['학번', '이름', '동아리명', '최종 특기사항', '바이트'];
+
+function ymd(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+}
+
+/** 「과목명_세특_20261216.xlsx」. 파일 이름에 못 쓰는 글자는 뺌 */
+export function exportFileName(subjectName: string, date: Date = new Date()): string {
+  const safe = subjectName.replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim() || '과목';
+  return `${safe}_세특_${ymd(date)}.xlsx`;
+}
+
+function byId<T extends { studentId: string }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => a.studentId.localeCompare(b.studentId, 'ko', { numeric: true }));
+}
+
+/** 엑셀 워크북 만들기(과목 탭, 동아리 탭은 자료가 있을 때만) */
+export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
+  const wb = XLSX.utils.book_new();
+  if (input.subject && input.subject.length) {
+    const aoa = [SUBJECT_HEAD, ...byId(input.subject).map((r) => [r.studentId, r.name, r.text, niceBytes(r.text)])];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 8 }, { wch: 8 }, { wch: 100 }, { wch: 7 }];
+    XLSX.utils.book_append_sheet(wb, ws, '과목');
+  }
+  if (input.club && input.club.length) {
+    const aoa = [CLUB_HEAD, ...byId(input.club).map((r) => [r.studentId, r.name, r.clubName, r.text, niceBytes(r.text)])];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 8 }, { wch: 8 }, { wch: 14 }, { wch: 100 }, { wch: 7 }];
+    XLSX.utils.book_append_sheet(wb, ws, '동아리');
+  }
+  if (wb.SheetNames.length === 0) throw new Error('내보낼 결과가 없습니다.');
+  return wb;
+}
+
+/** 엑셀 파일 바이트와 파일 이름. 화면에서 Blob으로 내려받기 */
+export function exportXlsx(input: ExportInput): { fileName: string; data: Uint8Array } {
+  const wb = buildWorkbook(input);
+  const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true }) as ArrayBuffer;
+  return { fileName: exportFileName(input.subjectName, input.date), data: new Uint8Array(out) };
+}
