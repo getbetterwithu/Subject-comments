@@ -1,0 +1,72 @@
+/** 내보내기의 순수 계산: 받을 줄, 숫자 요약, 다시 볼 학생 */
+import type { Tab, Work } from '../../types';
+import type { ExportInput } from '../../export/xlsx';
+import { ruleCheck, limitBytes, fidelityOf } from '../workLogic';
+import { shouldSkipDraft } from '../../survey/fidelity';
+import { niceBytes } from '../../rules/check';
+
+export interface Flagged {
+  row: number;
+  studentId: string;
+  name: string;
+  bytes: number;
+  limit: number;
+  over: boolean;
+  /** 1단계 검수 지적 수(바이트 초과 제외) */
+  issues: number;
+}
+
+export interface ExportSummary {
+  /** 엑셀에 들어갈 학생 수(초안이 있는 학생) */
+  exported: number;
+  /** 근거 부족으로 빠진 학생 수(AI가 근거 부족이라 한 학생 + 응답 충실도 부족으로 초안을 만들지 않는 학생) */
+  notEnough: number;
+  /** 초안이 아직 없는 학생 수(대기·오류) */
+  noDraft: number;
+  /** 받을 학생 가운데 이름이 빈 학생 수 */
+  noName: number;
+  /** 받을 학생 가운데 바이트 초과 학생 수 */
+  over: number;
+  flagged: Flagged[];
+  input: ExportInput;
+}
+
+export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSummary {
+  const list = w.survey?.detected.students ?? [];
+  const title = w.survey?.title.trim() || (kind === 'club' ? '동아리' : '과목');
+  const limit = limitBytes(kind, w);
+  let notEnough = 0;
+  let noDraft = 0;
+  const rows: { studentId: string; name: string; text: string }[] = [];
+  const flagged: Flagged[] = [];
+  for (const s of list) {
+    const st = w.students[String(s.row)];
+    const text = (st?.draft ?? '').trim();
+    if (st?.status === '근거 부족' || (!text && shouldSkipDraft(fidelityOf(w, s)))) {
+      notEnough++;
+      continue;
+    }
+    if (!text) {
+      noDraft++;
+      continue;
+    }
+    rows.push({ studentId: s.studentId, name: s.name, text });
+    const bytes = niceBytes(text);
+    const issues = ruleCheck(kind, w, text).issues.filter((i) => i.kind !== 'bytes').length;
+    const over = bytes > limit;
+    if (over || issues) flagged.push({ row: s.row, studentId: s.studentId, name: s.name, bytes, limit, over, issues });
+  }
+  const input: ExportInput =
+    kind === 'club'
+      ? { subjectName: title, club: rows.map((r) => ({ ...r, clubName: title })), date }
+      : { subjectName: title, subject: rows, date };
+  return {
+    exported: rows.length,
+    notEnough,
+    noDraft,
+    noName: rows.filter((r) => !r.name).length,
+    over: flagged.filter((f) => f.over).length,
+    flagged,
+    input,
+  };
+}

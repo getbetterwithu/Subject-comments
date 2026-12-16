@@ -1,0 +1,125 @@
+import 'fake-indexeddb/auto';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import * as XLSX from 'xlsx';
+import '../../src/app/screens/start';
+import '../../src/app/screens/upload';
+import '../../src/app/screens/cup';
+import '../../src/app/screens/tone';
+import '../../src/app/screens/expr';
+import '../../src/app/screens/work';
+import '../../src/app/screens/export';
+import '../../src/app/screens/settings';
+import { mountShell, show, setTab } from '../../src/app/router';
+import { state, replaceState, emptyState, clearAll, update, work, student } from '../../src/app/store';
+import { detectSurvey } from '../../src/survey';
+import { summarize } from '../../src/app/screens/export.logic';
+import type { SurveySlice } from '../../src/types';
+
+const LONG = '산화 환원 반응을 배우고 철이 녹스는 과정을 집에서 직접 관찰해 보았고 그 원리를 설명할 수 있게 되었다';
+
+function survey(title: string): SurveySlice {
+  const table = {
+    sheetName: 's', sheetNames: ['s'],
+    headers: ['응답일시', '학번 이름', '배운 점', '느낀 점', '더 알고 싶은 점'],
+    rows: [
+      ['2026-12-07 10:00:00', '20101 김가나', LONG, LONG + '1', LONG + '2'],
+      ['2026-12-07 10:01:00', '20102 박다라', LONG + '3', LONG + '4', LONG + '5'],
+      ['2026-12-07 10:02:00', '20103', LONG + '6', LONG + '7', LONG + '8'], // 이름 빈 학생
+      ['2026-12-07 10:03:00', '20104 이마바', '없음', '모름', '-'], // 충실도 부족
+      ['2026-12-07 10:04:00', '20105 최사아', LONG + '9', LONG + 'a', LONG + 'b'], // 초안 없음
+      ['2026-12-07 10:05:00', '20106 정자차', LONG + 'c', LONG + 'd', LONG + 'e'], // AI 근거 부족
+    ],
+  };
+  const detected = detectSurvey(table);
+  return { fileName: 'a.xlsx', table, detected, useQuestions: detected.questions.map((q) => q.no), title, common: false, firstSemester: '' };
+}
+
+function fill(): void {
+  update((w) => {
+    w.survey = survey('통합과학');
+    student(w, 0).draft = '실험 결과를 정리함.';
+    student(w, 0).status = '초안';
+    student(w, 1).draft = '가'.repeat(499) + '함.'; // 1,501바이트: 초과
+    student(w, 1).status = '초안';
+    student(w, 2).draft = '교내 대회에 참가함.'; // 금지어
+    student(w, 2).status = '초안';
+    student(w, 5).status = '근거 부족';
+  });
+}
+
+const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
+const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
+
+describe('내보내기', () => {
+  beforeEach(async () => {
+    await clearAll();
+    replaceState(emptyState());
+    document.body.innerHTML = '<div id="app"></div>';
+    mountShell(document.getElementById('app')!);
+    fill();
+  });
+
+  it('숫자 요약: 받을 3, 근거 부족 2(AI 1 + 충실도 1), 초안 없음 1, 이름 빈 1, 바이트 초과 1', () => {
+    const s = summarize('subj', work(), new Date(2026, 11, 16));
+    expect({ exported: s.exported, notEnough: s.notEnough, noDraft: s.noDraft, noName: s.noName, over: s.over }).toEqual({
+      exported: 3, notEnough: 2, noDraft: 1, noName: 1, over: 1,
+    });
+    expect(s.flagged.map((f) => [f.studentId, f.over, f.issues])).toEqual([['20102', true, 0], ['20103', false, 1]]);
+    expect(s.input.subject!.map((r) => r.studentId)).toEqual(['20101', '20102', '20103']);
+  });
+
+  it('화면: 라벨+숫자, 다시 볼 학생, JSON 단추 없음', () => {
+    show('export');
+    const labels = $$('.label').map((e) => e.textContent);
+    expect(labels).toEqual(expect.arrayContaining(['받을 학생', '근거 부족', '초안 없음', '이름 빈 학생', '바이트 초과']));
+    expect($$('.rowline').length).toBe(2);
+    expect($('[data-act=json]')).toBeNull();
+    expect(document.body.textContent).not.toContain('작업 저장');
+  });
+
+  it('「작업 표」 단추 → 그 학생을 고른 작업 표', () => {
+    show('export');
+    $$('[data-go-row]')[1]!.click();
+    expect(state().screen).toBe('work');
+    expect(work().selected).toBe(2);
+  });
+
+  it('엑셀로 받기: 과목 탭 열과 파일 이름', async () => {
+    const blobs: Blob[] = [];
+    URL.createObjectURL = vi.fn((b: Blob) => (blobs.push(b), 'blob:x')) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    let name = '';
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      name = this.download;
+    });
+    show('export');
+    $('[data-act=xlsx]')!.click();
+    expect(name).toMatch(/^통합과학_세특_\d{8}\.xlsx$/);
+    const wb = XLSX.read(new Uint8Array(await blobs[0]!.arrayBuffer()), { type: 'array' });
+    expect(wb.SheetNames).toEqual(['과목']);
+    const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['과목']!, { header: 1 });
+    expect(aoa[0]).toEqual(['학번', '이름', '최종 세특', '바이트']);
+    expect(aoa.length).toBe(4);
+    click.mockRestore();
+  });
+
+  it('동아리 탭: 동아리명 열', () => {
+    setTab('club');
+    update((w) => {
+      w.survey = survey('방송반');
+      student(w, 0).draft = '촬영을 맡음.';
+      student(w, 0).status = '초안';
+    });
+    const s = summarize('club', work());
+    expect(s.input.club).toEqual([{ studentId: '20101', name: '김가나', text: '촬영을 맡음.', clubName: '방송반' }]);
+    expect(s.input.subject).toBeUndefined();
+  });
+
+  it('받을 학생이 없으면 엑셀 단추 꺼짐', () => {
+    update((w) => {
+      for (const k of Object.keys(w.students)) w.students[k]!.draft = '';
+    });
+    show('export');
+    expect(($('[data-act=xlsx]') as HTMLButtonElement).disabled).toBe(true);
+  });
+});
