@@ -1,0 +1,230 @@
+/** 설문 올리기 화면 (Opus A 담당). 규칙은 docs/UI.md */
+import type { SurveySlice, Tab } from '../../types';
+import { registerScreen, refresh, show, nextStep } from '../router';
+import { html, on, raw, pickFile, flash, isBusy, setBusy, type Safe } from '../ui';
+import { state, update, work, tab } from '../store';
+import { parseSurveyFile, detectSurvey } from '../../survey';
+import { byteLimit, niceBytes } from '../../rules/check';
+
+const ACCEPT = '.xlsx,.xls,.csv';
+const OK_FILE = /\.(xlsx|xls|csv)$/i;
+
+/** 파일 이름에서 과목명·동아리명 짐작: 「TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx」 → 「통합과학」 */
+export function guessTitle(fileName: string): string {
+  const base = fileName
+    .replace(/(\.(xlsx|xls|csv))+$/i, '')
+    .replace(/^TalkFile_/i, '')
+    .replace(/\d{4}\s*(학년도|년)?/g, ' ')
+    .replace(/[1-4]\s*학기|[1-3]\s*학년/g, ' ')
+    .replace(/[!?()[\]_]/g, ' ')
+    .trim();
+  return base.split(/\s+/)[0] ?? '';
+}
+
+/** 문항 평균 길이(빈 답 제외) */
+function avgLen(values: string[]): number {
+  const xs = values.map((v) => v.trim()).filter(Boolean);
+  if (!xs.length) return 0;
+  return Math.round(xs.reduce((n, v) => n + [...v].length, 0) / xs.length);
+}
+
+async function takeFile(file: File, t: Tab): Promise<void> {
+  const key = `upload:${t}`;
+  if (isBusy(key)) return;
+  setBusy(key, true);
+  refresh();
+  try {
+    const table = parseSurveyFile(await file.arrayBuffer());
+    const detected = detectSurvey(table);
+    if (!detected.questions.length || !detected.students.length) throw new Error('empty');
+    const slice: SurveySlice = {
+      fileName: file.name,
+      table,
+      detected,
+      useQuestions: detected.questions.map((q) => q.no),
+      title: guessTitle(file.name),
+      common: false,
+      firstSemester: '',
+    };
+    update((_w, s) => {
+      const w = s.works[t];
+      w.survey = slice;
+      // 새 설문이면 그 뒤 단계 결과는 맞지 않으므로 비움
+      w.cup = null;
+      w.expr = null;
+      w.students = {};
+      w.selected = null;
+    });
+    upError[t] = '';
+  } catch {
+    upError[t] = '읽을 수 없는 파일입니다';
+  } finally {
+    setBusy(key, false);
+    if (state().tab === t && state().screen === 'upload') refresh();
+  }
+}
+
+const upError: Record<Tab, string> = { subj: '', club: '' };
+
+function emptyView(t: Tab): Safe {
+  return html`<button type="button" class="drop drop-empty" data-act="pick">
+      <div class="drop-title">설문 결과 파일 선택</div>
+      <div class="drop-sub">.xlsx · .csv</div>
+    </button>
+    ${upError[t] ? html`<p class="err">${upError[t]}</p>` : ''}
+    <div class="btns"><button type="button" class="btn primary" disabled>다음</button></div>`;
+}
+
+function limitChip(sv: SurveySlice, t: Tab): Safe {
+  if (t === 'club') return html`<span class="chip line">${byteLimit('club').toLocaleString('ko-KR')}바이트</span>`;
+  if (!sv.common) return html`<span class="chip line">${byteLimit('subject').toLocaleString('ko-KR')}바이트</span>`;
+  const left = byteLimit('commonSubject', sv.firstSemester);
+  return sv.firstSemester.trim()
+    ? html`<span class="chip acc">남은 한도 ${left.toLocaleString('ko-KR')}바이트</span>`
+    : html`<span class="chip line">공통과목 1·2 합산 1,500바이트</span>`;
+}
+
+function questionTable(sv: SurveySlice): Safe {
+  const { detected, table } = sv;
+  const use = new Set(sv.useQuestions);
+  const metas = detected.columns.filter((c) => c.role === 'meta');
+  const rows: Safe[] = [];
+  if (metas.length) {
+    rows.push(html`<tr class="off"><td></td><td class="qn">—</td><td>${metas.map((m) => m.title).join(' · ')}</td><td></td><td><span class="chip">제외</span></td></tr>`);
+  }
+  for (const c of detected.columns) {
+    if (c.role === 'meta') continue;
+    if (c.role === 'idName' || c.role === 'id' || c.role === 'name') {
+      const tag = c.role === 'idName' ? '학번·이름' : c.role === 'id' ? '학번' : '이름';
+      rows.push(html`<tr><td></td><td class="qn">${c.no}</td><td>${c.title}</td><td></td><td><span class="chip gold">${tag}</span></td></tr>`);
+      continue;
+    }
+    const q = detected.questions.find((x) => x.no === c.no)!;
+    const on = use.has(q.no);
+    const box = html`<input type="checkbox" class="check" data-q="${q.no}" aria-label="${q.no}번 문항 쓰기" ${on ? raw('checked') : ''}>`;
+    const len = avgLen(table.rows.map((r) => r[q.col] ?? ''));
+    const lenCell = q.short
+      ? html`<td style="color:var(--muted)">짧은 답</td>`
+      : html`<td><span class="meter"><i style="width:${Math.min(100, len)}%"></i></span> <span class="qlen">${len}자</span></td>`;
+    const chip = !on
+      ? html`<span class="chip">제외</span>`
+      : q.short
+        ? html`<span class="chip">역할 참고</span>`
+        : html`<span class="chip acc">초안 근거</span>`;
+    rows.push(html`<tr class="${on ? '' : 'off'}"><td>${box}</td><td class="qn">${q.no}</td><td>${q.title}</td>${lenCell}<td>${chip}</td></tr>`);
+  }
+  return html`<div class="qwrap"><table class="qtable"><tr><th></th><th>번호</th><th>문항</th><th>평균 길이</th><th>쓰임</th></tr>${rows}</table></div>`;
+}
+
+function loadedView(sv: SurveySlice, t: Tab, mask: boolean): Safe {
+  const d = sv.detected;
+  const idText = d.missingIdentity ? html`<span style="color:var(--warn);font-weight:700">학번·이름 칸 없음</span>` : '학번·이름 칸 찾음';
+  const used = sv.useQuestions.length;
+  return html`<div class="drop">
+      <div style="flex:1;min-width:200px">
+        <div class="drop-title" style="word-break:break-all">${sv.fileName}</div>
+        <div class="drop-meta">응답 ${d.students.length}명 · 문항 ${d.questions.length + d.columns.filter((c) => c.role !== 'meta' && c.role !== 'question').length}개 · ${idText}</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <input class="input" data-act="title" value="${sv.title}" aria-label="${t === 'club' ? '동아리명' : '과목명'}" placeholder="${t === 'club' ? '동아리명' : '과목명'}" style="max-width:220px">
+        ${t === 'subj'
+          ? html`<button type="button" class="toggle ${sv.common ? 'on' : ''}" data-act="common" aria-pressed="${sv.common}"><span class="sw"></span>공통과목</button>`
+          : ''}
+        ${limitChip(sv, t)}
+        <button type="button" class="btn sm" data-act="other">다른 파일</button>
+      </div>
+    </div>
+    ${t === 'subj' && sv.common
+      ? html`<div class="card"><div class="label">1학기 세특<span class="opt-tag">선택 · ${niceBytes(sv.firstSemester).toLocaleString('ko-KR')}바이트</span></div><textarea class="big" data-act="first" aria-label="1학기 세특">${sv.firstSemester}</textarea></div>`
+      : ''}
+    ${questionTable(sv)}
+    <div class="btns" style="justify-content:space-between;align-items:center">
+      <button type="button" class="toggle ${mask ? 'on' : ''}" data-act="mask" aria-pressed="${mask}"><span class="sw"></span>AI 전송 시 학번·이름 제외</button>
+      <button type="button" class="btn primary" data-act="next" ${used ? '' : raw('disabled')}>다음</button>
+    </div>`;
+}
+
+registerScreen({
+  id: 'upload',
+  render(root) {
+    root.classList.add('body');
+    const t = tab();
+    const w = work();
+    const loading = isBusy(`upload:${t}`);
+    const body = loading
+      ? html`<div class="ai-load" role="status" aria-live="polite"><span class="ai-dots"><i></i><i></i><i></i></span><span>설문을 읽고 있어요</span><span class="ai-bar indet"><i></i></span></div>`
+      : w.survey
+        ? loadedView(w.survey, t, w.mask)
+        : emptyView(t);
+    root.innerHTML = html`<h2 class="h2">설문 올리기</h2>${body}`.s;
+
+    const choose = async (): Promise<void> => {
+      const f = await pickFile(ACCEPT);
+      if (f) await takeFile(f, t);
+    };
+
+    on(root, 'click', '[data-act]', (el) => {
+      const act = el.dataset.act;
+      if (act === 'pick') void choose();
+      else if (act === 'other') {
+        upError[t] = '';
+        void choose();
+      } else if (act === 'mask') {
+        update((x) => void (x.mask = !x.mask));
+        refresh();
+      } else if (act === 'common') {
+        update((x) => void (x.survey && (x.survey.common = !x.survey.common)));
+        refresh();
+      } else if (act === 'next') {
+        const sv = work().survey;
+        if (!sv || !sv.useQuestions.length) return;
+        if (!sv.title.trim()) {
+          flash(el, t === 'club' ? '동아리명 필요' : '과목명 필요');
+          (root.querySelector('[data-act=title]') as HTMLInputElement | null)?.focus();
+          return;
+        }
+        show(nextStep('upload') ?? 'cup');
+      }
+    });
+
+    on(root, 'change', 'input[data-q]', (el) => {
+      const no = Number(el.dataset.q);
+      const checked = (el as HTMLInputElement).checked;
+      update((x) => {
+        if (!x.survey) return;
+        const set = new Set(x.survey.useQuestions);
+        if (checked) set.add(no);
+        else set.delete(no);
+        x.survey.useQuestions = x.survey.detected.questions.map((q) => q.no).filter((n) => set.has(n));
+      });
+      refresh();
+    });
+
+    on(root, 'input', '[data-act=title]', (el) => {
+      const v = (el as HTMLInputElement).value;
+      update((x) => void (x.survey && (x.survey.title = v)));
+    });
+
+    on(root, 'input', '[data-act=first]', (el) => {
+      const v = (el as HTMLTextAreaElement).value;
+      update((x) => void (x.survey && (x.survey.firstSemester = v)));
+      // 남은 한도·바이트만 고쳐 그림(입력 중 다시 그리면 커서가 튐)
+      const sv = work().survey;
+      if (!sv) return;
+      const tag = root.querySelector('.card .opt-tag');
+      if (tag) tag.textContent = `선택 · ${niceBytes(sv.firstSemester).toLocaleString('ko-KR')}바이트`;
+      const chip = root.querySelector('.drop .chip');
+      if (chip) chip.outerHTML = limitChip(sv, t).s;
+    });
+
+    // 끌어다 놓기
+    const drop = root.querySelector('.drop-empty');
+    drop?.addEventListener('dragover', (e) => e.preventDefault());
+    drop?.addEventListener('drop', (e) => {
+      const ev = e as DragEvent;
+      ev.preventDefault();
+      const f = ev.dataTransfer?.files?.[0];
+      if (f && OK_FILE.test(f.name)) void takeFile(f, t);
+    });
+  },
+});

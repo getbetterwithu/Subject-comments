@@ -1,0 +1,153 @@
+/**
+ * 앱 공통 타입(메인 소유). 화면을 맡은 대원은 자기 조각(「A 소유」「B 소유」 표시)만 고칩니다.
+ * 저장되는 값은 모두 JSON으로 옮길 수 있어야 합니다(함수·Map·Set·Date 금지).
+ */
+import type { SheetTable, DetectedSurvey } from './survey/types';
+
+export type Tab = 'subj' | 'club';
+
+export type ScreenId = 'start' | 'upload' | 'cup' | 'tone' | 'expr' | 'work' | 'export' | 'settings';
+
+/** 역량 후보 하나(키워드 전수조사 결과) */
+export interface Competency {
+  /** 역량 이름. 예: 「인과관계로 생각하기」 */
+  name: string;
+  /** 6대 핵심역량 분류. 예: 「지식정보처리」 */
+  core: string;
+  /** 응답 속 예 한 줄 */
+  example: string;
+}
+
+/* ───────── 1 설문 올리기 (A 소유) ───────── */
+export interface SurveySlice {
+  fileName: string;
+  table: SheetTable;
+  detected: DetectedSurvey;
+  /** 초안 근거로 쓸 문항 번호 */
+  useQuestions: number[];
+  /** 과목명(과목 탭) 또는 동아리명(동아리 탭) */
+  title: string;
+  /** 공통과목(1·2 합산 한도) 여부. 과목 탭만 */
+  common: boolean;
+  /** 1학기 세특(공통과목일 때 남은 한도 계산용, 선택) */
+  firstSemester: string;
+}
+
+/* ───────── 2 역량 월드컵 (A 소유) ───────── */
+export interface CupSlice {
+  candidates: Competency[];
+  /** 진행 중 대진 상태(화면이 정한 모양 그대로 저장) */
+  play: unknown;
+  /** 확정한 순서: candidates의 위치를 1위부터. 정하기 전에는 null */
+  order: number[] | null;
+}
+
+/* ───────── 3 말투 (B 소유) ───────── */
+export interface ToneSlice {
+  /** 예전 세특 여러 편 */
+  samples: string[];
+  /** 「다음」으로 넘어가 말투 살피기를 했는지 */
+  used: boolean;
+}
+
+/* ───────── 4 표현 월드컵 (B 소유) ───────── */
+export interface VirtualStudent {
+  /** 가상 이름 */
+  name: string;
+  /** 문항 번호 → 섞어 만든 답 */
+  answers: Record<number, string>;
+  /** 이 학생에게 보이는 역량 이름(역량 순서대로) */
+  comps: string[];
+}
+export interface ExprSlice {
+  students: VirtualStudent[];
+  /** 진행 상태(화면이 정한 모양 그대로 저장) */
+  play: unknown;
+  /** 고른 문장 모음(가상 학생 순서 → 문장 순서) */
+  chosen: string[];
+  /** 「더 다듬어볼게요」에 적은 요청 */
+  requests: string[];
+}
+
+/* ───────── 5 작업 표 (메인 소유) ───────── */
+export type StudentStatus = '대기' | '초안' | '근거 부족' | '오류';
+
+export interface CompEvidence {
+  name: string;
+  /** 왜 이 역량인지 한 줄 */
+  reason: string;
+  /** 근거 문항 번호 */
+  questions: number[];
+}
+export interface ReviewIssue {
+  /** 2 = 기재요령, 3 = 근거 대조 */
+  stage: 2 | 3;
+  /** 초안 속 문제 문구 */
+  quote: string;
+  /** 무엇이 문제인지 한 줄 */
+  message: string;
+  /** 기재요령 조항(2단계) */
+  basis?: string;
+}
+export interface StudentWork {
+  draft: string;
+  status: StudentStatus;
+  /** 근거가 있는 역량(역량 순서로 정렬됨) */
+  comps: CompEvidence[];
+  /** 초안에 쓴 역량 이름 1~2개 */
+  picked: string[];
+  /** 2·3단계 검수 결과. 아직 안 했으면 null */
+  review: ReviewIssue[] | null;
+  /** review를 받았을 때의 초안(고친 뒤에는 검수가 낡았음을 알기 위해) */
+  reviewedDraft: string;
+  /** 「다시 만들기」에 적은 분량·말투 지시 */
+  instruction: string;
+  /** 마지막 오류 한 줄 */
+  error: string;
+}
+
+/** 한 탭(과목 세특 또는 동아리 특기사항)의 작업 전체 */
+export interface Work {
+  survey: SurveySlice | null;
+  /** AI 전송 시 학번·이름 제외 */
+  mask: boolean;
+  cup: CupSlice | null;
+  tone: ToneSlice;
+  expr: ExprSlice | null;
+  /** 말투 지침(말투 살피기 또는 표현 월드컵이 끝나면 채움). 초안 호출에 그대로 들어감 */
+  styleGuide: string;
+  /** 학생별 작업. 열쇠는 설문 표의 줄 번호(StudentResponse.row)를 글자로 */
+  students: Record<string, StudentWork>;
+  /** 작업 표에서 고른 학생(줄 번호) */
+  selected: number | null;
+}
+
+export interface AppState {
+  /** 작업 파일 형식 표시 */
+  app: 'seteuk-studio';
+  /** 형식 버전 */
+  version: 1;
+  tab: Tab;
+  screen: ScreenId;
+  works: Record<Tab, Work>;
+  /** 마지막 자동 저장 시각(ISO) */
+  savedAt: string | null;
+}
+
+/** 설정(키 제외). localStorage에 둠 */
+export interface Settings {
+  /** 「이 컴퓨터에 기억」 */
+  remember: boolean;
+  /** 초안·표현용 모델 */
+  modelWrite: string;
+  /** 키워드·검수용 모델 */
+  modelLight: string;
+  /** 기본 분량(바이트) */
+  targetBytes: number;
+  /** AI 전송 시 학번·이름 제외 기본값 */
+  maskDefault: boolean;
+  /** 금지어용 학교명 */
+  schoolNames: string[];
+  /** 금지어용 학교 축제명 */
+  festivalNames: string[];
+}
