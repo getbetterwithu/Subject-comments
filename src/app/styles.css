@@ -284,3 +284,16 @@ textarea.draft{width:100%;min-height:220px;border:1px solid var(--line-2);border
 .why b.rest{color:var(--ink-2)}
 .empty .chips{margin:0}
 .sheet tbody tr.sel:nth-child(even) td{background:var(--accent-soft)}
+.keyinfo{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;font-size:20px;min-width:0}
+.keybtns{display:flex;gap:8px;flex-wrap:wrap}
+.addkey{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:14px;align-items:end;margin-top:18px}
+.addkey .field{margin-bottom:0}
+.addkey:has(#gkey){grid-template-columns:minmax(0,1fr) auto}
+.addkey .btn{min-height:48px}
+.select.wide{width:100%;min-height:48px;font-size:20px}
+.gwjson{min-height:96px;font-size:18px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.field.short{max-width:260px}
+.resume-t{font-size:22px;display:block}
+.resume-m{font-size:19px}
+.start-btns{justify-content:flex-start;margin-top:26px}
+@media (max-width:640px){.addkey,.addkey:has(#gkey){grid-template-columns:minmax(0,1fr)}.keybtns{width:100%}}

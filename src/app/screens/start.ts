@@ -1,11 +1,63 @@
 /** 시작 화면 (메인 담당). 규칙은 docs/UI.md */
-import { registerScreen } from '../router';
-import { html } from '../ui';
+import type { Tab } from '../../types';
+import { registerScreen, show, setTab, refresh } from '../router';
+import { html, on, pickFile, pressTwice, flash, type Safe } from '../ui';
+import { state, update, importJson, emptyWork, tab } from '../store';
+import { settings } from '../settings';
+import { listKeys } from '../keyStore';
+import { isMock } from '../ai';
+
+const TAB_NAME: Record<Tab, string> = { subj: '과목 세특', club: '동아리 특기사항' };
+
+function savedRow(t: Tab): Safe | '' {
+  const w = state().works[t];
+  if (!w.survey) return '';
+  const n = w.survey.detected.students.length;
+  const drafts = Object.values(w.students).filter((s) => s.draft).length;
+  return html`<div class="rowline"><div><b class="resume-t">${w.survey.title || w.survey.fileName}</b><span class="dim resume-m">${TAB_NAME[t]} · ${n}명 · 초안 ${drafts}</span></div>
+    <button type="button" class="btn primary" data-act="resume" data-t="${t}">이어 하기</button></div>`;
+}
 
 registerScreen({
   id: 'start',
   render(root) {
     root.classList.add('body');
-    root.innerHTML = html`<h2 class="h2">시작</h2>`.s;
+    const has = !!state().works[tab()].survey;
+    const noKey = !isMock() && listKeys().length === 0;
+    root.innerHTML = html`<div class="narrow">
+      <h2 class="h2">${TAB_NAME[tab()]}</h2>
+      ${savedRow('subj')}${savedRow('club')}
+      <div class="btns start-btns">
+        ${noKey ? html`<button type="button" class="btn" data-act="keys">API 키 넣기</button>` : ''}
+        <button type="button" class="btn" data-act="load">작업 불러오기</button>
+        <button type="button" class="btn ${has ? '' : 'primary'}" data-act="new">새 작업</button>
+      </div>
+    </div>`.s;
+
+    on(root, 'click', '[data-act="resume"]', (b) => {
+      setTab(b.dataset.t as Tab);
+      show('work');
+    });
+    on(root, 'click', '[data-act="keys"]', () => show('settings'));
+    on(root, 'click', '[data-act="new"]', (b) => {
+      if (state().works[tab()].survey) {
+        if (!pressTwice(b, '지금 작업 지우고 새로')) return;
+        update((_w, s) => void (s.works[s.tab] = emptyWork(settings().maskDefault)));
+      }
+      show('upload');
+    });
+    on(root, 'click', '[data-act="load"]', (b) => {
+      void pickFile('.json,application/json').then(async (f) => {
+        if (!f) return;
+        try {
+          importJson(await f.text(), settings().maskDefault);
+          update((_w, s) => void (s.screen = 'start'));
+          if (state().works[tab()].survey) show('work');
+          else refresh();
+        } catch {
+          flash(b, '불러오기 실패');
+        }
+      });
+    });
   },
 });

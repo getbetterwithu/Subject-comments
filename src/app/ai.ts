@@ -5,6 +5,7 @@
  */
 import type { Competency, VirtualStudent, CompEvidence, ReviewIssue, Tab } from '../types';
 import { mockAi } from './mockAi';
+import type { KeyEntry } from './keyStore';
 
 export interface AiQuestion {
   no: number;
@@ -92,4 +93,17 @@ export function ai(): AiTasks {
   if (isMock()) return mockAi;
   if (!real) throw new AiUnavailable('API 키가 없습니다');
   return real;
+}
+
+/* ───── 설정 화면의 「시험」 단추 ───── */
+export type KeyTester = (k: KeyEntry) => Promise<{ ok: boolean; message: string }>;
+let tester: KeyTester | null = null;
+export function setKeyTester(fn: KeyTester | null): void {
+  tester = fn;
+}
+/** 키 하나로 가장 싼 호출을 한 번 해 봄 */
+export async function testKey(k: KeyEntry): Promise<{ ok: boolean; message: string }> {
+  if (isMock()) return { ok: true, message: '정상' };
+  if (!tester) throw new AiUnavailable('시험할 수 없습니다');
+  return tester(k);
 }
