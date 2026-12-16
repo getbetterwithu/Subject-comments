@@ -276,3 +276,11 @@ textarea.draft{width:100%;min-height:220px;border:1px solid var(--line-2);border
 .h3:first-child{margin-top:0}
 .narrow{max-width:900px}
 @media (max-width:640px){.bar-right{width:100%;justify-content:space-between}}
+.dim{color:var(--muted)}
+.busy-txt{color:var(--accent);font-weight:600}
+.over-txt{color:var(--warn)}
+.stu-st{font-size:19px;font-weight:600;color:var(--ink-2)}
+.toolbar.foot{border-top:1px solid var(--line);border-bottom:0}
+.why b.rest{color:var(--ink-2)}
+.empty .chips{margin:0}
+.sheet tbody tr.sel:nth-child(even) td{background:var(--accent-soft)}

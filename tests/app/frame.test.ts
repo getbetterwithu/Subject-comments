@@ -41,7 +41,7 @@ describe('화면 틀', () => {
     update((w) => void (w.survey = fakeSurvey()));
     show('work');
     expect(state().screen).toBe('work');
-    expect(document.querySelector('#screen h2')?.textContent).toBe('작업 표');
+    expect(document.querySelector('#screen .work')).toBeTruthy();
     setTab('club');
     expect(stepsFor().map((s) => s.id)).not.toContain('expr');
     expect(state().screen).toBe('upload');

@@ -1,0 +1,245 @@
+/** 작업 표가 쓰는 계산과 AI 실행(화면과 떨어져 있어 시험하기 쉬움) */
+import type { Work, Tab, StudentWork } from '../types';
+import type { Question, StudentResponse } from '../survey/types';
+import { maskSurvey } from '../survey/mask';
+import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
+import { checkText, byteLimit, type CheckResult, type RecordKind } from '../rules/check';
+import { ai, AiUnavailable, type AiQuestion, type AiStudent } from './ai';
+import { settings } from './settings';
+import { student, update } from './store';
+
+/** 초안 근거로 쓰는 문항(고른 것만. 고른 것이 없으면 전부) */
+export function usedQuestions(w: Work): Question[] {
+  const all = w.survey?.detected.questions ?? [];
+  const use = w.survey?.useQuestions ?? [];
+  return use.length ? all.filter((q) => use.includes(q.no)) : all;
+}
+
+export function recordKind(kind: Tab, w: Work): RecordKind {
+  if (kind === 'club') return 'club';
+  return w.survey?.common ? 'commonSubject' : 'subject';
+}
+
+/** 넘으면 안 되는 한도(바이트) */
+export function limitBytes(kind: Tab, w: Work): number {
+  return byteLimit(recordKind(kind, w), w.survey?.firstSemester ?? '');
+}
+
+/** 목표 분량(바이트): 설정의 기본 분량, 한도보다 크면 한도 */
+export function targetBytes(kind: Tab, w: Work): number {
+  return Math.min(settings().targetBytes, limitBytes(kind, w));
+}
+
+export function ruleCheck(kind: Tab, w: Work, text: string): CheckResult {
+  const s = settings();
+  return checkText(text, {
+    kind: recordKind(kind, w),
+    firstSemesterText: w.survey?.firstSemester ?? '',
+    custom: [
+      { words: s.schoolNames, category: '학교명' },
+      { words: s.festivalNames, category: '학교 축제명' },
+    ],
+  });
+}
+
+export function fidelityOf(w: Work, s: StudentResponse): FidelityResult {
+  return assessFidelity(s.answers, usedQuestions(w));
+}
+
+/** 역량 이름을 1위부터(월드컵을 마치지 않았으면 빈 목록) */
+export function compOrder(w: Work): string[] {
+  const c = w.cup;
+  if (!c?.order) return [];
+  return c.order.map((i) => c.candidates[i]?.name).filter((n): n is string => !!n);
+}
+
+export function aiQuestions(w: Work): AiQuestion[] {
+  return usedQuestions(w).map((q) => ({ no: q.no, title: q.title }));
+}
+
+/** AI에 보낼 학생들(줄 번호 → 이름표와 답). 스위치가 켜져 있으면 학번·이름과 본문 속 이름을 가림 */
+export function aiStudents(w: Work): Map<number, AiStudent> {
+  const out = new Map<number, AiStudent>();
+  const det = w.survey?.detected;
+  if (!det) return out;
+  const nos = new Set(usedQuestions(w).map((q) => q.no));
+  const masked = maskSurvey(det, { identity: w.mask, bodyNames: w.mask });
+  for (const m of masked.students) {
+    const src = det.students[m.index];
+    if (!src) continue;
+    const answers: Record<number, string> = {};
+    for (const [no, a] of Object.entries(m.answers)) if (nos.has(Number(no))) answers[Number(no)] = a;
+    out.set(src.row, { label: m.label, answers });
+  }
+  return out;
+}
+
+/* ───── 실행 상태(저장하지 않음) ───── */
+const loading = new Set<Work>();
+const loadingRows = new WeakMap<Work, Set<number>>();
+export interface Batch {
+  running: boolean;
+  done: number;
+  total: number;
+}
+const batches = new WeakMap<Work, Batch>();
+
+export const isLoading = (w: Work, row: number): boolean => loadingRows.get(w)?.has(row) ?? false;
+export const batchOf = (w: Work): Batch => batches.get(w) ?? { running: false, done: 0, total: 0 };
+
+function setLoading(w: Work, row: number, v: boolean): void {
+  let set = loadingRows.get(w);
+  if (!set) loadingRows.set(w, (set = new Set()));
+  if (v) set.add(row);
+  else set.delete(row);
+  if (set.size) loading.add(w);
+  else loading.delete(w);
+}
+
+/** 화면이 바뀐 줄을 다시 그리도록 알림 */
+type Listener = (w: Work, row: number | null) => void;
+let listener: Listener = () => {};
+export function onWorkChange(fn: Listener): void {
+  listener = fn;
+}
+
+/**
+ * 학생 한 명 초안 → 2·3단계 검수. 끝나면 상태에 채우고 알림.
+ * 돌려주는 값: AI를 더 부를 수 없으면(키 없음·모두 막힘) false
+ */
+export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<number, AiStudent>): Promise<boolean> {
+  const src = w.survey?.detected.students.find((s) => s.row === row);
+  if (!src || isLoading(w, row)) return true;
+  if (shouldSkipDraft(fidelityOf(w, src))) {
+    update(() => void (student(w, row).status = '근거 부족'));
+    listener(w, row);
+    return true;
+  }
+  const me = (sent ?? aiStudents(w)).get(row);
+  if (!me) return true;
+  setLoading(w, row, true);
+  listener(w, row);
+  let ok = true;
+  try {
+    const questions = aiQuestions(w);
+    const st0 = student(w, row);
+    const out = await ai().draft({
+      kind,
+      title: w.survey?.title ?? '',
+      questions,
+      student: me,
+      order: compOrder(w),
+      styleGuide: w.styleGuide,
+      targetBytes: targetBytes(kind, w),
+      limitBytes: limitBytes(kind, w),
+      instruction: st0.instruction,
+    });
+    if (!out.enough) {
+      update(() => {
+        const st = student(w, row);
+        st.status = '근거 부족';
+        st.error = '';
+      });
+    } else {
+      update(() => {
+        const st = student(w, row);
+        st.draft = out.draft;
+        st.comps = out.comps;
+        st.picked = out.picked;
+        st.status = '초안';
+        st.review = null;
+        st.reviewedDraft = '';
+        st.error = '';
+      });
+      listener(w, row);
+      await runReviewInner(kind, w, row, me);
+    }
+  } catch (e) {
+    ok = !(e instanceof AiUnavailable);
+    update(() => {
+      const st = student(w, row);
+      if (!st.draft) st.status = '오류';
+      st.error = (e as Error).message || '실패';
+    });
+  } finally {
+    setLoading(w, row, false);
+    listener(w, row);
+  }
+  return ok;
+}
+
+async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): Promise<void> {
+  const draft = student(w, row).draft;
+  const issues = await ai().review({ kind, questions: aiQuestions(w), student: me, draft });
+  update(() => {
+    const st = student(w, row);
+    st.review = issues;
+    st.reviewedDraft = draft;
+  });
+}
+
+/** 고친 초안을 다시 2·3단계 검수 */
+export async function runReview(kind: Tab, w: Work, row: number): Promise<void> {
+  const me = aiStudents(w).get(row);
+  if (!me || isLoading(w, row) || !student(w, row).draft) return;
+  setLoading(w, row, true);
+  listener(w, row);
+  try {
+    await runReviewInner(kind, w, row, me);
+    update(() => void (student(w, row).error = ''));
+  } catch (e) {
+    update(() => void (student(w, row).error = (e as Error).message || '실패'));
+  } finally {
+    setLoading(w, row, false);
+    listener(w, row);
+  }
+}
+
+/** 전체 초안에 들어갈 학생: 아직 초안이 없고 근거 부족이 아닌 학생 */
+export function batchTargets(w: Work): number[] {
+  const det = w.survey?.detected;
+  if (!det) return [];
+  return det.students
+    .filter((s) => {
+      const st: StudentWork | undefined = w.students[String(s.row)];
+      if (st?.draft) return false;
+      return !shouldSkipDraft(fidelityOf(w, s));
+    })
+    .map((s) => s.row);
+}
+
+export const BATCH_PARALLEL = 3;
+
+/** 전체 초안: 동시에 3명씩, 끝난 학생부터 채움 */
+export async function runBatch(kind: Tab, w: Work): Promise<void> {
+  if (batchOf(w).running) return;
+  const det = w.survey?.detected;
+  if (!det) return;
+  // 근거 부족 학생은 표시만 해 둠
+  update(() => {
+    for (const s of det.students) {
+      if (!w.students[String(s.row)]?.draft && shouldSkipDraft(fidelityOf(w, s))) student(w, s.row).status = '근거 부족';
+    }
+  });
+  const targets = batchTargets(w);
+  const b: Batch = { running: true, done: 0, total: targets.length };
+  batches.set(w, b);
+  listener(w, null);
+  if (targets.length) {
+    const sent = aiStudents(w);
+    let next = 0;
+    let stop = false;
+    const worker = async (): Promise<void> => {
+      while (!stop && next < targets.length) {
+        const row = targets[next++]!;
+        const ok = await runDraft(kind, w, row, sent);
+        if (!ok) stop = true;
+        b.done++;
+        listener(w, null);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(BATCH_PARALLEL, targets.length) }, worker));
+  }
+  b.running = false;
+  listener(w, null);
+}
