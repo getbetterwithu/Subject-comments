@@ -15,7 +15,7 @@ vi.stubGlobal('localStorage', new MemoryStorage());
 vi.stubGlobal('sessionStorage', new MemoryStorage());
 import { makeRealAi, installRealAi, testKey } from '../../src/app/realAi';
 import { addKey, listKeys, clearKeys } from '../../src/app/keyStore';
-import { saveSettings, resetSettingsCache } from '../../src/app/settings';
+import { saveSettings, resetSettingsCache, settings } from '../../src/app/settings';
 import { ai, setMock, AiUnavailable, testKey as appTestKey } from '../../src/app/ai';
 import { mockFetch, anthropicMessage, anthropicError, FAKE_ANT_KEY, FAKE_ANT_KEY2 } from '../ai/helpers';
 
@@ -29,12 +29,12 @@ const Q = [{ no: 2, title: '느낀 점' }, { no: 3, title: '2번의 까닭' }];
 const STU = { label: '학생 A', answers: { 2: '산화 환원 반응을 배우며 녹을 관찰함', 3: '집에서 직접 해 보아서' } };
 const DRAFT_OUT = {
   status: 'ok',
-  evidencedCompetencies: [{ name: '탐구심', questionNos: [2] }, { name: '일상과 잇는 힘', questionNos: [3] }],
+  evidencedCompetencies: [{ name: '탐구심', reason: '녹을 직접 관찰함', questionNos: [2] }, { name: '일상과 잇는 힘', reason: '집에서 해 봄', questionNos: [3] }],
   selected: ['탐구심'],
   sentences: [{ text: '녹이 스는 과정을 관찰함.', questionNos: [2] }, { text: '집에서 직접 확인함.', questionNos: [3] }],
   insufficientReason: '',
 };
-const draftArgs = { kind: 'subj' as const, title: '통합과학', questions: Q, student: STU, order: ['탐구심'], styleGuide: '', targetBytes: 750, limitBytes: 1500, instruction: '' };
+const draftArgs = { kind: 'subj' as const, title: '통합과학', questions: Q, student: STU, order: ['탐구심', '일상과 잇는 힘'], styleGuide: '', targetBytes: 750, limitBytes: 1500, instruction: '' };
 
 describe('실제 AI 연결', () => {
   beforeEach(() => {
@@ -56,12 +56,15 @@ describe('실제 AI 연결', () => {
     const out = await makeRealAi({ fetch: f.fetch, sleep: noSleep }).draft(draftArgs);
     expect(out).toEqual({
       enough: true,
-      comps: [{ name: '탐구심', reason: '', questions: [2] }, { name: '일상과 잇는 힘', reason: '', questions: [3] }],
+      comps: [{ name: '탐구심', reason: '녹을 직접 관찰함', questions: [2] }, { name: '일상과 잇는 힘', reason: '집에서 해 봄', questions: [3] }],
       picked: ['탐구심'],
       draft: '녹이 스는 과정을 관찰함. 집에서 직접 확인함.',
     });
     expect(f.calls[0]!.url).toContain('api.anthropic.com');
-    expect(f.calls[0]!.body.model).toBe('claude-sonnet-5-5');
+    expect(f.calls[0]!.body.model).toBe(settings().modelWrite);
+    // 공식 주소는 x-api-key 머리글로 인증(Authorization 없음)
+    expect(f.calls[0]!.headers['x-api-key']).toBe(FAKE_ANT_KEY);
+    expect(f.calls[0]!.headers['authorization']).toBeUndefined();
     expect(JSON.stringify(f.calls[0]!.body)).toContain('학생 A');
   });
 
@@ -141,6 +144,7 @@ describe('실제 AI 연결', () => {
   });
 
   it('직접 설정(게이트웨이): 설정 안 모델, 주소, bearer', async () => {
+    saveSettings({ modelLight: 'claude-haiku-5-5' });
     addKey({
       name: '게이트웨이', value: 'gw-TESTONLY-0000', kind: 'gateway',
       gateway: { key: 'gw', name: '시험 게이트웨이', baseUrl: 'https://gw.example.test', api: 'anthropic-messages', authHeader: 'bearer', compat: {}, models: ['gw-model-a', 'claude-haiku-5-5'] },
@@ -149,6 +153,11 @@ describe('실제 AI 연결', () => {
     const out = await makeRealAi({ fetch: f.fetch, sleep: noSleep }).review({ kind: 'subj', questions: Q, student: STU, draft: '녹이 스는 과정을 관찰함. 집에서 직접 확인함.' });
     expect(f.calls[0]!.url).toContain('gw.example.test');
     expect(f.calls[0]!.body.model).toBe('claude-haiku-5-5'); // 가벼운 모델이 목록에 있으면 그것
+    // 목록에 없으면 첫 모델
+    saveSettings({ modelLight: 'claude-opus-5-5' });
+    const f2 = mockFetch([ok({ violations: [], evidenceIssues: [] })]);
+    await makeRealAi({ fetch: f2.fetch, sleep: noSleep }).review({ kind: 'subj', questions: Q, student: STU, draft: '녹이 스는 과정을 관찰함.' });
+    expect(f2.calls[0]!.body.model).toBe('gw-model-a');
     expect(f.calls[0]!.headers['authorization']).toMatch(/^Bearer /);
     expect(out).toEqual([
       { stage: 2, quote: '녹이 스는', message: '사유 → 고칠 말', basis: '1-3' },

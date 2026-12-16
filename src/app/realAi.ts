@@ -216,7 +216,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
       if (out.status !== 'ok') return { enough: false, comps: [], picked: [], draft: '' };
       return {
         enough: true,
-        comps: out.evidencedCompetencies.map((c) => ({ name: c.name, reason: '', questions: c.questionNos })),
+        comps: out.evidencedCompetencies.map((c) => ({ name: c.name, reason: c.reason, questions: c.questionNos })),
         picked: out.selected,
         draft: draftText(out),
       };

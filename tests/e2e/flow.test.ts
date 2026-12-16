@@ -5,7 +5,7 @@
  * 실제 파일은 레포에 복사하지 않고 Downloads에서 읽음. 없으면 건너뜀. 학생 이름은 출력하지 않음.
  */
 import 'fake-indexeddb/auto';
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import fs from 'node:fs';
 import * as XLSX from 'xlsx';
 import '../../src/app/screens/start';
@@ -18,13 +18,11 @@ import '../../src/app/screens/export';
 import '../../src/app/screens/settings';
 import { mountShell, show } from '../../src/app/router';
 import { state, replaceState, emptyState, clearAll, work } from '../../src/app/store';
-import { ai, setMock } from '../../src/app/ai';
+import { setMock } from '../../src/app/ai';
+import { batchOf, ruleCheck } from '../../src/app/workLogic';
 import { setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
 import { aiInputs } from '../../src/app/screens/cup.logic';
-import { checkText, byteLimit } from '../../src/rules/check';
-import { exportXlsx } from '../../src/export/xlsx';
-import { assessFidelity, shouldSkipDraft } from '../../src/survey';
 
 const SCI = '/Users/cholhohuh/Downloads/TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx';
 const FILE_NAME = 'TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx';
@@ -32,6 +30,11 @@ const FILE_NAME = 'TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.
 const flush = async (n = 3): Promise<void> => {
   for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
 };
+/** 조건이 맞을 때까지 기다림(모의 AI 지연 0) */
+async function until(cond: () => boolean, max = 400): Promise<void> {
+  for (let i = 0; i < max && !cond(); i++) await new Promise((r) => setTimeout(r, 0));
+  if (!cond()) throw new Error('기다린 조건이 끝내 맞지 않음');
+}
 const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
 const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
 /** 원래 이름이 글에 몇 번 나오는지(이름 자체는 출력하지 않음) */
@@ -55,10 +58,12 @@ describe.runIf(fs.existsSync(SCI))('처음부터 끝까지(모의 AI, 통합과�
     expect(state().screen).toBe('start');
     expect($('#screen h2')).not.toBeNull();
   });
-  it.todo('0 시작 화면에서 「시작」(또는 해당 단추)을 누르면 설문 올리기로 감');
+  it('0 시작 화면 「새 작업」 → 설문 올리기', () => {
+    $('[data-act="new"]')!.click();
+    expect(state().screen).toBe('upload');
+  });
 
   it('1 설문 올리기: 56명 · 13문항, 학번·이름 칸, 가리기 켬', async () => {
-    show('upload');
     await takeFile(new File([fs.readFileSync(SCI)], FILE_NAME), 'subj');
     expect($('.drop-meta')?.textContent).toBe('응답 56명 · 문항 13개 · 학번·이름 칸 찾음');
     expect(work().survey!.title).toBe('통합과학');
@@ -84,49 +89,103 @@ describe.runIf(fs.existsSync(SCI))('처음부터 끝까지(모의 AI, 통합과�
     console.log('[e2e] 2 역량 순서 1~3위:', top.join(', '));
   });
 
-  it.todo('3 말투: 예전 세특 없이 「건너뛰기」 → 표현 월드컵으로 감(Opus B 화면)');
-  it.todo('4 표현 월드컵: 가상 학생 3명 × 문장 하나씩 고름, 한 번은 「더 다듬어볼게요」+요청, 떨어진 표현 재등장 없음 → w.styleGuide 채워짐(Opus B 화면)');
-  it.todo('5 작업 표: 전체 초안 → 모든 학생 상태가 초안 또는 근거 부족, 초안 1단계 검수 결과 표시(메인 화면)');
-  it.todo('5 작업 표: 학생 상세에서 초안 고치기 → 바이트·검수 바로 다시 계산(메인 화면)');
-  it.todo('6 내보내기: 엑셀 내려받기 → 과목 탭 학번·이름·최종 세특·바이트, 파일 이름 「통합과학_세특_날짜.xlsx」(메인 화면)');
+  it('3 말투: 예전 세특 없이 「건너뛰기」 → 표현 월드컵', () => {
+    $('[data-act="skip"]')!.click();
+    expect(work().tone.used).toBe(false);
+    expect(state().screen).toBe('expr');
+  });
 
-  // 화면이 나오기 전까지 3~6단계를 모듈로 이어 봄: 가린 응답 → 모의 초안 → 1단계 검수 → 엑셀
-  it('3~6 모듈로 잇기: 모의 초안 전원 → 검수 → 엑셀(화면 대신)', async () => {
-    const w = work();
-    const sv = w.survey!;
-    const { questions, students } = aiInputs(w);
-    expect(nameHits(JSON.stringify(students))).toBe(0);
-    const order = w.cup!.order!.map((i) => w.cup!.candidates[i]!.name);
-    const limit = byteLimit(sv.common ? 'commonSubject' : 'subject', sv.firstSemester);
-    const rows: { studentId: string; name: string; text: string }[] = [];
-    let skipped = 0;
-    let notEnough = 0;
-    let issues = 0;
-    for (let i = 0; i < students.length; i++) {
-      const orig = sv.detected.students[i]!;
-      if (shouldSkipDraft(assessFidelity(orig.answers, sv.detected.questions))) {
-        skipped++;
+  it('4 표현 월드컵: 다듬기 요청 1번, 떨어진 표현 재등장 없음, 「이 틀로 정하기」 → 말투 지침', async () => {
+    const play = () => work().expr?.play as { pair: [string, string] | null; rejected: string[]; done: boolean; requests: string[] } | undefined;
+    await until(() => !!play()?.pair || !!$('.err'));
+    expect($('.err')).toBeNull();
+    expect($('#sampleLead')?.textContent).toContain('더 마음에 드는 표현을 골라주세요.');
+    let refined = false;
+    let picks = 0;
+    let reappear = 0;
+    for (let guard = 0; guard < 60 && !play()!.done; guard++) {
+      await until(() => !!play()!.pair && $$('.ver').length === 2);
+      const pair = play()!.pair!;
+      reappear += pair.filter((t) => play()!.rejected.includes(t)).length;
+      $$('.ver')[0]!.click();
+      if (!refined) {
+        refined = true;
+        $('[data-act="refine"]')!.click();
+        const ta = $('[data-role="req"]') as HTMLTextAreaElement;
+        ta.value = '더 짧게';
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        $('[data-act="do-refine"]')!.click();
         continue;
       }
-      const out = await ai().draft({
-        kind: 'subj', title: sv.title, questions, student: students[i]!, order,
-        styleGuide: '', targetBytes: 750, limitBytes: limit, instruction: '',
-      });
-      if (!out.enough) {
-        notEnough++;
-        continue;
-      }
-      expect(nameHits(out.draft)).toBe(0);
-      const r = checkText(out.draft, { kind: 'subject', limit });
-      issues += r.issues.length;
-      rows.push({ studentId: orig.studentId, name: orig.name, text: out.draft });
+      $('[data-act="choose"]')!.click();
+      picks++;
     }
-    const { fileName, data } = exportXlsx({ subjectName: sv.title, subject: rows, date: new Date(2026, 11, 16) });
-    expect(fileName).toBe('통합과학_세특_20261216.xlsx');
-    const wb = XLSX.read(data, { type: 'array' });
+    expect(play()!.done).toBe(true);
+    expect(reappear).toBe(0);
+    expect(work().expr!.requests).toEqual(['더 짧게']);
+    expect(work().expr!.chosen.length).toBe(picks);
+    $('[data-act="decide"]')!.click();
+    await until(() => state().screen === 'work');
+    expect(work().styleGuide).toContain('요청: 더 짧게');
+    console.log(`[e2e] 4 표현 월드컵: 고른 문장 ${picks}개, 다듬기 1번, 떨어진 표현 ${play()!.rejected.length}개 재등장 ${reappear}`);
+  });
+
+  it('5 작업 표: 전체 초안 → 모두 초안 또는 근거 부족, 1단계 검수 표시', async () => {
+    const w = work();
+    $('[data-act="batch"]')!.click();
+    await until(() => !batchOf(w).running, 2000);
+    const list = w.survey!.detected.students;
+    const st = list.map((s) => w.students[String(s.row)]?.status ?? '대기');
+    const n = (x: string) => st.filter((y) => y === x).length;
+    expect(n('초안') + n('근거 부족')).toBe(list.length);
+    expect($('#meta')?.textContent).toContain(`초안 ${n('초안')}`);
+    expect($$('#rows tr').length).toBe(list.length);
+    // 초안 문장에 원래 이름이 없음
+    const drafts = list.map((s) => w.students[String(s.row)]?.draft ?? '').join('\n');
+    expect(nameHits(drafts)).toBe(0);
+    console.log(`[e2e] 5 전체 초안: 초안 ${n('초안')}명, 근거 부족 ${n('근거 부족')}명, 오류 ${n('오류')}명`);
+  });
+
+  it('5 학생 상세: 초안 고치기 → 바이트·1단계 바로 다시, 「다시 검수」 → 3단계 지적', async () => {
+    const w = work();
+    const row = w.survey!.detected.students.find((s) => w.students[String(s.row)]?.draft)!.row;
+    $(`#rows tr[data-row="${row}"]`)!.click();
+    await until(() => !!$('#dr'));
+    const ta = $('#dr') as HTMLTextAreaElement;
+    const text = `교내 대회에서 매우 뛰어남. ${ta.value}`;
+    ta.value = text;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(w.students[String(row)]!.draft).toBe(text);
+    expect($('#drb .bnum')?.textContent).toBe(ruleCheck('subj', w, text).bytes.toLocaleString('ko-KR'));
+    expect($('#checks')?.textContent).toContain('대회');
+    expect($('[data-act="review"]')).not.toBeNull();
+    $('[data-act="review"]')!.click();
+    await until(() => w.students[String(row)]!.reviewedDraft === text);
+    expect(w.students[String(row)]!.review!.some((r) => r.stage === 3)).toBe(true);
+    await until(() => !!$('#checks .st.warn'));
+    expect($('#checks')?.textContent).toContain('응답에 없는 정도 표현');
+  });
+
+  it('6 내보내기: 엑셀 내려받기 → 과목 탭, 파일 이름, 받을 학생 수', async () => {
+    $('#steps [data-go="export"]')!.click();
+    expect(state().screen).toBe('export');
+    const blobs: Blob[] = [];
+    URL.createObjectURL = vi.fn((b: Blob) => (blobs.push(b), 'blob:x')) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    let name = '';
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      name = this.download;
+    });
+    $('[data-act=xlsx]')!.click();
+    click.mockRestore();
+    expect(name).toMatch(/^통합과학_세특_\d{8}\.xlsx$/);
+    const wb = XLSX.read(new Uint8Array(await blobs[0]!.arrayBuffer()), { type: 'array' });
     const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['과목']!, { header: 1 });
     expect(aoa[0]).toEqual(['학번', '이름', '최종 세특', '바이트']);
-    expect(aoa.length - 1).toBe(rows.length);
-    console.log(`[e2e] 3~6 모듈: 초안 ${rows.length}명, 충실도 부족으로 건너뜀 ${skipped}명, 모의 AI 근거 부족 ${notEnough}명, 1단계 검수 지적 ${issues}건, 엑셀 줄 ${aoa.length - 1}`);
+    const w = work();
+    const withDraft = Object.values(w.students).filter((x) => x.draft && x.status !== '근거 부족').length;
+    expect(aoa.length - 1).toBe(withDraft);
+    const summary = $$('.label').map((e) => e.textContent).filter(Boolean).join(',');
+    console.log(`[e2e] 6 내보내기: 엑셀 줄 ${aoa.length - 1}, 다시 볼 학생 ${$$('.rowline').length}명, 요약 칸 ${summary}`);
   });
 });
