@@ -13,9 +13,9 @@ class MemoryStorage {
 }
 vi.stubGlobal('localStorage', new MemoryStorage());
 vi.stubGlobal('sessionStorage', new MemoryStorage());
-import { makeRealAi, installRealAi, testKey } from '../../src/app/realAi';
+import { makeRealAi, installRealAi, testKey, forgetGeminiChoices } from '../../src/app/realAi';
 import { addKey, listKeys, clearKeys } from '../../src/app/keyStore';
-import { saveSettings, resetSettingsCache, settings } from '../../src/app/settings';
+import { saveSettings, resetSettingsCache } from '../../src/app/settings';
 import { ai, setMock, AiUnavailable, testKey as appTestKey } from '../../src/app/ai';
 import { mockFetch, anthropicMessage, anthropicError, FAKE_ANT_KEY, FAKE_ANT_KEY2 } from '../ai/helpers';
 
@@ -33,8 +33,12 @@ const DRAFT_OUT = {
   selected: ['탐구심'],
   sentences: [{ text: '녹이 스는 과정을 관찰함.', questionNos: [2] }, { text: '집에서 직접 확인함.', questionNos: [3] }],
   insufficientReason: '',
+  compliance: [],
 };
-const draftArgs = { kind: 'subj' as const, title: '통합과학', questions: Q, student: STU, order: ['탐구심', '일상과 잇는 힘'], styleGuide: '', targetBytes: 750, limitBytes: 1500, instruction: '' };
+const draftArgs = {
+  kind: 'subj' as const, title: '통합과학', questions: Q, student: STU, order: ['탐구심', '일상과 잇는 힘'], styleGuide: '',
+  targetBytes: 750, limitBytes: 1500, samples: [] as string[], requests: [] as string[], instructions: [] as string[],
+};
 
 describe('실제 AI 연결', () => {
   beforeEach(() => {
@@ -42,6 +46,7 @@ describe('실제 AI 연결', () => {
     localStorage.clear();
     sessionStorage.clear();
     resetSettingsCache();
+    forgetGeminiChoices();
     setMock(false);
   });
 
@@ -61,7 +66,7 @@ describe('실제 AI 연결', () => {
       draft: '녹이 스는 과정을 관찰함. 집에서 직접 확인함.',
     });
     expect(f.calls[0]!.url).toContain('api.anthropic.com');
-    expect(f.calls[0]!.body.model).toBe(settings().modelWrite);
+    expect(f.calls[0]!.body.model).toBe('claude-opus-5-5');
     // 공식 주소는 x-api-key 머리글로 인증(Authorization 없음)
     expect(f.calls[0]!.headers['x-api-key']).toBe(FAKE_ANT_KEY);
     expect(f.calls[0]!.headers['authorization']).toBeUndefined();
@@ -70,7 +75,7 @@ describe('실제 AI 연결', () => {
 
   it('근거 부족이면 enough false', async () => {
     addKey({ name: '학교', value: FAKE_ANT_KEY, kind: 'anthropic' });
-    const f = mockFetch([ok({ status: 'insufficient', evidencedCompetencies: [], selected: [], sentences: [], insufficientReason: '응답이 비었음' })]);
+    const f = mockFetch([ok({ status: 'insufficient', evidencedCompetencies: [], selected: [], sentences: [], insufficientReason: '응답이 비었음', compliance: [] })]);
     const out = await makeRealAi({ fetch: f.fetch, sleep: noSleep }).draft(draftArgs);
     expect(out.enough).toBe(false);
   });
@@ -120,10 +125,23 @@ describe('실제 AI 연결', () => {
     expect(listKeys().map((k) => k.status)).toEqual(['ok', 'ok']);
   });
 
-  it('Gemini: 모델이 비면 안내, 넣으면 가벼운 모델로 키워드', async () => {
+  it('Gemini: 키로 받은 목록에서 고른 가벼운 모델로 키워드, 설정값은 쓰지 않음, 목록은 키별로 한 번만', async () => {
     addKey({ name: '제미나이', value: FAKE_GEM_KEY, kind: 'gemini' });
-    await expect(makeRealAi().keywords({ kind: 'subj', questions: Q, students: [STU] })).rejects.toThrow('설정에서 Gemini 모델을 넣어 주세요');
+    // 쓸 만한 모델이 없으면 안내(모델 이름 없음)
+    const none = makeRealAi({ geminiModels: async () => [{ name: 'models/text-embedding-004' }] });
+    const e0 = (await none.keywords({ kind: 'subj', questions: Q, students: [STU] }).catch((e: unknown) => e)) as Error;
+    expect(e0.message).toContain('글을 쓸 수 있는 AI를 찾지 못했습니다');
+    // 예전 설정값이 있어도 쓰지 않음
     saveSettings({ geminiWrite: 'gemini-write-test', geminiLight: 'gemini-light-test' });
+    let listed = 0;
+    const geminiModels = async (key: string) => {
+      listed++;
+      expect(key).toBe(FAKE_GEM_KEY);
+      return [
+        { name: 'models/gemini-9.0-pro', supportedActions: ['generateContent'] },
+        { name: 'models/gemini-9.0-flash', supportedActions: ['generateContent'] },
+      ];
+    };
     const seen: Record<string, unknown>[] = [];
     const cands = Array.from({ length: 16 }, (_, i) => ({
       name: `역량${i}`, description: '설명', coreCompetency: '지식정보처리 역량',
@@ -137,24 +155,28 @@ describe('실제 AI 연결', () => {
         },
       },
     });
-    const out = await makeRealAi({ geminiClient: client }).keywords({ kind: 'subj', questions: Q, students: [STU] });
-    expect(seen[0]!.model).toBe('gemini-light-test');
+    const real = makeRealAi({ geminiClient: client, geminiModels });
+    const out = await real.keywords({ kind: 'subj', questions: Q, students: [STU] });
+    expect(seen[0]!.model).toBe('gemini-9.0-flash');
+    await real.keywords({ kind: 'subj', questions: Q, students: [STU] });
+    expect(listed).toBe(1);
     expect(out.length).toBe(16);
     expect(out[0]).toEqual({ name: '역량0', core: '지식정보처리', example: '녹을 관찰함' });
   });
 
-  it('직접 설정(게이트웨이): 설정 안 모델, 주소, bearer', async () => {
-    saveSettings({ modelLight: 'claude-haiku-5-5' });
-    addKey({
+  it('직접 설정(게이트웨이): 고정 모델이 목록에 있으면 그것, 주소, bearer', async () => {
+    saveSettings({ modelLight: 'claude-haiku-5-5' }); // 예전 설정값은 쓰지 않음
+    const gw = addKey({
       name: '게이트웨이', value: 'gw-TESTONLY-0000', kind: 'gateway',
-      gateway: { key: 'gw', name: '시험 게이트웨이', baseUrl: 'https://gw.example.test', api: 'anthropic-messages', authHeader: 'bearer', compat: {}, models: ['gw-model-a', 'claude-haiku-5-5'] },
+      gateway: { key: 'gw', name: '시험 게이트웨이', baseUrl: 'https://gw.example.test', api: 'anthropic-messages', authHeader: 'bearer', compat: {}, models: ['gw-model-a', 'claude-sonnet-5-5'] },
     });
     const f = mockFetch([ok({ violations: [{ quote: '녹이 스는', clause: '1-3', reason: '사유', suggestion: '고칠 말' }], evidenceIssues: [{ quote: '직접 확인함', type: 'exaggerated', reason: '정도', suggestion: '' }] })]);
     const out = await makeRealAi({ fetch: f.fetch, sleep: noSleep }).review({ kind: 'subj', questions: Q, student: STU, draft: '녹이 스는 과정을 관찰함. 집에서 직접 확인함.' });
     expect(f.calls[0]!.url).toContain('gw.example.test');
-    expect(f.calls[0]!.body.model).toBe('claude-haiku-5-5'); // 가벼운 모델이 목록에 있으면 그것
+    expect(f.calls[0]!.body.model).toBe('claude-sonnet-5-5'); // 가벼운 고정 모델이 목록에 있으면 그것
     // 목록에 없으면 첫 모델
-    saveSettings({ modelLight: 'claude-opus-5-5' });
+    clearKeys();
+    addKey({ ...gw, gateway: { ...gw.gateway!, models: ['gw-model-a', 'claude-haiku-5-5'] } });
     const f2 = mockFetch([ok({ violations: [], evidenceIssues: [] })]);
     await makeRealAi({ fetch: f2.fetch, sleep: noSleep }).review({ kind: 'subj', questions: Q, student: STU, draft: '녹이 스는 과정을 관찰함.' });
     expect(f2.calls[0]!.body.model).toBe('gw-model-a');
@@ -175,14 +197,16 @@ describe('실제 AI 연결', () => {
     };
     const f = mockFetch([
       ok(vs),
-      ok({ options: [{ text: '하나임.', evidenceQuestionNos: [2] }, { text: '둘임.', evidenceQuestionNos: [2] }] }),
+      ok({ options: [{ text: '하나임.', evidenceQuestionNos: [2], compliance: [] }, { text: '둘임.', evidenceQuestionNos: [2], compliance: [] }] }),
       ok({ guide: { endings: ['~함'], sentenceLength: '짧게', structure: '상황→행동', avoid: [], requestRules: [] }, text: '말투 지침 글' }),
     ]);
     const real = makeRealAi({ fetch: f.fetch, sleep: noSleep });
     const order = ['역량1', '역량2', '역량3', '역량4', '역량5'];
     const v = await real.virtualStudents({ questions: Q, students: [STU], order });
     expect(v[0]).toEqual({ name: '가상 학생 1', comps: ['역량1', '역량2', '역량3'], answers: { 2: '답1' } });
-    expect(await real.sentencePair({ questions: Q, student: v[0]!, comp: '역량1', chosen: [], rejected: [], toneSamples: [] })).toEqual(['하나임.', '둘임.']);
+    expect(await real.sentencePair({
+      questions: Q, student: v[0]!, comp: '역량1', chosen: [], carried: [], rejected: [], requests: [], globalRequests: [], trail: [], toneSamples: [],
+    })).toEqual(['하나임.', '둘임.']);
     expect(await real.styleGuide({ chosen: ['하나임.'], toneSamples: [''], requests: [] })).toBe('말투 지침 글');
   });
 
@@ -221,5 +245,78 @@ describe('실제 AI 연결', () => {
     await makeRealAi({ fetch: leak(401, 'authentication_error'), sleep: noSleep }).draft(draftArgs).catch(() => {});
     expect(listKeys()[0]!.status).toBe('invalid');
     expect(listKeys()[0]!.lastError ?? '').not.toContain(GW);
+  });
+
+  it('누적 맥락: 두 표현에 요청 전부·이어진 요청·고른 이력·앞 학생 문장, 초안에 샘플 원문·요청·학생 지시가 감', async () => {
+    addKey({ name: '학교', value: FAKE_ANT_KEY, kind: 'anthropic' });
+    const kept = (rs: string[]) => rs.map((r) => ({ request: r, kept: true, how: '반영함' }));
+    const all = ['앞 요청', '더 짧게', '끝을 바꿔'];
+    const f = mockFetch([
+      ok({ options: [
+        { text: '녹이 스는 과정을 집에서 관찰하고 까닭을 밝힘.', evidenceQuestionNos: [2], compliance: kept(all) },
+        { text: '녹이 스는 과정을 집에서 관찰하고 까닭을 짚음.', evidenceQuestionNos: [2], compliance: kept(all) },
+      ] }),
+      ok({ ...DRAFT_OUT, compliance: kept(['샘플 요청', '첫 지시', '둘째 지시']) }),
+    ]);
+    const real = makeRealAi({ fetch: f.fetch, sleep: noSleep });
+    const v = { name: '가상 학생 2', comps: ['역량1'], answers: { 2: '녹이 스는 과정을 집에서 관찰함' } };
+    await real.sentencePair({
+      questions: Q, student: v, comp: '역량1', chosen: ['이 학생 앞 문장임.'], carried: ['앞 학생 문장임.'], rejected: ['떨어진 표현임.'],
+      base: '녹이 스는 과정을 집에서 관찰하고 까닭을 설명함.', requests: ['더 짧게', '끝을 바꿔'], globalRequests: ['앞 요청'],
+      trail: [{ chosen: '처음 고른 표현임.', notChosen: ['처음 안 고른 표현임.'] }], toneSamples: [],
+    });
+    const sent1 = JSON.stringify(f.calls[0]!.body);
+    for (const x of ['1. 앞 요청', '2. 더 짧게', '3. 끝을 바꿔', '이 학생 앞 문장임.', '앞 학생 문장임.', '떨어진 표현임.', '처음 고른 표현임.', '처음 안 고른 표현임.', Q[0]!.title]) {
+      expect(sent1).toContain(x);
+    }
+    await real.draft({ ...draftArgs, samples: ['고른 샘플임.'], requests: ['샘플 요청'], instructions: ['첫 지시', '둘째 지시'] });
+    const sent2 = JSON.stringify(f.calls[1]!.body);
+    for (const x of ['고른 샘플임.', '1. 샘플 요청', '2. 첫 지시', '3. 둘째 지시']) expect(sent2).toContain(x);
+  });
+
+  it('키 시험 문구에 모델 이름이 없음, Gemini는 시험할 때 목록을 다시 받음', async () => {
+    const k = addKey({ name: '학교', value: FAKE_ANT_KEY, kind: 'anthropic' });
+    const r = await testKey(k, { fetch: mockFetch([ok({ ok: true })]).fetch });
+    expect(r.message).toBe('정상');
+    expect(r.message).not.toMatch(/claude|gemini/i);
+    const g = addKey({ name: '제미나이', value: FAKE_GEM_KEY, kind: 'gemini' });
+    let listed = 0;
+    const deps = {
+      geminiModels: async () => (listed++, [{ name: 'models/gemini-9.0-flash' }]),
+      geminiClient: () => ({ interactions: { create: async () => ({ status: 'completed', output_text: '{"ok":true}', usage: {} }) } }),
+    };
+    expect((await testKey(g, deps)).message).toBe('정상');
+    await testKey(g, deps);
+    expect(listed).toBe(2);
+  });
+
+  it('칸 역할: 확인 필요 칸만 묻고 확신 높은 답만 반영, AI를 못 쓰면 코드 판별 그대로', async () => {
+    const table = {
+      sheetName: 's', sheetNames: ['s'],
+      headers: ['학번', '이름', '구분', '느낀 점을 자유롭게 써 주세요'],
+      rows: Array.from({ length: 6 }, (_, i) => [`1010${i + 1}`, `가나${'다라마바사아'[i]}`, String((i % 3) + 1), '실험을 하며 그래프를 해석하는 법을 배웠고 다음에는 더 정확하게 재고 싶다']),
+    };
+    const { detectSurvey } = await import('../../src/survey/detect');
+    const base = detectSurvey(table);
+    // 「구분」 칸을 코드가 확신하지 못한 칸으로 둠
+    const detected = { ...base, columns: base.columns.map((c) => (c.col === 2 ? { ...c, role: 'unsure' as const, confidence: 'low' as const, source: undefined } : c)) };
+    const low = detected.columns.filter((c) => c.confidence === 'low' && c.source !== 'teacher');
+    expect(low.map((c) => c.col)).toContain(2);
+    // 키가 없으면 그대로
+    expect(await makeRealAi().columnRoles({ table, detected })).toBe(detected);
+    addKey({ name: '학교', value: FAKE_ANT_KEY, kind: 'anthropic' });
+    const answer = { columns: low.map((c) => ({ col: c.col, role: c.col === 2 ? 'class' : 'question', confidence: c.col === 2 ? 'high' : 'low', reason: '시험' })) };
+    const f = mockFetch([ok(answer)]);
+    const out = await makeRealAi({ fetch: f.fetch, sleep: noSleep }).columnRoles({ table, detected });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.body.model).toBe('claude-sonnet-5-5');
+    const sent = JSON.stringify(f.calls[0]!.body);
+    for (let i = 0; i < 6; i++) expect(sent).not.toContain(`가나${'다라마바사아'[i]}`);
+    expect(out.columns.find((x) => x.col === 2)!.role).toBe('class');
+    // 확신 낮은 답은 반영하지 않음
+    for (const c of low.filter((x) => x.col !== 2)) expect(out.columns.find((x) => x.col === c.col)!.role).toBe(c.role);
+    // 응답이 틀리면(빠진 칸) 다시 요청 뒤에도 틀리면 코드 판별 그대로
+    const bad = mockFetch([ok({ columns: [] })]);
+    expect(await makeRealAi({ fetch: bad.fetch, sleep: noSleep }).columnRoles({ table, detected })).toBe(detected);
   });
 });

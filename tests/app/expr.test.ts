@@ -16,7 +16,8 @@ import { setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
 import type { VirtualStudent } from '../../src/types';
 import {
-  acceptPair, allPicks, asPlay, choose, current, newPlay, refine, studentComps, undo, type ExprPlay,
+  acceptPair, allPicks, asPlay, carriedPicks, choose, current, globalRequests, newPlay, ownPicks, refine, studentComps, undo,
+  type ExprPlay,
 } from '../../src/app/screens/expr.logic';
 
 const order = ['가', '나', '다', '라', '마'];
@@ -71,6 +72,55 @@ describe('표현 월드컵 계산', () => {
     expect(back.hist.length).toBe(0);
     // 빈 요청은 모으지 않음
     expect(refine(p0, 1, '  ').play.requests).toEqual([]);
+  });
+
+  it('누적 맥락: 이 문장 요청·고른 이력이 쌓이고, 다음 문장에서는 앞 요청으로 이어짐', () => {
+    let p = withPair(newPlay(order, vs), 'A안.', 'B안.');
+    let r = refine(p, 0, '더 짧게');
+    expect(r.play.sentReqs).toEqual(['더 짧게']);
+    expect(r.play.trail).toEqual([{ chosen: 'A안.', notChosen: ['B안.'] }]);
+    p = withPair(r.play, 'A2.', 'B2.');
+    r = refine(p, 1, '끝을 바꿔');
+    expect(r.play.sentReqs).toEqual(['더 짧게', '끝을 바꿔']);
+    expect(r.play.trail[1]).toEqual({ chosen: 'B2.', notChosen: ['A2.'], request: '더 짧게' });
+    p = withPair(r.play, 'A3.', 'B3.');
+    r = refine(p, 0, '쉬운 말로');
+    // 세 번째 다듬기: 이 문장 요청 셋이 순서대로
+    expect(r.play.sentReqs).toEqual(['더 짧게', '끝을 바꿔', '쉬운 말로']);
+    expect(globalRequests(r.play)).toEqual([]);
+    // 고르면 다음 문장: 문장 요청·이력은 비고, 앞 요청은 이어지는 요청이 됨
+    const next = choose(withPair(r.play, 'A4.', 'B4.'), vs, order, 0);
+    expect(next.sentReqs).toEqual([]);
+    expect(next.trail).toEqual([]);
+    expect(globalRequests(next)).toEqual(['더 짧게', '끝을 바꿔', '쉬운 말로']);
+    expect(ownPicks(next)).toEqual(['A4.']);
+    // 다음 문장에서 새 요청: 이어진 요청 + 이 문장 요청으로 나뉨
+    const r2 = refine(withPair(next, 'C.', 'D.'), 0, '협업 장면을 넣어');
+    expect(globalRequests(r2.play)).toEqual(['더 짧게', '끝을 바꿔', '쉬운 말로']);
+    expect(r2.play.sentReqs).toEqual(['협업 장면을 넣어']);
+    // 다음 가상 학생으로: 앞 학생 고른 문장이 이어짐
+    let q = r2.play;
+    while (!q.done && q.si === 0) q = choose(withPair(q, `${q.step}x.`, `${q.step}y.`), vs, order, 0);
+    expect(q.si).toBe(1);
+    expect(carriedPicks(q)).toEqual(allPicks(q).slice(0, carriedPicks(q).length));
+    expect(carriedPicks(q)).toContain('A4.');
+    expect(ownPicks(q)).toEqual([]);
+    expect(globalRequests(q)).toEqual(['더 짧게', '끝을 바꿔', '쉬운 말로', '협업 장면을 넣어']);
+    // 이전으로 되돌리면 문장 요청·이력도 돌아감
+    expect(undo(r.play).sentReqs).toEqual(['더 짧게', '끝을 바꿔']);
+  });
+
+  it('예전 저장본의 진행 상태(문장별 요청 없음)도 읽음', () => {
+    const old = JSON.parse(JSON.stringify(newPlay(order, vs)));
+    delete old.sentReqs;
+    delete old.trail;
+    old.requests = ['예전 요청'];
+    old.hist = [{ ...old, hist: undefined }];
+    const p = asPlay(old, order, vs)!;
+    expect(p.sentReqs).toEqual([]);
+    expect(p.trail).toEqual([]);
+    expect(p.hist[0]!.sentReqs).toEqual([]);
+    expect(globalRequests(p)).toEqual(['예전 요청']);
   });
 
   it('끝난 뒤 이전 → 마지막 문장으로 돌아감', () => {

@@ -52,10 +52,69 @@ export interface TaskDef<In, Out> {
   build(input: In): TaskRequest;
   /** 스키마로 잡지 못하는 규칙 검사. 문제 목록을 돌려주면 형식 오류로 처리. */
   check?(output: Out, input: In): string[];
+  /**
+   * check에 걸렸을 때 받지 않고 다시 요청하는 횟수(기본 0).
+   * 다시 요청할 때는 걸린 까닭을 user 끝에 붙여 보냄.
+   */
+  retryOnCheck?: number;
 }
 
 export const modeName = (mode: WritingMode, subjectName: string): string =>
   mode === 'club' ? `동아리활동 특기사항(동아리: ${subjectName})` : `과목별 세부능력 및 특기사항(과목: ${subjectName})`;
+
+/** 동아리 모드 역량 후보(이 순서로 먼저 살핌). */
+export const CLUB_COMPETENCIES = ['역할 수행', '책임감', '협력', '리더십', '문제 해결', '성장', '진로 탐색'] as const;
+
+/** 역할을 묻는 문항으로 보이는 문항 번호(문항 글로 판단). */
+export function roleQuestionNos(questions: readonly Question[] | undefined): number[] {
+  return (questions ?? []).filter((q) => /역할|맡은|맡았|맡아|담당|직책/.test(q.text)).map((q) => q.no);
+}
+
+export type FocusKind = 'keywords' | 'virtual' | 'sentence' | 'draft' | 'review';
+
+/**
+ * 모드별 추가 지시(시스템 프롬프트에 끼움). 과목 모드는 빈 문자열.
+ * 동아리 모드: 역할 → 한 일 → 달라진 점, 참여도·협력도·열성도·특별한 활동실적, 동아리명·이수시간 금지, 역할 문항 우선.
+ */
+export function modeFocus(mode: WritingMode, kind: FocusKind, questions?: readonly Question[]): string {
+  if (mode !== 'club') return '';
+  const roles = roleQuestionNos(questions);
+  const roleLine = roles.length
+    ? `- 역할을 묻는 문항(${roles.map((n) => `문항 ${n}`).join(', ')})의 응답을 가장 먼저 근거로 삼는다.`
+    : '- 학생이 맡은 역할이 드러난 응답을 가장 먼저 근거로 삼는다.';
+  const lines: string[] = ['', '## 동아리활동 기준'];
+  if (kind === 'keywords') {
+    lines.push(
+      `- 역량 후보는 ${CLUB_COMPETENCIES.join(', ')} 같은 동아리 활동에서 드러나는 역량을 먼저 살핀다. 이 이름을 그대로 쓰지 않아도 되지만 응답 속 행동에 맞게 짧게 붙인다.`,
+      '- 교과 지식 이해보다 맡은 역할, 협력, 참여 태도, 활동으로 달라진 점이 드러난 응답을 먼저 본다.',
+      roleLine,
+    );
+  } else if (kind === 'review') {
+    lines.push(
+      '- 동아리명과 이수시간(몇 시간, 몇 차시, 몇 회)이 본문에 있으면 violations에 넣는다. clause는 「동아리명·이수시간 본문 기재 금지」, suggestion은 빼라는 말.',
+      '- 맡은 역할이나 한 일이 응답보다 크게 쓰였으면(부원을 부장으로, 도운 일을 이끈 일로) evidenceIssues의 exaggerated로 표시한다.',
+    );
+  } else {
+    lines.push(
+      '- 짜임: 맡은 실제 역할 → 그 역할로 한 일 → 그 뒤 달라진 점. 응답에 없는 단계는 건너뛴다.',
+      '- 참여도, 협력도, 열성도, 특별한 활동실적이 응답에 드러난 만큼만 담는다. 부풀리지 않는다.',
+      '- 동아리명과 이수시간(몇 시간, 몇 차시)은 본문에 쓰지 않는다.',
+      roleLine,
+    );
+    if (kind === 'virtual') lines.push('- 가상 학생마다 맡은 역할이 서로 다르게 드러나게 섞는다.');
+  }
+  return lines.join('\n');
+}
+
+/** 동아리 본문에 들어가면 안 되는 것(동아리명, 이수시간). */
+export function clubBodyProblems(text: string, clubName: string): string[] {
+  const problems: string[] = [];
+  const name = clubName.trim();
+  const flat = (x: string) => x.replace(/\s+/g, '');
+  if (name.length >= 2 && name !== '동아리' && flat(text).includes(flat(name))) problems.push(`동아리명(${name})을 본문에 씀`);
+  if (/\d+\s*(시간|차시)/.test(text)) problems.push('이수시간을 본문에 씀');
+  return problems;
+}
 
 export function renderQuestions(questions: Question[]): string {
   return questions.map((q) => `[문항 ${q.no}] ${q.text}`).join('\n');
@@ -71,6 +130,42 @@ export function renderStudents(students: StudentResponses[]): string {
 }
 
 export const normalize = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/** 비지 않은 줄만, 앞뒤 공백 없이. */
+export const cleanList = (xs: readonly (string | undefined | null)[] | undefined): string[] =>
+  (xs ?? []).map((x) => (x ?? '').trim()).filter(Boolean);
+
+/** 요청 목록을 번호 붙여(오래된 것 → 최신) 보여 줌. */
+export function renderRequests(reqs: string[]): string {
+  return reqs.length ? reqs.map((r, i) => `${i + 1}. ${r}`).join('\n') : '(없음)';
+}
+
+/** 누적 요청을 다룰 때 모든 작업에 같은 규칙. */
+export const CUMULATIVE_REQUEST_RULES = `- 요청 목록의 모든 요청을 동시에 지킨다. 앞선 요청을 잊지 않는다.
+- 두 요청이 서로 부딪칠 때만 더 뒤(최신) 요청을 따르고, 부딪치지 않는 나머지 요청은 그대로 지킨다.
+- compliance에 요청 목록의 요청마다 하나씩, 요청 문장을 그대로 request에 옮기고, 지켰으면 kept를 true, how에 어떻게 지켰는지(최신 요청에 밀려 따르지 않았으면 그 까닭) 한 줄로 쓴다. 최신 요청에 밀린 요청도 kept는 true로 쓰고 how에 밀린 까닭을 적는다. 지키지 못했으면 kept를 false로 쓴다.
+- 근거는 늘 학생 응답 원문이다. 요청을 지키려고 응답에 없는 사실을 더하지 않는다.`;
+
+export interface ComplianceItem {
+  request: string;
+  kept: boolean;
+  how: string;
+}
+
+export const complianceSchema = { type: 'array', items: { type: 'object', properties: { request: { type: 'string' }, kept: { type: 'boolean' }, how: { type: 'string' } }, required: ['request', 'kept', 'how'], additionalProperties: false } } as const;
+
+/** 반영 확인표 검사: 요청마다 한 줄이 있고 모두 kept여야 함. */
+export function checkCompliance(table: ComplianceItem[], requests: string[], where = ''): string[] {
+  const problems: string[] = [];
+  const pre = where ? `${where}: ` : '';
+  const rows = new Map(table.map((c) => [normalize(c.request), c] as const));
+  for (const r of requests) {
+    const row = rows.get(normalize(r));
+    if (!row) problems.push(`${pre}반영 확인표에 요청이 빠짐: ${r}`);
+    else if (!row.kept) problems.push(`${pre}요청을 지키지 않음: ${r}${row.how.trim() ? ` (${row.how.trim()})` : ''}`);
+  }
+  return problems;
+}
 
 // 스키마 조각
 export const str = { type: 'string' } as const;

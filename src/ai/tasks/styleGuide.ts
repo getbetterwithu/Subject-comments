@@ -1,6 +1,6 @@
 // 4. 말투 지침: 고른 샘플 문장 + 예전 세특 + 다듬기 요청 → 모든 학생에게 적용할 말투 지침.
 
-import { type TaskDef, type WritingMode, modeName, obj, str, strArr } from './common';
+import { type TaskDef, type WritingMode, cleanList, modeFocus, modeName, obj, renderRequests, str, strArr } from './common';
 
 export interface StyleGuideInput {
   mode: WritingMode;
@@ -8,7 +8,7 @@ export interface StyleGuideInput {
   chosenSentences: string[];
   /** 선생님이 붙여 넣은 예전 세특(선택). */
   pastWritings: string[];
-  /** 표현 월드컵에서 받은 다듬기 요청 목록. */
+  /** 표현 월드컵에서 받은 다듬기 요청 전부(오래된 것 → 최신). */
   requests: string[];
 }
 
@@ -45,13 +45,13 @@ export const styleGuideTask: TaskDef<StyleGuideInput, StyleGuideOutput> = {
 - sentenceLength: 한 문장 길이(한글 글자 수 범위)와 문장 수 경향.
 - structure: 문장을 잇는 순서(예: 활동 장면 → 행동 → 드러난 역량 → 변화).
 - avoid: 샘플에서 피한 표현, 요청에서 하지 말라고 한 것.
-- requestRules: 다듬기 요청에서 읽어 낸, 앞으로 계속 지킬 규칙. 요청이 없으면 빈 목록.
-- text: 위 내용을 초안 작성자에게 줄 지시문 5~8줄로 정리. 샘플 문장을 통째로 옮기지 않는다.
-- 예전 글에 학교명, 학생 이름, 대회명 같은 기재 금지 내용이 있어도 지침에 옮기지 않는다.`,
+- requestRules: 다듬기 요청 하나하나를 앞으로 계속 지킬 규칙으로 옮긴다. 요청을 빠뜨리지 않고 순서대로 쓴다. 두 요청이 부딪치면 뒤(최신) 요청을 따르고, 부딪치지 않는 요청은 모두 남긴다. 요청이 없으면 빈 목록.
+- text: 위 내용을 초안 작성자에게 줄 지시문 5~8줄로 정리. 샘플 문장을 통째로 옮기지 않는다(샘플 원문은 초안 작성자에게 따로 함께 간다).
+- 예전 글에 학교명, 학생 이름, 대회명 같은 기재 금지 내용이 있어도 지침에 옮기지 않는다.${modeFocus(input.mode, 'draft')}`,
     user: [
       `## 고른 샘플 문장\n${input.chosenSentences.join('\n') || '(없음)'}`,
       `## 예전에 쓴 글\n${input.pastWritings.length ? input.pastWritings.map((w, i) => `<글 ${i + 1}>\n${w}`).join('\n\n') : '(없음)'}`,
-      `## 다듬기 요청\n${input.requests.length ? input.requests.map((r) => `- ${r}`).join('\n') : '(없음)'}`,
+      `## 다듬기 요청(1번이 가장 오래됨)\n${renderRequests(cleanList(input.requests))}`,
     ].join('\n\n'),
   }),
 };

@@ -142,6 +142,13 @@ export function onWorkChange(fn: Listener): void {
   listener = fn;
 }
 
+/** 「다시 만들기」 입력칸의 지시를 지시 목록에 쌓음. 비었거나 바로 앞 지시와 같으면 그대로 */
+export function commitInstruction(st: StudentWork): void {
+  const t = st.instruction.trim();
+  if (!Array.isArray(st.instructions)) st.instructions = [];
+  if (t && st.instructions[st.instructions.length - 1] !== t) st.instructions.push(t);
+}
+
 /**
  * 학생 한 명 초안 → 2·3단계 검수. 끝나면 상태에 채우고 알림.
  * 돌려주는 값: AI를 더 부를 수 없으면(키 없음·모두 막힘) false
@@ -161,6 +168,8 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
   let ok = true;
   try {
     const questions = aiQuestions(w);
+    // 입력칸의 지시를 이 학생 지시 목록 끝에 쌓음(같은 지시를 잇달아 다시 쌓지는 않음)
+    update(() => commitInstruction(student(w, row)));
     const st0 = student(w, row);
     const out = await ai().draft({
       kind,
@@ -171,7 +180,9 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
       styleGuide: w.styleGuide,
       targetBytes: targetBytes(kind, w),
       limitBytes: limitBytes(kind, w),
-      instruction: st0.instruction,
+      samples: [...(w.expr?.chosen ?? [])],
+      requests: [...(w.expr?.requests ?? [])],
+      instructions: [...st0.instructions],
     });
     if (!out.enough) {
       update(() => {

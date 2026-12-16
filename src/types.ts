@@ -63,9 +63,9 @@ export interface ExprSlice {
   students: VirtualStudent[];
   /** 진행 상태(화면이 정한 모양 그대로 저장) */
   play: unknown;
-  /** 고른 문장 모음(가상 학생 순서 → 문장 순서) */
+  /** 고른 문장 모음(가상 학생 순서 → 문장 순서). 초안에 원문 그대로 함께 감 */
   chosen: string[];
-  /** 「더 다듬어볼게요」에 적은 요청 */
+  /** 「더 다듬어볼게요」에 적은 요청 전부(오래된 것 → 최신). 뒤 문장·뒤 학생·초안으로 이어짐 */
   requests: string[];
 }
 
@@ -100,8 +100,10 @@ export interface StudentWork {
   review: ReviewIssue[] | null;
   /** review를 받았을 때의 초안(고친 뒤에는 검수가 낡았음을 알기 위해) */
   reviewedDraft: string;
-  /** 「다시 만들기」에 적은 분량·말투 지시 */
+  /** 「다시 만들기」 입력칸에 지금 적힌 지시 */
   instruction: string;
+  /** 이 학생에게 준 「다시 만들기」 지시 전부(오래된 것 → 최신). 다시 만들 때마다 쌓여 함께 감 */
+  instructions: string[];
   /** 마지막 오류 한 줄 */
   error: string;
   /** 「다시 만들기」 직전의 초안 하나(「되돌리기」용) */

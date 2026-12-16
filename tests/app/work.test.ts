@@ -98,6 +98,14 @@ describe('작업 표', () => {
     $('[data-act="draft"]')!.click();
     await settle();
     expect(work().students['0']!.draft).not.toBe(before);
+    expect(work().students['0']!.instructions).toEqual(['더 짧게']);
+    // 두 번째 지시는 앞 지시에 쌓임
+    const inst2 = $('#inst') as HTMLInputElement;
+    inst2.value = '협업 장면을 넣어';
+    inst2.dispatchEvent(new Event('input', { bubbles: true }));
+    $('[data-act="draft"]')!.click();
+    await settle();
+    expect(work().students['0']!.instructions).toEqual(['더 짧게', '협업 장면을 넣어']);
     expect(state().savedAt === null || typeof state().savedAt === 'string').toBe(true);
   });
 

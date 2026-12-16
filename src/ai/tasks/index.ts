@@ -1,5 +1,5 @@
 import { AiError } from '../errors';
-import type { Provider, Usage } from '../types';
+import { emptyUsage, type Provider, type Usage } from '../types';
 import { CACHEABLE_PREFIX, type TaskDef } from './common';
 
 export * from './common';
@@ -9,6 +9,7 @@ export * from './sentencePair';
 export * from './styleGuide';
 export * from './draft';
 export * from './review';
+export * from './columnRoles';
 
 /** 작업 하나를 프로바이더로 실행. 스키마 검사와 작업별 규칙 검사를 통과해야 돌려줌. */
 export async function runTask<In, Out>(
@@ -17,10 +18,24 @@ export async function runTask<In, Out>(
   input: In,
 ): Promise<{ data: Out; usage: Usage; model: string }> {
   const req = task.build(input);
-  const res = await provider.generateJSON<Out>({ ...req, cacheable: CACHEABLE_PREFIX });
-  const problems = task.check?.(res.data, input) ?? [];
-  if (problems.length) {
-    throw new AiError('schema', `${task.name}: 응답이 규칙과 다릅니다(${problems.length}곳).`, { details: problems });
+  const retries = Math.max(0, task.retryOnCheck ?? 0);
+  const usage = emptyUsage();
+  let problems: string[] = [];
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const user = attempt === 0
+      ? req.user
+      : `${req.user}\n\n## 앞 응답을 받지 않은 까닭(이번에는 모두 고쳐서 낼 것)\n${problems.map((p) => `- ${p}`).join('\n')}`;
+    const res = await provider.generateJSON<Out>({ ...req, user, cacheable: CACHEABLE_PREFIX });
+    addUsage(usage, res.usage);
+    problems = task.check?.(res.data, input) ?? [];
+    if (!problems.length) return { ...res, usage };
   }
-  return res;
+  throw new AiError('schema', `${task.name}: 응답이 규칙과 다릅니다(${problems.length}곳).`, { details: problems });
+}
+
+function addUsage(sum: Usage, u: Usage): void {
+  sum.inputTokens += u.inputTokens;
+  sum.outputTokens += u.outputTokens;
+  sum.cacheReadTokens += u.cacheReadTokens;
+  sum.cacheWriteTokens += u.cacheWriteTokens;
 }

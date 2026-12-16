@@ -7,7 +7,8 @@ import { toneSamplesForAi } from '../workLogic';
 import type { Tab, VirtualStudent } from '../../types';
 import { aiInputs } from './cup.logic';
 import {
-  type ExprPlay, acceptPair, allPicks, asPlay, choose, compOrder, current, newPlay, refine, studentComps, undo,
+  type ExprPlay, acceptPair, allPicks, asPlay, carriedPicks, choose, compOrder, current, globalRequests, newPlay, ownPicks,
+  refine, studentComps, undo,
 } from './expr.logic';
 
 const BUSY_STUDENTS = 'expr.students';
@@ -20,8 +21,8 @@ let fineOpen = false;
 let fineDraft = '';
 let errMsg = '';
 let loadMsg = '';
-/** 실패한 다듬기를 다시 시도할 때 쓰는 값 */
-let lastRefine: { base: string; request?: string } | null = null;
+/** 실패한 다듬기를 다시 시도할 때 쓰는 값(요청은 진행 상태에 저장돼 있음) */
+let lastRefine: { base: string } | null = null;
 
 const busy = () => isBusy(BUSY_STUDENTS) || isBusy(BUSY_PAIR) || isBusy(BUSY_GUIDE);
 
@@ -71,8 +72,11 @@ async function loadStudents(): Promise<void> {
   if (!errMsg) void loadPair();
 }
 
-/** 지금 문장의 두 표현을 AI에 받음. 다듬기면 base·request를 함께 */
-async function loadPair(base?: string, request?: string): Promise<void> {
+/**
+ * 지금 문장의 두 표현을 AI에 받음. 다듬기면 base를 함께.
+ * 누적 맥락: 이 문장 요청 전부, 앞에서 이어진 요청, 고른 표현 이력, 떨어진 표현, 앞 학생들 고른 문장을 늘 함께 보냄.
+ */
+async function loadPair(base?: string): Promise<void> {
   if (busy()) return;
   const t = tab();
   const w = work();
@@ -81,7 +85,7 @@ async function loadPair(base?: string, request?: string): Promise<void> {
   const play = readPlay(vs, order);
   const cur = play && current(play, vs, order);
   if (!play || !cur) return;
-  lastRefine = base ? { base, request } : null;
+  lastRefine = base ? { base } : null;
   const { questions } = aiInputs(w);
   setBusy(BUSY_PAIR, true);
   errMsg = '';
@@ -95,10 +99,13 @@ async function loadPair(base?: string, request?: string): Promise<void> {
         questions,
         student: cur.student,
         comp: cur.comp,
-        chosen: allPicks(play),
+        chosen: ownPicks(play),
+        carried: carriedPicks(play),
         rejected: play.rejected,
         base,
-        request,
+        requests: [...play.sentReqs],
+        globalRequests: globalRequests(play),
+        trail: play.trail.map((s) => ({ ...s, notChosen: [...s.notChosen] })),
         toneSamples: toneSamplesForAi(w),
       });
       got = acceptPair(play, pair);
@@ -199,7 +206,7 @@ registerScreen({
 
     // 표현이 아직 없으면 받기(오류가 없을 때 한 번)
     if (cur && !play.pair && !busy() && !errMsg) {
-      queueMicrotask(() => void (lastRefine ? loadPair(lastRefine.base, lastRefine.request) : loadPair()));
+      queueMicrotask(() => void (lastRefine ? loadPair(lastRefine.base) : loadPair()));
     }
 
     const lead = play.done
@@ -295,7 +302,7 @@ registerScreen({
       const r = refine(play, sel, fineDraft);
       resetLocal();
       savePlay(tab(), r.play);
-      void loadPair(r.base, r.request || undefined);
+      void loadPair(r.base);
     });
     on(root, 'click', '[data-act="undo"]', () => {
       if (busy()) return;
@@ -312,7 +319,7 @@ registerScreen({
     on(root, 'click', '[data-act="retry"]', () => {
       errMsg = '';
       if (play.done) void decideGuide();
-      else if (lastRefine) void loadPair(lastRefine.base, lastRefine.request);
+      else if (lastRefine) void loadPair(lastRefine.base);
       else void loadPair();
     });
     on(root, 'click', '[data-act="decide"]', () => void decideGuide());

@@ -2,7 +2,7 @@
 
 import {
   type Question, type StudentResponses, type TaskDef, type WritingMode,
-  int, modeName, normalize, obj, renderQuestions, renderStudents, str, strArr,
+  int, modeFocus, modeName, normalize, obj, renderQuestions, renderStudents, str, strArr,
 } from './common';
 
 export interface VirtualStudentsInput {
@@ -57,7 +57,7 @@ ${modeName(input.mode, input.subjectName)}의 문장 표현을 고르기 위한 
 - answers는 각 문항에 대한 가상 학생의 응답이다. 실제 응답 여러 개에서 장면과 표현을 가져와 섞는다.
 - 한 실제 학생의 응답을 통째로 옮기지 않는다. 각 가상 학생은 2명 이상의 실제 학생 응답을 섞어 만든다. sourceStudents에 섞은 실제 응답자 표시(예: 「학생 C」)를 적는다.
 - 실제 응답에 없는 활동이나 결과를 지어내지 않는다. 고른 역량이 응답 속 장면으로 드러나게 한다.
-- label은 「가상 학생 1」, 「가상 학생 2」, 「가상 학생 3」.`,
+- label은 「가상 학생 1」, 「가상 학생 2」, 「가상 학생 3」.${modeFocus(input.mode, 'virtual', input.questions)}`,
     user: `## 역량 순서(1위부터)\n${input.competencyOrder.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n## 문항\n${renderQuestions(input.questions)}\n\n## 실제 응답(${input.students.length}명)\n${renderStudents(input.students)}`,
   }),
   check: (out, input) => {

@@ -1,5 +1,6 @@
 /** 표현 월드컵의 순수 계산: 가상 학생 3명 × 역량마다 문장 하나, 두 표현 중 고르기·다듬기·이전 */
 import type { VirtualStudent, Work } from '../../types';
+import type { ChoiceStep } from '../ai';
 
 /** 「이전」으로 되돌릴 때 쓰는 한 시점 */
 export interface ExprSnap {
@@ -8,7 +9,12 @@ export interface ExprSnap {
   picks: string[][];
   pair: [string, string] | null;
   rejected: string[];
+  /** 지금까지 받은 요청 전부(오래된 것 → 최신). 끝의 sentReqs.length개가 지금 문장의 요청 */
   requests: string[];
+  /** 지금 문장에 한 요청(오래된 것 → 최신). 다음 문장으로 넘어가면 비움 */
+  sentReqs: string[];
+  /** 지금 문장에서 고른 표현 이력. 다음 문장으로 넘어가면 비움 */
+  trail: ChoiceStep[];
   refines: number;
 }
 
@@ -38,6 +44,8 @@ export function newPlay(order: string[], students: VirtualStudent[]): ExprPlay {
     pair: null,
     rejected: [],
     requests: [],
+    sentReqs: [],
+    trail: [],
     refines: 0,
     hist: [],
     done: false,
@@ -49,8 +57,24 @@ export function asPlay(v: unknown, order: string[], students: VirtualStudent[]):
   const p = v as ExprPlay | null;
   if (!p || typeof p !== 'object' || p.orderKey !== orderKeyOf(order)) return null;
   if (!Array.isArray(p.picks) || p.picks.length !== students.length || !Array.isArray(p.hist)) return null;
-  return p;
+  // 예전 저장본에는 문장별 요청·고른 이력이 없음
+  const fill = <T extends ExprSnap>(s: T): T => ({
+    ...s,
+    requests: Array.isArray(s.requests) ? s.requests : [],
+    sentReqs: Array.isArray(s.sentReqs) ? s.sentReqs : [],
+    trail: Array.isArray(s.trail) ? s.trail : [],
+  });
+  return { ...fill(p), hist: p.hist.map(fill) };
 }
+
+/** 지금 문장보다 앞에서 받아 이어지는 요청 */
+export const globalRequests = (p: ExprPlay): string[] => p.requests.slice(0, p.requests.length - p.sentReqs.length);
+
+/** 지금 가상 학생보다 앞 학생들에게서 고른 문장 */
+export const carriedPicks = (p: ExprPlay): string[] => p.picks.slice(0, p.si).flat();
+
+/** 지금 가상 학생에서 고른 문장 */
+export const ownPicks = (p: ExprPlay): string[] => [...(p.picks[p.si] ?? [])];
 
 /** 한 가상 학생이 쓸 역량(역량 순서대로). 순서에 없는 이름은 뒤에 */
 export function studentComps(s: VirtualStudent, order: string[]): string[] {
@@ -79,7 +103,10 @@ export const allPicks = (p: ExprPlay): string[] => p.picks.flat();
 
 const snap = (p: ExprPlay): ExprSnap =>
   JSON.parse(
-    JSON.stringify({ si: p.si, step: p.step, picks: p.picks, pair: p.pair, rejected: p.rejected, requests: p.requests, refines: p.refines }),
+    JSON.stringify({
+      si: p.si, step: p.step, picks: p.picks, pair: p.pair, rejected: p.rejected,
+      requests: p.requests, sentReqs: p.sentReqs, trail: p.trail, refines: p.refines,
+    }),
   ) as ExprSnap;
 
 /** AI가 낸 두 표현을 받음. 떨어진 표현이 다시 오면 null(받지 않음) */
@@ -117,15 +144,23 @@ export function choose(p: ExprPlay, students: VirtualStudent[], order: string[],
     step,
     pair: null,
     rejected: [...p.rejected, other],
+    sentReqs: [],
+    trail: [],
     refines: 0,
     done,
   };
 }
 
-/** 「다듬기」: 두 표현을 모두 떨어뜨리고(다시 나오지 않음) 요청을 모음. AI에는 base·request를 보냄 */
+/**
+ * 「다듬기」: 두 표현을 모두 떨어뜨리고(다시 나오지 않음) 요청을 모음. 고른 쪽은 고른 이력에 남김.
+ * AI에는 base와 이 문장의 요청 전부(sentReqs), 앞에서 이어진 요청(globalRequests)을 보냄.
+ */
 export function refine(p: ExprPlay, k: 0 | 1, request: string): { play: ExprPlay; base: string; request: string } {
   const base = p.pair?.[k] ?? '';
   const req = request.trim();
+  const step: ChoiceStep = { chosen: base, notChosen: p.pair ? [p.pair[1 - k]!] : [] };
+  const made = p.sentReqs[p.sentReqs.length - 1];
+  if (p.refines > 0 && made) step.request = made;
   return {
     base,
     request: req,
@@ -135,6 +170,8 @@ export function refine(p: ExprPlay, k: 0 | 1, request: string): { play: ExprPlay
       pair: null,
       rejected: [...p.rejected, ...(p.pair ?? [])],
       requests: req ? [...p.requests, req] : p.requests,
+      sentReqs: req ? [...p.sentReqs, req] : p.sentReqs,
+      trail: base ? [...p.trail, step] : p.trail,
       refines: p.refines + 1,
     },
   };

@@ -4,6 +4,7 @@
  * - 진짜 연결은 src/app/realAi.ts가 setRealAi()로 꽂습니다.
  */
 import type { Competency, VirtualStudent, CompEvidence, ReviewIssue, Tab } from '../types';
+import type { DetectedSurvey, SheetTable } from '../survey/types';
 import { mockAi } from './mockAi';
 import type { KeyEntry } from './keyStore';
 
@@ -31,8 +32,21 @@ export interface DraftInput {
   targetBytes: number;
   /** 넘으면 안 되는 한도(바이트) */
   limitBytes: number;
-  /** 「다시 만들기」에 적은 분량·말투 지시 */
-  instruction: string;
+  /** 표현 월드컵에서 고른 문장 원문 전부(말투 본보기) */
+  samples: string[];
+  /** 표현 월드컵에서 받은 요청 전부(오래된 것 → 최신) */
+  requests: string[];
+  /** 이 학생 「다시 만들기」 지시 전부(오래된 것 → 최신) */
+  instructions: string[];
+}
+
+/** 한 문장에서 고른 표현 이력 한 칸 */
+export interface ChoiceStep {
+  chosen: string;
+  /** 같이 나왔으나 고르지 않은 표현 */
+  notChosen: string[];
+  /** 이 두 표현을 낳은 요청(처음 표현이면 없음) */
+  request?: string;
 }
 export interface DraftOutput {
   /** 응답이 부족해 쓰지 않았으면 false */
@@ -52,13 +66,20 @@ export interface AiTasks {
     questions: AiQuestion[];
     student: VirtualStudent;
     comp: string;
-    /** 앞서 고른 문장 */
+    /** 이 가상 학생에서 앞서 고른 문장 */
     chosen: string[];
+    /** 앞 가상 학생들에게서 고른 문장 */
+    carried: string[];
     /** 떨어진 표현(다시 내지 않음) */
     rejected: string[];
-    /** 다듬을 때: 고른 문장과 요청 */
+    /** 다듬을 때: 고른 문장 */
     base?: string;
-    request?: string;
+    /** 이 문장에 한 요청 전부(오래된 것 → 최신) */
+    requests: string[];
+    /** 앞 문장·앞 학생에서 이어지는 요청(오래된 것 → 최신) */
+    globalRequests: string[];
+    /** 이 문장에서 고른 표현 이력 */
+    trail: ChoiceStep[];
     toneSamples: string[];
   }): Promise<[string, string]>;
   /** 고른 문장·예전 세특·요청 → 말투 지침 */
@@ -67,6 +88,11 @@ export interface AiTasks {
   draft(a: DraftInput): Promise<DraftOutput>;
   /** 2·3단계 검수 */
   review(a: { kind: Tab; questions: AiQuestion[]; student: AiStudent; draft: string }): Promise<ReviewIssue[]>;
+  /**
+   * 코드가 확신하지 못한 칸(「확인 필요」)만 AI에 칸 제목과 가린 값 몇 개를 보내 역할을 받음.
+   * 확신 높은 답만 반영한 판별 결과를 돌려줌. 물을 칸이 없거나 AI를 못 쓰면 받은 그대로.
+   */
+  columnRoles(a: { table: SheetTable; detected: DetectedSurvey; extraNames?: string[] }): Promise<DetectedSurvey>;
 }
 
 /** AI를 쓸 수 없을 때(키 없음, 모든 키 막힘 등). message는 화면에 그대로 보임 */

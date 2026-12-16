@@ -86,31 +86,32 @@ describe('작업 실행과 규칙 검사', () => {
   it('문장 두 표현: 떨어진 표현 재사용 거부, 요청·다듬기 대상 전달', async () => {
     const student = { label: '가상 학생 1', competencies: ['a'], answers: [{ questionNo: 1, text: '실험', sourceStudents: ['학생 A', '학생 B'] }] };
     const input = { mode: 'subject' as const, subjectName: '통합과학', student, competency: 'a', chosenSentences: [], rejectedSentences: ['떨어진 문장임.'], request: '더 짧게', refineFrom: '고른 문장임.' };
-    const err = await runTask(fakeProvider({ options: [{ text: '떨어진  문장임.', evidenceQuestionNos: [1] }, { text: '새 문장임.', evidenceQuestionNos: [1] }] }), sentencePairTask, input).catch((e) => e);
+    const err = await runTask(fakeProvider({ options: [{ text: '떨어진  문장임.', evidenceQuestionNos: [1], compliance: [] }, { text: '새 문장임.', evidenceQuestionNos: [1], compliance: [] }] }), sentencePairTask, input).catch((e) => e);
     expect(err.details).toContain('떨어진 표현을 다시 씀');
-    const p = fakeProvider({ options: [{ text: '첫 표현임.', evidenceQuestionNos: [1] }, { text: '둘째 표현임.', evidenceQuestionNos: [1] }] });
+    const kept = [{ request: '더 짧게', kept: true, how: '줄임' }];
+    const p = fakeProvider({ options: [{ text: '고른 문장임.', evidenceQuestionNos: [1], compliance: kept }, { text: '고른 짧은 문장임.', evidenceQuestionNos: [1], compliance: kept }] });
     await runTask(p, sentencePairTask, input);
     expect(p.last?.user).toContain('더 짧게');
     expect(p.last?.user).toContain('고른 문장임.');
     expect(p.last?.user).toContain('떨어진 문장임.');
   });
   it('초안: 분량·말투가 프롬프트에 들어가고, 부족 판정은 문장 없음', async () => {
-    const p = fakeProvider({ status: 'insufficient', evidencedCompetencies: [], selected: [], sentences: [], insufficientReason: '응답이 짧음' });
+    const p = fakeProvider({ status: 'insufficient', evidencedCompetencies: [], selected: [], sentences: [], insufficientReason: '응답이 짧음', compliance: [] });
     const res = await runTask(p, draftTask, { mode: 'subject', subjectName: '통합과학', questions, student: students[0], competencyOrder: ['a'], styleGuide: '~함으로 끝냄', targetBytes: 750, maxBytes: 900 });
     expect(res.data.status).toBe('insufficient');
     expect(p.last?.system).toContain('750바이트');
     expect(p.last?.system).toContain('900바이트');
     expect(p.last?.user).toContain('~함으로 끝냄');
-    const good = fakeProvider({ status: 'ok', evidencedCompetencies: [{ name: 'a', reason: '실험 결과를 그래프로 해석함', questionNos: [2] }], selected: ['a'], sentences: [{ text: '그래프를 해석함.', questionNos: [2] }], insufficientReason: '' });
+    const good = fakeProvider({ status: 'ok', evidencedCompetencies: [{ name: 'a', reason: '실험 결과를 그래프로 해석함', questionNos: [2] }], selected: ['a'], sentences: [{ text: '그래프를 해석함.', questionNos: [2] }], insufficientReason: '', compliance: [] });
     const ok = await runTask(good, draftTask, { mode: 'subject', subjectName: '통합과학', questions, student: students[0], competencyOrder: ['a'], styleGuide: '', targetBytes: 750, maxBytes: 900 });
     expect(ok.data.evidencedCompetencies[0]!.reason).toBe('실험 결과를 그래프로 해석함');
     expect(good.last?.system).toContain('reason');
-    const noReason = fakeProvider({ status: 'ok', evidencedCompetencies: [{ name: 'a', reason: ' ', questionNos: [2] }, { name: 'z', reason: 'r', questionNos: [7] }], selected: ['a'], sentences: [{ text: '함.', questionNos: [2] }], insufficientReason: '' });
+    const noReason = fakeProvider({ status: 'ok', evidencedCompetencies: [{ name: 'a', reason: ' ', questionNos: [2] }, { name: 'z', reason: 'r', questionNos: [7] }], selected: ['a'], sentences: [{ text: '함.', questionNos: [2] }], insufficientReason: '', compliance: [] });
     const err2 = await runTask(noReason, draftTask, { mode: 'subject', subjectName: '통합과학', questions, student: students[0], competencyOrder: ['a'], styleGuide: '', targetBytes: 750, maxBytes: 900 }).catch((e) => e);
     expect(err2.details).toEqual(expect.arrayContaining(['a: 이유가 비어 있음', '순서 목록에 없는 역량 z', 'z: 없는 문항 번호 7']));
     // 스키마: reason이 빠지면 형식 오류
-    expect(validateSchema(draftSchema, { status: 'ok', evidencedCompetencies: [{ name: 'a', questionNos: [1] }], selected: [], sentences: [], insufficientReason: '' }).join()).toContain('reason: 빠짐');
-    const bad = fakeProvider({ status: 'ok', evidencedCompetencies: [], selected: ['a'], sentences: [{ text: '함.', questionNos: [9] }], insufficientReason: '' });
+    expect(validateSchema(draftSchema, { status: 'ok', evidencedCompetencies: [{ name: 'a', questionNos: [1] }], selected: [], sentences: [], insufficientReason: '', compliance: [] }).join()).toContain('reason: 빠짐');
+    const bad = fakeProvider({ status: 'ok', evidencedCompetencies: [], selected: ['a'], sentences: [{ text: '함.', questionNos: [9] }], insufficientReason: '', compliance: [] });
     const err = await runTask(bad, draftTask, { mode: 'subject', subjectName: '통합과학', questions, student: students[0], competencyOrder: ['a'], styleGuide: '', targetBytes: 750, maxBytes: 900 }).catch((e) => e);
     expect(err.details).toContain('없는 문항 번호 9');
   });

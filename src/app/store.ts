@@ -31,7 +31,7 @@ export function emptyState(mask = true): AppState {
 }
 
 export function emptyStudent(): StudentWork {
-  return { draft: '', status: '대기', comps: [], picked: [], review: null, reviewedDraft: '', instruction: '', error: '' };
+  return { draft: '', status: '대기', comps: [], picked: [], review: null, reviewedDraft: '', instruction: '', instructions: [], error: '' };
 }
 
 let current: AppState = emptyState();
@@ -273,6 +273,10 @@ function fixStudents(v: unknown): Record<string, StudentWork> {
       review: Array.isArray(raw.review) ? raw.review : null,
       reviewedDraft: typeof raw.reviewedDraft === 'string' ? raw.reviewedDraft : '',
       instruction: typeof raw.instruction === 'string' ? raw.instruction : '',
+      // 예전 저장본은 지시가 글 하나뿐: 비어 있지 않으면 첫 지시로 옮김
+      instructions: Array.isArray(raw.instructions)
+        ? raw.instructions.filter((x): x is string => typeof x === 'string' && !!x.trim())
+        : typeof raw.instruction === 'string' && raw.instruction.trim() ? [raw.instruction.trim()] : [],
       error: typeof raw.error === 'string' ? raw.error : '',
       ...(typeof raw.prevDraft === 'string' && raw.prevDraft ? { prevDraft: raw.prevDraft } : {}),
     };

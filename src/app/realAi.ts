@@ -6,15 +6,17 @@
 import type { Competency, ReviewIssue, Tab, VirtualStudent } from '../types';
 import { setRealAi, setKeyTester, AiUnavailable, type AiTasks, type AiQuestion, type AiStudent } from './ai';
 import { listKeys, setKeyStatus, last4, type KeyEntry, type KeyKind } from './keyStore';
-import { settings } from './settings';
 import { work, tab } from './store';
 import {
   KeyRing, KEY_STATUS_LABEL, runTask, createAnthropicProvider, createGeminiProvider, classifyAnthropicError, classifyGeminiError,
   redactSecrets, redactAiError,
   keywordsTask, virtualStudentsTask, sentencePairTask, styleGuideTask, draftTask, reviewTask, draftText, obj,
+  columnRolesTask, needsColumnRoles, chooseGeminiModels, listGeminiModels, claudeModelFor,
   isAiError,
   type Provider, type TaskDef, type KeyStatus, type WritingMode, type Question, type StudentResponses,
+  type GeminiChoice, type GeminiModelInfo,
 } from '../ai';
+import { applyAiColumnRoles, buildColumnRoleQuery } from '../survey/roles';
 import type { VirtualStudent as AiVirtualStudent } from '../ai/tasks/virtualStudents';
 import type { GeminiLikeClient } from '../ai/providers/gemini';
 
@@ -25,6 +27,34 @@ export interface RealAiDeps {
   geminiClient?: (apiKey: string) => GeminiLikeClient;
   /** 시험용 대기(재시도 사이) */
   sleep?: (ms: number) => Promise<void>;
+  /** 시험용 Gemini 모델 목록(키 → 목록) */
+  geminiModels?: (apiKey: string) => Promise<GeminiModelInfo[]>;
+}
+
+/** Gemini 키별로 고른 모델(이 창이 열려 있는 동안). 키 id와 끝 4자리로 구분 */
+const geminiChoices = new Map<string, GeminiChoice>();
+const choiceKey = (e: KeyEntry): string => `${e.id}:${last4(e)}`;
+
+/** 시험용: 기억한 Gemini 모델 선택을 비움 */
+export function forgetGeminiChoices(): void {
+  geminiChoices.clear();
+}
+
+/** 이 Gemini 키로 쓸 모델(처음 한 번 목록을 받아 고르고 기억) */
+async function geminiChoiceFor(entry: KeyEntry, deps: RealAiDeps): Promise<GeminiChoice> {
+  const k = choiceKey(entry);
+  const known = geminiChoices.get(k);
+  if (known) return known;
+  let list: GeminiModelInfo[];
+  try {
+    list = deps.geminiModels ? await deps.geminiModels(entry.value) : await listGeminiModels(entry.value);
+  } catch (err) {
+    throw classifyGeminiError(err, [entry.value]);
+  }
+  const choice = chooseGeminiModels(list);
+  if (!choice) throw new AiUnavailable(`${entry.name}: 이 Gemini 키로는 글을 쓸 수 있는 AI를 찾지 못했습니다`);
+  geminiChoices.set(k, choice);
+  return choice;
 }
 
 type Weight = 'write' | 'light';
@@ -54,13 +84,16 @@ function toAiVirtual(v: VirtualStudent): AiVirtualStudent {
   };
 }
 
-/** 키 하나 + 무게 → 프로바이더 */
-export function providerFor(entry: KeyEntry, weight: Weight, deps: RealAiDeps = {}): Provider {
-  const s = settings();
-  const want = weight === 'write' ? s.modelWrite : s.modelLight;
+/**
+ * 키 하나 + 무게 → 프로바이더. 모델은 앱이 정함(설정값은 쓰지 않음).
+ * Claude: 쓰기 claude-opus-5-5, 가벼움 claude-sonnet-5-5. Gemini: 키로 받은 목록에서 고름(키별로 기억).
+ * 직접 설정(게이트웨이): 그 목록에 Claude 고정 모델이 있으면 그것, 없으면 목록의 첫 모델.
+ */
+export async function providerFor(entry: KeyEntry, weight: Weight, deps: RealAiDeps = {}): Promise<Provider> {
+  const want = claudeModelFor(weight);
   if (entry.kind === 'gemini') {
-    const model = weight === 'write' ? s.geminiWrite : s.geminiLight;
-    if (!model) throw new AiUnavailable('설정에서 Gemini 모델을 넣어 주세요');
+    const choice = await geminiChoiceFor(entry, deps);
+    const model = weight === 'write' ? choice.write : choice.light;
     return createGeminiProvider({ apiKey: entry.value, model, client: deps.geminiClient?.(entry.value) });
   }
   if (entry.kind === 'gateway') {
@@ -105,7 +138,7 @@ export async function runWithKeys<In, Out>(task: TaskDef<In, Out>, input: In, we
   const res = await ring.run(
     async (value) => {
       const entry = byValue.get(value)!;
-      const p = providerFor(entry, weight, deps);
+      const p = await providerFor(entry, weight, deps);
       return (await runTask(p, task, input)).data;
     },
     { sleep: deps.sleep },
@@ -165,18 +198,22 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
       );
     },
 
-    async sentencePair({ student, comp, chosen, rejected, base, request }) {
+    async sentencePair({ questions, student, comp, chosen, carried, rejected, base, requests, globalRequests, trail }) {
       const out = await runWithKeys(
         sentencePairTask,
         {
           mode: modeOf(tab()),
           subjectName: curTitle(),
           student: toAiVirtual(student),
+          questions: toQuestions(questions),
           competency: comp,
           chosenSentences: chosen,
+          carriedSentences: carried,
           rejectedSentences: rejected,
           refineFrom: base,
-          request,
+          requests,
+          globalRequests,
+          choiceTrail: trail,
         },
         'write',
         deps,
@@ -212,7 +249,9 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
           styleGuide: a.styleGuide,
           targetBytes: a.targetBytes,
           maxBytes: a.limitBytes,
-          instruction: a.instruction,
+          sampleSentences: a.samples,
+          requests: a.requests,
+          instructions: a.instructions,
         },
         'write',
         deps,
@@ -252,6 +291,18 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
       ];
       return issues;
     },
+
+    async columnRoles({ table, detected, extraNames }) {
+      const q = buildColumnRoleQuery(table, detected, { extraNames });
+      if (!needsColumnRoles(q)) return detected;
+      try {
+        const answer = await runWithKeys(columnRolesTask, q, 'light', deps);
+        return applyAiColumnRoles(table, detected, answer, q);
+      } catch {
+        // 키가 없거나 막혔거나 응답이 틀리면 코드 판별 그대로: 「확인 필요」 칸은 선생님이 정함
+        return detected;
+      }
+    },
   };
 }
 
@@ -279,7 +330,9 @@ const STATUS_OF: Partial<Record<string, KeyStatus>> = {
 /** 키 하나로 가장 싼 호출 한 번. 결과를 키 상태에 반영 */
 export async function testKey(entry: KeyEntry, deps: RealAiDeps = {}): Promise<{ ok: boolean; message: string }> {
   try {
-    const p = providerFor(entry, 'light', deps);
+    // Gemini는 시험할 때마다 모델 목록을 다시 받아 고름(키를 바꿨거나 새 모델이 나왔을 때)
+    if (entry.kind === 'gemini') geminiChoices.delete(choiceKey(entry));
+    const p = await providerFor(entry, 'light', deps);
     await p.generateJSON({
       system: '연결 시험. {"ok": true}만 돌려준다.',
       cacheable: '',
@@ -289,7 +342,8 @@ export async function testKey(entry: KeyEntry, deps: RealAiDeps = {}): Promise<{
       maxTokens: 256,
     });
     setKeyStatus(entry.id, 'ok');
-    return { ok: true, message: `${KEY_STATUS_LABEL.ok} · ${p.model}` };
+    // 모델 이름은 화면에 보이지 않음
+    return { ok: true, message: KEY_STATUS_LABEL.ok };
   } catch (raw) {
     if (raw instanceof AiUnavailable) return { ok: false, message: raw.message };
     const err = isAiError(raw)

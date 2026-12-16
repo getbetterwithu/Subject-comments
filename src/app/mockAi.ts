@@ -66,7 +66,8 @@ export const mockAi: AiTasks = {
     });
   },
 
-  async sentencePair({ student, comp, rejected, base, request }) {
+  async sentencePair({ student, comp, rejected, base, requests }) {
+    const request = requests[requests.length - 1];
     await wait();
     const src = Object.values(student.answers)
       .filter((a) => [...a].length >= 12)
@@ -98,7 +99,7 @@ export const mockAi: AiTasks = {
       .join('\n');
   },
 
-  async draft({ student, order, targetBytes, instruction }) {
+  async draft({ student, order, targetBytes, instructions }) {
     await wait();
     const la = longAnswers(student);
     if (la.length < 2) return { enough: false, comps: [], picked: [], draft: '' };
@@ -116,8 +117,13 @@ export const mockAi: AiTasks = {
       if (draft && new TextEncoder().encode(draft + ' ' + s).length > targetBytes) break;
       draft = draft ? `${draft} ${s}` : s;
     }
-    if (instruction.trim()) draft = draft.replace(/스스로 정리함\.$/, '자기 말로 풀어 설명함.');
+    if (instructions.length) draft = draft.replace(/스스로 정리함\.$/, '자기 말로 풀어 설명함.');
     return { enough: true, comps: uniq, picked: uniq.slice(0, 2).map((c) => c.name), draft };
+  },
+
+  async columnRoles({ detected }) {
+    // 가짜 연결에서는 코드 판별 그대로(선생님이 「확인 필요」 칸을 정함)
+    return detected;
   },
 
   async review({ draft }) {
