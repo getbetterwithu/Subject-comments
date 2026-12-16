@@ -28,6 +28,7 @@ registerScreen({
         ${stat('받을 학생', sum.exported)}
         ${stat('근거 부족', sum.notEnough, true)}
         ${stat('초안 없음', sum.noDraft, true)}
+        ${sum.noRoom ? stat('한도 없음', sum.noRoom, true) : ''}
         ${stat('이름 빈 학생', sum.noName, true)}
         ${stat('바이트 초과', sum.over, true)}
       </div>

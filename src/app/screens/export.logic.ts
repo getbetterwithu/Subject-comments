@@ -1,7 +1,7 @@
 /** 내보내기의 순수 계산: 받을 줄, 숫자 요약, 다시 볼 학생 */
 import type { Tab, Work } from '../../types';
 import type { ExportInput } from '../../export/xlsx';
-import { ruleCheck, limitBytes, fidelityOf } from '../workLogic';
+import { ruleCheck, limitBytes, fidelityOf, noRoom } from '../workLogic';
 import { shouldSkipDraft } from '../../survey/fidelity';
 import { niceBytes } from '../../rules/check';
 
@@ -23,6 +23,8 @@ export interface ExportSummary {
   notEnough: number;
   /** 초안이 아직 없는 학생 수(대기·오류) */
   noDraft: number;
+  /** 남은 한도가 없어 초안을 만들지 않는 학생 수(공통과목 1학기 세특이 한도를 다 씀) */
+  noRoom: number;
   /** 받을 학생 가운데 이름이 빈 학생 수 */
   noName: number;
   /** 받을 학생 가운데 바이트 초과 학생 수 */
@@ -37,6 +39,8 @@ export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSu
   const limit = limitBytes(kind, w);
   let notEnough = 0;
   let noDraft = 0;
+  let none = 0;
+  const full = noRoom(kind, w);
   const rows: { studentId: string; name: string; text: string }[] = [];
   const flagged: Flagged[] = [];
   for (const s of list) {
@@ -47,7 +51,8 @@ export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSu
       continue;
     }
     if (!text) {
-      noDraft++;
+      if (full) none++;
+      else noDraft++;
       continue;
     }
     rows.push({ studentId: s.studentId, name: s.name, text });
@@ -64,6 +69,7 @@ export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSu
     exported: rows.length,
     notEnough,
     noDraft,
+    noRoom: none,
     noName: rows.filter((r) => !r.name).length,
     over: flagged.filter((f) => f.over).length,
     flagged,

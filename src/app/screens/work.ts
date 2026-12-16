@@ -6,7 +6,7 @@ import { work, tab, update, student, exportJson } from '../store';
 import { html, on, raw, aiLoad, download, type Safe } from '../ui';
 import {
   usedQuestions, limitBytes, ruleCheck, fidelityOf, compOrder, isLoading, batchOf, onWorkChange,
-  runDraft, runReview, runBatch, batchTargets,
+  runDraft, runReview, runBatch, batchTargets, noRoom,
 } from '../workLogic';
 import type { CheckIssue } from '../../rules/check';
 
@@ -15,6 +15,7 @@ const STATUS_DOT: Record<string, string> = {
   '근거 부족': 'var(--warn)',
   대기: 'var(--line-2)',
   오류: 'var(--warn)',
+  '한도 없음': 'var(--warn)',
 };
 const ISSUE_NAME: Record<CheckIssue['kind'], string> = {
   bytes: '분량 초과',
@@ -32,6 +33,12 @@ let shownTab: Tab = 'subj';
 const fmt = (n: number): string => n.toLocaleString('ko-KR');
 const stOf = (w: Work, row: number): StudentWork | undefined => w.students[String(row)];
 const students = (w: Work): StudentResponse[] => w.survey?.detected.students ?? [];
+/** 보이는 상태: 초안이 없고 남은 한도가 없으면 「한도 없음」 */
+function statusOf(w: Work, row: number): string {
+  const st = stOf(w, row);
+  if (!st?.draft && noRoom(shownTab, w)) return '한도 없음';
+  return st?.status ?? '대기';
+}
 
 function selected(w: Work): StudentResponse | undefined {
   const list = students(w);
@@ -48,7 +55,7 @@ function rowHtml(w: Work, s: StudentResponse, sel: boolean): Safe {
   const busy = isLoading(w, s.row);
   const fid = fidelityOf(w, s).level;
   const limit = limitBytes(shownTab, w);
-  const status = st?.status ?? '대기';
+  const status = statusOf(w, s.row);
   const draft = st?.draft ?? '';
   const order = compOrder(w);
   const comps = [...(st?.comps ?? [])].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
@@ -79,16 +86,18 @@ function drawRows(w: Work): void {
 function drawBar(w: Work): void {
   if (!root) return;
   const list = students(w);
-  const count = (x: string): number => list.filter((s) => (stOf(w, s.row)?.status ?? '대기') === x).length;
+  const count = (x: string): number => list.filter((s) => statusOf(w, s.row) === x).length;
+  const none = count('한도 없음');
   const thin = count('근거 부족');
   const fail = count('오류');
   root.querySelector('#meta')!.innerHTML = html`<b>${w.survey?.title ?? ''}</b><span>${list.length}명</span>
     <span class="stat-sep">·</span><span class="stat-acc">초안 ${count('초안')}</span>
     ${thin ? html`<span class="stat-sep">·</span><span class="stat-warn">근거 부족 ${thin}</span>` : ''}
-    ${fail ? html`<span class="stat-sep">·</span><span class="stat-warn">오류 ${fail}</span>` : ''}`.s;
+    ${fail ? html`<span class="stat-sep">·</span><span class="stat-warn">오류 ${fail}</span>` : ''}
+    ${none ? html`<span class="stat-sep">·</span><span class="stat-warn">한도 없음 ${none}</span>` : ''}`.s;
   const b = batchOf(w);
   const btn = root.querySelector('#batchBtn') as HTMLButtonElement;
-  btn.disabled = b.running || batchTargets(w).length === 0;
+  btn.disabled = b.running || batchTargets(w, shownTab).length === 0;
   const bar = root.querySelector('#batchLoad') as HTMLElement;
   bar.classList.toggle('hide', !b.running);
   if (b.running) {
@@ -138,7 +147,7 @@ function drawDetail(w: Work): void {
   }
   const st = stOf(w, s.row);
   const busy = isLoading(w, s.row);
-  const status = st?.status ?? '대기';
+  const status = statusOf(w, s.row);
   const fid = fidelityOf(w, s);
   const flagNos = new Set(fid.flags.map((f) => f.no));
   const order = compOrder(w);
@@ -160,6 +169,8 @@ function drawDetail(w: Work): void {
     const kinds = new Map<string, number>();
     fid.flags.forEach((f) => kinds.set(f.kind, (kinds.get(f.kind) ?? 0) + 1));
     h += html`<div class="sec"><div class="label">초안 만들지 않음</div><div class="empty"><div class="chips">${[...kinds].map(([k, n]) => html`<span class="chip warn">${k} ${n}</span>`)}</div></div></div>`.s;
+  } else if (status === '한도 없음') {
+    h += '';
   } else if (!st?.draft) {
     h += html`${st?.error ? html`<p class="err">${st.error}</p>` : ''}<div class="btns"><button type="button" class="btn primary" data-act="draft" ${batchRunning ? raw('disabled') : ''}>초안 만들기</button></div>`.s;
   } else {

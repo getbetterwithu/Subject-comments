@@ -1,8 +1,8 @@
 /** 시작 화면 (메인 담당). 규칙은 docs/UI.md */
 import type { Tab } from '../../types';
 import { registerScreen, show, setTab, refresh } from '../router';
-import { html, on, pickFile, pressTwice, flash, type Safe } from '../ui';
-import { state, update, importJson, emptyWork, tab } from '../store';
+import { html, on, pickFile, pressTwice, flash, download, type Safe } from '../ui';
+import { state, update, importJson, exportJson, emptyWork, tab, hasDrafts } from '../store';
 import { settings } from '../settings';
 import { listKeys } from '../keyStore';
 import { isMock } from '../ai';
@@ -29,6 +29,7 @@ registerScreen({
       ${savedRow('subj')}${savedRow('club')}
       <div class="btns start-btns">
         ${noKey ? html`<button type="button" class="btn" data-act="keys">API 키 넣기</button>` : ''}
+        ${hasDrafts() ? html`<button type="button" class="btn" data-act="save">작업 저장 (JSON)</button>` : ''}
         <button type="button" class="btn" data-act="load">작업 불러오기</button>
         <button type="button" class="btn ${has ? '' : 'primary'}" data-act="new">새 작업</button>
       </div>
@@ -41,12 +42,15 @@ registerScreen({
     on(root, 'click', '[data-act="keys"]', () => show('settings'));
     on(root, 'click', '[data-act="new"]', (b) => {
       if (state().works[tab()].survey) {
-        if (!pressTwice(b, '지금 작업 지우고 새로')) return;
+        if (!pressTwice(b, hasDrafts(tab()) ? '초안 지우고 새로' : '지금 작업 지우고 새로')) return;
         update((_w, s) => void (s.works[s.tab] = emptyWork(settings().maskDefault)));
       }
       show('upload');
     });
+    on(root, 'click', '[data-act="save"]', () => download('세특_작업.json', new Blob([exportJson()], { type: 'application/json' })));
     on(root, 'click', '[data-act="load"]', (b) => {
+      // 지금 작업에 초안이 있으면 한 번 더 눌러야 바꿈
+      if (hasDrafts() && !pressTwice(b, '지금 작업 바꾸기')) return;
       void pickFile('.json,application/json').then(async (f) => {
         if (!f) return;
         try {

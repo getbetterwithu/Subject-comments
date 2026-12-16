@@ -51,4 +51,14 @@ for (const b of [...d.querySelectorAll('#steps button')].map((x) => x.dataset.go
 console.log('화면별 내용 길이:', seen.join(' '));
 console.log('실행 오류:', errors.length ? errors : '없음');
 dom.window.close();
+
+// 접속 정책: 정적 정책에는 connect-src·default-src가 없어야 하고(있으면 게이트웨이가 막힘), 맨 앞 스크립트가 없으면 앱이 시작하지 않아야 함
+const staticOk = !/connect-src|default-src/.test(csp);
+const noBoot = new JSDOM(html.replace(scripts[0], ''), { url: 'https://seteuk.test/index.html#demo', runScripts: 'dangerously', virtualConsole: new VirtualConsole(),
+  beforeParse(w) { w.indexedDB = globalThis.indexedDB; w.scrollTo = () => {}; for (const k of ['ReadableStream', 'TextEncoder', 'TextDecoder', 'fetch', 'Headers', 'Request', 'Response']) if (!(k in w)) w[k] = globalThis[k]; } });
+await new Promise((r) => setTimeout(r, 300));
+const refused = noBoot.window.document.getElementById('app').textContent;
+noBoot.window.close();
+console.log('정적 정책에 connect-src·default-src 없음:', staticOk, '· 접속 정책 없이 열면:', JSON.stringify(refused));
+if (!staticOk || !connect.startsWith('connect-src https://api.anthropic.com') || !refused.includes('시작하지 않습니다')) process.exit(1);
 if (!okHash || !rows || errors.length) process.exit(1);

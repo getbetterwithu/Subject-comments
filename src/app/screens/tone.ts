@@ -3,6 +3,7 @@ import { registerScreen, refresh, show, nextStep } from '../router';
 import { work, update, tab } from '../store';
 import { html, on, aiLoad, isBusy, setBusy, sizeText } from '../ui';
 import { ai } from '../ai';
+import { toneSamplesForAi } from '../workLogic';
 
 const BUSY = 'tone.style';
 let errMsg = '';
@@ -41,7 +42,7 @@ async function leave(use: boolean): Promise<void> {
   errMsg = '';
   refresh();
   try {
-    const guide = await ai().styleGuide({ chosen: [], toneSamples: samples, requests: [] });
+    const guide = await ai().styleGuide({ chosen: [], toneSamples: toneSamplesForAi(work()), requests: [] });
     update((_w, s) => {
       s.works[t].tone.used = true;
       s.works[t].styleGuide = guide;

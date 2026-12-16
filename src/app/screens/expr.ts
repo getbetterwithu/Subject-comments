@@ -3,6 +3,7 @@ import { registerScreen, refresh, show, nextStep } from '../router';
 import { work, update, tab } from '../store';
 import { html, on, aiLoad, isBusy, setBusy, sizeText } from '../ui';
 import { ai } from '../ai';
+import { toneSamplesForAi } from '../workLogic';
 import type { Tab, VirtualStudent } from '../../types';
 import { aiInputs } from './cup.logic';
 import {
@@ -98,7 +99,7 @@ async function loadPair(base?: string, request?: string): Promise<void> {
         rejected: play.rejected,
         base,
         request,
-        toneSamples: w.tone.samples.filter((x) => x.trim()),
+        toneSamples: toneSamplesForAi(w),
       });
       got = acceptPair(play, pair);
     }
@@ -127,7 +128,7 @@ async function decideGuide(): Promise<void> {
   try {
     const guide = await ai().styleGuide({
       chosen: e.chosen,
-      toneSamples: w.tone.samples.filter((x) => x.trim()),
+      toneSamples: toneSamplesForAi(w),
       requests: e.requests,
     });
     update((_w, s) => {

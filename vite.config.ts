@@ -7,7 +7,7 @@ import type { Plugin } from 'vite';
  * 기본 두 곳 + 사용자가 「직접 설정」에 넣은 게이트웨이 주소(저장소의 seteuk.gateways)만 허용하는
  * 보안 정책을 써 넣는다. 게이트웨이를 새로 넣으면 새로 고친 뒤부터 적용된다.
  */
-const CSP_BOOT = `(function(){var a=["https://api.anthropic.com","https://generativelanguage.googleapis.com"];function r(s){try{var v=JSON.parse(s.getItem("seteuk.gateways")||"[]");for(var i=0;i<v.length;i++){if(typeof v[i]==="string"&&/^https:\\/\\/[a-z0-9.-]+(:\\d+)?$/i.test(v[i])&&a.indexOf(v[i])<0)a.push(v[i])}}catch(e){}}try{r(sessionStorage)}catch(e){}try{r(localStorage)}catch(e){}document.write('<meta http-equiv="Content-Security-Policy" content="connect-src '+a.join(" ")+'">')})();`;
+const CSP_BOOT = `(function(){var a=["https://api.anthropic.com","https://generativelanguage.googleapis.com"];function r(s){try{var v=JSON.parse(s.getItem("seteuk.gateways")||"[]");for(var i=0;i<v.length;i++){if(typeof v[i]==="string"&&/^https:\\/\\/[a-z0-9.-]+(:\\d+)?$/i.test(v[i])&&a.indexOf(v[i])<0)a.push(v[i])}}catch(e){}}try{r(sessionStorage)}catch(e){}try{r(localStorage)}catch(e){}var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="connect-src "+a.join(" ");document.head.appendChild(m)})();`;
 
 const sha = (s: string): string => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`;
 
@@ -54,12 +54,21 @@ function singleFile(): Plugin {
         .replace(/<link rel="modulepreload"[^>]*>\s*/g, '');
       html = html.replace('</head>', () => `<style>${css}</style>\n</head>`);
       html = html.replace('</body>', () => `<script>${js}</script>\n</body>`);
+      // 접속처(connect-src)는 여기 넣지 않는다: 정책이 둘이면 둘 다 통과해야 해서, 여기에 기본 두 주소만 적으면
+      // 사용자가 넣은 게이트웨이가 막힌다. 접속처는 맨 앞 스크립트가 쓰는 정책 하나가 정하고,
+      // 그 정책이 없으면 앱이 시작하지 않는다(src/app/main.ts).
+      // default-src를 쓰면 connect-src가 그 값을 물려받으므로, 나머지 종류를 하나씩 적는다.
       const csp = [
-        "default-src 'none'",
         `script-src ${sha(CSP_BOOT)} ${sha(js)}`,
         "style-src 'unsafe-inline'",
         'img-src data:',
-        'connect-src https:',
+        "font-src 'none'",
+        "object-src 'none'",
+        "media-src 'none'",
+        "frame-src 'none'",
+        "child-src 'none'",
+        "worker-src 'none'",
+        "manifest-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",
       ].join('; ');

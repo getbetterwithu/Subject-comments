@@ -1,8 +1,8 @@
 /** 설문 올리기 화면 (Opus A 담당). 규칙은 docs/UI.md */
 import type { SurveySlice, Tab } from '../../types';
 import { registerScreen, refresh, show, nextStep } from '../router';
-import { html, on, raw, pickFile, flash, isBusy, setBusy, type Safe } from '../ui';
-import { state, update, work, tab } from '../store';
+import { html, on, raw, pickFile, flash, isBusy, setBusy, pressTwice, download, type Safe } from '../ui';
+import { state, update, work, tab, hasDrafts, exportJson } from '../store';
 import { parseSurveyFile, detectSurvey } from '../../survey';
 import { byteLimit, niceBytes } from '../../rules/check';
 import { guessTitle } from './upload.logic';
@@ -120,7 +120,7 @@ function loadedView(sv: SurveySlice, t: Tab, mask: boolean): Safe {
           ? html`<button type="button" class="toggle ${sv.common ? 'on' : ''}" data-act="common" aria-pressed="${sv.common}"><span class="sw"></span>공통과목</button>`
           : ''}
         ${limitChip(sv, t)}
-        <button type="button" class="btn sm" data-act="other">다른 파일</button>
+${hasDrafts(t) ? html`<button type="button" class="btn sm" data-act="backup">작업 저장 (JSON)</button>` : ''}<button type="button" class="btn sm" data-act="other">다른 파일</button>
       </div>
     </div>
     ${t === 'subj' && sv.common
@@ -155,7 +155,10 @@ registerScreen({
     on(root, 'click', '[data-act]', (el) => {
       const act = el.dataset.act;
       if (act === 'pick') void choose();
+      else if (act === 'backup') download('세특_작업.json', new Blob([exportJson()], { type: 'application/json' }));
       else if (act === 'other') {
+        // 초안이 있으면 한 번 더 눌러야 다른 파일로 바꿈(월드컵·표현 월드컵·초안이 지워지므로)
+        if (hasDrafts(t) && !pressTwice(el, '초안 지우고 다른 파일')) return;
         upError[t] = '';
         void choose();
       } else if (act === 'mask') {

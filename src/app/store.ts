@@ -127,6 +127,12 @@ export async function clearAll(maskDefault = true): Promise<void> {
   savedListeners.forEach((f) => f(null));
 }
 
+/** 초안이 하나라도 있는지(탭을 주면 그 탭만, 없으면 두 탭 모두) */
+export function hasDrafts(t?: Tab): boolean {
+  const tabs: Tab[] = t ? [t] : ['subj', 'club'];
+  return tabs.some((x) => Object.values(current.works[x].students).some((s) => s.draft.trim()));
+}
+
 /** 설문을 올렸는지(탭별) */
 export const hasSurvey = (t: Tab = current.tab): boolean => !!current.works[t].survey;
 
@@ -139,7 +145,7 @@ export function exportJson(): string {
 
 export class FormatError extends Error {}
 
-/** 작업 파일을 읽어 상태로 바꿈. 형식이 다르면 FormatError */
+/** 작업 파일을 읽어 상태로 바꿈. 형식 검사를 통과한 뒤에만 바꾸고, 다르면 FormatError(지금 작업은 그대로) */
 export function importJson(text: string, maskDefault = true): void {
   let v: unknown;
   try {

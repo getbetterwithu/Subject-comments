@@ -84,6 +84,27 @@ export function aiStudents(w: Work): Map<number, AiStudent> {
   return out;
 }
 
+/**
+ * 예전 세특(말투 샘플)을 AI에 보낼 꼴로: 「AI 전송 시 학번·이름 제외」가 켜져 있으면
+ * 설문 응답과 같은 규칙(이 반 학생 이름·학번, 「○○이가」「○○쌤」 꼴)으로 가림
+ */
+export function toneSamplesForAi(w: Work): string[] {
+  const texts = w.tone.samples.filter((x) => x.trim());
+  const det = w.survey?.detected;
+  if (!w.mask || !det || !texts.length) return texts;
+  const fake = { row: -1, studentId: '', name: '', answers: Object.fromEntries(texts.map((t, i) => [i, t])) };
+  const masked = maskSurvey({ ...det, students: [...det.students, fake] }, { identity: true, bodyNames: true });
+  const a = masked.students[masked.students.length - 1]?.answers ?? {};
+  return texts.map((t, i) => a[i] ?? t);
+}
+
+/** 목표 분량이 이보다 적으면 쓸 자리가 없는 것으로 보고 AI를 부르지 않음 */
+export const MIN_TARGET_BYTES = 100;
+/** 공통과목에서 1학기 세특이 한도를 다 써 남은 양이 없음 */
+export function noRoom(kind: Tab, w: Work): boolean {
+  return !!w.survey && targetBytes(kind, w) < MIN_TARGET_BYTES;
+}
+
 /* ───── 실행 상태(저장하지 않음) ───── */
 const loading = new Set<Work>();
 const loadingRows = new WeakMap<Work, Set<number>>();
@@ -119,7 +140,7 @@ export function onWorkChange(fn: Listener): void {
  */
 export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<number, AiStudent>): Promise<boolean> {
   const src = w.survey?.detected.students.find((s) => s.row === row);
-  if (!src || isLoading(w, row)) return true;
+  if (!src || isLoading(w, row) || noRoom(kind, w)) return true;
   if (shouldSkipDraft(fidelityOf(w, src))) {
     update(() => void (student(w, row).status = '근거 부족'));
     listener(w, row);
@@ -206,9 +227,9 @@ export async function runReview(kind: Tab, w: Work, row: number): Promise<void> 
 }
 
 /** 전체 초안에 들어갈 학생: 아직 초안이 없고 근거 부족이 아닌 학생 */
-export function batchTargets(w: Work): number[] {
+export function batchTargets(w: Work, kind?: Tab): number[] {
   const det = w.survey?.detected;
-  if (!det) return [];
+  if (!det || (kind && noRoom(kind, w))) return [];
   return det.students
     .filter((s) => {
       const st: StudentWork | undefined = w.students[String(s.row)];
@@ -222,7 +243,7 @@ export const BATCH_PARALLEL = 3;
 
 /** 전체 초안: 동시에 3명씩, 끝난 학생부터 채움 */
 export async function runBatch(kind: Tab, w: Work): Promise<void> {
-  if (batchOf(w).running) return;
+  if (batchOf(w).running || noRoom(kind, w)) return;
   const det = w.survey?.detected;
   if (!det) return;
   // 근거 부족 학생은 표시만 해 둠
