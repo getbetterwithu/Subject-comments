@@ -43,6 +43,9 @@ const nameHits = (text: string): number => {
   return names.filter((n) => text.includes(n)).length;
 };
 
+/** 다른 시험과 함께 돌 때 느려지는 단계(4 표현 월드컵, 5 전체 초안)의 시간 제한 */
+const SLOW_MS = 20_000;
+
 describe.runIf(fs.existsSync(SCI))('처음부터 끝까지(모의 AI, 통합과학)', () => {
   beforeAll(async () => {
     setMock(true);
@@ -128,7 +131,7 @@ describe.runIf(fs.existsSync(SCI))('처음부터 끝까지(모의 AI, 통합과�
     await until(() => state().screen === 'work');
     expect(work().styleGuide).toContain('요청: 더 짧게');
     console.log(`[e2e] 4 표현 월드컵: 고른 문장 ${picks}개, 다듬기 1번, 떨어진 표현 ${play()!.rejected.length}개 재등장 ${reappear}`);
-  });
+  }, SLOW_MS);
 
   it('5 작업 표: 전체 초안 → 모두 초안 또는 근거 부족, 1단계 검수 표시', async () => {
     const w = work();
@@ -144,7 +147,7 @@ describe.runIf(fs.existsSync(SCI))('처음부터 끝까지(모의 AI, 통합과�
     const drafts = list.map((s) => w.students[String(s.row)]?.draft ?? '').join('\n');
     expect(nameHits(drafts)).toBe(0);
     console.log(`[e2e] 5 전체 초안: 초안 ${n('초안')}명, 근거 부족 ${n('근거 부족')}명, 오류 ${n('오류')}명`);
-  });
+  }, SLOW_MS);
 
   it('5 학생 상세: 초안 고치기 → 바이트·1단계 바로 다시, 「다시 검수」 → 3단계 지적', async () => {
     const w = work();

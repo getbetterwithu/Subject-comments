@@ -1,10 +1,28 @@
-import type { ColumnInfo, ColumnRole, DetectedSurvey, Question, SheetTable, StudentResponse } from './types';
+import type {
+  ColumnInfo,
+  ColumnRole,
+  Confidence,
+  DetectedSurvey,
+  MetaKind,
+  Question,
+  SheetTable,
+  StudentResponse,
+} from './types';
 
-/** 설문 도구가 넣는 칸 제목(네이버 폼·구글 설문·MS Forms·카카오 톡파일 설문 등) */
-const META_HEADER =
-  /^(응답\s*일시|응답\s*시간|응답\s*시각|제출\s*(일시|시간|시각)|작성\s*(일시|시간)|타임스탬프|timestamp|참여자(\s*번호)?|응답자(\s*번호)?|응답\s*번호|이메일(\s*주소)?|e-?mail(\s*address)?|메일|점수|총점|score|시작\s*시간|완료\s*시간|마지막\s*수정\s*시간|id|no\.?|번호|순번)$/i;
+/** 설문 도구가 넣는 칸 제목(네이버 폼·구글 설문·MS Forms·카카오 톡파일 설문·리로스쿨 등) */
+const META_HEADER: [RegExp, MetaKind][] = [
+  [/^(응답\s*일시|응답\s*시간|응답\s*시각|응답\s*일자|제출\s*(일시|시간|시각|일)|작성\s*(일시|시간|일)|등록\s*(일시|일)|타임스탬프|timestamp|시작\s*시간|완료\s*시간|마지막\s*수정\s*시간|날짜|일시)$/i, 'timestamp'],
+  [/^(이메일(\s*주소)?|e-?mail(\s*address)?|메일(\s*주소)?|email\s*주소)$/i, 'email'],
+  [/^(참여자(\s*번호)?|응답자(\s*(번호|이름|아이디|id))?|응답\s*번호|아이디|id|닉네임|사용자)$/i, 'participant'],
+  [/^(점수|총점|score|득점|정답\s*수)$/i, 'score'],
+  [/^(no\.?|번호|순번|연번)$/i, 'rowNo'],
+];
 
-const DATETIME_VALUE = /^\d{4}[-./]\s?\d{1,2}[-./]\s?\d{1,2}\.?(\s+(오전|오후)?\s*\d{1,2}:\d{2}(:\d{2})?)?$/;
+const DATETIME_VALUE =
+  /^(\d{4}[-./]\s?\d{1,2}[-./]\s?\d{1,2}\.?|\d{1,2}\/\d{1,2}\/\d{4})(\s+(오전|오후|AM|PM)?\s*\d{1,2}:\d{2}(:\d{2})?(\s*(AM|PM))?(\s*(GMT|UTC)[+-]?\d*)?)?$/i;
+const EMAIL_VALUE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** 「8 / 10」「8/10점」 */
+const SCORE_VALUE = /^\d+(\.\d+)?\s*\/\s*\d+(\.\d+)?\s*점?$/;
 
 const ID_RE = /\d{4,8}/;
 /** 「10201 홍길동」「10201홍길동」「10201-홍길동」「홍길동 10201」 */
@@ -18,11 +36,18 @@ const NOT_NAME = /^(학년|학번|이름|성명|번호|반|번)$/;
 
 /** 학번·이름 칸으로 볼 비율 */
 export const IDENTITY_RATIO = 0.7;
+/** 값으로 판별할 때 이 비율 이상이면 확신 높음 */
+export const HIGH_CONFIDENCE_RATIO = 0.9;
+/** 메타 칸으로 볼 값 모양 비율 */
+export const META_VALUE_RATIO = 0.9;
 
 /** 짧은 답으로 보는 길이(글자) */
 export const SHORT_ANSWER_MAX_LEN = 5;
 /** 이 비율 이상의 답이 짧으면 짧은 답 문항 */
 export const SHORT_ANSWER_RATIO = 0.8;
+
+/** 객관식 판별: 보기 하나의 최대 글자 수, 서로 다른 답(보기) 최대 개수 */
+export const CHOICE = { maxLen: 30, maxOptions: 7, minAnswers: 4 } as const;
 
 /** 제목 끝 「(*)」「*」 제거 */
 export function cleanTitle(header: string): string {
@@ -38,13 +63,33 @@ export function splitIdName(value: string): { studentId: string; name: string } 
   }
   // 「2학년 3반 5번 홍길동」: 학년·반·번 덩어리를 떼고, 이름 후보 가운데 마지막 것
   const rest = v.replace(/\d+\s*(학년|반|번)/g, ' ').replace(/학번|이름|성명/g, ' ');
-  const id = ID_RE.exec(v)?.[0] ?? '';
+  const id = ID_RE.exec(v)?.[0] ?? composeFromText(v);
   const tokens = (rest.match(/[가-힣]{2,5}/g) ?? []).filter((t) => !NOT_NAME.test(t));
   return { studentId: id, name: tokens[tokens.length - 1] ?? '' };
 }
 
+/** 「2학년 3반 5번」 → 20305. 반·번이 없으면 '' */
+function composeFromText(v: string): string {
+  const g = /(\d{1,2})\s*학년/.exec(v)?.[1] ?? '';
+  const c = /(\d{1,2})\s*반/.exec(v)?.[1];
+  const n = /(\d{1,2})\s*번/.exec(v)?.[1];
+  if (!c || !n) return '';
+  return composeStudentId(g, c, n);
+}
+
+const pad2 = (s: string) => s.padStart(2, '0');
+
+/** 학년·반·번호 → 학번(1학년 2반 3번 → 10203). 학년이 없으면 반·번호 네 자리 */
+export function composeStudentId(grade: string, cls: string, num: string): string {
+  const g = /\d+/.exec(grade)?.[0] ?? '';
+  const c = /\d+/.exec(cls)?.[0] ?? '';
+  const n = /\d+/.exec(num)?.[0] ?? '';
+  if (!c || !n) return '';
+  return `${g}${pad2(c)}${pad2(n)}`;
+}
+
 /** 학번·이름으로 볼 수 있는 값: 섞인 값, 이름만, 학번만, 「2학년 3반 홍길동」 */
-function looksIdentity(v: string): boolean {
+export function looksIdentity(v: string): boolean {
   const t = v.trim();
   if (ID_NAME_RE.test(t) || NAME_ONLY_RE.test(t) || ID_ONLY_RE.test(t)) return true;
   if ([...t].length > 20) return false;
@@ -62,17 +107,44 @@ function ratio(values: string[], test: (v: string) => boolean): number {
   return xs.filter(test).length / xs.length;
 }
 
-function isMetaColumn(header: string, values: string[]): boolean {
+const isInt = (v: string) => /^\d+$/.test(v.trim());
+const smallInt = (max: number) => (v: string) => {
+  const m = /^(\d{1,2})\s*(학년|반|번)?$/.exec(v.trim());
+  return !!m && Number(m[1]) >= 1 && Number(m[1]) <= max;
+};
+
+interface MetaGuess {
+  kind: MetaKind;
+  confidence: Confidence;
+}
+
+/** 메타 칸 판별: 제목, 그다음 값 모양(날짜·이메일·점수·줄 번호) */
+function metaGuess(header: string, values: string[], rosterCols: boolean): MetaGuess | null {
   const h = cleanTitle(header);
-  if (META_HEADER.test(h)) return true;
-  if (/학번|이름|성명/.test(h)) return false;
   const xs = nonEmpty(values);
-  if (xs.length === 0) return h === '';
-  if (ratio(xs, (v) => DATETIME_VALUE.test(v)) >= 0.95) return true;
+  for (const [re, kind] of META_HEADER) {
+    if (!re.test(h)) continue;
+    // 학년·반과 함께 있는 「번호」는 출석 번호(학생 칸)
+    if (kind === 'rowNo' && rosterCols && ratio(xs, smallInt(60)) >= IDENTITY_RATIO) return null;
+    return { kind, confidence: 'high' };
+  }
+  if (/학번|이름|성명|학년|^반$|학급/.test(h)) return null;
+  if (xs.length === 0) return h === '' ? { kind: 'empty', confidence: 'high' } : null;
+  if (ratio(xs, (v) => DATETIME_VALUE.test(v)) >= META_VALUE_RATIO) return { kind: 'timestamp', confidence: 'high' };
+  if (ratio(xs, (v) => EMAIL_VALUE.test(v)) >= META_VALUE_RATIO) return { kind: 'email', confidence: 'high' };
+  if (ratio(xs, (v) => SCORE_VALUE.test(v)) >= META_VALUE_RATIO) return { kind: 'score', confidence: 'high' };
   // 1, 2, 3 … 처럼 줄 번호만 있는 칸
-  const nums = xs.map((v) => Number(v));
-  if (nums.every((n) => Number.isInteger(n)) && h === '') return true;
-  return false;
+  if (xs.every(isInt)) {
+    const nums = xs.map(Number);
+    const sequential = nums.length >= 3 && nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
+    if (h === '') return { kind: 'rowNo', confidence: sequential ? 'high' : 'low' };
+  }
+  return null;
+}
+
+interface IdentityGuess {
+  role: ColumnRole;
+  confidence: Confidence;
 }
 
 /**
@@ -80,7 +152,7 @@ function isMetaColumn(header: string, values: string[]): boolean {
  * 섞인 값·이름만·학번만을 합친 비율이 IDENTITY_RATIO 이상이면 학번·이름 칸, 아니면 「확인 필요」.
  * 제목에 없으면 값의 비율로만 판별(못 미치면 문항).
  */
-function identityRole(header: string, values: string[], identitySeen: boolean): ColumnRole | null {
+function identityGuess(header: string, values: string[], identitySeen: boolean): IdentityGuess | null {
   const h = cleanTitle(header);
   const hasId = /학번/.test(h);
   const hasName = /이름|성명/.test(h);
@@ -88,16 +160,36 @@ function identityRole(header: string, values: string[], identitySeen: boolean): 
   const nameOnly = ratio(values, (v) => NAME_ONLY_RE.test(v));
   const idOnly = ratio(values, (v) => ID_ONLY_RE.test(v));
   const any = ratio(values, looksIdentity);
+  const conf = (r: number): Confidence => (r >= HIGH_CONFIDENCE_RATIO ? 'high' : 'low');
   if (hasId || hasName) {
-    if (any < IDENTITY_RATIO) return 'unsure';
-    if (hasId && !hasName && idOnly >= IDENTITY_RATIO) return 'id';
-    if (hasName && !hasId && nameOnly >= IDENTITY_RATIO) return 'name';
-    return 'idName';
+    if (any < IDENTITY_RATIO) return { role: 'unsure', confidence: 'low' };
+    if (hasId && !hasName && idOnly >= IDENTITY_RATIO) return { role: 'id', confidence: conf(idOnly) };
+    if (hasName && !hasId && nameOnly >= IDENTITY_RATIO) return { role: 'name', confidence: conf(nameOnly) };
+    return { role: 'idName', confidence: conf(any) };
   }
   if (identitySeen) return null;
-  if (idName >= IDENTITY_RATIO) return 'idName';
+  if (idName >= IDENTITY_RATIO) return { role: 'idName', confidence: conf(idName) };
   // 제목 없이 섞인 값과 이름만 있는 값이 함께 있는 칸
-  if (idName > 0 && idName + nameOnly >= IDENTITY_RATIO) return 'idName';
+  if (idName > 0 && idName + nameOnly >= IDENTITY_RATIO) return { role: 'idName', confidence: 'low' };
+  return null;
+}
+
+/** 학년·반·번호가 따로 있는 칸 */
+function rosterRole(header: string, values: string[], rosterCols: boolean): IdentityGuess | null {
+  const h = cleanTitle(header).replace(/\s+/g, '');
+  const conf = (r: number): Confidence => (r >= HIGH_CONFIDENCE_RATIO ? 'high' : 'low');
+  if (/^(학년)$/.test(h)) {
+    const r = ratio(values, smallInt(6));
+    return r >= IDENTITY_RATIO ? { role: 'grade', confidence: conf(r) } : { role: 'unsure', confidence: 'low' };
+  }
+  if (/^(반|학급|학반)$/.test(h)) {
+    const r = ratio(values, smallInt(30));
+    return r >= IDENTITY_RATIO ? { role: 'class', confidence: conf(r) } : { role: 'unsure', confidence: 'low' };
+  }
+  if (/^(번호|번|출석번호|학생번호)$/.test(h) && (rosterCols || h !== '번호')) {
+    const r = ratio(values, smallInt(60));
+    return r >= IDENTITY_RATIO ? { role: 'number', confidence: conf(r) } : { role: 'unsure', confidence: 'low' };
+  }
   return null;
 }
 
@@ -107,39 +199,156 @@ function isShortQuestion(values: string[]): boolean {
   return ratio(xs, (v) => [...v].length <= SHORT_ANSWER_MAX_LEN) >= SHORT_ANSWER_RATIO;
 }
 
-/** 시트 표 → 칸 역할, 문항(원래 번호 유지), 학생별 답 */
-export function detectSurvey(table: SheetTable): DetectedSurvey {
+/** 객관식(보기에서 고르는) 문항: 서로 다른 답이 몇 개뿐이고 되풀이됨. 여러 개 고르기(「가, 나」)도 봄 */
+export function isChoiceColumn(values: string[]): boolean {
+  const xs = nonEmpty(values);
+  if (xs.length < CHOICE.minAnswers) return false;
+  if (xs.some((v) => [...v].length > CHOICE.maxLen * 3)) return false;
+  const limit = (n: number) => Math.max(2, Math.min(CHOICE.maxOptions, Math.floor(n * 0.6)));
+  const distinct = new Set(xs);
+  if (
+    xs.every((v) => [...v].length <= CHOICE.maxLen) &&
+    distinct.size >= 2 &&
+    distinct.size <= limit(xs.length) &&
+    distinct.size < xs.length
+  ) {
+    return true;
+  }
+  if (xs.some((v) => /,\s/.test(v))) {
+    const tokens = xs.flatMap((v) => v.split(/\s*,\s+/)).filter((t) => t !== '');
+    const td = new Set(tokens);
+    if (tokens.every((t) => [...t].length <= CHOICE.maxLen) && td.size <= CHOICE.maxOptions + 3 && td.size <= tokens.length * 0.5) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** 문항 칸의 확신: 제목이 비었거나, 짧은 제목에 숫자·이름 같은 값이 많으면 낮음 */
+function questionConfidence(header: string, values: string[]): Confidence {
+  const h = cleanTitle(header);
+  if (h === '') return 'low';
+  const xs = nonEmpty(values);
+  if (xs.length === 0) return 'high';
+  const idish = ratio(xs, looksIdentity);
+  const numeric = ratio(xs, isInt);
+  if (idish >= 0.3) return 'low';
+  if ([...h].length <= 4 && !/[?？]$/.test(h) && numeric >= 0.8) return 'low';
+  if (ratio(xs, (v) => DATETIME_VALUE.test(v) || EMAIL_VALUE.test(v)) >= 0.3) return 'low';
+  return 'high';
+}
+
+/** 칸마다 역할·확신을 정함(번호는 아직). 코드 판별만 */
+export function classifyColumns(table: SheetTable): ColumnInfo[] {
   const colValues = (c: number) => table.rows.map((r) => r[c] ?? '');
+  const titles = table.headers.map((h) => cleanTitle(h).replace(/\s+/g, ''));
+  // 학년·반 칸이 있으면 「번호」는 출석 번호
+  const rosterCols = titles.some((t) => /^(학년|반|학급|학반)$/.test(t));
   const columns: ColumnInfo[] = [];
-  let no = 0;
   let identitySeen = false;
 
   table.headers.forEach((header, col) => {
     const values = colValues(col);
     const title = cleanTitle(header);
-    if (isMetaColumn(header, values)) {
-      columns.push({ col, header, title, role: 'meta' });
+    const roster = rosterRole(header, values, rosterCols);
+    const meta = roster ? null : metaGuess(header, values, rosterCols);
+    if (meta) {
+      columns.push({ col, header, title, role: 'meta', metaKind: meta.kind, confidence: meta.confidence, source: 'code' });
       return;
     }
-    no += 1;
-    let role: ColumnRole = 'question';
-    const idRole = identityRole(header, values, identitySeen);
-    if (idRole) {
-      role = idRole;
-      if (idRole !== 'unsure') identitySeen = true;
+    if (roster) {
+      columns.push({ col, header, title, role: roster.role, confidence: roster.confidence, source: 'code' });
+      if (roster.role !== 'unsure') identitySeen = true;
+      return;
     }
-    columns.push({ col, header, title, role, no });
+    const idg = identityGuess(header, values, identitySeen);
+    if (idg) {
+      columns.push({ col, header, title, role: idg.role, confidence: idg.confidence, source: 'code' });
+      if (idg.role !== 'unsure') identitySeen = true;
+      return;
+    }
+    columns.push({
+      col,
+      header,
+      title,
+      role: 'question',
+      choice: isChoiceColumn(values),
+      confidence: questionConfidence(header, values),
+      source: 'code',
+    });
   });
+
+  // 학번·이름 칸이 없으면 메타 칸(이메일·참여자)도 학생을 가릴 단서이므로 확인 대상
+  const hasIdentity = columns.some((c) => c.role === 'idName' || c.role === 'id' || c.role === 'name' || (c.role === 'number' && columns.some((x) => x.role === 'class')));
+  if (!hasIdentity) {
+    for (const c of columns) if (c.role === 'meta' && (c.metaKind === 'email' || c.metaKind === 'participant')) c.confidence = 'low';
+  }
+  return columns;
+}
+
+/** 「1. 좋았던 점」「2) …」처럼 제목 앞 번호 */
+function titleNo(title: string): number | null {
+  const m = /^\s*(\d{1,2})\s*[.)]\s*\S/.exec(title);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * 문항 번호 매기기: 메타 칸을 뺀 칸에 1부터 차례로.
+ * 단, 학생 칸 뒤 문항들의 제목이 모두 「1.」「2.」처럼 번호로 시작하고 차례대로 커지면 그 번호를 씀.
+ * 그 앞 칸은 첫 번호 앞자리를 받고, 자리가 모자라면 학생 칸(학번·이름·확인 필요)만 번호 없이 둠.
+ * 앞 칸에 문항이 섞여 자리가 모자라면 차례 번호로 돌아감.
+ */
+function numberColumns(columns: ColumnInfo[]): void {
+  const numbered = columns.filter((c) => c.role !== 'meta');
+  numbered.forEach((c, i) => (c.no = i + 1));
+  const firstPrefixed = numbered.findIndex((c) => titleNo(c.title) !== null);
+  if (firstPrefixed < 0) return;
+  const tail = numbered.slice(firstPrefixed);
+  const nos = tail.map((c) => titleNo(c.title));
+  if (tail.length < 2 || nos.some((n) => n === null)) return;
+  if (!nos.every((n, i) => i === 0 || n! > nos[i - 1]!)) return;
+  const first = nos[0]!;
+  const lead = numbered.slice(0, firstPrefixed);
+  if (lead.length >= first && lead.some((c) => c.role === 'question' || c.role === 'exclude')) return;
+  tail.forEach((c, i) => (c.no = nos[i]!));
+  lead.forEach((c, i) => {
+    if (lead.length < first) c.no = first - lead.length + i;
+    else delete c.no;
+  });
+}
+
+function emailId(v: string): string {
+  const local = v.trim().split('@')[0] ?? '';
+  return /\d{4,8}/.exec(local)?.[0] ?? '';
+}
+
+/** 칸 역할이 정해진 뒤: 문항 번호, 문항 목록, 학생별 답 */
+export function buildSurvey(table: SheetTable, cols: ColumnInfo[]): DetectedSurvey {
+  const columns = cols.map((c) => ({ ...c }));
+  numberColumns(columns);
+  const colValues = (c: number) => table.rows.map((r) => r[c] ?? '');
 
   const questions: Question[] = columns
     .filter((c) => c.role === 'question')
-    .map((c) => ({ no: c.no!, col: c.col, title: c.title, short: isShortQuestion(colValues(c.col)) }));
+    .map((c) => {
+      const q: Question = { no: c.no!, col: c.col, title: c.title, short: isShortQuestion(colValues(c.col)) };
+      if (c.choice) q.choice = true;
+      return q;
+    });
 
-  const idNameCol = columns.find((c) => c.role === 'idName');
-  const idCol = columns.find((c) => c.role === 'id');
-  const nameCol = columns.find((c) => c.role === 'name');
+  const find = (role: ColumnRole) => columns.find((c) => c.role === role);
+  const idNameCol = find('idName');
+  const idCol = find('id');
+  const nameCol = find('name');
+  const gradeCol = find('grade');
+  const classCol = find('class');
+  const numberCol = find('number');
+  const rosterOk = !!classCol && !!numberCol;
+  const missingIdentity = !idNameCol && !idCol && !nameCol && !rosterOk;
   // 확인 필요 칸: 학번·이름 칸을 못 찾았을 때만 거기서 학번·이름을 꺼내 가리기 명단에 씀
-  const unsureCol = !idNameCol && !idCol && !nameCol ? columns.find((c) => c.role === 'unsure') : undefined;
+  const unsureCol = missingIdentity ? find('unsure') : undefined;
+  // 이메일만 있으면 앞부분 숫자를 학번 후보로
+  const emailCol = missingIdentity ? columns.find((c) => c.role === 'meta' && c.metaKind === 'email') : undefined;
 
   const students: StudentResponse[] = [];
   table.rows.forEach((r, row) => {
@@ -150,8 +359,13 @@ export function detectSurvey(table: SheetTable): DetectedSurvey {
       const v = r[unsureCol.col] ?? '';
       if (looksIdentity(v)) ({ studentId, name } = splitIdName(v));
     }
+    if (rosterOk) {
+      const composed = composeStudentId(gradeCol ? r[gradeCol.col] ?? '' : '', r[classCol!.col] ?? '', r[numberCol!.col] ?? '');
+      studentId = composed || studentId;
+    }
     if (idCol) studentId = (ID_RE.exec(r[idCol.col] ?? '')?.[0] ?? (r[idCol.col] ?? '').trim()) || studentId;
     if (nameCol) name = (r[nameCol.col] ?? '').trim() || name;
+    if (!studentId && emailCol) studentId = emailId(r[emailCol.col] ?? '');
     const answers: Record<number, string> = {};
     for (const q of questions) answers[q.no] = (r[q.col] ?? '').trim();
     const empty = !studentId && !name && Object.values(answers).every((a) => a === '');
@@ -162,7 +376,14 @@ export function detectSurvey(table: SheetTable): DetectedSurvey {
     columns,
     questions,
     students,
-    missingIdentity: !idNameCol && !idCol && !nameCol,
+    missingIdentity,
     unsureCols: columns.filter((c) => c.role === 'unsure').map((c) => c.col),
+    lowConfidenceCols: columns.filter((c) => c.confidence === 'low').map((c) => c.col),
+    studentsWithoutId: students.filter((s) => !s.studentId).length,
   };
+}
+
+/** 시트 표 → 칸 역할(확신 포함), 문항(원래 번호 유지), 학생별 답 */
+export function detectSurvey(table: SheetTable): DetectedSurvey {
+  return buildSurvey(table, classifyColumns(table));
 }

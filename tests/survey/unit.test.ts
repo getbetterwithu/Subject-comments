@@ -161,7 +161,7 @@ describe('학번·이름 칸 판별 보강', () => {
 
   it('「2학년 3반 홍길동」: 학년·반을 이름으로 잡지 않고 마지막 이름', () => {
     expect(splitIdName('2학년 3반 김가나')).toEqual({ studentId: '', name: '김가나' });
-    expect(splitIdName('2학년 3반 5번 김가나')).toEqual({ studentId: '', name: '김가나' });
+    expect(splitIdName('2학년 3반 5번 김가나')).toEqual({ studentId: '20305', name: '김가나' });
     const s = detectSurvey(t(['학번 이름', '느낀 점'], [['2학년 3반 김가나', '답'], ['2학년 3반 이다라', '답']]));
     expect(s.columns[0]!.role).toBe('idName');
     expect(s.students.map((x) => x.name)).toEqual(['김가나', '이다라']);
