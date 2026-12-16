@@ -1,0 +1,83 @@
+// 2. 가상 학생 만들기: 서로 다른 역량 조합의 가상 학생 3명. 여러 학생 응답을 섞되 한 학생 응답을 통째로 쓰지 않음.
+
+import {
+  type Question, type StudentResponses, type TaskDef, type WritingMode,
+  int, modeName, normalize, obj, renderQuestions, renderStudents, str, strArr,
+} from './common';
+
+export interface VirtualStudentsInput {
+  mode: WritingMode;
+  subjectName: string;
+  questions: Question[];
+  students: StudentResponses[];
+  /** 역량 월드컵 결과(1위부터). */
+  competencyOrder: string[];
+}
+
+export interface VirtualStudent {
+  label: string;
+  /** 이 가상 학생에게 드러나는 역량 3개(competencyOrder 순서대로). */
+  competencies: string[];
+  answers: { questionNo: number; text: string; sourceStudents: string[] }[];
+}
+
+export interface VirtualStudentsOutput {
+  students: VirtualStudent[];
+}
+
+export const virtualStudentsSchema = obj({
+  students: {
+    type: 'array',
+    minItems: 3,
+    maxItems: 3,
+    items: obj({
+      label: str,
+      competencies: { type: 'array', items: str, minItems: 3, maxItems: 3 },
+      answers: {
+        type: 'array',
+        minItems: 1,
+        items: obj({ questionNo: int, text: str, sourceStudents: strArr }),
+      },
+    }),
+  },
+});
+
+export const virtualStudentsTask: TaskDef<VirtualStudentsInput, VirtualStudentsOutput> = {
+  name: 'virtualStudents',
+  build: (input) => ({
+    effort: 'medium',
+    maxTokens: 16000,
+    schema: virtualStudentsSchema,
+    system: `# 작업: 표현 연습용 가상 학생 3명 만들기
+
+${modeName(input.mode, input.subjectName)}의 문장 표현을 고르기 위한 가상 학생 3명을 만든다. 실제 학생 기록에 쓰이지 않는 연습용이다.
+
+- 세 학생은 역량 조합이 서로 달라야 한다. competencies에는 아래 역량 순서 목록에 있는 이름만, 목록 순서대로 3개 쓴다.
+- 세 학생을 합쳐 순위가 높은 역량이 빠지지 않게 고르게 나눈다.
+- answers는 각 문항에 대한 가상 학생의 응답이다. 실제 응답 여러 개에서 장면과 표현을 가져와 섞는다.
+- 한 실제 학생의 응답을 통째로 옮기지 않는다. 각 가상 학생은 2명 이상의 실제 학생 응답을 섞어 만든다. sourceStudents에 섞은 실제 응답자 표시(예: 「학생 C」)를 적는다.
+- 실제 응답에 없는 활동이나 결과를 지어내지 않는다. 고른 역량이 응답 속 장면으로 드러나게 한다.
+- label은 「가상 학생 1」, 「가상 학생 2」, 「가상 학생 3」.`,
+    user: `## 역량 순서(1위부터)\n${input.competencyOrder.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n## 문항\n${renderQuestions(input.questions)}\n\n## 실제 응답(${input.students.length}명)\n${renderStudents(input.students)}`,
+  }),
+  check: (out, input) => {
+    const problems: string[] = [];
+    const allowed = new Set(input.competencyOrder.map(normalize));
+    const combos = out.students.map((s) => [...s.competencies].map(normalize).sort().join('|'));
+    if (new Set(combos).size !== combos.length) problems.push('역량 조합이 같은 가상 학생이 있음');
+    for (const s of out.students) {
+      for (const c of s.competencies) if (!allowed.has(normalize(c))) problems.push(`${s.label}: 순서 목록에 없는 역량 ${c}`);
+      const sources = new Set(s.answers.flatMap((a) => a.sourceStudents));
+      if (sources.size < 2) problems.push(`${s.label}: 한 학생 응답만 씀`);
+      // 한 실제 학생의 응답과 문항별로 모두 같으면 통째로 옮긴 것
+      for (const real of input.students) {
+        const same = s.answers.every((a) => {
+          const r = real.answers.find((x) => x.no === a.questionNo);
+          return r !== undefined && normalize(r.text) === normalize(a.text);
+        });
+        if (same && s.answers.length > 0) problems.push(`${s.label}: ${real.label}의 응답을 그대로 씀`);
+      }
+    }
+    return problems;
+  },
+};

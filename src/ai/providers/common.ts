@@ -1,0 +1,15 @@
+import { AiError } from '../errors';
+import { parseJsonText, validateSchema } from '../schema';
+import type { JsonSchema } from '../types';
+
+/** 모델이 돌려준 텍스트를 JSON으로 읽고 스키마를 검사. 실패하면 AiError('schema'). */
+export function decodeStructured<T>(text: string | undefined, schema: JsonSchema): T {
+  if (!text) throw new AiError('schema', '응답에 내용이 없습니다.');
+  const parsed = parseJsonText(text);
+  if (!parsed.ok) throw new AiError('schema', `응답이 JSON이 아닙니다: ${parsed.error}`);
+  const errors = validateSchema(schema, parsed.value);
+  if (errors.length) {
+    throw new AiError('schema', `응답이 형식과 다릅니다(${errors.length}곳).`, { details: errors.slice(0, 20) });
+  }
+  return parsed.value as T;
+}

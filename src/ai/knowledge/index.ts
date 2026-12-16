@@ -1,0 +1,1 @@
+export { GISAEYORYEONG_KNOWLEDGE, GISAEYORYEONG_VERSION } from './gisaeyoryeong';
