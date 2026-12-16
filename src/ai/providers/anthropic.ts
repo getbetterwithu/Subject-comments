@@ -27,7 +27,7 @@ export interface AnthropicProviderOptions {
   model: string;
   /** 비우면 공식 API. 게이트웨이는 SDK 규칙대로 이 주소 뒤에 /v1/messages가 붙음. */
   baseUrl?: string;
-  /** 'x-api-key' 헤더 또는 'Authorization: Bearer'. 기본: 공식은 SDK 기본, 게이트웨이는 x-api-key. */
+  /** 'x-api-key' 헤더 또는 'Authorization: Bearer'. 기본 x-api-key(공식 API 키의 공식 방식). */
   authHeader?: 'x-api-key' | 'bearer';
   compat?: AnthropicCompat;
   /** 거절 시 서버 측 대체 모델 사용. 기본: 공식 API에서 켬, 게이트웨이에서 끔. */
@@ -48,8 +48,7 @@ function isOfficial(baseUrl: string | undefined): boolean {
 }
 
 export function createAnthropicClient(opts: AnthropicProviderOptions): Anthropic {
-  const official = isOfficial(opts.baseUrl);
-  const authHeader = opts.authHeader ?? (official ? undefined : 'x-api-key');
+  const authHeader = opts.authHeader ?? 'x-api-key';
   return new Anthropic({
     apiKey: opts.apiKey,
     // 환경변수(ANTHROPIC_BASE_URL)를 읽지 않도록 항상 명시
@@ -59,7 +58,7 @@ export function createAnthropicClient(opts: AnthropicProviderOptions): Anthropic
     maxRetries: 0,
     ...(opts.timeoutMs ? { timeout: opts.timeoutMs } : {}),
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
-    // SDK는 apiKey를 Authorization: Bearer로 보냄. x-api-key 방식이면 헤더를 바꿔 끼움
+    // 설치된 SDK(1.21)는 apiKey를 Authorization: Bearer로 보냄(client.js apiKeyAuth). x-api-key 방식이면 헤더를 바꿔 끼움
     // (defaultHeaders가 인증 헤더보다 나중에 합쳐지고, null은 그 헤더를 지움).
     ...(authHeader === 'x-api-key'
       ? { defaultHeaders: { 'x-api-key': opts.apiKey, Authorization: null } }

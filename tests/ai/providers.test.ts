@@ -84,6 +84,9 @@ describe('Anthropic 어댑터', () => {
     expect(req.body.fallbacks).toBe('default');
     expect(req.headers['anthropic-beta']).toContain('server-side-fallback-2026-07-01');
     expect(req.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
+    // 공식 주소: 일반 API 키는 x-api-key 헤더로만
+    expect(req.headers['x-api-key']).toBe(FAKE_ANT_KEY);
+    expect(req.headers.authorization).toBeUndefined();
   });
 
   it('Haiku는 대체 모델 설정 없이 일반 경로', async () => {

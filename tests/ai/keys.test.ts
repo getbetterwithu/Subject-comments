@@ -21,7 +21,7 @@ function ringRun(byKey: Record<string, Reply[]>, opts = {}) {
   const run = ring.run(
     (key) => {
       const m = mockFetch((req) => {
-        const k = (req.headers.authorization ?? '').replace('Bearer ', '');
+        const k = req.headers['x-api-key'] ?? '';
         seen.push(k.slice(-4));
         const list = byKey[k.slice(-4)];
         const i = (counters[k] = (counters[k] ?? 0) + 1) - 1;

@@ -23,7 +23,8 @@ export interface DraftInput {
 
 export interface DraftOutput {
   status: 'ok' | 'insufficient';
-  evidencedCompetencies: { name: string; questionNos: number[] }[];
+  /** reason: 이 역량으로 본 까닭 한 줄(응답 속 장면). */
+  evidencedCompetencies: { name: string; reason: string; questionNos: number[] }[];
   selected: string[];
   sentences: { text: string; questionNos: number[] }[];
   /** status가 insufficient일 때 이유. ok이면 빈 문자열. */
@@ -32,7 +33,7 @@ export interface DraftOutput {
 
 export const draftSchema = obj({
   status: { type: 'string', enum: ['ok', 'insufficient'] },
-  evidencedCompetencies: { type: 'array', items: obj({ name: str, questionNos: intArr }) },
+  evidencedCompetencies: { type: 'array', items: obj({ name: str, reason: str, questionNos: { ...intArr, minItems: 1 } }) },
   selected: { ...strArr, maxItems: 2 },
   sentences: { type: 'array', items: obj({ text: str, questionNos: { ...intArr, minItems: 1 } }) },
   insufficientReason: str,
@@ -53,7 +54,7 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
       system: `# 작업: 한 학생의 ${modeName(input.mode, input.subjectName)} 초안
 
 순서대로 한다.
-1. 이 학생 응답에서 근거가 있는 역량을 역량 순서 목록에서 모두 찾는다(evidencedCompetencies, 근거 문항 번호 포함). 목록에 없는 역량은 쓰지 않는다.
+1. 이 학생 응답에서 근거가 있는 역량을 역량 순서 목록에서 모두 찾는다(evidencedCompetencies). 역량마다 reason에 그렇게 본 까닭을 응답 속 장면으로 한 줄(40자 안팎, 명사형 어미) 쓰고, questionNos에 근거 문항 번호를 적는다. 목록에 없는 역량은 쓰지 않는다.
 2. 그중 역량 순서가 앞선 것부터 1~2개를 고른다(selected).
 3. 고른 역량이 응답 속 실제 장면으로 드러나게 초안을 쓴다(sentences). 문장마다 근거 문항 번호를 적는다.
 
@@ -76,6 +77,12 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
     if (out.status === 'insufficient' && out.sentences.length > 0) problems.push('insufficient인데 문장이 있음');
     const nos = new Set(input.student.answers.map((a) => a.no));
     for (const s of out.sentences) for (const n of s.questionNos) if (!nos.has(n)) problems.push(`없는 문항 번호 ${n}`);
+    const order = new Set(input.competencyOrder);
+    for (const c of out.evidencedCompetencies) {
+      if (!c.reason.trim()) problems.push(`${c.name}: 이유가 비어 있음`);
+      if (!order.has(c.name)) problems.push(`순서 목록에 없는 역량 ${c.name}`);
+      for (const n of c.questionNos) if (!nos.has(n)) problems.push(`${c.name}: 없는 문항 번호 ${n}`);
+    }
     return problems;
   },
 };

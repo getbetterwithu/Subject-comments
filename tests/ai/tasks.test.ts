@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
-  CACHEABLE_PREFIX, GISAEYORYEONG_KNOWLEDGE, draftTask, keywordsSchema, keywordsTask, reviewTask, runTask,
+  CACHEABLE_PREFIX, GISAEYORYEONG_KNOWLEDGE, draftSchema, draftTask, keywordsSchema, keywordsTask, reviewTask, runTask,
   sentencePairTask, styleGuideTask, toAnthropicSchema, validateSchema, virtualStudentsTask,
   type Provider, type GenerateJSONParams,
 } from '../../src/ai';
@@ -101,6 +101,15 @@ describe('작업 실행과 규칙 검사', () => {
     expect(p.last?.system).toContain('750바이트');
     expect(p.last?.system).toContain('900바이트');
     expect(p.last?.user).toContain('~함으로 끝냄');
+    const good = fakeProvider({ status: 'ok', evidencedCompetencies: [{ name: 'a', reason: '실험 결과를 그래프로 해석함', questionNos: [2] }], selected: ['a'], sentences: [{ text: '그래프를 해석함.', questionNos: [2] }], insufficientReason: '' });
+    const ok = await runTask(good, draftTask, { mode: 'subject', subjectName: '통합과학', questions, student: students[0], competencyOrder: ['a'], styleGuide: '', targetBytes: 750, maxBytes: 900 });
+    expect(ok.data.evidencedCompetencies[0]!.reason).toBe('실험 결과를 그래프로 해석함');
+    expect(good.last?.system).toContain('reason');
+    const noReason = fakeProvider({ status: 'ok', evidencedCompetencies: [{ name: 'a', reason: ' ', questionNos: [2] }, { name: 'z', reason: 'r', questionNos: [7] }], selected: ['a'], sentences: [{ text: '함.', questionNos: [2] }], insufficientReason: '' });
+    const err2 = await runTask(noReason, draftTask, { mode: 'subject', subjectName: '통합과학', questions, student: students[0], competencyOrder: ['a'], styleGuide: '', targetBytes: 750, maxBytes: 900 }).catch((e) => e);
+    expect(err2.details).toEqual(expect.arrayContaining(['a: 이유가 비어 있음', '순서 목록에 없는 역량 z', 'z: 없는 문항 번호 7']));
+    // 스키마: reason이 빠지면 형식 오류
+    expect(validateSchema(draftSchema, { status: 'ok', evidencedCompetencies: [{ name: 'a', questionNos: [1] }], selected: [], sentences: [], insufficientReason: '' }).join()).toContain('reason: 빠짐');
     const bad = fakeProvider({ status: 'ok', evidencedCompetencies: [], selected: ['a'], sentences: [{ text: '함.', questionNos: [9] }], insufficientReason: '' });
     const err = await runTask(bad, draftTask, { mode: 'subject', subjectName: '통합과학', questions, student: students[0], competencyOrder: ['a'], styleGuide: '', targetBytes: 750, maxBytes: 900 }).catch((e) => e);
     expect(err.details).toContain('없는 문항 번호 9');
