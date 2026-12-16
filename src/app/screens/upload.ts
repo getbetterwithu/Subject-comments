@@ -5,21 +5,10 @@ import { html, on, raw, pickFile, flash, isBusy, setBusy, type Safe } from '../u
 import { state, update, work, tab } from '../store';
 import { parseSurveyFile, detectSurvey } from '../../survey';
 import { byteLimit, niceBytes } from '../../rules/check';
+import { guessTitle } from './upload.logic';
 
 const ACCEPT = '.xlsx,.xls,.csv';
 const OK_FILE = /\.(xlsx|xls|csv)$/i;
-
-/** 파일 이름에서 과목명·동아리명 짐작: 「TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx」 → 「통합과학」 */
-export function guessTitle(fileName: string): string {
-  const base = fileName
-    .replace(/(\.(xlsx|xls|csv))+$/i, '')
-    .replace(/^TalkFile_/i, '')
-    .replace(/\d{4}\s*(학년도|년)?/g, ' ')
-    .replace(/[1-4]\s*학기|[1-3]\s*학년/g, ' ')
-    .replace(/[!?()[\]_]/g, ' ')
-    .trim();
-  return base.split(/\s+/)[0] ?? '';
-}
 
 /** 문항 평균 길이(빈 답 제외) */
 function avgLen(values: string[]): number {
@@ -28,7 +17,7 @@ function avgLen(values: string[]): number {
   return Math.round(xs.reduce((n, v) => n + [...v].length, 0) / xs.length);
 }
 
-async function takeFile(file: File, t: Tab): Promise<void> {
+export async function takeFile(file: File, t: Tab): Promise<void> {
   const key = `upload:${t}`;
   if (isBusy(key)) return;
   setBusy(key, true);
