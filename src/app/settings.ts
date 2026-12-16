@@ -7,6 +7,8 @@ export const DEFAULT_SETTINGS: Settings = {
   remember: false,
   modelWrite: 'claude-sonnet-5-5',
   modelLight: 'claude-haiku-5-5',
+  geminiWrite: '',
+  geminiLight: '',
   targetBytes: 750,
   maskDefault: true,
   schoolNames: [],
@@ -28,6 +30,8 @@ export function settings(): Settings {
     remember: saved.remember === true,
     modelWrite: typeof saved.modelWrite === 'string' && saved.modelWrite ? saved.modelWrite : DEFAULT_SETTINGS.modelWrite,
     modelLight: typeof saved.modelLight === 'string' && saved.modelLight ? saved.modelLight : DEFAULT_SETTINGS.modelLight,
+    geminiWrite: typeof saved.geminiWrite === 'string' ? saved.geminiWrite.trim() : '',
+    geminiLight: typeof saved.geminiLight === 'string' ? saved.geminiLight.trim() : '',
     targetBytes:
       typeof saved.targetBytes === 'number' && saved.targetBytes >= 150 && saved.targetBytes <= 1500
         ? Math.round(saved.targetBytes)
