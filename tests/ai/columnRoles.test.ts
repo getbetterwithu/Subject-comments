@@ -70,6 +70,13 @@ describe('칸 역할 AI', () => {
     for (const x of ['묻지 않은 칸 9', '칸 3의 답이 빠짐', '칸 2의 답이 2개']) expect(why).toContain(x);
   });
 
+  it('끝내 틀리면 요청 문장이 아닌 공통 문장', async () => {
+    const p = seqProvider([{ columns: [] }]);
+    const err = await runTask(p, columnRolesTask, query).catch((e) => e);
+    expect(err.message).toBe('AI가 낸 글이 맞지 않아 받지 않았습니다. 다시 시도해 주세요.');
+    expect(err.message).not.toMatch(/columnRoles|규칙/);
+  });
+
   it('없는 역할 낱말은 형식 오류', () => {
     expect(validateSchema(columnRolesSchema, { columns: [{ col: 1, role: 'student', confidence: 'high', reason: '' }] }).join()).toContain('허용 값');
   });

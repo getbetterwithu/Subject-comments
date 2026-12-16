@@ -15,6 +15,7 @@ import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
 import { guessTitle } from '../../src/app/screens/upload.logic';
+import type { SheetTable, DetectedSurvey } from '../../src/survey';
 
 function xlsxFile(name: string): File {
   const aoa = [
@@ -56,18 +57,37 @@ describe('설문 올리기 화면', () => {
     expect(sv.useQuestions).toEqual([2, 3, 4]);
     expect($('.drop-meta')?.textContent).toContain('응답 3명 · 문항 4개 · 학번·이름 칸 찾음');
     const rows = $$('.qtable tr');
-    expect(rows.length).toBe(1 + 1 + 1 + 3); // 머리, 메타, 학번·이름, 문항 3
-    expect(rows[1]!.textContent).toContain('응답일시 · 참여자');
-    expect(rows[3]!.textContent).toContain('짧은 답');
-    expect(rows[3]!.textContent).toContain('역할 참고');
-    expect(rows[4]!.textContent).toContain('초안 근거');
+    expect(rows.length).toBe(1 + 6); // 머리 + 칸 6개(메타 2, 학번·이름, 문항 3)
+    const sel = (col: number) => $(`select[data-col="${col}"]`) as HTMLSelectElement;
+    expect(rows[1]!.textContent).toContain('응답일시');
+    expect(rows[1]!.querySelector('.qn')!.textContent).toBe('—');
+    expect(rows[1]!.classList.contains('off')).toBe(true);
+    expect(sel(0).value).toBe('exclude');
+    expect(sel(2).value).toBe('idName');
+    expect(rows[3]!.querySelector('.qn')!.textContent).toBe('1');
+    expect(rows[4]!.textContent).toContain('짧은 답');
+    expect(sel(4).value).toBe('question');
+    expect($$('.qtable .chip.warn').length).toBe(0);
     expect($('[data-act=mask]')?.classList.contains('on')).toBe(true);
-    // 문항 끄기
-    const box = $('input[data-q="3"]') as HTMLInputElement;
-    box.checked = false;
-    box.dispatchEvent(new Event('change', { bubbles: true }));
+    // 문항 빼기 → 다시 문항으로
+    const change = (col: number, v: string) => {
+      const el = sel(col);
+      el.value = v;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    change(4, 'exclude');
     expect(work().survey!.useQuestions).toEqual([2, 4]);
-    expect($$('.qtable tr')[4]!.classList.contains('off')).toBe(true);
+    expect(work().survey!.detected.questions.map((q) => q.no)).toEqual([2, 4]);
+    expect($$('.qtable tr')[5]!.classList.contains('off')).toBe(true);
+    change(4, 'choice');
+    expect(work().survey!.useQuestions).toEqual([2, 3, 4]);
+    expect(work().survey!.detected.questions.find((q) => q.no === 3)!.choice).toBe(true);
+    // 학번·이름 칸을 문항으로 바꾸면 「학번·이름 칸 없음」
+    change(2, 'question');
+    expect($('.drop-meta')?.textContent).toContain('학번·이름 칸 없음');
+    change(2, 'idName');
+    expect($('.drop-meta')?.textContent).toContain('학번·이름 칸 찾음');
+    expect(work().survey!.useQuestions).toEqual([2, 3, 4]);
     // 공통과목, 1학기 세특 → 남은 한도
     $('[data-act=common]')!.click();
     const ta = $('[data-act=first]') as HTMLTextAreaElement;
@@ -77,6 +97,60 @@ describe('설문 올리기 화면', () => {
     // 다음 → 역량 월드컵
     $('[data-act=next]')!.click();
     expect(state().screen).toBe('cup');
+  });
+
+  it('확신 낮은 칸은 「확인 필요」, AI가 정한 칸은 「AI 판단」, 번호 없는 칸은 「—」', async () => {
+    const aoa = [
+      ['응답일시', '누구', '오늘 실험에서 알게 된 점', '더 궁금한 점'],
+      ['2026-12-07 12:13', '김가나', '지시약 색이 바뀌는 까닭을 알게 됨', '다른 지시약도 같은지'],
+      ['2026-12-07 12:14', '박다라', '중화 반응에서 열이 나는 것을 봄', '열이 얼마나 나는지'],
+      ['2026-12-07 12:15', '이마바', '산과 염기의 세기를 비교함', '없음'],
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '설문');
+    const file = () => new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer], '과학 실험.xlsx');
+    // 가짜 연결: 코드 판별 그대로 → 「누구」 칸 확인 필요
+    await takeFile(file(), 'subj');
+    const row = () => $('tr[data-row-col="1"]')!;
+    expect(row().querySelector('.chip.warn')?.textContent).toBe('확인 필요');
+    expect($('.drop-meta')?.textContent).toContain('학번·이름 칸 없음');
+    // 선생님이 이름으로 고르면 표시가 사라짐
+    const sel = row().querySelector('select') as HTMLSelectElement;
+    sel.value = 'name';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(row().querySelector('.chip.warn')).toBeNull();
+    expect(work().survey!.detected.students[0]!.name).toBe('김가나');
+
+    // 실제 연결 자리에 AI 답을 꽂으면 그 칸을 바꾸고 「AI 판단」
+    const { setRealAi } = await import('../../src/app/ai');
+    const { applyAiColumnRoles, buildColumnRoleQuery } = await import('../../src/survey');
+    setMock(false);
+    setRealAi({
+      columnRoles: async ({ table, detected }: { table: SheetTable; detected: DetectedSurvey }) =>
+        applyAiColumnRoles(table, detected, { columns: [{ col: 1, role: 'name', confidence: 'high' }] }, buildColumnRoleQuery(table, detected)),
+    } as never);
+    try {
+      await takeFile(file(), 'subj');
+    } finally {
+      setRealAi(null);
+      setMock(true);
+    }
+    expect(row().querySelector('.chip.line')?.textContent).toBe('AI 판단');
+    expect(row().querySelector('.chip.warn')).toBeNull();
+    expect((row().querySelector('select') as HTMLSelectElement).value).toBe('name');
+    expect($('.drop-meta')?.textContent).toContain('학번·이름 칸 찾음');
+  });
+
+  it('AI를 쓸 수 없어도 파일은 읽힘', async () => {
+    const { setRealAi } = await import('../../src/app/ai');
+    setMock(false);
+    setRealAi(null);
+    try {
+      await takeFile(xlsxFile('통합과학.xlsx'), 'subj');
+    } finally {
+      setMock(true);
+    }
+    expect(work().survey!.detected.students.length).toBe(3);
   });
 
   it('읽을 수 없는 파일', async () => {
@@ -106,7 +180,7 @@ describe.runIf(fs.existsSync(SCI))('실제 통합과학 설문', () => {
     const b = fs.readFileSync(SCI);
     await takeFile(new File([b], 'TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx'), 'subj');
     expect(document.querySelector('.drop-meta')?.textContent).toBe('응답 56명 · 문항 13개 · 학번·이름 칸 찾음');
-    expect(document.querySelectorAll('.qtable input[data-q]').length).toBe(12);
+    expect([...document.querySelectorAll('.qtable select[data-col]')].filter((x) => ['question', 'choice'].includes((x as HTMLSelectElement).value)).length).toBe(12);
     expect(work().survey!.title).toBe('통합과학');
     const names = work().survey!.detected.students.map((s) => s.name).filter(Boolean);
     const { aiInputs } = await import('../../src/app/screens/cup.logic');

@@ -5,7 +5,8 @@ import { html, on, raw, pickFile, flash, isBusy, setBusy, pressTwice, download, 
 import { state, update, work, tab, hasDrafts, exportJson } from '../store';
 import { parseSurveyFile, detectSurvey } from '../../survey';
 import { byteLimit, niceBytes } from '../../rules/check';
-import { guessTitle } from './upload.logic';
+import { ai } from '../ai';
+import { guessTitle, changeRole, needsCheck, roleChoiceOf, ROLE_CHOICES, ROLE_LABEL, type RoleChoice } from './upload.logic';
 
 const ACCEPT = '.xlsx,.xls,.csv';
 const OK_FILE = /\.(xlsx|xls|csv)$/i;
@@ -24,8 +25,14 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
   refresh();
   try {
     const table = parseSurveyFile(await file.arrayBuffer());
-    const detected = detectSurvey(table);
+    let detected = detectSurvey(table);
     if (!detected.questions.length || !detected.students.length) throw new Error('empty');
+    // 코드가 확신하지 못한 칸만 AI에 물어 바꿔 끼움. 못 쓰면 코드 판별 그대로(선생님이 표에서 정함)
+    try {
+      detected = await ai().columnRoles({ table, detected });
+    } catch {
+      /* 키 없음 등 */
+    }
     const slice: SurveySlice = {
       fileName: file.name,
       table,
@@ -73,41 +80,33 @@ function limitChip(sv: SurveySlice, t: Tab): Safe {
     : html`<span class="chip line">공통과목 1·2 합산 1,500바이트</span>`;
 }
 
-function questionTable(sv: SurveySlice): Safe {
+function roleSelect(sv: SurveySlice, col: number, title: string, cur: RoleChoice | null): Safe {
+  const opts = ROLE_CHOICES.map((r) => html`<option value="${r}" ${r === cur ? raw('selected') : ''}>${ROLE_LABEL[r]}</option>`);
+  const unset = cur === null ? html`<option value="" selected disabled>확인 필요</option>` : '';
+  return html`<select class="select" data-col="${col}" aria-label="${title} 역할">${unset}${opts}</select>`;
+}
+
+/** 칸 역할 표: 칸마다 번호·제목·평균 길이·역할. 확인할 칸과 AI가 정한 칸을 표시 */
+function roleTable(sv: SurveySlice): Safe {
   const { detected, table } = sv;
-  const use = new Set(sv.useQuestions);
-  const metas = detected.columns.filter((c) => c.role === 'meta');
-  const rows: Safe[] = [];
-  if (metas.length) {
-    rows.push(html`<tr class="off"><td></td><td class="qn">—</td><td>${metas.map((m) => m.title).join(' · ')}</td><td></td><td><span class="chip">제외</span></td></tr>`);
-  }
-  for (const c of detected.columns) {
-    if (c.role === 'meta') continue;
-    if (c.role === 'idName' || c.role === 'id' || c.role === 'name') {
-      const tag = c.role === 'idName' ? '학번·이름' : c.role === 'id' ? '학번' : '이름';
-      rows.push(html`<tr><td></td><td class="qn">${c.no}</td><td>${c.title}</td><td></td><td><span class="chip gold">${tag}</span></td></tr>`);
-      continue;
+  const rows = detected.columns.map((c) => {
+    const cur = roleChoiceOf(c, sv);
+    const isQ = cur === 'question' || cur === 'choice';
+    const q = isQ ? detected.questions.find((x) => x.col === c.col) : undefined;
+    let lenCell: Safe = html`<td></td>`;
+    if (q) {
+      const len = avgLen(table.rows.map((r) => r[q.col] ?? ''));
+      lenCell = q.short || q.choice
+        ? html`<td style="color:var(--muted)">짧은 답</td>`
+        : html`<td><span class="meter"><i style="width:${Math.min(100, len)}%"></i></span> <span class="qlen">${len}자</span></td>`;
     }
-    if (c.role === 'unsure') {
-      rows.push(html`<tr class="off"><td></td><td class="qn">${c.no}</td><td>${c.title}</td><td></td><td><span class="chip warn">확인 필요</span></td></tr>`);
-      continue;
-    }
-    const q = detected.questions.find((x) => x.no === c.no);
-    if (!q) continue;
-    const on = use.has(q.no);
-    const box = html`<input type="checkbox" class="check" data-q="${q.no}" aria-label="${q.no}번 문항 쓰기" ${on ? raw('checked') : ''}>`;
-    const len = avgLen(table.rows.map((r) => r[q.col] ?? ''));
-    const lenCell = q.short
-      ? html`<td style="color:var(--muted)">짧은 답</td>`
-      : html`<td><span class="meter"><i style="width:${Math.min(100, len)}%"></i></span> <span class="qlen">${len}자</span></td>`;
-    const chip = !on
-      ? html`<span class="chip">제외</span>`
-      : q.short
-        ? html`<span class="chip">역할 참고</span>`
-        : html`<span class="chip acc">초안 근거</span>`;
-    rows.push(html`<tr class="${on ? '' : 'off'}"><td>${box}</td><td class="qn">${q.no}</td><td>${q.title}</td>${lenCell}<td>${chip}</td></tr>`);
-  }
-  return html`<div class="qwrap"><table class="qtable"><tr><th></th><th>번호</th><th>문항</th><th>평균 길이</th><th>쓰임</th></tr>${rows}</table></div>`;
+    const marks = [
+      needsCheck(c) ? html` <span class="chip warn">확인 필요</span>` : '',
+      c.source === 'ai' ? html` <span class="chip line">AI 판단</span>` : '',
+    ];
+    return html`<tr class="${cur === 'exclude' ? 'off' : ''}" data-row-col="${c.col}"><td class="qn">${c.no ?? '—'}</td><td>${c.title || '(제목 없음)'}${marks}</td>${lenCell}<td>${roleSelect(sv, c.col, c.title, cur)}</td></tr>`;
+  });
+  return html`<div class="qwrap"><table class="qtable"><tr><th>번호</th><th>칸</th><th>평균 길이</th><th>역할</th></tr>${rows}</table></div>`;
 }
 
 function loadedView(sv: SurveySlice, t: Tab, mask: boolean): Safe {
@@ -117,7 +116,7 @@ function loadedView(sv: SurveySlice, t: Tab, mask: boolean): Safe {
   return html`<div class="drop">
       <div style="flex:1;min-width:200px">
         <div class="drop-title" style="word-break:break-all">${sv.fileName}</div>
-        <div class="drop-meta">응답 ${d.students.length}명 · 문항 ${d.questions.length + d.columns.filter((c) => c.role !== 'meta' && c.role !== 'question').length}개 · ${idText}</div>
+        <div class="drop-meta">응답 ${d.students.length}명 · 문항 ${d.columns.filter((c) => c.no !== undefined).length}개 · ${idText}</div>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <input class="input" data-act="title" value="${sv.title}" aria-label="${t === 'club' ? '동아리명' : '과목명'}" placeholder="${t === 'club' ? '동아리명' : '과목명'}" style="max-width:220px">
@@ -131,7 +130,7 @@ ${hasDrafts(t) ? html`<button type="button" class="btn sm" data-act="backup">작
     ${t === 'subj' && sv.common
       ? html`<div class="card"><div class="label">1학기 세특<span class="opt-tag">선택 · ${niceBytes(sv.firstSemester).toLocaleString('ko-KR')}바이트</span></div><textarea class="big" data-act="first" aria-label="1학기 세특">${sv.firstSemester}</textarea></div>`
       : ''}
-    ${questionTable(sv)}
+    ${roleTable(sv)}
     <div class="btns" style="justify-content:space-between;align-items:center">
       <button type="button" class="toggle ${mask ? 'on' : ''}" data-act="mask" aria-pressed="${mask}"><span class="sw"></span>AI 전송 시 학번·이름 제외</button>
       <button type="button" class="btn primary" data-act="next" ${used ? '' : raw('disabled')}>다음</button>
@@ -184,16 +183,11 @@ registerScreen({
       }
     });
 
-    on(root, 'change', 'input[data-q]', (el) => {
-      const no = Number(el.dataset.q);
-      const checked = (el as HTMLInputElement).checked;
-      update((x) => {
-        if (!x.survey) return;
-        const set = new Set(x.survey.useQuestions);
-        if (checked) set.add(no);
-        else set.delete(no);
-        x.survey.useQuestions = x.survey.detected.questions.map((q) => q.no).filter((n) => set.has(n));
-      });
+    on(root, 'change', 'select[data-col]', (el) => {
+      const col = Number(el.dataset.col);
+      const choice = (el as HTMLSelectElement).value as RoleChoice;
+      if (!ROLE_CHOICES.includes(choice)) return;
+      update((x) => void (x.survey && (x.survey = changeRole(x.survey, col, choice))));
       refresh();
     });
 

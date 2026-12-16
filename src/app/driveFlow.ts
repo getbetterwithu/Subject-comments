@@ -1,0 +1,125 @@
+/**
+ * 「드라이브에 저장」과 「드라이브에서 이어 하기」 흐름. 단추는 메인이 붙임.
+ * 실패하면 선생님이 읽을 한 줄을 message로 가진 Error를 던짐.
+ */
+import {
+  requestToken as realRequestToken,
+  forgetToken,
+  createSpreadsheet,
+  saveToSpreadsheet,
+  loadLatest,
+  parseSpreadsheetId,
+  spreadsheetUrl,
+  rememberSpreadsheet,
+  rememberedSpreadsheet,
+  DriveError,
+  type DriveToken,
+  type FetchLike,
+  type SheetsClient,
+  type SpreadsheetRef,
+} from '../drive';
+import { listKeys } from './keyStore';
+import { state, importJson, FormatError } from './store';
+import { settings } from './settings';
+
+export interface DriveFlowDeps {
+  fetch?: FetchLike;
+  requestToken?: () => Promise<DriveToken>;
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+  now?: Date;
+}
+
+export interface DriveSaved {
+  url: string;
+  savedAt: string;
+  /** 이번에 새 스프레드시트를 만들었는지 */
+  created: boolean;
+}
+
+export interface DriveLoaded {
+  url: string;
+  savedAt: string;
+}
+
+function client(deps: DriveFlowDeps): SheetsClient {
+  const get = deps.requestToken ?? (() => realRequestToken());
+  const f: FetchLike = deps.fetch ?? ((u, i) => fetch(u, i) as unknown as ReturnType<FetchLike>);
+  return { fetch: f, token: async () => (await get()).accessToken };
+}
+
+/** 401(로그인 끝남)이면 토큰을 버리고 한 번 더 */
+async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof DriveError && e.kind === 'auth') {
+      forgetToken();
+      return fn();
+    }
+    throw e;
+  }
+}
+
+/** 오류를 선생님이 읽을 한 줄로 */
+function plain(e: unknown, fallback: string): Error {
+  if (e instanceof DriveError) return new Error(e.message);
+  if (e instanceof FormatError) return new Error('이 스프레드시트의 저장 기록을 읽을 수 없습니다.');
+  return new Error(fallback);
+}
+
+function sheetTitle(): string {
+  const s = state();
+  const names = (['subj', 'club'] as const).map((t) => s.works[t].survey?.title.trim()).filter(Boolean);
+  return `${names.join('·') || '세특'} 세특 작업`;
+}
+
+/**
+ * 드라이브에 저장: 로그인 → 처음이면 스프레드시트 만들기 → 사람용 표 바꾸고 기록 한 줄 더함.
+ * 기억한 스프레드시트가 지워졌거나 열 수 없으면 새로 만들어 저장.
+ */
+export async function saveToDrive(deps: DriveFlowDeps = {}): Promise<DriveSaved> {
+  const c = client(deps);
+  const secrets = listKeys().map((k) => k.value);
+  try {
+    return await withRetry(async () => {
+      let ref: SpreadsheetRef | null = rememberedSpreadsheet(deps.storage);
+      let created = false;
+      const save = (r: SpreadsheetRef) => saveToSpreadsheet(c, r.spreadsheetId, state(), { secrets, now: deps.now });
+      if (ref) {
+        try {
+          const r = await save(ref);
+          return { url: ref.url, savedAt: r.savedAt, created };
+        } catch (e) {
+          if (!(e instanceof DriveError && (e.kind === 'notFound' || e.kind === 'forbidden'))) throw e;
+          ref = null;
+        }
+      }
+      ref = await createSpreadsheet(c, sheetTitle());
+      created = true;
+      rememberSpreadsheet(ref, deps.storage);
+      const r = await save(ref);
+      return { url: ref.url, savedAt: r.savedAt, created };
+    });
+  } catch (e) {
+    throw plain(e, '드라이브에 저장하지 못했습니다.');
+  }
+}
+
+/**
+ * 드라이브에서 이어 하기: 스프레드시트 주소 → 마지막 기록 → 지금 작업으로 바꿈 → 다음 저장도 그 파일에.
+ * 읽기에 실패하면 지금 작업은 그대로.
+ */
+export async function continueFromDrive(address: string, deps: DriveFlowDeps = {}): Promise<DriveLoaded> {
+  const id = parseSpreadsheetId(address);
+  if (!id) throw new Error('스프레드시트 주소를 확인해 주세요.');
+  const c = client(deps);
+  try {
+    const latest = await withRetry(() => loadLatest(c, id));
+    importJson(latest.json, settings().maskDefault);
+    const ref = { spreadsheetId: id, url: spreadsheetUrl(id) };
+    rememberSpreadsheet(ref, deps.storage);
+    return { url: ref.url, savedAt: latest.savedAt };
+  } catch (e) {
+    throw plain(e, '드라이브에서 불러오지 못했습니다.');
+  }
+}

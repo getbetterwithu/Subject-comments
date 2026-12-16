@@ -34,6 +34,11 @@ const ID_ONLY_RE = /^\s*\d{4,8}\s*$/;
 /** 이름 자리에 오지 않는 말(「2학년 3반 홍길동」의 학년·반 등) */
 const NOT_NAME = /^(학년|학번|이름|성명|번호|반|번)$/;
 
+/** 이름 첫 글자로 흔한 성(값이 이름처럼 보이는지 볼 때) */
+export const SURNAMES = new Set(
+  '김 이 박 최 정 강 조 윤 장 임 한 오 서 신 권 황 안 송 류 유 전 홍 고 문 양 손 배 백 허 남 심 노 하 곽 성 차 주 우 구 민 진 나 지 엄 채 원 천 방 공 현 함 변 염 여 추 도 소 석 선 설 마 길 연 위 표 명 기 반 왕 금 옥 육 인 맹 제 모 탁 국 어 은 편 용 예 봉 경 남궁 황보 제갈 선우 독고 사공'.split(' '),
+);
+
 /** 학번·이름 칸으로 볼 비율 */
 export const IDENTITY_RATIO = 0.7;
 /** 값으로 판별할 때 이 비율 이상이면 확신 높음 */
@@ -230,7 +235,8 @@ function questionConfidence(header: string, values: string[]): Confidence {
   if (h === '') return 'low';
   const xs = nonEmpty(values);
   if (xs.length === 0) return 'high';
-  const idish = ratio(xs, looksIdentity);
+  // 「아니오」「보통」 같은 짧은 답은 이름으로 세지 않음: 이름만 있는 값은 흔한 성으로 시작할 때만
+  const idish = ratio(xs, (v) => (NAME_ONLY_RE.test(v) ? SURNAMES.has(v.trim()[0]!) : looksIdentity(v)));
   const numeric = ratio(xs, isInt);
   if (idish >= 0.3) return 'low';
   if ([...h].length <= 4 && !/[?？]$/.test(h) && numeric >= 0.8) return 'low';
