@@ -1,0 +1,243 @@
+import 'fake-indexeddb/auto';
+import { describe, it, expect } from 'vitest';
+import * as XLSX from 'xlsx';
+import '../../src/app/screens/start';
+import '../../src/app/screens/upload';
+import '../../src/app/screens/cup';
+import '../../src/app/screens/tone';
+import '../../src/app/screens/expr';
+import '../../src/app/screens/work';
+import '../../src/app/screens/export';
+import '../../src/app/screens/settings';
+import { mountShell, show, setTab } from '../../src/app/router';
+import { state, replaceState, emptyState, clearAll, work, update } from '../../src/app/store';
+import { setMock } from '../../src/app/ai';
+import { setMockDelay } from '../../src/app/mockAi';
+import { takeFile } from '../../src/app/screens/upload';
+import type { VirtualStudent } from '../../src/types';
+import {
+  acceptPair, allPicks, asPlay, choose, current, newPlay, refine, studentComps, undo, type ExprPlay,
+} from '../../src/app/screens/expr.logic';
+
+const order = ['가', '나', '다', '라', '마'];
+const vs: VirtualStudent[] = [
+  { name: '가상1', answers: { 1: 'a' }, comps: ['다', '가', '나'] },
+  { name: '가상2', answers: { 1: 'b' }, comps: ['라', '나'] },
+  { name: '가상3', answers: { 1: 'c' }, comps: ['마', '가', '없는역량'] },
+];
+const withPair = (p: ExprPlay, a: string, b: string): ExprPlay => acceptPair(p, [a, b])!;
+
+describe('표현 월드컵 계산', () => {
+  it('학생마다 역량 순서대로 문장 하나씩, 세 학생을 거쳐 끝남', () => {
+    expect(studentComps(vs[0]!, order)).toEqual(['가', '나', '다']);
+    expect(studentComps(vs[2]!, order)).toEqual(['가', '마', '없는역량']);
+    let p = newPlay(order, vs);
+    const seen: string[] = [];
+    let n = 0;
+    while (!p.done && n < 20) {
+      const cur = current(p, vs, order)!;
+      seen.push(`${cur.si}:${cur.comp}`);
+      p = choose(withPair(p, `${n}a`, `${n}b`), vs, order, 0);
+      n++;
+    }
+    expect(n).toBe(8);
+    expect(seen).toEqual(['0:가', '0:나', '0:다', '1:나', '1:라', '2:가', '2:마', '2:없는역량']);
+    expect(allPicks(p)).toEqual(['0a', '1a', '2a', '3a', '4a', '5a', '6a', '7a']);
+    expect(p.picks.map((x) => x.length)).toEqual([3, 2, 3]);
+    expect(current(p, vs, order)).toBeNull();
+  });
+
+  it('떨어진 표현은 다시 받지 않음(띄어쓰기 달라도)', () => {
+    let p = withPair(newPlay(order, vs), '첫 표현임.', '둘째 표현임.');
+    p = choose(p, vs, order, 1);
+    expect(p.rejected).toEqual(['첫 표현임.']);
+    expect(acceptPair(p, ['첫  표현임. ', '새 표현임.'])).toBeNull();
+    expect(acceptPair(p, ['같음.', '같음.'])).toBeNull();
+    expect(acceptPair(p, ['새 표현임.', '또 새 표현임.'])?.pair).toEqual(['새 표현임.', '또 새 표현임.']);
+  });
+
+  it('다듬기: 두 표현 모두 떨어지고 요청을 모음, 이전으로 되돌림', () => {
+    const p0 = withPair(newPlay(order, vs), 'A안.', 'B안.');
+    const r = refine(p0, 0, ' 더 짧게 ');
+    expect(r.base).toBe('A안.');
+    expect(r.request).toBe('더 짧게');
+    expect(r.play.pair).toBeNull();
+    expect(r.play.rejected).toEqual(['A안.', 'B안.']);
+    expect(r.play.requests).toEqual(['더 짧게']);
+    expect(r.play.refines).toBe(1);
+    const back = undo(r.play);
+    expect(back.pair).toEqual(['A안.', 'B안.']);
+    expect(back.requests).toEqual([]);
+    expect(back.hist.length).toBe(0);
+    // 빈 요청은 모으지 않음
+    expect(refine(p0, 1, '  ').play.requests).toEqual([]);
+  });
+
+  it('끝난 뒤 이전 → 마지막 문장으로 돌아감', () => {
+    let p = newPlay(order, vs);
+    while (!p.done) p = choose(withPair(p, `${p.si}${p.step}a`, `${p.si}${p.step}b`), vs, order, 0);
+    const back = undo(p);
+    expect(back.done).toBe(false);
+    expect(current(back, vs, order)?.comp).toBe('없는역량');
+    expect(back.pair).toEqual(['22a', '22b']);
+  });
+
+  it('저장된 진행은 역량 순서가 같을 때만 이어 씀', () => {
+    const p = newPlay(order, vs);
+    const json = JSON.parse(JSON.stringify(p));
+    expect(asPlay(json, order, vs)).not.toBeNull();
+    expect(asPlay(json, ['나', '가'], vs)).toBeNull();
+    expect(asPlay(null, order, vs)).toBeNull();
+  });
+});
+
+function xlsxFile(name: string): File {
+  const aoa = [
+    ['응답일시', '참여자', '자신의 학번과 이름을 쓰시오.(*)', '기억에 남는 단원은?(*)', '그 단원을 고른 까닭은?(*)'],
+    ['2026-12-07 12:13:38', '1', '20101 김가나', '화학 변화 단원의 산화 환원 실험', '박다라와 함께 실험하며 산화 환원을 이해했기 때문임'],
+    ['2026-12-07 12:14:38', '2', '20102 박다라', '생태계와 환경 단원의 먹이 그물', '가나가 먹이 그물을 설명해 줘서 흥미가 생김'],
+    ['2026-12-07 12:15:38', '3', '20103 이마바', '발전과 신재생 에너지 단원', '신재생 에너지의 장단점을 비교해 보았음'],
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '설문');
+  const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  return new File([buf], name);
+}
+const flush = async (n = 4) => {
+  for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
+};
+const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
+const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
+
+async function setup(t: 'subj' | 'club' = 'subj') {
+  setMock(true);
+  setMockDelay(0);
+  await clearAll();
+  replaceState(emptyState());
+  document.body.innerHTML = '<div id="app"></div>';
+  mountShell(document.getElementById('app')!);
+  if (t === 'club') setTab('club');
+  show('upload');
+  await takeFile(xlsxFile(t === 'club' ? '방송반.xlsx' : '통합과학.xlsx'), t);
+  const names = ['자료 해석', '협업 조율', '탐구 설계', '진로 연결', '끈기'];
+  update((w) => {
+    w.cup = {
+      candidates: names.map((name) => ({ name, core: '지식정보처리', example: '예' })),
+      play: null,
+      order: [0, 1, 2, 3, 4],
+    };
+  });
+}
+
+describe('말투 화면', () => {
+  it('문구, 칸 추가·지우기, 글 치면 크기만 고침', async () => {
+    await setup();
+    show('tone');
+    expect($('.lead')?.textContent).toBe('선생님이 과거에 작성한 세특 내용이 있다면 첨부해주세요.');
+    expect($$('textarea.big').length).toBe(1);
+    $('[data-act="add"]')!.click();
+    expect($$('textarea.big').length).toBe(2);
+    const ta = $$('textarea.big')[0] as HTMLTextAreaElement;
+    ta.value = '실험을 설계함.';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(work().tone.samples[0]).toBe('실험을 설계함.');
+    expect(document.activeElement === ta || $$('textarea.big')[0] === ta).toBe(true); // 다시 그리지 않음
+    expect($('[data-size="0"]')?.textContent).toBe('20바이트 · 8자');
+    $('[data-x="1"]')!.click();
+    expect($$('textarea.big').length).toBe(1);
+  });
+
+  it('다음: 예전 세특으로 말투 지침을 만들고 표현 월드컵으로', async () => {
+    await setup();
+    show('tone');
+    const ta = $('textarea.big') as HTMLTextAreaElement;
+    ta.value = '산화 환원 실험에서 변인을 통제하여 결과를 정리함.';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    $('[data-act="go"]')!.click();
+    expect($('.ai-load')?.textContent).toContain('AI가 말투를 살피고 있어요');
+    expect(($('[data-act="go"]') as HTMLButtonElement).disabled).toBe(true);
+    await flush();
+    expect(work().tone.used).toBe(true);
+    expect(work().styleGuide).toContain('명사형');
+    expect(state().screen).toBe('expr');
+  });
+
+  it('건너뛰기: 동아리 탭은 작업 표로, 지침 비움', async () => {
+    await setup('club');
+    update((w) => {
+      w.styleGuide = '예전 지침';
+    });
+    show('tone');
+    $('[data-act="skip"]')!.click();
+    expect(work().tone.used).toBe(false);
+    expect(work().styleGuide).toBe('');
+    expect(state().screen).toBe('work');
+  });
+});
+
+describe('표현 월드컵 화면', () => {
+  it('가상 학생 → 두 표현 → 고르기·다듬기·이전 → 이 틀로 정하기', async () => {
+    await setup();
+    show('expr');
+    await Promise.resolve();
+    expect($('.ai-load')?.textContent).toContain('가상 학생');
+    await flush();
+    const e = work().expr!;
+    expect(e.students.length).toBe(3);
+    // AI로 보낸 학생 응답에 이름·학번이 없음(가짜 AI가 받은 것으로 만든 가상 학생)
+    expect(JSON.stringify(e.students)).not.toMatch(/김가나|박다라|이마바|20101/);
+    expect($$('.ver').length).toBe(2);
+    expect($('#sampleLead')?.textContent).toContain(`예시 학생(${e.students[0]!.name})의 설문 응답으로 본 학생의 역량은`);
+    expect($('#sampleLead')?.textContent).toContain('더 마음에 드는 표현을 골라주세요.');
+
+    // 카드를 고르면 카드 안에 두 단추
+    $$('.ver')[0]!.click();
+    expect($('[data-act="choose"]')?.textContent).toBe('이 문장으로 할게요');
+    expect($('[data-act="refine"]')?.textContent).toBe('더 다듬어볼게요');
+
+    // 더 다듬어볼게요 → 요청 입력 → 다듬기
+    const before = [...(asPlay(work().expr!.play, ['자료 해석', '협업 조율', '탐구 설계', '진로 연결', '끈기'], e.students)!.pair!)];
+    $('[data-act="refine"]')!.click();
+    const req = $('[data-role="req"]') as HTMLTextAreaElement;
+    req.value = '더 짧게';
+    req.dispatchEvent(new Event('input', { bubbles: true }));
+    $('[data-act="do-refine"]')!.click();
+    expect($('.ai-load')?.textContent).toContain('AI가 다듬고 있어요');
+    await flush();
+    expect(work().expr!.requests).toEqual(['더 짧게']);
+    expect($('.chip.acc')?.textContent).toContain('요청: 더 짧게');
+    const after = $$('.ver .ver-txt').map((x) => x.textContent);
+    for (const t of before) expect(after).not.toContain(t);
+
+    // 이전 → 다듬기 전 표현으로
+    $('[data-act="undo"]')!.click();
+    expect($$('.ver .ver-txt').map((x) => x.textContent)).toEqual(before);
+    expect(work().expr!.requests).toEqual([]);
+
+    // 끝까지 고르기
+    let guard = 0;
+    while (!$('[data-act="decide"]') && guard++ < 20) {
+      if (!$$('.ver').length) await flush();
+      $$('.ver')[1]!.click();
+      $('[data-act="choose"]')!.click();
+      await flush();
+    }
+    const total = e.students.reduce((a, s) => a + new Set(s.comps).size, 0);
+    expect(work().expr!.chosen.length).toBe(total);
+    expect($('.chosen-box')).not.toBeNull();
+    $('[data-act="decide"]')!.click();
+    expect($('.ai-load')?.textContent).toContain('AI가 말투를 살피고 있어요');
+    await flush();
+    expect(work().styleGuide).toContain('문장 끝');
+    expect(state().screen).toBe('work');
+  });
+
+  it('역량 순서가 없으면 역량 월드컵으로 안내', async () => {
+    await setup();
+    update((w) => {
+      w.cup = null;
+    });
+    show('expr');
+    expect($('[data-act="go-cup"]')).not.toBeNull();
+  });
+});
