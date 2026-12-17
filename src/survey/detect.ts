@@ -3,6 +3,7 @@ import type {
   ColumnRole,
   Confidence,
   DetectedSurvey,
+  DuplicateGroup,
   MetaKind,
   Question,
   SheetTable,
@@ -328,8 +329,51 @@ function emailId(v: string): string {
   return /\d{4,8}/.exec(local)?.[0] ?? '';
 }
 
-/** 칸 역할이 정해진 뒤: 문항 번호, 문항 목록, 학생별 답 */
-export function buildSurvey(table: SheetTable, cols: ColumnInfo[]): DetectedSurvey {
+function toUtcMs(y: number, mo: number, d: number, hStr?: string, mStr?: string, sStr?: string, ampm?: string): number | null {
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  let h = hStr !== undefined ? Number(hStr) : 0;
+  const mi = mStr !== undefined ? Number(mStr) : 0;
+  const se = sStr !== undefined ? Number(sStr) : 0;
+  if (mi > 59 || se > 59) return null;
+  if (ampm) {
+    const up = ampm.toUpperCase();
+    if (h > 12) return null;
+    if (up === '오전' || up === 'AM') h = h === 12 ? 0 : h;
+    else if (up === '오후' || up === 'PM') h = h === 12 ? 12 : h + 12;
+  } else if (h > 23) {
+    return null;
+  }
+  return Date.UTC(y, mo - 1, d, h, mi, se);
+}
+
+/** 설문 응답일시 글자 → 비교용 숫자(ms). 해석 못 하면 null */
+export function parseTimestampMs(raw: string): number | null {
+  const s = raw.trim();
+  if (!s) return null;
+  const ymd = /^(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})\.?(?:\s+(오전|오후|AM|PM)?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?/i.exec(s);
+  if (ymd) return toUtcMs(Number(ymd[1]), Number(ymd[2]), Number(ymd[3]), ymd[5], ymd[6], ymd[7], ymd[4] || ymd[8]);
+  const mdy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(오전|오후|AM|PM)?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?/i.exec(s);
+  if (mdy) return toUtcMs(Number(mdy[3]), Number(mdy[1]), Number(mdy[2]), mdy[5], mdy[6], mdy[7], mdy[4] || mdy[8]);
+  return null;
+}
+
+/** 같은 학번 묶음에서 마지막에 낸 응답의 줄 번호(응답일시를 모두 읽을 수 있으면 가장 늦은 시각, 아니면 표의 마지막 줄) */
+function pickLatestRow(candidates: StudentResponse[], table: SheetTable, tsCol?: ColumnInfo): number {
+  if (tsCol) {
+    const times = candidates.map((c) => parseTimestampMs(table.rows[c.row]?.[tsCol.col] ?? ''));
+    if (times.every((t): t is number => t !== null)) {
+      let best = 0;
+      for (let i = 1; i < candidates.length; i++) {
+        if (times[i]! > times[best]! || (times[i] === times[best] && candidates[i]!.row > candidates[best]!.row)) best = i;
+      }
+      return candidates[best]!.row;
+    }
+  }
+  return candidates[candidates.length - 1]!.row;
+}
+
+/** 칸 역할이 정해진 뒤: 문항 번호, 문항 목록, 학생별 답(같은 학번이 둘 이상이면 고른 한 줄만) */
+export function buildSurvey(table: SheetTable, cols: ColumnInfo[], dupPicks?: Record<string, number>): DetectedSurvey {
   const columns = cols.map((c) => ({ ...c }));
   numberColumns(columns);
   const colValues = (c: number) => table.rows.map((r) => r[c] ?? '');
@@ -356,7 +400,7 @@ export function buildSurvey(table: SheetTable, cols: ColumnInfo[]): DetectedSurv
   // 이메일만 있으면 앞부분 숫자를 학번 후보로
   const emailCol = missingIdentity ? columns.find((c) => c.role === 'meta' && c.metaKind === 'email') : undefined;
 
-  const students: StudentResponse[] = [];
+  const allStudents: StudentResponse[] = [];
   table.rows.forEach((r, row) => {
     let studentId = '';
     let name = '';
@@ -375,13 +419,44 @@ export function buildSurvey(table: SheetTable, cols: ColumnInfo[]): DetectedSurv
     const answers: Record<number, string> = {};
     for (const q of questions) answers[q.no] = (r[q.col] ?? '').trim();
     const empty = !studentId && !name && Object.values(answers).every((a) => a === '');
-    if (!empty) students.push({ row, studentId, name, answers });
+    if (!empty) allStudents.push({ row, studentId, name, answers });
   });
+
+  // 같은 학번이 둘 이상인 묶음(학번 칸이 확인됐고 숫자가 든 학번만. 이름만 있거나 애매하면 그대로 둠)
+  const duplicates: DuplicateGroup[] = [];
+  const pickedById = new Map<string, number>();
+  if (!missingIdentity) {
+    const byId = new Map<string, StudentResponse[]>();
+    for (const s of allStudents) {
+      const id = s.studentId.trim();
+      if (!id || !/\d/.test(id)) continue;
+      const g = byId.get(id);
+      if (g) g.push(s);
+      else byId.set(id, [s]);
+    }
+    const tsCol = columns.find((c) => c.role === 'meta' && c.metaKind === 'timestamp');
+    for (const [studentId, candidates] of byId) {
+      if (candidates.length < 2) continue;
+      const latestRow = pickLatestRow(candidates, table, tsCol);
+      const wanted = dupPicks?.[studentId];
+      const pickedRow = wanted !== undefined && candidates.some((c) => c.row === wanted) ? wanted : latestRow;
+      duplicates.push({ studentId, candidates, pickedRow, latestRow });
+      pickedById.set(studentId, pickedRow);
+    }
+  }
+
+  const students = duplicates.length
+    ? allStudents.filter((s) => {
+        const picked = pickedById.get(s.studentId.trim());
+        return picked === undefined || picked === s.row;
+      })
+    : allStudents;
 
   return {
     columns,
     questions,
     students,
+    ...(duplicates.length ? { duplicates } : {}),
     missingIdentity,
     unsureCols: columns.filter((c) => c.role === 'unsure').map((c) => c.col),
     lowConfidenceCols: columns.filter((c) => c.confidence === 'low').map((c) => c.col),
@@ -390,6 +465,6 @@ export function buildSurvey(table: SheetTable, cols: ColumnInfo[]): DetectedSurv
 }
 
 /** 시트 표 → 칸 역할(확신 포함), 문항(원래 번호 유지), 학생별 답 */
-export function detectSurvey(table: SheetTable): DetectedSurvey {
-  return buildSurvey(table, classifyColumns(table));
+export function detectSurvey(table: SheetTable, dupPicks?: Record<string, number>): DetectedSurvey {
+  return buildSurvey(table, classifyColumns(table), dupPicks);
 }
