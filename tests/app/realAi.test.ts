@@ -31,7 +31,7 @@ const DRAFT_OUT = {
   status: 'ok',
   evidencedCompetencies: [{ name: '탐구심', reason: '녹을 직접 관찰함', questionNos: [2] }, { name: '일상과 잇는 힘', reason: '집에서 해 봄', questionNos: [3] }],
   selected: ['탐구심'],
-  sentences: [{ text: '녹이 스는 과정을 관찰함.', questionNos: [2] }, { text: '집에서 직접 확인함.', questionNos: [3] }],
+  sentences: [{ text: '녹이 스는 과정을 관찰함.', questionNos: [2], evidence: '녹을 관찰함' }, { text: '집에서 직접 확인함.', questionNos: [3], evidence: '직접 해 보아서' }],
   insufficientReason: '',
   compliance: [],
 };
@@ -64,6 +64,7 @@ describe('실제 AI 연결', () => {
       comps: [{ name: '탐구심', reason: '녹을 직접 관찰함', questions: [2] }, { name: '일상과 잇는 힘', reason: '집에서 해 봄', questions: [3] }],
       picked: ['탐구심'],
       draft: '녹이 스는 과정을 관찰함. 집에서 직접 확인함.',
+      warnings: expect.any(Array),
     });
     expect(f.calls[0]!.url).toContain('api.anthropic.com');
     expect(f.calls[0]!.body.model).toBe('claude-opus-5-5');
@@ -144,7 +145,7 @@ describe('실제 AI 연결', () => {
     };
     const seen: Record<string, unknown>[] = [];
     const cands = Array.from({ length: 16 }, (_, i) => ({
-      name: `역량${i}`, description: '설명', coreCompetency: '지식정보처리 역량',
+      id: i + 1, name: `역량${i}`, description: '설명', action: `행동${i}`, criterion: `기준${i}`, coreCompetency: '지식정보처리 역량',
       examples: [{ student: '학생 A', questionNo: 2, quote: '녹을 관찰함' }],
     }));
     const client = () => ({
@@ -161,7 +162,7 @@ describe('실제 AI 연결', () => {
     await real.keywords({ kind: 'subj', questions: Q, students: [STU] });
     expect(listed).toBe(1);
     expect(out.length).toBe(16);
-    expect(out[0]).toEqual({ name: '역량0', core: '지식정보처리', example: '녹을 관찰함' });
+    expect(out[0]).toEqual({ id: 1, name: '역량0', core: '지식정보처리', example: '녹을 관찰함' });
   });
 
   it('Gemini 쓰기: pro가 429면 같은 키로 flash로 내려가 재시도하고 키는 막지 않음', async () => {
@@ -172,7 +173,7 @@ describe('실제 AI 연결', () => {
     ];
     const seen: string[] = [];
     const cands = Array.from({ length: 16 }, (_, i) => ({
-      name: `역량${i}`, description: '설명', coreCompetency: '지식정보처리 역량',
+      id: i + 1, name: `역량${i}`, description: '설명', action: `행동${i}`, criterion: `기준${i}`, coreCompetency: '지식정보처리 역량',
       examples: [{ student: '학생 A', questionNo: 2, quote: '녹을 관찰함' }],
     }));
     const clientFor = (proErr: { status: number; message: string }) => () => ({
@@ -385,6 +386,30 @@ describe('실제 AI 연결', () => {
     ]);
   });
 
+  it.each([0, 1])('후보 번호를 보존하고 빈 번호만 보충함 (실패 %i회)', async (failures) => {
+    addKey({ name: '시험', value: FAKE_ANT_KEY, kind: 'anthropic' });
+    const candidate = (id: number) => ({
+      id, name: '역량' + id, description: '설명', action: '행동' + id, criterion: '기준' + id,
+      coreCompetency: '지식정보처리 역량', examples: [{ student: '학생 A', questionNo: 2, quote: '녹을 관찰함' }],
+    });
+    const initial = ok({ candidates: [candidate(1), candidate(failures ? 1 : 2)] });
+    const replies = [initial, ok({ candidates: [candidate(2)] })];
+    const f = mockFetch(replies);
+    const result = await makeRealAi({ fetch: f.fetch, sleep: noSleep }).keywords({ kind: 'subj', questions: Q, students: [STU] });
+    expect(result).toMatchObject([{ id: 1, name: '역량1' }, { id: 2, name: '역량2' }]);
+    expect(f.calls).toHaveLength(failures + 1);
+    for (const call of f.calls.slice(1)) expect(JSON.stringify(call.body)).toContain('빈 번호 2');
+  });
+
+  it('보충이 두 번 모두 실패하면 대진에 부분 결과를 보내지 않음', async () => {
+    addKey({ name: '시험', value: FAKE_ANT_KEY, kind: 'anthropic' });
+    const bad = { id: 1, name: '관찰', action: '관찰', criterion: '정확성', description: '설명',
+      coreCompetency: '지식정보처리 역량', examples: [{ student: '학생 A', questionNo: 2, quote: '없는 인용' }] };
+    const f = mockFetch([ok({ candidates: [bad] }), ok({ candidates: [] }), ok({ candidates: [] })]);
+    await expect(makeRealAi({ fetch: f.fetch, sleep: noSleep }).keywords({ kind: 'subj', questions: Q, students: [STU] })).rejects.toThrow();
+    expect(f.calls).toHaveLength(3);
+  });
+
   it('가상 학생·두 표현·말투 지침 모양 맞춤', async () => {
     addKey({ name: '학교', value: FAKE_ANT_KEY, kind: 'anthropic' });
     const vs = {
@@ -395,7 +420,7 @@ describe('실제 AI 연결', () => {
     };
     const f = mockFetch([
       ok(vs),
-      ok({ options: [{ text: '하나임.', evidenceQuestionNos: [2], compliance: [] }, { text: '둘임.', evidenceQuestionNos: [2], compliance: [] }] }),
+      ok({ options: [{ text: '자료의 변화를 설명함.', evidenceQuestionNos: [2], compliance: [] }, { text: '자료의 변화를 풀어냄.', evidenceQuestionNos: [2], compliance: [] }] }),
       ok({ guide: { endings: ['~함'], sentenceLength: '짧게', structure: '상황→행동', avoid: [], requestRules: [] }, text: '말투 지침 글' }),
     ]);
     const real = makeRealAi({ fetch: f.fetch, sleep: noSleep });
@@ -404,7 +429,7 @@ describe('실제 AI 연결', () => {
     expect(v[0]).toEqual({ name: '가상 학생 1', comps: ['역량1', '역량2', '역량3'], answers: { 2: '답1' } });
     expect(await real.sentencePair({
       questions: Q, student: v[0]!, comp: '역량1', chosen: [], carried: [], rejected: [], requests: [], globalRequests: [], trail: [], toneSamples: [],
-    })).toEqual(['하나임.', '둘임.']);
+    })).toEqual(['자료의 변화를 설명함.', '자료의 변화를 풀어냄.']);
     expect(await real.styleGuide({ chosen: ['하나임.'], toneSamples: [''], requests: [] })).toBe('말투 지침 글');
   });
 

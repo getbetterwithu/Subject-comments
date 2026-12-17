@@ -57,8 +57,22 @@ export interface TaskDef<In, Out> {
    * 다시 요청할 때는 걸린 까닭을 user 끝에 붙여 보냄.
    */
   retryOnCheck?: number;
+  /**
+   * 형식 오류가 아니라 품질 사유(근거 인용·말투 거리 등)를 검사. check와 달리 끝내 남아도 결과를 받는다.
+   * fix: 다시 요청할 때 까닭으로 붙임(retryOnCheck 한도 안). note: 다시 요청하지 않고 기록만.
+   * 한도를 다 써도 남은 fix와 note는 runTask 결과의 warnings에 담김. check에 걸리면 이 검사와 상관없이 현행대로 거부.
+   */
+  softCheck?(output: Out, input: In): SoftProblems;
+  /** 다시 요청할 때 user 끝에 덧붙일 안내(앞 응답에서 걸린 것만 고치게 하는 용도). */
+  retryNote?(previous: Out, problems: string[]): string;
   /** 다시 요청해도 check에 걸렸을 때 선생님에게 보일 문장. 없으면 공통 문장. */
   failMessage?(problems: string[]): string;
+}
+
+/** softCheck 결과. */
+export interface SoftProblems {
+  fix: string[];
+  note: string[];
 }
 
 /** check에 끝내 걸렸을 때의 공통 문장. */
@@ -142,6 +156,12 @@ export function renderStudents(students: StudentResponses[]): string {
 }
 
 export const normalize = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/**
+ * 역량 이름 비교용: 앞의 후보 번호(「1: 자료 해석력」)를 떼고 공백 정리.
+ * 역량 순서에는 「번호: 이름」으로, 모델 응답에는 「이름」만 올 수 있어 둘을 같게 봄.
+ */
+export const compName = (s: string): string => normalize(s).replace(/^\d+\s*:\s*/, '');
 
 /** 비지 않은 줄만, 앞뒤 공백 없이. */
 export const cleanList = (xs: readonly (string | undefined | null)[] | undefined): string[] =>

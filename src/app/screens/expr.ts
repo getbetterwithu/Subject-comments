@@ -2,7 +2,7 @@
 import { registerScreen, refresh, show, nextStep } from '../router';
 import { work, update, tab } from '../store';
 import { html, on, aiLoad, isBusy, setBusy, sizeText } from '../ui';
-import { ai } from '../ai';
+import { ai, isMock } from '../ai';
 import { toneSamplesForAi } from '../workLogic';
 import type { Tab, VirtualStudent } from '../../types';
 import { aiInputs } from './cup.logic';
@@ -93,8 +93,9 @@ async function loadPair(base?: string): Promise<void> {
   refresh();
   try {
     let got: ExprPlay | null = null;
-    // 떨어진 표현이 다시 오면 한 번 더 받음
-    for (let i = 0; i < 2 && !got; i++) {
+    // 실제 요청은 작업 검사에서 탈락 표현과 중복까지 함께 재시도한다.
+    const attempts = isMock() ? 3 : 1;
+    for (let i = 0; i < attempts && !got; i++) {
       const pair = await ai().sentencePair({
         questions,
         student: cur.student,

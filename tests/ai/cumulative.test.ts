@@ -54,9 +54,9 @@ describe('문장 다듬기: 요청 누적', () => {
   it('요청 세 번 누적: 세 번째 호출에 앞 두 요청이 순서대로 들어감', async () => {
     const r = ['더 짧게', '「설명함」 대신 「풀어 말함」으로', '그래프 장면을 살려'];
     const p = seqProvider([
-      pair('실험 결과를 그래프로 나타내고 변화의 까닭을 설명함.', '실험 결과를 그래프로 나타내고 까닭을 설명함.', r.slice(0, 1)),
-      pair('실험 결과를 그래프로 나타내고 변화의 까닭을 풀어 말함.', '실험 결과를 그래프로 나타내고 까닭을 풀어 말함.', r.slice(0, 2)),
-      pair('실험 결과를 그래프로 그려 나타내고 변화의 까닭을 풀어 말함.', '실험 결과를 그래프로 그려 보이고 까닭을 풀어 말함.', r),
+      pair('실험 결과를 그래프로 나타내고 변화의 까닭을 설명함.', '실험 결과를 그래프로 나타내고 그 변화의 까닭을 설명함.', r.slice(0, 1)),
+      pair('실험 결과를 그래프로 나타내고 변화의 까닭을 풀어 말함.', '실험 결과를 그래프로 나타내고 그 변화의 까닭을 풀어 말함.', r.slice(0, 2)),
+      pair('실험 결과를 그래프로 그려 나타내고 변화의 까닭을 풀어 말함.', '실험 결과를 그래프로 그려 보이고 그 변화의 까닭을 풀어 말함.', r),
     ]);
     for (let i = 1; i <= 3; i++) {
       await runTask(p, sentencePairTask, input({ requests: r.slice(0, i) }));
@@ -96,7 +96,7 @@ describe('문장 다듬기: 요청 누적', () => {
 describe('문장 다듬기: 받지 않고 다시 요청', () => {
   it('반영표에 false가 있으면 받지 않고 한 번 더 요청, 까닭을 붙여 보냄', async () => {
     const r = ['더 짧게', '끝을 「드러남」으로'];
-    const good = pair('실험 결과를 그래프로 나타내고 변화의 까닭을 설명하는 모습이 드러남.', '실험 결과를 그래프로 나타내고 까닭을 설명하는 힘이 드러남.', r);
+    const good = pair('실험 결과를 그래프로 나타내고 변화의 까닭을 설명하는 모습이 드러남.', '실험 결과를 그래프로 나타내고 그 변화의 까닭을 설명하는 힘이 드러남.', r);
     const p = seqProvider([pair(base, `${base} 또`, r, false), good]);
     const res = await runTask(p, sentencePairTask, input({ requests: r }));
     expect(p.calls).toHaveLength(2);
@@ -106,13 +106,13 @@ describe('문장 다듬기: 받지 않고 다시 요청', () => {
     expect(res.usage.inputTokens).toBe(2);
   });
 
-  it('다시 요청해도 어기면 형식 오류로 거부(세 번째는 보내지 않음)', async () => {
+  it('다시 요청해도 어기면 형식 오류로 거부(네 번째는 보내지 않음)', async () => {
     const r = ['더 짧게'];
     const p = seqProvider([pair(base, `${base} 또`, r, false)]);
     const err = await runTask(p, sentencePairTask, input({ requests: r })).catch((e) => e);
     expect(err.kind).toBe('schema');
     expect(err.details.join('\n')).toContain('요청을 지키지 않음: 더 짧게');
-    expect(p.calls).toHaveLength(2);
+    expect(p.calls).toHaveLength(3);
     // 선생님에게 보이는 문장(작업 이름·개발 용어 없음)
     expect(err.message).toBe('요청을 모두 지킨 문장을 만들지 못했습니다. 요청을 줄이거나 바꿔 주세요.');
   });
@@ -125,7 +125,7 @@ describe('문장 다듬기: 받지 않고 다시 요청', () => {
 
   it('최소 변경: 고른 글과 너무 다르면 거부·재요청', async () => {
     const r = ['끝을 바꿔'];
-    const far = pair('조원과 함께 탐구 보고서를 작성하며 협력하는 태도를 보임.', '모둠 활동에 성실하게 참여하여 맡은 일을 해냄.', r);
+    const far = pair('조원과 함께 탐구 보고서를 작성하며 협력하는 태도를 보임.', '조원과 탐구 보고서를 함께 쓰며 협력하는 모습을 보임.', r);
     const near = pair(base.replace('설명함', '풀어 말함'), base.replace('설명함', '밝힘'), r);
     const p = seqProvider([far, near]);
     const res = await runTask(p, sentencePairTask, input({ requests: r }));
@@ -137,7 +137,7 @@ describe('문장 다듬기: 받지 않고 다시 요청', () => {
 
   it('최신 요청이 「새로 써」면 최소 변경 검사를 하지 않음', async () => {
     const r = ['끝을 바꿔', '완전히 새로 써 줘'];
-    const far = pair('조원과 함께 탐구 보고서를 작성하며 협력하는 태도를 보임.', '모둠 활동에 성실하게 참여하여 맡은 일을 해냄.', r);
+    const far = pair('조원과 함께 탐구 보고서를 작성하며 협력하는 태도를 보임.', '조원과 탐구 보고서를 함께 쓰며 협력하는 모습을 보임.', r);
     const p = seqProvider([far]);
     await runTask(p, sentencePairTask, input({ requests: r }));
     expect(p.calls).toHaveLength(1);
@@ -200,7 +200,7 @@ describe('말투 지침·초안: 샘플 원문과 요청 전체', () => {
     status: 'ok',
     evidencedCompetencies: [{ name: '자료 해석력', reason: '그래프로 설명함', questionNos: [1] }],
     selected: ['자료 해석력'],
-    sentences: [{ text: '실험 결과를 그래프로 그려 설명함.', questionNos: [1] }],
+    sentences: [{ text: '실험 결과를 그래프로 그려 설명함.', questionNos: [1], evidence: '그래프로 그려 설명했다' }],
     insufficientReason: '',
     compliance: reqs.map((r, i) => ({ request: r, kept: keptAll || i > 0, how: '반영함' })),
   });
@@ -223,5 +223,38 @@ describe('말투 지침·초안: 샘플 원문과 요청 전체', () => {
     await runTask(p, draftTask, dInput);
     expect(p.calls).toHaveLength(2);
     expect(p.calls[1]!.user).toContain('요청을 지키지 않음: 더 짧게');
+  });
+});
+
+describe('표현 대진의 같은 근거와 분량', () => {
+  const check = (a: string, b: string, nos = [1]) => {
+    const data = pair(a, b, []);
+    data.options[1]!.evidenceQuestionNos = nos;
+    return sentencePairTask.check!(data, input({ refineFrom: undefined, rejectedSentences: [] }));
+  };
+  it.each([
+    ['자료의 변화를 설명함.', '자료의 변화를 풀이함.'],
+    ['평균 2.5점을 기록함.', '평균 2.5점을 적어 둠.'],
+    ['결과가 같지 않음을 설명함.', '결과가 같지 않음을 밝힘.'],
+    ['대안 마련 과정을 소개함.', '대안 마련 과정을 설명함.'],
+    ['가'.repeat(20), '나'.repeat(23)],
+  ])('허용 %s', (a, b) => expect(check(a, b, [1, 1])).toEqual([]));
+  it.each([
+    ['가'.repeat(20), '나'.repeat(28), '길이'],
+    ['안 함.', '   ', '빈 표현'],
+    ['분석함. 발표함.', '분석과 발표를 함.', '한 문장이 아님'],
+    ['평균 2.5점을 기록함.', '평균 2.6점을 기록함.', '수치'],
+    ['원리를 이해하지 않음.', '원리를 정확하게 이해함.', '부정'],
+    ['표를 읽음.', '표를 읽음!', '같음'],
+  ])('차단 %s', (a, b, reason) => expect(check(a, b).join()).toContain(reason));
+  it('근거 번호 집합이 다르면 거부', () => {
+    expect(check('자료를 읽음.', '자료를 살핌.', [2]).join()).toContain('근거 문항');
+  });
+  it('길이 실패 후 탈락 표현 재사용도 같은 한도에서 재시도', async () => {
+    const good = pair('자료를 읽음.', '자료를 살핌.', []);
+    const p = seqProvider([pair('짧음.', '아주 긴 표현을 사용함.', []), pair('자료를 정리함.', '자료를 비교함.', []), good]);
+    const res = await runTask(p, sentencePairTask, input({ refineFrom: undefined, rejectedSentences: ['자료를 정리함.'] }));
+    expect(res.data).toEqual(good);
+    expect(p.calls).toHaveLength(3);
   });
 });

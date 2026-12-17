@@ -4,13 +4,13 @@
  * - 모든 키가 막히면 다른 프로바이더로 넘어가지 않고 AiUnavailable(이름과 끝 4자리, 상태만. 키 값 없음).
  */
 import type { Competency, ReviewIssue, Tab, VirtualStudent } from '../types';
-import { setRealAi, setKeyTester, AiUnavailable, type AiTasks, type AiQuestion, type AiStudent } from './ai';
+import { setRealAi, setKeyTester, AiUnavailable, noteCalls, type AiTasks, type AiQuestion, type AiStudent } from './ai';
 import { listKeys, setKeyStatus, last4, type KeyEntry, type KeyKind } from './keyStore';
 import { work, tab } from './store';
 import {
   KeyRing, KEY_STATUS_LABEL, runTask, createAnthropicProvider, createGeminiProvider, classifyAnthropicError, classifyGeminiError,
   redactSecrets, redactAiError,
-  keywordsTask, virtualStudentsTask, sentencePairTask, styleGuideTask, draftTask, reviewTask, draftText, obj,
+  surveyKeywordsTask, virtualStudentsTask, sentencePairTask, styleGuideTask, draftTask, reviewTask, draftText, obj,
   columnRolesTask, needsColumnRoles, chooseGeminiModels, listGeminiModels, claudeModelFor,
   isAiError,
   type Provider, type TaskDef, type KeyStatus, type WritingMode, type Question, type StudentResponses,
@@ -18,6 +18,8 @@ import {
 } from '../ai';
 import { applyAiColumnRoles, buildColumnRoleQuery } from '../survey/roles';
 import type { VirtualStudent as AiVirtualStudent } from '../ai/tasks/virtualStudents';
+import { polishTask } from '../ai/tasks/polish';
+import { setPolishRunner, type PolishRunner } from './workLogic';
 import type { GeminiLikeClient } from '../ai/providers/gemini';
 
 export interface RealAiDeps {
@@ -131,6 +133,24 @@ const isGeminiLimitError = (err: unknown): boolean =>
 
 /** 키 순환으로 작업 하나 실행 */
 export async function runWithKeys<In, Out>(task: TaskDef<In, Out>, input: In, weight: Weight, deps: RealAiDeps = {}): Promise<Out> {
+  return (await runWithKeysFull(task, input, weight, deps)).data;
+}
+
+/** runWithKeys와 같되 품질 경고(warnings)도 함께 돌려줌 */
+export async function runWithKeysFull<In, Out>(
+  task: TaskDef<In, Out>, input: In, weight: Weight, deps: RealAiDeps = {}, opts: { maxAttempts?: number } = {},
+): Promise<{ data: Out; warnings: string[]; calls: number }> {
+  let calls = 0;
+  /** 프로바이더 호출을 세는 겉싸개(키 순환·가벼운 모델로 내려가기까지 모두 셈) */
+  const counted = (p: Provider): Provider => {
+    const wrapped = Object.create(p) as Provider;
+    wrapped.generateJSON = <T,>(params: Parameters<Provider['generateJSON']>[0]) => {
+      calls++;
+      return p.generateJSON<T>(params);
+    };
+    return wrapped;
+  };
+  const left = (): number | undefined => (opts.maxAttempts === undefined ? undefined : Math.max(1, opts.maxAttempts - calls));
   const { kind, keys } = activeKeys();
   const usable = keys.filter((k) => !BLOCKED.includes(k.status));
   if (!usable.length) throw new AiUnavailable(blockedMessage(kind, keys));
@@ -143,12 +163,14 @@ export async function runWithKeys<In, Out>(task: TaskDef<In, Out>, input: In, we
       const entry = byValue.get(value)!;
       const p = await providerFor(entry, weight, deps);
       try {
-        return (await runTask(p, task, input)).data;
+        return await runTask(counted(p), task, input, { maxAttempts: left() });
       } catch (err) {
         // 무료 Gemini 키는 pro 한도가 0이거나 작아 쓰기(pro)가 429로 막히기 쉬우므로, 같은 키로 가벼운 모델(flash)로 내려가 다시 시도(키는 막지 않음)
         if (entry.kind === 'gemini' && weight === 'write' && isGeminiLimitError(err)) {
           const fallback = await providerFor(entry, 'light', deps);
-          if (fallback.model !== p.model) return (await runTask(fallback, task, input)).data;
+          if (fallback.model !== p.model && (opts.maxAttempts === undefined || calls < opts.maxAttempts)) {
+            return await runTask(counted(fallback), task, input, { maxAttempts: left() });
+          }
         }
         throw err;
       }
@@ -163,7 +185,7 @@ export async function runWithKeys<In, Out>(task: TaskDef<In, Out>, input: In, we
       setKeyStatus(st.id, st.status, st.status === 'ok' || !st.lastError ? undefined : redactSecrets(st.lastError, secrets));
     }
   }
-  if (res.status === 'ok') return res.value;
+  if (res.status === 'ok') return { ...res.value, calls };
   if (res.status === 'ask') throw new AiUnavailable(blockedMessage(kind, listKeys().filter((k) => k.kind === kind)));
   // 화면에는 message만 쓰지만, 키 값이 섞였을 수 있어 가린 오류로 던짐
   throw redactAiError(res.error, secrets);
@@ -174,18 +196,20 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
   return {
     async keywords({ kind, questions, students }) {
       const out = await runWithKeys(
-        keywordsTask,
+        surveyKeywordsTask(),
         { mode: modeOf(kind), subjectName: curTitle(), questions: toQuestions(questions), students: students.map((s) => toStudent(s, questions)) },
         'light',
         deps,
       );
-      return out.candidates.map(
-        (c): Competency => ({
+      return out.candidates.map((c) => {
+        const candidate = {
+          id: c.id,
           name: c.name,
           core: c.coreCompetency.replace(/\s*역량$/, ''),
           example: c.examples[0]?.quote ?? c.description,
-        }),
-      );
+        };
+        return candidate satisfies Competency;
+      });
     },
 
     async virtualStudents({ questions, students, order }) {
@@ -250,7 +274,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
     },
 
     async draft(a) {
-      const out = await runWithKeys(
+      const { data: out, warnings, calls } = await runWithKeysFull(
         draftTask,
         {
           mode: modeOf(a.kind),
@@ -267,18 +291,21 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
         },
         'write',
         deps,
+        { maxAttempts: a.maxCalls },
       );
-      if (out.status !== 'ok') return { enough: false, comps: [], picked: [], draft: '' };
-      return {
+      if (out.status !== 'ok') return noteCalls({ enough: false, comps: [], picked: [], draft: '' }, calls);
+      const result = {
         enough: true,
         comps: out.evidencedCompetencies.map((c) => ({ name: c.name, reason: c.reason, questions: c.questionNos })),
         picked: out.selected,
         draft: draftText(out),
+        warnings,
       };
+      return noteCalls(result, calls);
     },
 
     async review({ kind, questions, student, draft }) {
-      const out = await runWithKeys(
+      const { data: out, calls } = await runWithKeysFull(
         reviewTask,
         {
           mode: modeOf(kind),
@@ -301,7 +328,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
           }),
         ),
       ];
-      return issues;
+      return noteCalls(issues, calls);
     },
 
     async columnRoles({ table, detected, extraNames }) {
@@ -318,10 +345,36 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
   };
 }
 
+/** 교정 단계 실행기(경량 모델) */
+export function makePolishRunner(deps: RealAiDeps = {}): PolishRunner {
+  return async (a) => {
+    const { data, calls } = await runWithKeysFull(
+      polishTask,
+      {
+        mode: modeOf(a.kind),
+        recordKind: a.recordKind,
+        subjectName: a.title.trim() || curTitle(),
+        questions: toQuestions(a.questions),
+        student: toStudent(a.student, a.questions),
+        draft: a.draft,
+        maxBytes: a.limitBytes,
+        codeIssues: a.codeIssues,
+        reviewIssues: a.reviewIssues,
+        styleSamples: a.samples,
+        customBanned: a.customBanned,
+      },
+      'light',
+      deps,
+    );
+    return noteCalls(data, calls);
+  };
+}
+
 /** main.ts가 부름: 작업 여섯 개와 설정 화면 「시험」을 꽂음 */
 export function installRealAi(deps: RealAiDeps = {}): AiTasks {
   const impl = makeRealAi(deps);
   setRealAi(impl);
+  setPolishRunner(makePolishRunner(deps));
   setKeyTester((k) => testKey(k, deps));
   return impl;
 }

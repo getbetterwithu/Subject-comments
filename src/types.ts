@@ -3,6 +3,8 @@
  * 저장되는 값은 모두 JSON으로 옮길 수 있어야 합니다(함수·Map·Set·Date 금지).
  */
 import type { SheetTable, DetectedSurvey } from './survey/types';
+import type { PolishChange, PolishFactSuspect } from './ai/tasks/polish';
+import type { QualityIssue } from './rules/qualityRules';
 
 export type Tab = 'subj' | 'club';
 
@@ -10,6 +12,8 @@ export type ScreenId = 'start' | 'upload' | 'cup' | 'tone' | 'expr' | 'work' | '
 
 /** 역량 후보 하나(키워드 전수조사 결과) */
 export interface Competency {
+  /** 후보 번호(1부터). 예전 저장본과 가짜 AI 후보에는 없음 */
+  id?: number;
   /** 역량 이름. 예: 「인과관계로 생각하기」 */
   name: string;
   /** 6대 핵심역량 분류. 예: 「지식정보처리」 */
@@ -112,6 +116,26 @@ export interface StudentWork {
   prevDraft?: string;
   /** 선생님이 「봤음」으로 표시함 */
   seen?: boolean;
+  /** 초안 단계에서 다시 써도 남은 품질 사유·경고(근거 인용·말투·문장 품질·순위). 예전 작업 파일에는 없음 */
+  draftWarnings?: string[];
+  /** 교정 단계 기록(원문·교정본·바뀐 곳·남은 위반). 예전 작업 파일에는 없음 */
+  polishMeta?: PolishMeta;
+}
+
+/** 교정 단계 기록(원문·교정본·바뀐 곳·남은 위반) */
+export interface PolishMeta {
+  /** 예전 저장본에만 있음(초안 전문 사본). 새로 만들 때는 쓰지 않고 바뀐 곳(changes)만 남김 */
+  originalDraft?: string;
+  /** 예전 저장본에만 있음(교정본 전문 사본) */
+  polishedDraft?: string;
+  applied: boolean;
+  changes: PolishChange[];
+  factSuspects: PolishFactSuspect[];
+  qualityWarnings: QualityIssue[];
+  remainingBlocks: string[];
+  unresolved: string[];
+  callsUsed: number;
+  capped: boolean;
 }
 
 /** 한 탭(과목 세특 또는 동아리 특기사항)의 작업 전체 */

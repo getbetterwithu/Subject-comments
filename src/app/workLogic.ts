@@ -1,13 +1,17 @@
 /** 작업 표가 쓰는 계산과 AI 실행(화면과 떨어져 있어 시험하기 쉬움) */
-import type { Work, Tab, StudentWork } from '../types';
+import type { Work, Tab, StudentWork, PolishMeta } from '../types';
 import type { Question, StudentResponse } from '../survey/types';
 import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
 import { checkText, byteLimit, type CheckResult, type RecordKind } from '../rules/check';
-import { ai, AiUnavailable, type AiQuestion, type AiStudent } from './ai';
+import { checkQuality, type QualityIssue } from '../rules/qualityRules';
+import { polishTask, type PolishChange, type PolishFactSuspect, type PolishOutput } from '../ai/tasks/polish';
+import { draftTask, maxAttempts, reviewTask } from '../ai/tasks';
+import { ai, AiUnavailable, callsOf, isMock, type AiQuestion, type AiStudent } from './ai';
 import { settings } from './settings';
 import { student, update } from './store';
 import { safeError } from './keyStore';
+import { rankedNames, validOrder } from './screens/cup.logic';
 
 /** 초안 근거로 쓰는 문항(고른 것만. 고른 것이 없으면 전부) */
 export function usedQuestions(w: Work): Question[] {
@@ -60,8 +64,10 @@ export function fidelityOf(w: Work, s: StudentResponse): FidelityResult {
 /** 역량 이름을 1위부터(월드컵을 마치지 않았으면 빈 목록) */
 export function compOrder(w: Work): string[] {
   const c = w.cup;
-  if (!c?.order) return [];
-  return c.order.map((i) => c.candidates[i]?.name).filter((n): n is string => !!n);
+  if (!c) return [];
+  const order = validOrder(c.candidates, c.order, c.play);
+  if (!order) return [];
+  return rankedNames(c.candidates, order);
 }
 
 export function aiQuestions(w: Work): AiQuestion[] {
@@ -157,8 +163,66 @@ export function commitInstruction(st: StudentWork): void {
   if (t && st.instructions[st.instructions.length - 1] !== t) st.instructions.push(t);
 }
 
+/* ───── 교정 단계 연결 및 호출 상한 ───── */
+
+/*
+ * 학생당 AI(프로바이더) 호출 예산 = 단계별 최대 호출 수의 합. 숫자를 새로 박지 않고 각 작업의 재시도 설정에서 계산한다.
+ * - 초안: draftTask의 첫 요청 + 다시 요청(앱 단계의 코드 검사 재시도도 이 예산 안에서만)
+ * - 검수: reviewTask의 첫 요청 + 형식 오류 때 다시 받기
+ * - 교정: polishTask의 첫 요청 + 다시 요청
+ * 실제 키 시험에서 평균 호출 수를 본 뒤 단계 예산을 줄이려면 아래 세 값을 바꾼다.
+ */
+export const DRAFT_CALL_BUDGET = maxAttempts(draftTask);
+export const REVIEW_CALL_BUDGET = maxAttempts(reviewTask);
+export const POLISH_CALL_BUDGET = maxAttempts(polishTask);
+/** 학생당 AI 호출 수 상한(초안·재시도·검수·교정 합산, 실제 프로바이더 호출 수). 상한에 닿으면 추가 호출 없이 경고만 기록 */
+export const MAX_AI_CALLS_PER_STUDENT = DRAFT_CALL_BUDGET + REVIEW_CALL_BUDGET + POLISH_CALL_BUDGET;
+const MAX_DRAFT_CODE_RETRIES = 2;
+
+export interface PolishRunArgs {
+  kind: Tab;
+  recordKind: RecordKind;
+  title: string;
+  questions: AiQuestion[];
+  student: AiStudent;
+  draft: string;
+  limitBytes: number;
+  codeIssues: string[];
+  reviewIssues: { stage: 2 | 3; quote: string; message: string; basis?: string }[];
+  samples: string[];
+  customBanned: { words: string[]; category: string }[];
+}
+
+export type PolishRunner = (args: PolishRunArgs) => Promise<PolishOutput>;
+
+export type { PolishMeta } from '../types';
+
+let polishRunner: PolishRunner | null = null;
+
+export function setPolishRunner(fn: PolishRunner | null): void {
+  polishRunner = fn;
+}
+
+// 교정 메타는 학생 작업(StudentWork.polishMeta)에 저장해 새로고침·작업 파일 내보내기 뒤에도 남김
+export const polishMetaOf = (w: Work, row: number): PolishMeta | undefined => w.students[String(row)]?.polishMeta;
+
+function setPolishMeta(w: Work, row: number, meta: PolishMeta): void {
+  update(() => void (student(w, row).polishMeta = meta));
+}
+
+function formatCodeBlocks(kind: Tab, w: Work, text: string, samples: string[]): { blocks: string[]; warns: QualityIssue[]; ruleBlocks: number } {
+  const res = ruleCheck(kind, w, text);
+  const q = checkQuality(text, { samples });
+  const blocks = [
+    ...res.issues.map((i) => `코드 검사(${i.kind}): 「${i.text}」 ${i.rule}`),
+    ...q.filter((x) => x.level === 'block').map((x) => `${x.sentenceNo}번 문장(${x.id}): ${x.reason}`),
+  ];
+  const warns = q.filter((x) => x.level === 'warn');
+  return { blocks, warns, ruleBlocks: res.issues.length };
+}
+
 /**
- * 학생 한 명 초안 → 2·3단계 검수. 끝나면 상태에 채우고 알림.
+ * 학생 한 명 초안(재시도) → 1차 코드 검사 → 2·3단계 검수 → 조건부 교정(1회) → 2차 코드 검사.
  * 돌려주는 값: AI를 더 부를 수 없으면(키 없음·모두 막힘) false
  */
 export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<number, AiStudent>): Promise<boolean> {
@@ -179,7 +243,10 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
     // 입력칸의 지시를 이 학생 지시 목록 끝에 쌓음(같은 지시를 잇달아 다시 쌓지는 않음)
     update(() => commitInstruction(student(w, row)));
     const st0 = student(w, row);
-    const out = await ai().draft({
+    const samples = [...(w.expr?.chosen ?? [])];
+    const baseRequests = maskTexts(w, [...(w.expr?.requests ?? [])]).texts;
+    const baseInstructions = maskTexts(w, [...st0.instructions]).texts;
+    const reqArgs = {
       kind,
       title: w.survey?.title ?? '',
       questions,
@@ -188,11 +255,15 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
       styleGuide: w.styleGuide,
       targetBytes: targetBytes(kind, w),
       limitBytes: limitBytes(kind, w),
-      samples: [...(w.expr?.chosen ?? [])],
-      // 선생님이 적은 지시·요청에도 학생 이름이 들어갈 수 있으므로 응답과 같은 규칙으로 가림
-      requests: maskTexts(w, [...(w.expr?.requests ?? [])]).texts,
-      instructions: maskTexts(w, [...st0.instructions]).texts,
-    });
+      samples,
+      requests: baseRequests,
+      instructions: baseInstructions,
+    };
+
+    let callsUsed = 0;
+    let out = await ai().draft({ ...reqArgs, maxCalls: DRAFT_CALL_BUDGET });
+    callsUsed += callsOf(out);
+
     if (!out.enough) {
       update(() => {
         const st = student(w, row);
@@ -200,11 +271,31 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
         st.error = '';
       });
     } else {
+      let check1 = formatCodeBlocks(kind, w, out.draft, samples);
+      for (
+        let retry = 0;
+        // 바깥 재시도는 초안 예산이 남았을 때만(안쪽 재시도로 예산을 다 썼으면 중복해서 다시 부르지 않음)
+        !isMock() && retry < MAX_DRAFT_CODE_RETRIES && check1.ruleBlocks > 0 && callsUsed < DRAFT_CALL_BUDGET;
+        retry++
+      ) {
+        const fixNote = `다음 문장 품질 위반을 고쳐 다시 작성할 것: ${check1.blocks.join(' / ')}`;
+        const nextOut = await ai().draft({ ...reqArgs, instructions: [...baseInstructions, fixNote], maxCalls: DRAFT_CALL_BUDGET - callsUsed });
+        callsUsed += callsOf(nextOut);
+        if (nextOut.enough && nextOut.draft.trim()) {
+          out = nextOut;
+          check1 = formatCodeBlocks(kind, w, out.draft, samples);
+        } else {
+          break;
+        }
+      }
+
       update(() => {
         const st = student(w, row);
         // 고쳐 둔 초안이 있었으면 하나 보관(「되돌리기」)
         if (st.draft.trim() && st.draft !== out.draft) st.prevDraft = st.draft;
         st.draft = out.draft;
+        if (out.warnings?.length) st.draftWarnings = [...out.warnings];
+        else delete st.draftWarnings;
         st.comps = out.comps;
         st.picked = out.picked;
         st.status = '초안';
@@ -213,7 +304,112 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
         st.error = '';
       });
       listener(w, row);
-      await runReviewInner(kind, w, row, me);
+
+      let reviewIssues: { stage: 2 | 3; quote: string; message: string; basis?: string }[] = [];
+      if (callsUsed + REVIEW_CALL_BUDGET <= MAX_AI_CALLS_PER_STUDENT) {
+        callsUsed += await runReviewInner(kind, w, row, me);
+        reviewIssues = student(w, row).review ?? [];
+      }
+
+      const beforePolish = student(w, row).draft;
+      const allCodeIssues = [
+        ...check1.blocks,
+        ...check1.warns.map((x) => `${x.sentenceNo}번 문장 경고(${x.id}): ${x.reason}`),
+      ];
+      const needsPolish = allCodeIssues.length > 0 || reviewIssues.length > 0;
+      let meta: PolishMeta = {
+        applied: false,
+        changes: [],
+        factSuspects: [],
+        qualityWarnings: check1.warns,
+        remainingBlocks: check1.blocks,
+        unresolved: [],
+        callsUsed,
+        capped: false,
+      };
+
+      if (needsPolish && polishRunner) {
+        if (callsUsed + POLISH_CALL_BUDGET > MAX_AI_CALLS_PER_STUDENT) {
+          meta = { ...meta, capped: true };
+        } else {
+          const maskedDraft = maskTexts(w, [beforePolish]);
+          const maskedSamples = maskTexts(w, samples).texts;
+          const s = settings();
+          try {
+            // 교정이 실패해 몇 번 불렀는지 모르면 예산 전부를 쓴 것으로 셈
+            callsUsed += POLISH_CALL_BUDGET;
+            const pOut = await polishRunner({
+              kind,
+              recordKind: recordKind(kind, w),
+              title: w.survey?.title ?? '',
+              questions,
+              student: me,
+              draft: maskedDraft.texts[0] ?? beforePolish,
+              limitBytes: limitBytes(kind, w),
+              codeIssues: allCodeIssues,
+              reviewIssues,
+              samples: maskedSamples,
+              customBanned: [
+                { words: s.schoolNames, category: '학교명' },
+                { words: s.festivalNames, category: '학교 축제명' },
+              ],
+            });
+            callsUsed += callsOf(pOut) - POLISH_CALL_BUDGET;
+            const candidate = unmaskText(pOut.polished, maskedDraft.table).trim();
+            const changes = pOut.changes.map((c) => ({
+              before: unmaskText(c.before, maskedDraft.table),
+              after: unmaskText(c.after, maskedDraft.table),
+              reason: c.reason,
+            }));
+            const factSuspects = pOut.factSuspects.map((f) => ({
+              quote: unmaskText(f.quote, maskedDraft.table),
+              reason: f.reason,
+            }));
+            const check2 = candidate ? formatCodeBlocks(kind, w, candidate, samples) : { blocks: ['교정 결과가 비어 있음'], warns: [] };
+            if (check2.blocks.length === 0) {
+              const changed = candidate !== beforePolish;
+              if (changed) {
+                update(() => {
+                  const st = student(w, row);
+                  st.prevDraft = beforePolish;
+                  st.draft = candidate;
+                  st.reviewedDraft = candidate;
+                });
+              }
+              meta = {
+                applied: changed,
+                changes,
+                factSuspects,
+                qualityWarnings: check2.warns,
+                remainingBlocks: [],
+                unresolved: pOut.unresolved,
+                callsUsed,
+                capped: false,
+              };
+            } else {
+              // 2차 코드 검사에 위반이 남으면 원문 유지 + 교사 표시용 데이터 기록
+              meta = {
+                applied: false,
+                changes: [],
+                factSuspects,
+                qualityWarnings: check1.warns,
+                remainingBlocks: check2.blocks,
+                unresolved: [...pOut.unresolved, ...check2.blocks],
+                callsUsed,
+                capped: false,
+              };
+            }
+          } catch (err) {
+            if (err instanceof AiUnavailable) throw err;
+            meta = {
+              ...meta,
+              callsUsed,
+              unresolved: [safeError((err as Error).message || '교정 실패')],
+            };
+          }
+        }
+      }
+      setPolishMeta(w, row, meta);
     }
   } catch (e) {
     ok = !(e instanceof AiUnavailable);
@@ -229,7 +425,8 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
   return ok;
 }
 
-async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): Promise<void> {
+/** 검수 한 번. 돌려주는 값: 실제 AI 호출 수 */
+async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): Promise<number> {
   const draft = student(w, row).draft;
   // 선생님이 고친 초안에 이름이 들어 있을 수 있으므로 응답과 같은 규칙으로 가려 보냄
   const sent = maskTexts(w, [draft]);
@@ -240,6 +437,7 @@ async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): P
     st.review = issues.map((i) => ({ ...i, quote: unmaskText(i.quote, sent.table) }));
     st.reviewedDraft = draft;
   });
+  return callsOf(issues);
 }
 
 /** 고친 초안을 다시 2·3단계 검수 */

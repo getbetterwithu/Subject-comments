@@ -1,6 +1,7 @@
 /** 표현 월드컵의 순수 계산: 가상 학생 3명 × 역량마다 문장 하나, 두 표현 중 고르기·다듬기·이전 */
 import type { VirtualStudent, Work } from '../../types';
 import type { ChoiceStep } from '../ai';
+import { rankedNames, validOrder } from './cup.logic';
 
 /** 「이전」으로 되돌릴 때 쓰는 한 시점 */
 export interface ExprSnap {
@@ -29,8 +30,10 @@ export interface ExprPlay extends ExprSnap {
 /** 확정한 역량 순서(이름, 1위부터) */
 export function compOrder(w: Work): string[] {
   const c = w.cup;
-  if (!c?.order) return [];
-  return c.order.map((i) => c.candidates[i]?.name).filter((n): n is string => !!n);
+  if (!c) return [];
+  const order = validOrder(c.candidates, c.order, c.play);
+  if (!order) return [];
+  return rankedNames(c.candidates, order);
 }
 
 export const orderKeyOf = (order: string[]): string => order.join('\u0001');
@@ -79,7 +82,7 @@ export const ownPicks = (p: ExprPlay): string[] => [...(p.picks[p.si] ?? [])];
 /** 한 가상 학생이 쓸 역량(역량 순서대로). 순서에 없는 이름은 뒤에 */
 export function studentComps(s: VirtualStudent, order: string[]): string[] {
   const rank = (c: string) => {
-    const i = order.indexOf(c);
+    const i = order.findIndex((entry) => entry === c || entry.endsWith(`: ${c}`));
     return i < 0 ? order.length : i;
   };
   return [...s.comps].sort((a, b) => rank(a) - rank(b));

@@ -259,6 +259,14 @@ function normalize(v: unknown, maskDefault: boolean): AppState {
   };
 }
 
+/** 저장본의 교정 메타가 쓸 만한 모양인지(원문·교정본 글, 목록들) */
+function isPolishMeta(v: unknown): v is NonNullable<StudentWork['polishMeta']> {
+  if (!v || typeof v !== 'object') return false;
+  const m = v as Record<string, unknown>;
+  return ['originalDraft', 'polishedDraft'].every((k) => m[k] === undefined || typeof m[k] === 'string') && typeof m.applied === 'boolean'
+    && ['changes', 'factSuspects', 'qualityWarnings', 'remainingBlocks', 'unresolved'].every((k) => Array.isArray(m[k]));
+}
+
 function fixStudents(v: unknown): Record<string, StudentWork> {
   const out: Record<string, StudentWork> = {};
   if (!v || typeof v !== 'object') return out;
@@ -280,6 +288,10 @@ function fixStudents(v: unknown): Record<string, StudentWork> {
       error: typeof raw.error === 'string' ? raw.error : '',
       ...(typeof raw.prevDraft === 'string' && raw.prevDraft ? { prevDraft: raw.prevDraft } : {}),
       ...(raw.seen === true ? { seen: true } : {}),
+      ...(Array.isArray(raw.draftWarnings) && raw.draftWarnings.some((x) => typeof x === 'string')
+        ? { draftWarnings: raw.draftWarnings.filter((x): x is string => typeof x === 'string') }
+        : {}),
+      ...(isPolishMeta(raw.polishMeta) ? { polishMeta: raw.polishMeta } : {}),
     };
   }
   return out;

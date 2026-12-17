@@ -52,11 +52,12 @@ describe('스키마', () => {
       walk(t.build({ mode: 'subject', subjectName: '통합과학', questions, students, competencyOrder: ['a'], student: { label: '가상 학생 1', competencies: [], answers: [] }, competency: 'a', chosenSentences: [], rejectedSentences: [], pastWritings: [], requests: [], styleGuide: '', targetBytes: 750, maxBytes: 1500, draft: '' } as never).schema);
     }
   });
-  it('역량 후보는 8~16개면 받고, 그보다 적으면 실패', () => {
-    const one = { name: 'x', description: 'd', coreCompetency: '공동체 역량', examples: [{ student: '학생 A', questionNo: 1, quote: 'q' }] };
-    expect(validateSchema(keywordsSchema, { candidates: [one] })[0]).toContain('최소 8개');
-    expect(validateSchema(keywordsSchema, { candidates: Array.from({ length: 15 }, (_, i) => ({ ...one, name: `x${i}` })) })).toEqual([]);
-    expect(validateSchema(keywordsSchema, { candidates: Array.from({ length: 16 }, (_, i) => ({ ...one, name: `x${i}` })) })).toEqual([]);
+  it('역량 후보는 근거 수에 따라 0개·1개·여럿을 받음', () => {
+    const one = { id: 1, name: 'x', description: 'd', action: '비교', criterion: '증감', coreCompetency: '공동체 역량', examples: [{ student: '학생 A', questionNo: 1, quote: 'q' }] };
+    expect(validateSchema(keywordsSchema, { candidates: [] })).toEqual([]);
+    expect(validateSchema(keywordsSchema, { candidates: [one] })).toEqual([]);
+    expect(validateSchema(keywordsSchema, { candidates: Array.from({ length: 15 }, (_, i) => ({ ...one, id: i + 1, name: `x${i}` })) })).toEqual([]);
+    expect(validateSchema(keywordsSchema, { candidates: Array.from({ length: 20 }, (_, i) => ({ ...one, id: i + 1, name: `x${i}` })) })).toEqual([]);
     expect(validateSchema(keywordsSchema, { candidates: [{ ...one, coreCompetency: '없는 역량' }] }).join()).toContain('허용 값');
   });
 });
@@ -70,7 +71,7 @@ describe('작업 실행과 규칙 검사', () => {
     expect(p.last?.user).toContain('실험을 설계함.');
   });
   it('키워드: 역량 이름 겹침은 규칙 오류', async () => {
-    const one = { name: '같음', description: 'd', coreCompetency: '공동체 역량', examples: [{ student: '학생 A', questionNo: 1, quote: '실험' }] };
+    const one = { id: 1, name: '같음', description: 'd', action: '비교', criterion: '증감', coreCompetency: '공동체 역량', examples: [{ student: '학생 A', questionNo: 1, quote: '실험' }] };
     const p = fakeProvider({ candidates: Array.from({ length: 16 }, () => one) });
     const err = await runTask(p, keywordsTask, { mode: 'subject', subjectName: '통합과학', questions, students }).catch((e) => e);
     expect(err.kind).toBe('schema');
@@ -90,7 +91,7 @@ describe('작업 실행과 규칙 검사', () => {
     const err = await runTask(fakeProvider({ options: [{ text: '떨어진  문장임.', evidenceQuestionNos: [1], compliance: [] }, { text: '새 문장임.', evidenceQuestionNos: [1], compliance: [] }] }), sentencePairTask, input).catch((e) => e);
     expect(err.details).toContain('떨어진 표현을 다시 씀');
     const kept = [{ request: '더 짧게', kept: true, how: '줄임' }];
-    const p = fakeProvider({ options: [{ text: '고른 문장임.', evidenceQuestionNos: [1], compliance: kept }, { text: '고른 짧은 문장임.', evidenceQuestionNos: [1], compliance: kept }] });
+    const p = fakeProvider({ options: [{ text: '고른 문장을 살펴봄.', evidenceQuestionNos: [1], compliance: kept }, { text: '고른 문장을 확인함.', evidenceQuestionNos: [1], compliance: kept }] });
     await runTask(p, sentencePairTask, input);
     expect(p.last?.user).toContain('더 짧게');
     expect(p.last?.user).toContain('고른 문장임.');

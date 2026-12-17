@@ -4,7 +4,7 @@ import { registerScreen, refresh, show, nextStep } from '../router';
 import { html, on, aiLoad, isBusy, setBusy, pressTwice, type Safe } from '../ui';
 import { state, update, work, tab } from '../store';
 import { ai } from '../ai';
-import { aiInputs, bracketSize, newPlay, curPair, matchesLeft, choose, undo, ranking, ROUND_NAME, type Bracket, type Play } from './cup.logic';
+import { aiInputs, acceptPlay, newPlay, curPair, matchesLeft, choose, undo, ranking, ROUND_NAME, type Bracket, type Play } from './cup.logic';
 
 /* ───── 후보 불러오기 ───── */
 
@@ -19,12 +19,10 @@ async function loadCandidates(t: Tab): Promise<void> {
     const w = state().works[t];
     const { questions, students } = aiInputs(w);
     const cands = await ai().keywords({ kind: t, questions, students });
-    const list = cands.filter((c) => c && c.name).slice(0, 16);
-    if (list.length < 2) throw new Error('few');
-    const n = bracketSize(list.length);
-    const used = list.slice(0, n);
+    const list = cands.filter((c) => c && c.name);
+    if (!list.length) throw new Error('설문 응답에서 근거가 확인된 역량 후보가 없습니다. 쓸 문항이나 응답을 확인해 주세요.');
     update((_w, s) => {
-      s.works[t].cup = { candidates: used, play: newPlay(used.length), order: null };
+      s.works[t].cup = { candidates: list, play: newPlay(list.length, list), order: list.length === 1 ? [0] : null };
     });
   } catch (e) {
     cupError[t] = (e as Error)?.message || '역량 후보를 받지 못했습니다';
@@ -54,7 +52,7 @@ function bracketList(cands: Competency[], b: Bracket): Safe {
       ? html`<span class="st-txt alive">남음</span>`
       : isSf
         ? html`<span class="st-txt">${i === b.third ? '3위' : '4위'}</span>`
-        : html`<span class="st-txt">${ROUND_NAME[o ?? 0] ?? ''} 탈락</span>`;
+        : html`<span class="st-txt">${ROUND_NAME[o ?? 0] ?? `${o}강`} 탈락</span>`;
     return html`<li class="${alive.has(i) || isSf ? '' : 'out'}"><span>${c.name}</span>${st}</li>`;
   })}`;
 }
@@ -71,8 +69,8 @@ function playView(cands: Competency[], p: Play, respondents: number): Safe {
     idx = 0;
   } else {
     label = ROUND_NAME[b.round] ?? `${b.round}강`;
-    total = b.round / 2;
-    idx = total - b.pool.length / 2;
+    total = Math.floor(b.round / 2);
+    idx = total - Math.floor(b.pool.length / 2);
   }
   const dots = Array.from({ length: total }, (_, i) => html`<i class="${i < idx ? 'd' : ''}"></i>`);
   return html`<div class="grid2 cupl">
@@ -123,8 +121,8 @@ function doneView(cands: Competency[], order: number[]): Safe {
 }
 
 function playOf(w: Work): Play | null {
-  const p = w.cup?.play as Play | null | undefined;
-  return p && typeof p === 'object' && p.b && Array.isArray(p.hist) ? p : null;
+  // 예전 저장본(candidateKey 없음)도 후보 수가 맞으면 받아 줌(acceptPlay가 키를 채움)
+  return acceptPlay(w.cup?.candidates ?? [], w.cup?.play);
 }
 
 registerScreen({
@@ -135,7 +133,7 @@ registerScreen({
     const w = work();
     const cands = w.cup?.candidates ?? [];
 
-    if (!w.cup || cands.length < 2) {
+    if (!w.cup || cands.length === 0) {
       if (!isBusy(`cup:${t}`) && !cupError[t]) void loadCandidates(t);
       const body = cupError[t]
         ? html`<p class="err">${cupError[t]}</p><div class="btns"><button type="button" class="btn primary" data-act="retry">다시 시도</button></div>`
@@ -151,16 +149,16 @@ registerScreen({
 
     let p = playOf(w);
     if (!p) {
-      p = newPlay(cands.length);
+      p = newPlay(cands.length, cands);
       const fresh = p;
-      update((x) => void (x.cup && (x.cup.play = fresh)));
+      update((x) => { if (x.cup) { x.cup.play = fresh; x.cup.order = cands.length === 1 ? [0] : null; } });
     }
     const respondents = w.survey?.detected.students.length ?? 0;
     const body = p.b.done ? doneView(cands, ranking(p.b)) : playView(cands, p, respondents);
     root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead()}${body}`.s;
 
     const setPlay = (np: Play): void => {
-      update((x) => void (x.cup && (x.cup.play = np)));
+      update((x) => { if (x.cup) { x.cup.play = np; x.cup.order = cands.length === 1 ? [0] : null; } });
       refresh();
     };
 
@@ -175,7 +173,7 @@ registerScreen({
       if (act === 'undo' && cur) setPlay(undo(cur));
       else if (act === 'reset') {
         if (cur && cur.hist.length > 0 && !pressTwice(el, '모두 지우기')) return;
-        setPlay(newPlay(cands.length));
+        setPlay(newPlay(cands.length, cands));
       } else if (act === 'save') {
         if (!cur?.b.done) return;
         const order = ranking(cur.b);

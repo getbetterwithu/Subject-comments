@@ -38,6 +38,8 @@ export interface DraftInput {
   requests: string[];
   /** 이 학생 「다시 만들기」 지시 전부(오래된 것 → 최신) */
   instructions: string[];
+  /** 이번 초안 요청이 AI를 부를 수 있는 최대 횟수(남은 호출 예산). 없으면 작업 기본값 */
+  maxCalls?: number;
 }
 
 /** 한 문장에서 고른 표현 이력 한 칸 */
@@ -54,6 +56,8 @@ export interface DraftOutput {
   comps: CompEvidence[];
   picked: string[];
   draft: string;
+  /** 다시 써도 남은 품질 사유·경고(근거 인용·말투·문장 품질·순위). 없으면 빈 목록 또는 없음 */
+  warnings?: string[];
 }
 
 export interface AiTasks {
@@ -97,6 +101,18 @@ export interface AiTasks {
 
 /** AI를 쓸 수 없을 때(키 없음, 모든 키 막힘 등). message는 화면에 그대로 보임 */
 export class AiUnavailable extends Error {}
+
+/* ───── 실제 AI 호출 수 기록(학생당 호출 상한용) ───── */
+const callCounts = new WeakMap<object, number>();
+
+/** 이 결과를 만드는 데 실제로 AI(프로바이더)를 부른 횟수를 붙임 */
+export function noteCalls<T extends object>(result: T, calls: number): T {
+  callCounts.set(result, calls);
+  return result;
+}
+
+/** 결과에 붙은 실제 호출 수. 기록이 없으면(가짜 AI 등) 1 */
+export const callsOf = (result: object | null | undefined): number => (result && callCounts.get(result)) ?? 1;
 
 let real: AiTasks | null = null;
 let forceMock = false;

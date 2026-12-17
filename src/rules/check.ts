@@ -22,6 +22,7 @@ export const RULES = {
   bytes: '교육정보시스템 입력 단위는 Byte: 한글 1자 3Byte, 영문·숫자 1자 1Byte, 엔터 1Byte.',
   ending: '특기사항 등 서술형 문장은 명사형 어미로 종결한다.',
   symbol: '서술형 항목 입력 시 특수문자, 문단구분 기호(번호) 입력은 지양한다.',
+  ratioColon: '서술형 항목 입력 시 비율 쌍점(:) 등 특수문자 입력은 지양하고 「대」 등 한글 서술을 사용한다(기재요령 3-2).',
   contest: '교과·비교과 관련 교내·외 대회 참여 사실과 그 성적 및 수상 실적은 기재 불가.',
   award: '교외 기관·단체(장) 등에게 수상한 교외상(표창장, 감사장, 공로상 등) 기재 불가.',
   langTest: '공인어학시험 참여 사실이나 그 성적 기재 불가.',
@@ -99,7 +100,7 @@ function endsWithNominal(word: string): boolean {
 }
 
 /** 문장 끝으로 볼 자리(마침표·물음표·느낌표 또는 줄 끝). 소수점·약어 마침표는 뺌 */
-function sentenceSpans(text: string): { start: number; end: number }[] {
+export function sentenceSpans(text: string): { start: number; end: number }[] {
   const spans: { start: number; end: number }[] = [];
   let start = 0;
   for (let i = 0; i < text.length; i++) {
@@ -146,10 +147,54 @@ const SYMBOL_RE =
 /** 줄 머리 번호: 1. 1) (1) 가. 가) - * • ㄱ. Ⅰ. */
 const NUMBERING_RE = /^[ \t]*(?:\(?\d{1,2}[.)]|\(\d{1,2}\)|[가-하][.)]|\([가-하]\)|[ㄱ-ㅎ][.)]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅰⅱⅲⅳⅴ]+[.)]?|[-*+•▪▸]\s)/gmu;
 
+const URL_RE = /[A-Za-z][A-Za-z0-9+.-]*:\/\/\S+/g;
+const TIME_PREFIX_RE = /(?:오전|오후|아침|새벽|낮|저녁|밤|시각|AM|PM|am|pm)\s*$/;
+const RATIO_FOLLOW_RE = /^\s*(?:비율|비(?![가-힣])|대응|로(?![가-힣])|으로(?![가-힣]))/;
+
+/** 비율 쌍점(\d+:\d+) 위치 찾기(시각 표현 및 URL 제외) */
+export function findRatioColons(text: string): { start: number; end: number; text: string }[] {
+  const urlRanges = [...text.matchAll(URL_RE)].map((m) => [m.index!, m.index! + m[0].length] as const);
+  const inUrl = (pos: number): boolean => urlRanges.some(([s, e]) => pos >= s && pos < e);
+  const out: { start: number; end: number; text: string }[] = [];
+  for (const m of text.matchAll(/\b\d+:\d+(?::\d+)?\b/g)) {
+    const start = m.index!;
+    const raw = m[0];
+    const end = start + raw.length;
+    if (inUrl(start)) continue;
+    const parts = raw.split(':');
+    // 10:00:00 형태의 시:분:초 시각 표현 제외(1:2:3 같은 3항 비율은 잡음)
+    if (parts.length === 3) {
+      if (Number(parts[0]) <= 23 && /^[0-5]\d$/.test(parts[1]!) && /^[0-5]\d$/.test(parts[2]!)) continue;
+      out.push({ start, end, text: raw });
+      continue;
+    }
+    const [hStr, mStr] = parts as [string, string];
+    const h = Number(hStr);
+    const before = text.slice(Math.max(0, start - 8), start);
+    const after = text.slice(end, Math.min(text.length, end + 8));
+    const isTwoDigitMin = /^[0-5]\d$/.test(mStr);
+    const isTime =
+      isTwoDigitMin &&
+      h <= 23 &&
+      !RATIO_FOLLOW_RE.test(after) &&
+      (TIME_PREFIX_RE.test(before) ||
+        /^0\d$/.test(hStr) ||
+        mStr === '00' ||
+        h >= 13 ||
+        /^\s*(?:분|부터|까지|쯤|경|[~\-–]\s*\d{1,2}:[0-5]\d)/.test(after));
+    if (isTime) continue;
+    out.push({ start, end, text: raw });
+  }
+  return out;
+}
+
 function symbolIssues(text: string): CheckIssue[] {
   const out: CheckIssue[] = [];
   for (const m of text.matchAll(SYMBOL_RE)) {
     out.push({ kind: 'symbol', start: m.index!, end: m.index! + m[0].length, text: m[0], rule: RULES.symbol });
+  }
+  for (const r of findRatioColons(text)) {
+    out.push({ kind: 'symbol', start: r.start, end: r.end, text: r.text, rule: RULES.ratioColon });
   }
   for (const m of text.matchAll(NUMBERING_RE)) {
     const s = m.index! + (m[0].length - m[0].trimStart().length);

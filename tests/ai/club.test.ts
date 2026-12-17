@@ -86,7 +86,7 @@ describe('동아리 본문 금지', () => {
       status: 'ok',
       evidencedCompetencies: [{ name: '역할 수행', reason: '촬영을 맡음', questionNos: [1] }],
       selected: ['역할 수행'],
-      sentences: [{ text, questionNos: [1] }],
+      sentences: [{ text, questionNos: [1], evidence: '촬영 담당' }],
       insufficientReason: '',
       compliance: [],
     });
@@ -98,7 +98,7 @@ describe('동아리 본문 금지', () => {
   });
 
   it('과목 모드는 과목명이 본문에 있어도 이 검사로 거부하지 않음', async () => {
-    const p = seqProvider([{ status: 'ok', evidencedCompetencies: [], selected: [], sentences: [{ text: '통합과학 실험을 설계함.', questionNos: [1] }], insufficientReason: '', compliance: [] }]);
+    const p = seqProvider([{ status: 'ok', evidencedCompetencies: [], selected: [], sentences: [{ text: '통합과학 실험을 설계함.', questionNos: [1], evidence: '촬영 담당' }], insufficientReason: '', compliance: [] }]);
     await runTask(p, draftTask, { mode: 'subject', subjectName: '통합과학', questions, student: students[0]!, competencyOrder: ['a'], styleGuide: '', targetBytes: 500, maxBytes: 1500 });
     expect(p.calls).toHaveLength(1);
   });

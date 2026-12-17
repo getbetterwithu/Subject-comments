@@ -1,3 +1,5 @@
+import { sentenceSpans } from './check';
+
 // 어절(띄어쓰기 단위) 기준 비교: 두 글이 얼마나 비슷한지, 여러 학생 초안 사이에 겹치는 구절.
 // 과목·동아리 모두에 씀. AI 없이 코드만으로 계산.
 
@@ -111,4 +113,401 @@ export function findOverlaps(docs: OverlapDoc[], opts: OverlapOptions = {}): Ove
 /** 한 글에 대해: 이 글과 다른 글이 겹치는 구절만. */
 export function overlapsFor(id: string, docs: OverlapDoc[], opts: OverlapOptions = {}): Overlap[] {
   return findOverlaps(docs, opts).filter((o) => o.ids.includes(id));
+}
+
+// ───────── 반 전체 띄어쓰기 불일치 탐지 (C3) ─────────
+
+/** 4자 이상 복합어 표준 표기 사전(공백 제거 키 → 표준 표기) */
+export const STANDARD_COMPOUND_SPACING: Record<string, string> = {
+  생물다양성: '생물다양성',
+  지구온난화: '지구온난화',
+  온실효과: '온실효과',
+  중화반응: '중화반응',
+  산화환원: '산화환원',
+  전기에너지: '전기에너지',
+  화석연료: '화석연료',
+  기후변화: '기후변화',
+  멸종위기: '멸종위기',
+  먹이사슬: '먹이사슬',
+  먹이그물: '먹이그물',
+  이상기후: '이상기후',
+  이어가며: '이어가며',
+  온실가스: '온실가스',
+  열에너지: '열에너지',
+  빛에너지: '빛에너지',
+  화학에너지: '화학에너지',
+  태양에너지: '태양에너지',
+  운동에너지: '운동에너지',
+  위치에너지: '위치에너지',
+  신재생에너지: '신재생에너지',
+  기후위기: '기후위기',
+  이산화탄소: '이산화탄소',
+  일상생활: '일상생활',
+};
+
+export interface SpacingReplacement {
+  id: string;
+  before: string;
+  after: string;
+  start: number;
+  end: number;
+}
+
+export interface SpacingFormEntry {
+  form: string;
+  ids: string[];
+  count: number;
+}
+
+export type SpacingInconsistency =
+  | {
+      compact: string;
+      mode: 'standard';
+      canonical: string;
+      forms: SpacingFormEntry[];
+      replacements: SpacingReplacement[];
+    }
+  | {
+      compact: string;
+      mode: 'teacher-review';
+      majority: string;
+      forms: SpacingFormEntry[];
+    };
+
+const PARTICLES_2 = [
+  '에서는', '에서도', '으로는', '으로도', '에게서', '로부터', '까지는', '까지도', '부터는',
+  '에서', '으로', '에게', '한테', '까지', '부터', '처럼', '만큼', '보다', '마저', '조차',
+  '이나', '라도', '와는', '과는', '과의', '와의',
+];
+const PARTICLES_1 = ['은', '는', '이', '가', '을', '를', '에', '의', '로', '와', '과', '도', '만'];
+const STANDARD_NO_STRIP_1 = new Set(['과', '도', '로', '의', '가', '이']);
+
+interface HangulTok {
+  text: string;
+  start: number;
+  end: number;
+}
+
+interface SpacingOcc {
+  id: string;
+  form: string;
+  compact: string;
+  start: number;
+  end: number;
+  trimmed: boolean;
+}
+
+function hangulSegments(text: string): HangulTok[][] {
+  const segs: HangulTok[][] = [];
+  for (const seg of text.matchAll(/[가-힣]+(?:[ \t]+[가-힣]+)*/g)) {
+    const base = seg.index!;
+    const toks: HangulTok[] = [];
+    for (const w of seg[0].matchAll(/[가-힣]+/g)) {
+      toks.push({ text: w[0], start: base + w.index!, end: base + w.index! + w[0].length });
+    }
+    if (toks.length) segs.push(toks);
+  }
+  return segs;
+}
+
+function stemVariants(phrase: string, lastWord: string, endOffset: number, multiWord: boolean): { form: string; end: number; trimmed: boolean }[] {
+  const out: { form: string; end: number; trimmed: boolean }[] = [{ form: phrase, end: endOffset, trimmed: false }];
+  const unstrippedCompact = phrase.replace(/\s+/g, '');
+  const minRemain = multiWord ? 1 : 2;
+  for (const p of PARTICLES_2) {
+    if (lastWord.endsWith(p) && lastWord.length - p.length >= minRemain) {
+      out.push({ form: phrase.slice(0, -p.length), end: endOffset - p.length, trimmed: true });
+      return out;
+    }
+  }
+  for (const p of PARTICLES_1) {
+    if (lastWord.endsWith(p) && lastWord.length - 1 >= minRemain) {
+      if (STANDARD_COMPOUND_SPACING[unstrippedCompact] && STANDARD_NO_STRIP_1.has(p)) continue;
+      out.push({ form: phrase.slice(0, -1), end: endOffset - 1, trimmed: true });
+      break;
+    }
+  }
+  return out;
+}
+
+/**
+ * 반 전체 초안에서 공백 제거 시 같은 4자 이상 복합어가 붙여쓰기·띄어쓰기 2종 이상 섞여 쓰인 항목을 탐지.
+ * 표준 사전에 있으면 standard(통일 치환 정보), 없으면 teacher-review(반 내 다수 표기·각 표기 분포).
+ */
+export function findSpacingInconsistencies(docs: OverlapDoc[]): SpacingInconsistency[] {
+  const byCompact = new Map<string, SpacingOcc[]>();
+
+  for (const doc of docs) {
+    const seenSpan = new Set<string>();
+    for (const toks of hangulSegments(doc.text)) {
+      for (let i = 0; i < toks.length; i++) {
+        for (let j = i; j < Math.min(toks.length, i + 4); j++) {
+          const slice = toks.slice(i, j + 1);
+          const rawForm = slice.map((t) => t.text).join(' ');
+          const rawCompact = rawForm.replace(/\s+/g, '');
+          if (rawCompact.length < 4) continue;
+          const start = toks[i]!.start;
+          const end = toks[j]!.end;
+          for (const v of stemVariants(rawForm, toks[j]!.text, end, j > i)) {
+            const compact = v.form.replace(/\s+/g, '');
+            if (compact.length < 4) continue;
+            const spanKey = `${compact}:${start}:${v.end}`;
+            if (seenSpan.has(spanKey)) continue;
+            seenSpan.add(spanKey);
+            let list = byCompact.get(compact);
+            if (!list) byCompact.set(compact, (list = []));
+            list.push({ id: doc.id, form: v.form, compact, start, end: v.end, trimmed: v.trimmed });
+          }
+        }
+      }
+    }
+  }
+
+  interface CandidateGroup {
+    compact: string;
+    occs: SpacingOcc[];
+    forms: SpacingFormEntry[];
+  }
+
+  const rawGroups: CandidateGroup[] = [];
+  for (const [compact, occs] of byCompact) {
+    const formMap = new Map<string, { ids: Set<string>; count: number }>();
+    for (const o of occs) {
+      let entry = formMap.get(o.form);
+      if (!entry) formMap.set(o.form, (entry = { ids: new Set(), count: 0 }));
+      entry.ids.add(o.id);
+      entry.count++;
+    }
+    if (formMap.size < 2) continue;
+
+    // 모든 표기가 같은 앞/뒤 어절(공백 경계)을 공유하면 불필요한 확장 구이므로 제외
+    const keys = [...formMap.keys()];
+    const firstSpaceTokens = keys.map((f) => {
+      const sp = f.indexOf(' ');
+      return sp >= 0 ? f.slice(0, sp + 1) : '';
+    });
+    if (firstSpaceTokens[0] && firstSpaceTokens.every((t) => t === firstSpaceTokens[0])) continue;
+    const lastSpaceTokens = keys.map((f) => {
+      const sp = f.lastIndexOf(' ');
+      return sp >= 0 ? f.slice(sp) : '';
+    });
+    if (lastSpaceTokens[0] && lastSpaceTokens.every((t) => t === lastSpaceTokens[0])) continue;
+
+    const forms: SpacingFormEntry[] = [...formMap.entries()]
+      .map(([form, v]) => ({ form, ids: [...v.ids], count: v.count }))
+      .sort((a, b) => b.count - a.count || b.ids.length - a.ids.length || a.form.length - b.form.length || a.form.localeCompare(b.form));
+    rawGroups.push({ compact, occs, forms });
+  }
+
+  // 사전 용어 또는 조사 제거 기본형과 조사 붙은 형이 동시에 잡히면 기본형 우선
+  const PARTICLE_TAIL_ONLY = new Set([...PARTICLES_2, '은', '는', '을', '를', '에', '의']);
+  const withoutParticleDuplicates = rawGroups.filter((longer) => {
+    for (const shorter of rawGroups) {
+      if (shorter === longer || !longer.compact.startsWith(shorter.compact)) continue;
+      const tail = longer.compact.slice(shorter.compact.length);
+      const isBasePreferred =
+        !!STANDARD_COMPOUND_SPACING[shorter.compact] ||
+        (PARTICLE_TAIL_ONLY.has(tail) && shorter.occs.length >= longer.occs.length);
+      if (
+        isBasePreferred &&
+        longer.occs.every((lo) => shorter.occs.some((so) => so.id === lo.id && so.start === lo.start))
+      ) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  // 끝 1글자가 명사 어말인데 조사처럼 잘려 생긴 그림자 그룹 제거(예: 「과학실험결과」와 함께 생긴 「과학실험결」)
+  withoutParticleDuplicates.sort((a, b) => b.compact.length - a.compact.length);
+  const kept: CandidateGroup[] = [];
+  for (const g of withoutParticleDuplicates) {
+    const allTrimmed = g.occs.every((o) => o.trimmed);
+    const shadowed =
+      !STANDARD_COMPOUND_SPACING[g.compact] &&
+      allTrimmed &&
+      kept.some(
+        (longer) =>
+          longer.compact.startsWith(g.compact) &&
+          longer.occs.every((lo) => !lo.trimmed) &&
+          longer.forms.length >= g.forms.length &&
+          g.occs.every((o) => longer.occs.some((lo) => lo.id === o.id && lo.start === o.start)),
+      );
+    if (!shadowed) kept.push(g);
+  }
+
+  const out: SpacingInconsistency[] = kept.map((g) => {
+    const canonical = STANDARD_COMPOUND_SPACING[g.compact];
+    if (canonical) {
+      const replacements: SpacingReplacement[] = g.occs
+        .filter((o) => o.form !== canonical)
+        .map((o) => ({ id: o.id, before: o.form, after: canonical, start: o.start, end: o.end }));
+      return { compact: g.compact, mode: 'standard', canonical, forms: g.forms, replacements };
+    }
+    return { compact: g.compact, mode: 'teacher-review', majority: g.forms[0]!.form, forms: g.forms };
+  });
+
+  return out.sort((a, b) => {
+    if (a.mode !== b.mode) return a.mode === 'standard' ? -1 : 1;
+    const sum = (x: SpacingInconsistency) => x.forms.reduce((s, f) => s + f.count, 0);
+    return sum(b) - sum(a) || a.compact.localeCompare(b.compact);
+  });
+}
+
+// ───────── 반 전체 개념 충돌 탐지 (C2) ─────────
+
+export const CONTRASTING_CONCEPT_GROUPS: readonly (readonly string[])[] = [
+  ['생산자', '소비자', '분해자'],
+  ['산화', '환원'],
+  ['산성', '염기성', '중성'],
+  ['생물적 요소', '비생물적 요소'],
+  ['발열', '흡열'],
+];
+
+export interface ConceptConflictEntry {
+  id: string;
+  term: string;
+  sentence: string;
+}
+
+export interface ConceptConflict {
+  level: 'warn';
+  subject: string;
+  group: string[];
+  entries: ConceptConflictEntry[];
+  reason: string;
+}
+
+const TERM_PATTERNS: Record<string, RegExp> = {
+  '비생물적 요소': /(?<![가-힣])비생물적\s*요소/g,
+  '생물적 요소': /(?<![가-힣])생물적\s*요소/g,
+  생산자: /(?<![가-힣])생산자(?=$|[^가-힣]|들|역할|은|는|이|가|을|를|에|의|로|와|과|도|임|이다|인)/g,
+  소비자: /(?<![가-힣])소비자(?=$|[^가-힣]|들|역할|은|는|이|가|을|를|에|의|로|와|과|도|임|이다|인)/g,
+  분해자: /(?<![가-힣])분해자(?=$|[^가-힣]|들|역할|은|는|이|가|을|를|에|의|로|와|과|도|임|이다|인)/g,
+  산화: /(?<![가-힣])산화(?=$|[^가-힣]|되|하|반응|과정|현상|작용|수|제|물|은|는|이|가|을|를|에|의|로|와|과|도|임|이다|됨|함|했|였)/g,
+  환원: /(?<![가-힣])환원(?=$|[^가-힣]|되|하|반응|과정|현상|작용|제|은|는|이|가|을|를|에|의|로|와|과|도|임|이다|됨|함|했|였)/g,
+  산성: /(?<![가-힣])산성(?=$|[^가-힣]|비|화|토양|용액|물질|수용액|은|는|이|가|을|를|에|의|으로|로|와|과|도|임|이다|인)/g,
+  염기성: /(?<![가-힣])염기성(?=$|[^가-힣]|용액|물질|수용액|은|는|이|가|을|를|에|의|으로|로|와|과|도|임|이다|인)/g,
+  중성: /(?<![가-힣])중성(?=$|[^가-힣]|용액|물질|수용액|상태|은|는|이|가|을|를|에|의|으로|로|와|과|도|임|이다|인)(?![자화])/g,
+  발열: /(?<![가-힣])발열(?=$|[^가-힣]|반응|과정|현상|은|는|이|가|을|를|에|의|으로|로|와|과|도|임|이다|인)/g,
+  흡열: /(?<![가-힣])흡열(?=$|[^가-힣]|반응|과정|현상|은|는|이|가|을|를|에|의|으로|로|와|과|도|임|이다|인)/g,
+};
+
+const SUBJECT_STOPWORDS = new Set([
+  '이', '그', '저', '것', '수', '점', '내용', '개념', '원리', '현상', '과정', '결과', '반응',
+  '실험', '수업', '활동', '탐구', '생태계', '물질', '용액', '수용액', '역할', '변화', '차이',
+  '특징', '예', '경우', '모두', '서로', '자신', '학생', '처음', '이후', '단계', '부분', '측면',
+  '상태', '방식', '방법', '사례', '종류', '가지', '일부', '전체', '정도', '기준', '조건',
+  '이유', '까닭', '문제', '해결', '이해', '정리', '설명', '발표', '관찰', '분석', '비교',
+]);
+
+const CLAUSE_SPLIT_RE = /(?:,|;|·|이고\s|이며\s|지만\s|으나\s|는데\s|면서\s)/g;
+
+function extractSubjectFromText(text: string): string | null {
+  const hits: { stem: string; priority: number }[] = [];
+  for (const m of text.matchAll(/([가-힣]{1,12})(은|는|이|가|을|를|의)(?=\s|$|[^가-힣])/g)) {
+    const stem = m[1]!;
+    const p = m[2]!;
+    if (SUBJECT_STOPWORDS.has(stem)) continue;
+    // 동사·형용사 활용형(예: 변하는, 있는, 되는) 제외
+    if (/[하되있없지]는$|되[는이]$|하[는이]$/.test(m[0])) continue;
+    const priority = p === '의' ? 1 : 2;
+    hits.push({ stem, priority });
+  }
+  if (!hits.length) return null;
+  // 주격·목적격(은/는/이/가/을/를) 우선, 같으면 술어에 가장 가까운 명사
+  for (let i = hits.length - 1; i >= 0; i--) {
+    if (hits[i]!.priority === 2) return hits[i]!.stem;
+  }
+  return hits[hits.length - 1]!.stem;
+}
+
+function extractClauseSubject(sent: string, termStart: number): string | null {
+  const before = sent.slice(0, termStart);
+  let lastBound = 0;
+  for (const m of before.matchAll(CLAUSE_SPLIT_RE)) {
+    lastBound = m.index! + m[0].length;
+  }
+  const clause = before.slice(lastBound);
+  // 현재 절에 주어가 없으면 앞 절(문장 전체 주어)을 이어받음
+  return extractSubjectFromText(clause) ?? extractSubjectFromText(before);
+}
+
+function isPairedOrNegatedTerm(sent: string, term: string, start: number, end: number, group: readonly string[]): boolean {
+  const after = sent.slice(end);
+  const before = sent.slice(Math.max(0, start - 16), start);
+  // 「~가 아니라」「~로 착각/오해」「~일 것이라고 생각했으나」「~로 생각해 … 어려움을 느낌」처럼 부정·오개념 회상 문맥 제외
+  if (
+    /^(?:[가-힣]{0,3}\s*)(?:아니라|아님|아니며|일\s*(?:것이라고|거라고)\s*(?:생각|여겼|알았)|(?:으로|로|라고)\s*(?:착각|오해|혼동|잘못|알았|여겼|생각했|생각해\s+[^.]*(?:어려움|혼동|오개념|잘못)))/.test(
+      after,
+    )
+  ) {
+    return true;
+  }
+  const others = group.filter((t) => t !== term);
+  for (const other of others) {
+    const oEsc = other.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // 「산화환원」「산화와 환원」「생산자, 소비자」「산성·염기성」 같은 병렬 나열 제외
+    if (new RegExp(`^(?:[은는이가을를에의]|와|과|및|또는|·|,|/|\\s*대)?\\s*(?:[가-힣]{1,4}\\s+)?${oEsc}`).test(after)) {
+      return true;
+    }
+    if (new RegExp(`${oEsc}(?:[가-힣]{0,3}\\s*)?(?:와|과|및|또는|·|,|/|\\s*대)?\\s*$`).test(before)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 반 전체 초안에서 같은 핵심 대상어가 대립 분류어 그룹의 서로 다른 분류어와 결합해 충돌하는 경우를 탐지(warn만, 자동 수정 금지).
+ */
+export function findConceptConflicts(docs: OverlapDoc[]): ConceptConflict[] {
+  const buckets = new Map<string, { group: readonly string[]; subject: string; entries: ConceptConflictEntry[] }>();
+
+  for (const doc of docs) {
+    for (const { start: sStart, end: sEnd } of sentenceSpans(doc.text)) {
+      const sent = doc.text.slice(sStart, sEnd).trim();
+      if (!sent) continue;
+      for (let gi = 0; gi < CONTRASTING_CONCEPT_GROUPS.length; gi++) {
+        const group = CONTRASTING_CONCEPT_GROUPS[gi]!;
+        const orderedTerms = [...group].sort((a, b) => b.length - a.length);
+        const claimedRanges: [number, number][] = [];
+        for (const term of orderedTerms) {
+          const re = TERM_PATTERNS[term];
+          if (!re) continue;
+          re.lastIndex = 0;
+          for (const m of sent.matchAll(re)) {
+            const mStart = m.index!;
+            const mEnd = mStart + m[0].length;
+            if (claimedRanges.some(([cs, ce]) => mStart < ce && mEnd > cs)) continue;
+            claimedRanges.push([mStart, mEnd]);
+            if (isPairedOrNegatedTerm(sent, term, mStart, mEnd, group)) continue;
+            const subject = extractClauseSubject(sent, mStart);
+            if (!subject) continue;
+            const key = `${gi}:${subject}`;
+            let b = buckets.get(key);
+            if (!b) buckets.set(key, (b = { group, subject, entries: [] }));
+            b.entries.push({ id: doc.id, term, sentence: sent });
+          }
+        }
+      }
+    }
+  }
+
+  const out: ConceptConflict[] = [];
+  for (const b of buckets.values()) {
+    const terms = [...new Set(b.entries.map((e) => e.term))];
+    const docIds = new Set(b.entries.map((e) => e.id));
+    const sents = new Set(b.entries.map((e) => e.sentence));
+    if (terms.length >= 2 && (docIds.size >= 2 || sents.size >= 2)) {
+      out.push({
+        level: 'warn',
+        subject: b.subject,
+        group: [...b.group],
+        entries: b.entries,
+        reason: `「${b.subject}」에 대해 서로 다른 분류(${terms.join('·')})가 함께 나타나 교사 확인이 필요함.`,
+      });
+    }
+  }
+  return out.sort((a, b) => b.entries.length - a.entries.length || a.subject.localeCompare(b.subject));
 }

@@ -59,11 +59,11 @@ describe('역량 월드컵', () => {
     expect(choose(p2, 0, 1)).toBe(p2);
   });
 
-  it('후보 수를 2의 거듭제곱으로', () => {
+  it('후보 수를 자르지 않고 모두 보존', () => {
     expect(bracketSize(16)).toBe(16);
-    expect(bracketSize(20)).toBe(16);
-    expect(bracketSize(12)).toBe(8);
-    expect(bracketSize(5)).toBe(4);
+    expect(bracketSize(20)).toBe(20);
+    expect(bracketSize(12)).toBe(12);
+    expect(bracketSize(5)).toBe(5);
     let p = newPlay(8);
     while (!p.b.done) {
       const [a, b] = curPair(p.b);
@@ -114,7 +114,7 @@ describe('역량 월드컵', () => {
     mountShell(document.getElementById('app')!);
     await takeFile(xlsxFile('통합과학.xlsx'), 'subj');
     const cands = Array.from({ length: 8 }, (_, i) => ({ name: `역량${i}`, core: '지식정보처리', example: '' }));
-    let p = newPlay(8);
+    let p = newPlay(8, cands);
     while (!p.b.done) {
       const [a, b] = curPair(p.b);
       p = choose(p, a, b);
