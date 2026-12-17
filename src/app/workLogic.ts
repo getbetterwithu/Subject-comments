@@ -189,8 +189,9 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
       targetBytes: targetBytes(kind, w),
       limitBytes: limitBytes(kind, w),
       samples: [...(w.expr?.chosen ?? [])],
-      requests: [...(w.expr?.requests ?? [])],
-      instructions: [...st0.instructions],
+      // 선생님이 적은 지시·요청에도 학생 이름이 들어갈 수 있으므로 응답과 같은 규칙으로 가림
+      requests: maskTexts(w, [...(w.expr?.requests ?? [])]).texts,
+      instructions: maskTexts(w, [...st0.instructions]).texts,
     });
     if (!out.enough) {
       update(() => {
