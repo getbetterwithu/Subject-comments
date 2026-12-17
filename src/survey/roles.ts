@@ -166,6 +166,7 @@ export function applyColumnRoles(
   detected: DetectedSurvey,
   changes: Record<number, RoleChange>,
   source: RoleSource = 'teacher',
+  dupPicks?: Record<string, number>,
 ): DetectedSurvey {
   const columns: ColumnInfo[] = detected.columns.map((c) => {
     const ch = changes[c.col];
@@ -185,7 +186,7 @@ export function applyColumnRoles(
     }
     return next;
   });
-  return buildSurvey(table, columns);
+  return buildSurvey(table, columns, dupPicks);
 }
 
 /** AI 낱말 → 칸 역할 */

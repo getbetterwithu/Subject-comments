@@ -25,6 +25,8 @@ export interface SurveySlice {
   detected: DetectedSurvey;
   /** 초안 근거로 쓸 문항 번호 */
   useQuestions: number[];
+  /** 같은 학번일 때 고른 응답(학번 → 시트 rows 위치). 없으면 마지막에 낸 응답 */
+  dupPicks?: Record<string, number>;
   /** 과목명(과목 탭) 또는 동아리명(동아리 탭) */
   title: string;
   /** 공통과목(1·2 합산 한도) 여부. 과목 탭만 */

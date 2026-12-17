@@ -1,6 +1,7 @@
 /** 설문 올리기의 순수 계산 */
-import type { ColumnInfo, DetectedSurvey } from '../../survey/types';
+import type { ColumnInfo, DetectedSurvey, StudentResponse } from '../../survey/types';
 import type { SurveySlice } from '../../types';
+import { buildSurvey } from '../../survey/detect';
 import { applyColumnRoles, type RoleChange } from '../../survey/roles';
 
 /** 파일 이름에서 과목명·동아리명 짐작: 「TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx」 → 「통합과학」 */
@@ -76,6 +77,57 @@ export function withDetected(sv: SurveySlice, detected: DetectedSurvey, keepCol?
 export function changeRole(sv: SurveySlice, col: number, choice: RoleChoice): SurveySlice {
   const change: RoleChange =
     choice === 'choice' ? { role: 'question', choice: true } : choice === 'question' ? { role: 'question', choice: false } : choice;
-  const detected = applyColumnRoles(sv.table, sv.detected, { [col]: change });
-  return withDetected(sv, detected, choice === 'question' || choice === 'choice' ? col : undefined);
+  const detected = applyColumnRoles(sv.table, sv.detected, { [col]: change }, 'teacher', sv.dupPicks);
+  const next = withDetected(sv, detected, choice === 'question' || choice === 'choice' ? col : undefined);
+  return pruneDupPicks(next);
+}
+
+/* ───── 같은 학번 고르기 ───── */
+
+function pruneDupPicks(sv: SurveySlice): SurveySlice {
+  if (!sv.dupPicks) return sv;
+  const dups = sv.detected.duplicates ?? [];
+  const kept: Record<string, number> = {};
+  for (const g of dups) {
+    const v = sv.dupPicks[g.studentId];
+    if (v !== undefined && g.candidates.some((c) => c.row === v)) kept[g.studentId] = v;
+  }
+  if (Object.keys(kept).length === 0) {
+    const { dupPicks: _drop, ...rest } = sv;
+    return rest;
+  }
+  return { ...sv, dupPicks: kept };
+}
+
+/** 같은 학번 묶음에서 쓸 응답 한 줄을 고른 새 설문 조각(순수 함수) */
+export function pickDuplicate(sv: SurveySlice, studentId: string, row: number): SurveySlice {
+  const grp = sv.detected.duplicates?.find((g) => g.studentId === studentId);
+  if (!grp || !grp.candidates.some((c) => c.row === row)) return sv;
+  const dupPicks: Record<string, number> = { ...(sv.dupPicks ?? {}), [studentId]: row };
+  const detected = buildSurvey(sv.table, sv.detected.columns, dupPicks);
+  return { ...sv, detected, dupPicks };
+}
+
+/** 응답일시 칸이 있으면 그 줄의 시각 글자 */
+export function timestampOf(sv: SurveySlice, row: number): string {
+  const tsCol = sv.detected.columns.find((c) => c.role === 'meta' && c.metaKind === 'timestamp');
+  if (!tsCol) return '';
+  return (sv.table.rows[row]?.[tsCol.col] ?? '').trim();
+}
+
+/** 응답 미리보기 글과 총 글자 수(쓸 문항만) */
+export function answerPreview(sv: SurveySlice, s: StudentResponse, maxLen = 70): { preview: string; chars: number } {
+  const nos = sv.useQuestions.length ? sv.useQuestions : sv.detected.questions.map((q) => q.no);
+  const parts: string[] = [];
+  let chars = 0;
+  for (const no of nos) {
+    const t = (s.answers[no] ?? '').replace(/\s+/g, ' ').trim();
+    if (!t) continue;
+    chars += [...t].length;
+    parts.push(t);
+  }
+  const joined = parts.join(' · ');
+  const arr = [...joined];
+  const preview = arr.length > maxLen ? `${arr.slice(0, maxLen).join('')}…` : joined;
+  return { preview, chars };
 }

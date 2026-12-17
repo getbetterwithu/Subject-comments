@@ -6,7 +6,10 @@ import { state, update, work, tab, hasDrafts, exportJson } from '../store';
 import { parseSurveyFile, detectSurvey } from '../../survey';
 import { byteLimit, niceBytes } from '../../rules/check';
 import { ai } from '../ai';
-import { guessTitle, changeRole, needsCheck, roleChoiceOf, ROLE_CHOICES, ROLE_LABEL, type RoleChoice } from './upload.logic';
+import {
+  guessTitle, changeRole, needsCheck, roleChoiceOf, ROLE_CHOICES, ROLE_LABEL,
+  pickDuplicate, timestampOf, answerPreview, type RoleChoice,
+} from './upload.logic';
 
 const ACCEPT = '.xlsx,.xls,.csv';
 const OK_FILE = /\.(xlsx|xls|csv)$/i;
@@ -112,10 +115,42 @@ function roleTable(sv: SurveySlice, t: Tab): Safe {
   return html`<div class="qwrap"><table class="qtable"><tr><th>번호</th><th>칸</th><th>평균 길이</th><th>역할</th></tr>${rows}</table></div>`;
 }
 
+/** 같은 학번 고르기 칸(칸 표 옆) */
+function dupPanel(sv: SurveySlice): Safe {
+  const dups = sv.detected.duplicates ?? [];
+  if (!dups.length) return html``;
+  const items = dups.map((g) => {
+    const name = g.candidates.find((c) => c.name)?.name ?? '';
+    const head = name ? `${g.studentId} ${name}` : g.studentId;
+    const opts = g.candidates.map((c, idx) => {
+      const picked = c.row === g.pickedRow;
+      const ts = timestampOf(sv, c.row);
+      const { preview, chars } = answerPreview(sv, c);
+      const meta = [`${idx + 1}번째`, ts, chars ? `${chars.toLocaleString('ko-KR')}자` : '답 없음'].filter(Boolean).join(' · ');
+      return html`<button type="button" class="dup-opt ${picked ? 'on' : ''}" data-dup-id="${g.studentId}" data-dup-row="${c.row}" aria-pressed="${picked ? 'true' : 'false'}">
+        <span class="dup-meta">${meta}</span>
+        ${preview ? html`<span class="dup-ans">${preview}</span>` : ''}
+      </button>`;
+    });
+    return html`<div class="dup-grp" data-dup-group="${g.studentId}">
+      <div class="dup-head"><span class="em-stu">${head}</span><span class="opt-tag">${g.candidates.length}건</span></div>
+      <div class="dup-opts">${opts}</div>
+    </div>`;
+  });
+  return html`<aside class="dup-panel" aria-label="같은 학번">
+    <div class="label"><span class="chip warn">같은 학번 ${dups.length}명</span></div>
+    ${items}
+  </aside>`;
+}
+
 function loadedView(sv: SurveySlice, t: Tab, mask: boolean): Safe {
   const d = sv.detected;
   const idText = d.missingIdentity ? html`<span style="color:var(--warn);font-weight:700">학번·이름 칸 없음</span>` : '학번·이름 칸 찾음';
   const used = sv.useQuestions.length;
+  const hasDup = (d.duplicates?.length ?? 0) > 0;
+  const main = hasDup
+    ? html`<div class="grid2 cupl dup-layout">${roleTable(sv, t)}${dupPanel(sv)}</div>`
+    : roleTable(sv, t);
   return html`<div class="drop">
       <div style="flex:1;min-width:200px">
         <div class="drop-title" style="word-break:break-all">${sv.fileName}</div>
@@ -133,7 +168,7 @@ ${hasDrafts(t) ? html`<button type="button" class="btn sm" data-act="backup">파
     ${t === 'subj' && sv.common
       ? html`<div class="card"><div class="label">1학기 세특<span class="opt-tag">선택 · ${niceBytes(sv.firstSemester).toLocaleString('ko-KR')}바이트</span></div><textarea class="big" data-act="first" aria-label="1학기 세특">${sv.firstSemester}</textarea></div>`
       : ''}
-    ${roleTable(sv, t)}
+    ${main}
     <div class="btns" style="justify-content:space-between;align-items:center">
       <button type="button" class="toggle ${mask ? 'on' : ''}" data-act="mask" aria-pressed="${mask}"><span class="sw"></span>AI에 보낼 때 학번·이름 가리기</button>
       <button type="button" class="btn primary" data-act="next" ${used ? '' : raw('disabled')}>다음</button>
@@ -190,6 +225,14 @@ registerScreen({
         }
         show(nextStep('upload') ?? 'cup');
       }
+    });
+
+    on(root, 'click', '[data-dup-row]', (el) => {
+      const id = el.dataset.dupId;
+      const row = Number(el.dataset.dupRow);
+      if (!id || Number.isNaN(row)) return;
+      update((x) => void (x.survey && (x.survey = pickDuplicate(x.survey, id, row))));
+      refresh();
     });
 
     on(root, 'change', 'select[data-col]', (el) => {

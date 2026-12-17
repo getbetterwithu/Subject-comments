@@ -90,11 +90,24 @@ export interface StudentResponse {
   answers: Record<number, string>;
 }
 
+/** 같은 학번으로 여러 번 낸 응답 묶음 */
+export interface DuplicateGroup {
+  studentId: string;
+  /** 같은 학번으로 낸 모든 응답(표 순서) */
+  candidates: StudentResponse[];
+  /** 지금 고른 응답의 줄 번호(StudentResponse.row) */
+  pickedRow: number;
+  /** 기본값(마지막에 낸 응답)의 줄 번호 */
+  latestRow: number;
+}
+
 export interface DetectedSurvey {
   columns: ColumnInfo[];
   /** 학번·이름 문항을 뺀 문항 */
   questions: Question[];
   students: StudentResponse[];
+  /** 같은 학번으로 두 번 이상 낸 학생 목록(없으면 생략) */
+  duplicates?: DuplicateGroup[];
   /** 학번·이름 칸을 못 찾았을 때 true */
   missingIdentity: boolean;
   /** 「확인 필요」 칸 위치. 예전 저장 파일에는 없을 수 있음 */

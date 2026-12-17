@@ -10,12 +10,15 @@ import '../../src/app/screens/work';
 import '../../src/app/screens/export';
 import '../../src/app/screens/settings';
 import { mountShell, show } from '../../src/app/router';
-import { state, replaceState, emptyState, clearAll, work } from '../../src/app/store';
+import { state, replaceState, emptyState, clearAll, work, saveNow, loadSaved, exportJson, importJson } from '../../src/app/store';
 import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
 import { guessTitle } from '../../src/app/screens/upload.logic';
-import { runDraft } from '../../src/app/workLogic';
+import { runDraft, runBatch } from '../../src/app/workLogic';
+import { reviewInfo } from '../../src/app/screens/work.logic';
+import { summarize } from '../../src/app/screens/export.logic';
+import { buildWorkbook } from '../../src/export/xlsx';
 import type { SheetTable, DetectedSurvey } from '../../src/survey';
 
 function xlsxFile(name: string): File {
@@ -183,6 +186,100 @@ describe('설문 올리기 화면', () => {
   it('파일 이름 짐작', () => {
     expect(guessTitle('TalkFile_2026 2학기 방송반 활동.xlsx.xlsx')).toBe('방송반');
     expect(guessTitle('물리학Ⅰ 설문.csv')).toBe('물리학Ⅰ');
+  });
+
+  it('같은 학번 2줄: 칸 표 옆 표시·기본값(마지막 응답)·고르기 반영, 엑셀에 한 줄만', async () => {
+    const L1 = '산화 환원 실험에서 철이 녹스는 과정을 직접 관찰하고 산화와 환원의 관계를 정리해 발표하였다';
+    const L2 = '전기 분해 실험에서 전극에 생기는 기체를 확인하고 화학 반응식으로 나타내며 원리를 이해하였다';
+    const L3 = '생태계 먹이 그물 모형을 만들어 생물 다양성이 줄어들 때 일어나는 변화를 친구들과 토론하였다';
+    const aoa = [
+      ['응답일시', '학번 이름', '배운 점', '느낀 점', '더 알고 싶은 점'],
+      ['2026-12-07 10:00:00', '20101 김가나', L1, L1 + ' 1', L1 + ' 2'],
+      ['2026-12-07 10:05:00', '20102 박다라', L3, L3 + ' 1', L3 + ' 2'],
+      ['2026-12-07 10:10:00', '20101 김가나', L2, L2 + ' 1', L2 + ' 2'],
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '설문');
+    const file = new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer], '통합과학.xlsx');
+    await takeFile(file, 'subj');
+
+    // 칸 표 옆에 「같은 학번 1명」, 응답 2명, 기본값은 마지막 응답(row 2)
+    expect($('.dup-layout .qtable')).not.toBeNull();
+    expect($('.dup-panel .chip.warn')?.textContent).toBe('같은 학번 1명');
+    expect($('.drop-meta')?.textContent).toContain('응답 2명');
+    const opts = $$('[data-dup-row]');
+    expect(opts).toHaveLength(2);
+    expect(opts[0]!.dataset.dupRow).toBe('0');
+    expect(opts[0]!.getAttribute('aria-pressed')).toBe('false');
+    expect(opts[0]!.textContent).toContain('산화 환원 실험');
+    expect(opts[1]!.dataset.dupRow).toBe('2');
+    expect(opts[1]!.getAttribute('aria-pressed')).toBe('true');
+    expect(opts[1]!.textContent).toContain('전기 분해 실험');
+    expect(work().survey!.detected.students.map((s) => [s.studentId, s.row])).toEqual([['20102', 1], ['20101', 2]]);
+
+    // 앞 응답(row 0)으로 바꾸기
+    opts[0]!.click();
+    expect(work().survey!.dupPicks).toEqual({ '20101': 0 });
+    expect(work().survey!.detected.students.map((s) => [s.studentId, s.row])).toEqual([['20101', 0], ['20102', 1]]);
+    expect($('[data-dup-row="0"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect($('[data-dup-row="2"]')?.getAttribute('aria-pressed')).toBe('false');
+
+    // 다른 칸 역할을 바꿔도 고른 응답 유지
+    const sel = $('select[data-col="4"]') as HTMLSelectElement;
+    sel.value = 'exclude';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(work().survey!.detected.students.map((s) => [s.studentId, s.row])).toEqual([['20101', 0], ['20102', 1]]);
+    expect($('[data-dup-row="0"]')?.getAttribute('aria-pressed')).toBe('true');
+
+    // 문항 다시 포함 → 전체 초안 → 작업 표·엑셀에 같은 학번은 고른 한 줄(row 0)만
+    const sel2 = $('select[data-col="4"]') as HTMLSelectElement;
+    sel2.value = 'question';
+    sel2.dispatchEvent(new Event('change', { bubbles: true }));
+    await runBatch('subj', work());
+    const infos = reviewInfo('subj', work());
+    expect(infos.map((i) => [i.s.studentId, i.s.row])).toEqual([['20101', 0], ['20102', 1]]);
+    expect(work().students['2']).toBeUndefined();
+
+    const sum = summarize('subj', work(), new Date(2026, 11, 17));
+    expect(sum.exported).toBe(2);
+    expect(sum.input.subject!.map((r) => r.studentId)).toEqual(['20101', '20102']);
+    const outWb = buildWorkbook(sum.input);
+    const outAoa = XLSX.utils.sheet_to_json<unknown[]>(outWb.Sheets['과목']!, { header: 1 });
+    expect(outAoa.length).toBe(3); // 머리 + 2명
+    expect(outAoa.slice(1).map((r) => r[0])).toEqual(['20101', '20102']);
+
+    // JSON 저장·이어하기에서 고른 결과 유지
+    const json = exportJson();
+    replaceState(emptyState());
+    importJson(json);
+    show('upload');
+    expect(work().survey!.dupPicks).toEqual({ '20101': 0 });
+    expect(work().survey!.detected.students.map((s) => [s.studentId, s.row])).toEqual([['20101', 0], ['20102', 1]]);
+    expect($('[data-dup-row="0"]')?.getAttribute('aria-pressed')).toBe('true');
+
+    // IndexedDB 저장·이어하기에서 고른 결과 유지 및 다시 뒤 응답으로 변경 가능
+    await saveNow();
+    replaceState(emptyState());
+    expect(await loadSaved()).toBe('loaded');
+    show('upload');
+    expect(work().survey!.detected.students.map((s) => [s.studentId, s.row])).toEqual([['20101', 0], ['20102', 1]]);
+    expect($('[data-dup-row="0"]')?.getAttribute('aria-pressed')).toBe('true');
+    $('[data-dup-row="2"]')!.click();
+    expect(work().survey!.detected.students.map((s) => [s.studentId, s.row])).toEqual([['20102', 1], ['20101', 2]]);
+  });
+
+  it('학번 없이 이름만 있는 동명이인은 같은 학번 표시 없이 두 줄 모두 유지', async () => {
+    const aoa = [
+      ['응답일시', '이름', '배운 점'],
+      ['2026-12-07 10:00:00', '김가나', '첫 번째 학생의 활동 내용'],
+      ['2026-12-07 10:05:00', '김가나', '두 번째 학생의 활동 내용'],
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '설문');
+    await takeFile(new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer], '과학.xlsx'), 'subj');
+    expect($('.dup-panel')).toBeNull();
+    expect(work().survey!.detected.students).toHaveLength(2);
+    expect($('.drop-meta')?.textContent).toContain('응답 2명');
   });
 });
 

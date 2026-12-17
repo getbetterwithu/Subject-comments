@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
 import {
-  parseSurveyFile, detectSurvey, splitIdName, cleanTitle, maskSurvey, unmaskText, letterCode,
+  parseSurveyFile, detectSurvey, parseTimestampMs, splitIdName, cleanTitle, maskSurvey, unmaskText, letterCode,
   assessFidelity, isNoneLike, isMeaningless, shouldSkipDraft, decodeCsv,
 } from '../../src/survey';
 import type { SheetTable } from '../../src/survey';
@@ -208,5 +208,87 @@ describe('호칭 오탐 줄이기', () => {
     const m = maskSurvey(s);
     expect(m.students[0]!.answers[2]).toBe('그 이유는 선생님이 잘 가르쳐서임. 실험을 보고 선배가 놀람. 현재 선생님께 감사함. 많은 선생님들');
     expect(m.table.filter((e) => e.kind === 'person')).toEqual([]);
+  });
+});
+
+describe('같은 학번 중복 응답', () => {
+  it('응답일시 파싱(한글 오전·오후, AM·PM, ISO)', () => {
+    expect(parseTimestampMs('2026-12-07 10:00:00')).toBeLessThan(parseTimestampMs('2026-12-07 10:05:00')!);
+    expect(parseTimestampMs('2026. 12. 7. 오전 12:05:00')).toBeLessThan(parseTimestampMs('2026. 12. 7. 오후 1:05:00')!);
+    expect(parseTimestampMs('12/7/2026 11:00:00 AM')).toBeLessThan(parseTimestampMs('12/7/2026 1:00:00 PM')!);
+    expect(parseTimestampMs('알 수 없음')).toBeNull();
+  });
+
+  it('같은 학번 2줄: 두 응답 모두 보관, 기본값은 마지막에 낸 응답, dupPicks로 변경 가능', () => {
+    const t = table(
+      ['응답일시', '학번 이름', '배운 점'],
+      [
+        ['2026-12-07 10:00:00', '20101 김가나', '첫 번째 응답 내용'],
+        ['2026-12-07 10:05:00', '20102 박다라', '다른 학생 응답'],
+        ['2026-12-07 10:10:00', '20101 김가나', '두 번째 응답 내용'],
+      ],
+    );
+    const s = detectSurvey(t);
+    expect(s.duplicates).toHaveLength(1);
+    expect(s.duplicates![0]!.studentId).toBe('20101');
+    expect(s.duplicates![0]!.candidates.map((c) => c.row)).toEqual([0, 2]);
+    expect(s.duplicates![0]!.latestRow).toBe(2);
+    expect(s.duplicates![0]!.pickedRow).toBe(2);
+    expect(s.students.map((x) => [x.studentId, x.row])).toEqual([['20102', 1], ['20101', 2]]);
+
+    // 앞 응답으로 고르면 앞 응답이 들어가고 두 후보는 그대로 남음
+    const s2 = detectSurvey(t, { '20101': 0 });
+    expect(s2.duplicates![0]!.candidates.map((c) => c.row)).toEqual([0, 2]);
+    expect(s2.duplicates![0]!.pickedRow).toBe(0);
+    expect(s2.students.map((x) => [x.studentId, x.row])).toEqual([['20101', 0], ['20102', 1]]);
+  });
+
+  it('응답일시가 역순으로 정렬돼 있어도 더 늦은 시각 응답이 기본값, 일시 칸이 없으면 마지막 줄', () => {
+    const rev = table(
+      ['응답일시', '학번 이름', '배운 점'],
+      [
+        ['2026-12-07 11:00:00', '20101 김가나', '나중 응답'],
+        ['2026-12-07 09:00:00', '20101 김가나', '먼저 낸 응답'],
+      ],
+    );
+    expect(detectSurvey(rev).duplicates![0]!.latestRow).toBe(0);
+
+    const noTs = table(
+      ['학번 이름', '배운 점'],
+      [
+        ['20101 김가나', '첫 응답'],
+        ['20101 김가나', '둘째 응답'],
+        ['20101 김가나', '셋째 응답'],
+      ],
+    );
+    const s = detectSurvey(noTs);
+    expect(s.duplicates![0]!.candidates).toHaveLength(3);
+    expect(s.duplicates![0]!.latestRow).toBe(2);
+    expect(s.students.map((x) => x.row)).toEqual([2]);
+  });
+
+  it('학번 없이 이름만 있는 동명이인·학번 칸 없음은 건드리지 않음', () => {
+    const nameOnly = table(
+      ['이름', '배운 점'],
+      [
+        ['김가나', '앞 학생 답'],
+        ['김가나', '뒤 학생 답'],
+      ],
+    );
+    const s1 = detectSurvey(nameOnly);
+    expect(s1.duplicates).toBeUndefined();
+    expect(s1.students).toHaveLength(2);
+
+    const noIdCol = table(
+      ['응답일시', '이메일 주소', '배운 점'],
+      [
+        ['2026-12-07 10:00', 's20101@example.school', '첫 답'],
+        ['2026-12-07 10:05', 's20101@example.school', '둘째 답'],
+      ],
+    );
+    const s2 = detectSurvey(noIdCol);
+    expect(s2.missingIdentity).toBe(true);
+    expect(s2.duplicates).toBeUndefined();
+    expect(s2.students).toHaveLength(2);
   });
 });
