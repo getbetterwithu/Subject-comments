@@ -339,7 +339,8 @@ export async function testKey(entry: KeyEntry, deps: RealAiDeps = {}): Promise<{
       user: '연결 시험',
       schema: PING_SCHEMA,
       effort: 'low',
-      maxTokens: 256,
+      // 생각(thinking)도 이 한도 안에서 쓰므로 넉넉히: 모자라면 「잘림」으로 실패해 키가 안 되는 것처럼 보임
+      maxTokens: 2048,
     });
     setKeyStatus(entry.id, 'ok');
     // 모델 이름은 화면에 보이지 않음

@@ -226,6 +226,17 @@ describe('실제 AI 연결', () => {
     expect((await appTestKey(listKeys()[0]!)).ok).toBe(true);
   });
 
+  it('키 시험 요청: 빈 system 블록이 없고 생각할 여유(max_tokens)가 있음', async () => {
+    const k = addKey({ name: '학교', value: FAKE_ANT_KEY, kind: 'anthropic' });
+    const m = mockFetch([ok({ ok: true })]);
+    expect((await testKey(k, { fetch: m.fetch })).ok).toBe(true);
+    const body = m.calls[0]!.body;
+    const system = (body.system ?? []) as { text: string }[];
+    expect(system.length).toBeGreaterThan(0);
+    for (const b of system) expect(b.text.trim()).not.toBe('');
+    expect(body.max_tokens as number).toBeGreaterThanOrEqual(1024);
+  });
+
   it('오류 글에 섞인 키 값(게이트웨이처럼 모양이 다른 키)을 가림: 키 시험, 키 상태, 던진 오류', async () => {
     const GW = 'gw-TESTONLY-odd-shape-secret-7777';
     const k = addKey({

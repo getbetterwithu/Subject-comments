@@ -49,15 +49,14 @@ export function classifyGeminiError(err: unknown, secrets: readonly (string | un
   const lower = text.toLowerCase();
   const base = { status, cause: err, secrets };
   if (status === undefined) {
-    if (/fetch|network|timeout|econn|abort/i.test(text)) return new AiError('network', '연결하지 못했습니다.', base);
+    if (/fetch|network|connection|timeout|timed out|econn|abort/i.test(text)) return new AiError('network', '연결하지 못했습니다.', base);
     return new AiError('unknown', text || '알 수 없는 오류', base);
   }
   if (status === 401 || status === 403 || (status === 400 && /api_key_invalid|api key not valid|api key expired/i.test(text))) {
     return new AiError('invalid_key', '키가 틀렸거나 권한이 없습니다.', base);
   }
-  if (status === 402 || /billing|prepay|credit/.test(lower)) {
-    return new AiError('credit', '크레딧이 부족하거나 결제에 문제가 있습니다.', base);
-  }
+  // 429를 먼저 봄: Gemini의 할당량 초과 문구는 늘 「check your plan and billing details」를 담고 있어
+  // 결제 낱말로 먼저 거르면 잠깐의 요청 제한도 「크레딧 부족」으로 찍혀 키가 막힘
   if (status === 429) {
     // RetryInfo.retryDelay("12s") 또는 retry-after 헤더
     const delay = /retry ?delay"?\s*[:=]\s*"?(\d+(?:\.\d+)?)s/i.exec(text) ?? /retry in (\d+(?:\.\d+)?)s/i.exec(text);
@@ -66,6 +65,9 @@ export function classifyGeminiError(err: unknown, secrets: readonly (string | un
       return new AiError('spend_limit', '할당량(일·월 한도)에 도달했습니다.', base);
     }
     return new AiError('rate_limit', '요청이 많아 잠시 막혔습니다.', { ...base, retryAfterMs });
+  }
+  if (status === 402 || /billing|prepay|credit/.test(lower)) {
+    return new AiError('credit', '크레딧이 부족하거나 결제에 문제가 있습니다.', base);
   }
   if (status >= 500 || status === 408) return new AiError('overloaded', 'AI 서버가 일시적으로 바쁩니다.', base);
   return new AiError('bad_request', `요청 오류(${status}): ${text}`, base);
@@ -82,7 +84,7 @@ export function createGeminiProvider(opts: GeminiProviderOptions): Provider {
         res = await client.interactions.create({
           model: opts.model,
           // 고정 지식을 맨 앞에 둬 Gemini 암묵 캐시가 같은 앞부분을 재사용하게 함
-          system_instruction: `${p.cacheable}\n\n${p.system}`,
+          system_instruction: [p.cacheable, p.system].filter((t) => t.trim()).join('\n\n'),
           input: p.user,
           response_format: { type: 'text', mime_type: 'application/json', schema: p.schema },
           generation_config: { max_output_tokens: p.maxTokens, thinking_level: THINKING[p.effort] },

@@ -117,6 +117,16 @@ export function classifyAnthropicError(err: unknown, secrets: readonly (string |
   return new AiError('unknown', err instanceof Error ? err.message : String(err), { cause: err, secrets });
 }
 
+type SystemBlock = { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } };
+
+/** system 블록: 고정 지식(캐시 지점) → 작업 지시. 내용이 없는 블록은 넣지 않음 */
+export function systemBlocks(cacheable: string, system: string): SystemBlock[] {
+  const out: SystemBlock[] = [];
+  if (cacheable.trim()) out.push({ type: 'text', text: cacheable, cache_control: { type: 'ephemeral' } });
+  if (system.trim()) out.push({ type: 'text', text: system });
+  return out;
+}
+
 export function createAnthropicProvider(opts: AnthropicProviderOptions): Provider {
   const client = createAnthropicClient(opts);
   const official = isOfficial(opts.baseUrl);
@@ -129,14 +139,13 @@ export function createAnthropicProvider(opts: AnthropicProviderOptions): Provide
     id: 'anthropic',
     model: opts.model,
     async generateJSON<T>(p: GenerateJSONParams): Promise<GenerateJSONResult<T>> {
+      const sys = systemBlocks(p.cacheable, p.system);
       const body = {
         model: opts.model,
         max_tokens: p.maxTokens,
-        // 고정 지식을 맨 앞에 두고 캐시 지점을 찍음 → 호출 종류가 달라도 같은 앞부분을 재사용
-        system: [
-          { type: 'text' as const, text: p.cacheable, cache_control: { type: 'ephemeral' as const } },
-          { type: 'text' as const, text: p.system },
-        ],
+        // 고정 지식을 맨 앞에 두고 캐시 지점을 찍음 → 호출 종류가 달라도 같은 앞부분을 재사용.
+        // 빈 글 블록은 API가 400으로 거절하므로 빼고 보냄(「연결 확인」은 고정 지식 없이 부름)
+        ...(sys.length ? { system: sys } : {}),
         messages: [{ role: 'user' as const, content: p.user }],
         thinking,
         output_config: {

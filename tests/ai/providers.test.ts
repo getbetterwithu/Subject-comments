@@ -89,6 +89,19 @@ describe('Anthropic 어댑터', () => {
     expect(req.headers.authorization).toBeUndefined();
   });
 
+  it('빈 고정 지식·빈 지시는 system 블록으로 보내지 않음(API가 빈 글 블록을 400으로 거절)', async () => {
+    const m = mockFetch([
+      { status: 200, body: anthropicMessage('{"items":["가","나"]}') },
+      { status: 200, body: anthropicMessage('{"items":["가","나"]}') },
+    ]);
+    const p = createAnthropicProvider({ apiKey: FAKE_ANT_KEY, model: 'claude-sonnet-5-5', fetch: m.fetch });
+    await p.generateJSON({ ...params, cacheable: '' });
+    const system = m.calls[0].body.system as { text: string; cache_control?: unknown }[];
+    expect(system).toEqual([{ type: 'text', text: '작업' }]);
+    await p.generateJSON({ ...params, cacheable: '  ', system: '' });
+    expect('system' in m.calls[1].body).toBe(false);
+  });
+
   it('Haiku는 대체 모델 설정 없이 일반 경로', async () => {
     const m = mockFetch([{ status: 200, body: anthropicMessage('{"items":["가","나"]}') }]);
     const p = createAnthropicProvider({ apiKey: FAKE_ANT_KEY, model: 'claude-haiku-5-5', fetch: m.fetch });
@@ -206,6 +219,22 @@ describe('Gemini 어댑터', () => {
     expect(rl.retryAfterMs).toBe(4000);
     expect(classifyGeminiError({ status: 503, message: 'UNAVAILABLE' }).kind).toBe('overloaded');
     expect(classifyGeminiError({ status: 400, message: 'INVALID_ARGUMENT schema' }).kind).toBe('bad_request');
+  });
+  it('429 할당량 문구에 「billing」이 있어도 크레딧 부족으로 찍지 않음', () => {
+    const msg = '429 You exceeded your current quota, please check your plan and billing details.';
+    expect(classifyGeminiError({ status: 429, message: msg }).kind).toBe('rate_limit');
+    const perDay = { status: 429, message: msg, error: { details: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] } };
+    expect(classifyGeminiError(perDay).kind).toBe('spend_limit');
+    expect(classifyGeminiError({ status: 400, message: 'FAILED_PRECONDITION Please enable billing' }).kind).toBe('credit');
+  });
+  it('상태 없는 연결 오류(Connection error.)는 network', () => {
+    expect(classifyGeminiError({ message: 'Connection error.' }).kind).toBe('network');
+  });
+  it('고정 지식이 비면 system_instruction 앞에 빈 줄을 붙이지 않음', async () => {
+    let sent: Record<string, unknown> = {};
+    const client = { interactions: { create: async (b: Record<string, unknown>) => ((sent = b), { status: 'completed', output_text: '{"items":["가","나"]}' }) } };
+    await createGeminiProvider({ apiKey: 'x', model: 'm', client }).generateJSON({ ...params, cacheable: '' });
+    expect(sent.system_instruction).toBe('작업');
   });
   it('incomplete는 max_tokens', async () => {
     const client = { interactions: { create: async () => ({ status: 'incomplete', output_text: '{' }) } };
