@@ -126,6 +126,9 @@ function activeKeys(): { kind: KeyKind; keys: KeyEntry[] } {
   return { kind, keys: all.filter((k) => k.kind === kind) };
 }
 
+const isGeminiLimitError = (err: unknown): boolean =>
+  isAiError(err) && (err.kind === 'spend_limit' || err.kind === 'rate_limit' || err.status === 429);
+
 /** 키 순환으로 작업 하나 실행 */
 export async function runWithKeys<In, Out>(task: TaskDef<In, Out>, input: In, weight: Weight, deps: RealAiDeps = {}): Promise<Out> {
   const { kind, keys } = activeKeys();
@@ -139,7 +142,16 @@ export async function runWithKeys<In, Out>(task: TaskDef<In, Out>, input: In, we
     async (value) => {
       const entry = byValue.get(value)!;
       const p = await providerFor(entry, weight, deps);
-      return (await runTask(p, task, input)).data;
+      try {
+        return (await runTask(p, task, input)).data;
+      } catch (err) {
+        // 무료 Gemini 키는 pro 한도가 0이거나 작아 쓰기(pro)가 429로 막히기 쉬우므로, 같은 키로 가벼운 모델(flash)로 내려가 다시 시도(키는 막지 않음)
+        if (entry.kind === 'gemini' && weight === 'write' && isGeminiLimitError(err)) {
+          const fallback = await providerFor(entry, 'light', deps);
+          if (fallback.model !== p.model) return (await runTask(fallback, task, input)).data;
+        }
+        throw err;
+      }
     },
     { sleep: deps.sleep },
   );

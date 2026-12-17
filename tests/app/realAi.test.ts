@@ -164,6 +164,204 @@ describe('실제 AI 연결', () => {
     expect(out[0]).toEqual({ name: '역량0', core: '지식정보처리', example: '녹을 관찰함' });
   });
 
+  it('Gemini 쓰기: pro가 429면 같은 키로 flash로 내려가 재시도하고 키는 막지 않음', async () => {
+    addKey({ name: '제미나이', value: FAKE_GEM_KEY, kind: 'gemini' });
+    const models = async () => [
+      { name: 'models/gemini-9.0-pro', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-9.0-flash', supportedActions: ['generateContent'] },
+    ];
+    const seen: string[] = [];
+    const cands = Array.from({ length: 16 }, (_, i) => ({
+      name: `역량${i}`, description: '설명', coreCompetency: '지식정보처리 역량',
+      examples: [{ student: '학생 A', questionNo: 2, quote: '녹을 관찰함' }],
+    }));
+    const clientFor = (proErr: { status: number; message: string }) => () => ({
+      interactions: {
+        create: async (p: Record<string, unknown>) => {
+          const m = String(p.model);
+          seen.push(m);
+          if (m === 'gemini-9.0-pro') throw proErr;
+          const body = JSON.stringify(p.response_format).includes('candidates') ? { candidates: cands } : DRAFT_OUT;
+          return { status: 'completed', output_text: JSON.stringify(body), model: m, usage: {} };
+        },
+      },
+    });
+    // 일 한도(429 spend_limit)
+    const out1 = await makeRealAi({
+      geminiModels: models,
+      geminiClient: clientFor({ status: 429, message: 'Quota exceeded for metric generate_requests_per_day' }),
+      sleep: noSleep,
+    }).draft(draftArgs);
+    expect(out1.enough).toBe(true);
+    expect(seen).toEqual(['gemini-9.0-pro', 'gemini-9.0-flash']);
+    expect(listKeys()[0]!.status).toBe('ok');
+    expect(listKeys()[0]!.lastError).toBeUndefined();
+
+    // 키가 막히지 않아 이후 가벼운 작업(keywords)도 같은 키로 성공
+    const kw = await makeRealAi({
+      geminiModels: models,
+      geminiClient: clientFor({ status: 429, message: 'Quota exceeded for metric generate_requests_per_day' }),
+      sleep: noSleep,
+    }).keywords({ kind: 'subj', questions: Q, students: [STU] });
+    expect(kw.length).toBe(16);
+    expect(seen[2]).toBe('gemini-9.0-flash');
+
+    // 일반 429(rate_limit)도 flash로 내려가 재시도하고 키를 막지 않음
+    seen.length = 0;
+    const out2 = await makeRealAi({
+      geminiModels: models,
+      geminiClient: clientFor({ status: 429, message: '429 You exceeded your current quota, please check your plan and billing details.' }),
+      sleep: noSleep,
+    }).draft(draftArgs);
+    expect(out2.enough).toBe(true);
+    expect(seen).toEqual(['gemini-9.0-pro', 'gemini-9.0-flash']);
+    expect(listKeys()[0]!.status).toBe('ok');
+  });
+
+  it('Gemini 쓰기: flash도 429면 기존 처리(키 표시·다음 키 순환 또는 AiUnavailable)', async () => {
+    const models = async () => [
+      { name: 'models/gemini-9.0-pro', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-9.0-flash', supportedActions: ['generateContent'] },
+    ];
+    const FAKE_GEM_KEY2 = 'AIzaTESTONLYzzzzzzzzzzzzzzzzzzzzzzz8888';
+
+    // 한 키만 있고 pro·flash 둘 다 일 한도(429) → 월 한도 표시 + AiUnavailable
+    addKey({ name: '제미나이1', value: FAKE_GEM_KEY, kind: 'gemini' });
+    const seen1: string[] = [];
+    const bothSpend = makeRealAi({
+      geminiModels: models,
+      geminiClient: () => ({
+        interactions: {
+          create: async (p: Record<string, unknown>) => {
+            seen1.push(String(p.model));
+            throw { status: 429, message: 'Quota exceeded for metric generate_requests_per_day' };
+          },
+        },
+      }),
+      sleep: noSleep,
+    });
+    const err1 = (await bothSpend.draft(draftArgs).catch((e: unknown) => e)) as Error;
+    expect(err1).toBeInstanceOf(AiUnavailable);
+    expect(seen1).toEqual(['gemini-9.0-pro', 'gemini-9.0-flash']);
+    expect(listKeys()[0]!.status).toBe('spend_limit');
+
+    // 두 키 중 첫 키는 pro·flash 둘 다 429 → 첫 키 막고 다음 키로 성공
+    clearKeys();
+    forgetGeminiChoices();
+    addKey({ name: '제미나이1', value: FAKE_GEM_KEY, kind: 'gemini' });
+    addKey({ name: '제미나이2', value: FAKE_GEM_KEY2, kind: 'gemini' });
+    const calls: string[] = [];
+    const twoKeys = makeRealAi({
+      geminiModels: models,
+      geminiClient: (key) => ({
+        interactions: {
+          create: async (p: Record<string, unknown>) => {
+            const m = String(p.model);
+            calls.push(`${key.slice(-4)}:${m}`);
+            if (key === FAKE_GEM_KEY) throw { status: 429, message: 'Quota exceeded for metric generate_requests_per_day' };
+            return { status: 'completed', output_text: JSON.stringify(DRAFT_OUT), model: m, usage: {} };
+          },
+        },
+      }),
+      sleep: noSleep,
+    });
+    const ok2 = await twoKeys.draft(draftArgs);
+    expect(ok2.enough).toBe(true);
+    expect(calls).toEqual(['9999:gemini-9.0-pro', '9999:gemini-9.0-flash', '8888:gemini-9.0-pro']);
+    expect(listKeys().map((k) => k.status)).toEqual(['spend_limit', 'ok']);
+
+    // pro·flash 둘 다 rate_limit(429)면 일시 오류 표시
+    clearKeys();
+    forgetGeminiChoices();
+    addKey({ name: '제미나이1', value: FAKE_GEM_KEY, kind: 'gemini' });
+    const rateLimited = makeRealAi({
+      geminiModels: models,
+      geminiClient: () => ({
+        interactions: {
+          create: async () => {
+            throw { status: 429, message: 'RESOURCE_EXHAUSTED' };
+          },
+        },
+      }),
+      sleep: noSleep,
+    });
+    await expect(rateLimited.draft(draftArgs)).rejects.toBeInstanceOf(AiUnavailable);
+    expect(listKeys()[0]!.status).toBe('temporary');
+  });
+
+  it('Gemini 쓰기: 크레딧 부족·무효 키·요청 오류는 flash로 내려가지 않고 기존 동작 그대로', async () => {
+    const models = async () => [
+      { name: 'models/gemini-9.0-pro', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-9.0-flash', supportedActions: ['generateContent'] },
+    ];
+    for (const [errObj, expectedStatus] of [
+      [{ status: 400, message: 'FAILED_PRECONDITION Please enable billing' }, 'credit'],
+      [{ status: 403, message: 'PERMISSION_DENIED' }, 'invalid'],
+    ] as const) {
+      clearKeys();
+      forgetGeminiChoices();
+      addKey({ name: '제미나이', value: FAKE_GEM_KEY, kind: 'gemini' });
+      const seen: string[] = [];
+      const real = makeRealAi({
+        geminiModels: models,
+        geminiClient: () => ({
+          interactions: {
+            create: async (p: Record<string, unknown>) => {
+              seen.push(String(p.model));
+              throw errObj;
+            },
+          },
+        }),
+        sleep: noSleep,
+      });
+      await expect(real.draft(draftArgs)).rejects.toBeInstanceOf(AiUnavailable);
+      expect(seen).toEqual(['gemini-9.0-pro']);
+      expect(listKeys()[0]!.status).toBe(expectedStatus);
+    }
+
+    // 요청 오류(400)는 flash 재시도 없이 오류, 키는 ok 유지
+    clearKeys();
+    forgetGeminiChoices();
+    addKey({ name: '제미나이', value: FAKE_GEM_KEY, kind: 'gemini' });
+    const seenBad: string[] = [];
+    const bad = makeRealAi({
+      geminiModels: models,
+      geminiClient: () => ({
+        interactions: {
+          create: async (p: Record<string, unknown>) => {
+            seenBad.push(String(p.model));
+            throw { status: 400, message: 'INVALID_ARGUMENT schema' };
+          },
+        },
+      }),
+      sleep: noSleep,
+    });
+    await expect(bad.draft(draftArgs)).rejects.toThrow();
+    expect(seenBad).toEqual(['gemini-9.0-pro']);
+    expect(listKeys()[0]!.status).toBe('ok');
+
+    // pro만 있는 목록에서는 같은 모델로 재시도하지 않고 기존 처리
+    clearKeys();
+    forgetGeminiChoices();
+    addKey({ name: '제미나이', value: FAKE_GEM_KEY, kind: 'gemini' });
+    const seenOnlyPro: string[] = [];
+    const onlyPro = makeRealAi({
+      geminiModels: async () => [{ name: 'models/gemini-9.0-pro', supportedActions: ['generateContent'] }],
+      geminiClient: () => ({
+        interactions: {
+          create: async (p: Record<string, unknown>) => {
+            seenOnlyPro.push(String(p.model));
+            throw { status: 429, message: 'Quota exceeded for metric generate_requests_per_day' };
+          },
+        },
+      }),
+      sleep: noSleep,
+    });
+    await expect(onlyPro.draft(draftArgs)).rejects.toBeInstanceOf(AiUnavailable);
+    expect(seenOnlyPro).toEqual(['gemini-9.0-pro']);
+    expect(listKeys()[0]!.status).toBe('spend_limit');
+  });
+
   it('직접 설정(게이트웨이): 고정 모델이 목록에 있으면 그것, 주소, bearer', async () => {
     saveSettings({ modelLight: 'claude-haiku-5-5' }); // 예전 설정값은 쓰지 않음
     const gw = addKey({
