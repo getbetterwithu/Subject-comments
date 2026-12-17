@@ -6,6 +6,15 @@ describe('내보내기', () => {
   it('파일 이름', () => {
     expect(exportFileName('통합과학', new Date(2026, 11, 16))).toBe('통합과학_세특_20261216.xlsx');
     expect(exportFileName('물리/화학?', new Date(2026, 0, 2))).toBe('물리 화학_세특_20260102.xlsx');
+    expect(exportFileName('방송반', new Date(2026, 11, 16), true)).toBe('방송반_동아리_20261216.xlsx');
+  });
+  it('동아리 탭만 내보내면 파일 이름에 「동아리」', () => {
+    const { fileName } = exportXlsx({
+      subjectName: '방송반',
+      date: new Date(2026, 11, 16),
+      club: [{ studentId: '10301', name: '박마바', clubName: '방송반', text: '촬영함.' }],
+    });
+    expect(fileName).toBe('방송반_동아리_20261216.xlsx');
   });
   it('과목·동아리 탭', () => {
     const { fileName, data } = exportXlsx({

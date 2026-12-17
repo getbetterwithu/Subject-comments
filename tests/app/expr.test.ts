@@ -197,6 +197,14 @@ describe('말투 화면', () => {
     expect($$('textarea.big').length).toBe(1);
   });
 
+  it('동아리 탭에서는 「세특」 대신 「특기사항」', async () => {
+    await setup('club');
+    show('tone');
+    expect($('.lead')?.textContent).toBe('선생님이 과거에 작성한 특기사항 내용이 있다면 첨부해주세요.');
+    expect($('.label')?.textContent).toContain('예전 특기사항');
+    expect($('textarea.big')?.getAttribute('aria-label')).toBe('예전 특기사항 1');
+  });
+
   it('다음: 예전 세특으로 말투 지침을 만들고 표현 월드컵으로', async () => {
     await setup();
     show('tone');
