@@ -75,14 +75,15 @@ registerScreen({
     const busy = isBusy(BUSY);
     const n = filled(list).length;
     const showGuide = w.tone.used && !!w.styleGuide.trim() && n > 0;
+    const kind = tab() === 'club' ? '특기사항' : '세특';
 
     root.innerHTML = html`<h2 class="h2">말투</h2>
-      <p class="lead">선생님이 <span class="em-key">과거에 작성한 세특 내용</span>이 있다면 <span class="em-ask">첨부해주세요.</span></p>
+      <p class="lead">선생님이 <span class="em-key">과거에 작성한 ${kind} 내용</span>이 있다면 <span class="em-ask">첨부해주세요.</span></p>
       <div class="grid2">
         <div>
-          <div class="label">예전 세특 <span class="opt-tag">선택</span></div>
+          <div class="label">예전 ${kind} <span class="opt-tag">선택</span></div>
           <div>${list.map(
-            (t, i) => html`<div class="tone"><textarea class="big" data-i="${i}" aria-label="예전 세특 ${i + 1}" ${busy ? 'disabled' : ''}>${t}</textarea>
+            (t, i) => html`<div class="tone"><textarea class="big" data-i="${i}" aria-label="예전 ${kind} ${i + 1}" ${busy ? 'disabled' : ''}>${t}</textarea>
               <div class="tone-h"><span data-size="${i}">${sizeText(t)}</span><button type="button" class="tone-x" data-x="${i}" aria-label="지우기" ${busy ? 'disabled' : ''}>×</button></div></div>`,
           )}</div>
           <button type="button" class="btn sm" data-act="add" ${busy ? 'disabled' : ''}>한 편 더 넣기</button>

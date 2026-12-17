@@ -110,7 +110,7 @@ function applyExamples(cands: Competency[], order: number[]): Safe {
 function doneView(cands: Competency[], order: number[]): Safe {
   return html`<div class="grid2 cupd">
       <div class="card">
-        <div class="label">세특에 쓰는 순서</div>
+        <div class="label">${tab() === 'club' ? '특기사항' : '세특'}에 쓰는 순서</div>
         <ol class="final">${order.map(
           (i, k) => html`<li class="${k < 3 ? 'top' : ''}"><span class="no">${k + 1}</span><span class="nm">${cands[i]!.name}</span><span class="chip">${cands[i]!.core}</span></li>`,
         )}</ol>

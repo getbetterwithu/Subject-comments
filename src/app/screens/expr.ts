@@ -213,7 +213,7 @@ registerScreen({
       ? ''
       : html`<p class="lead" id="sampleLead">예시 학생(<span class="em-stu">${student.name}</span>)의 설문 응답으로 본 학생의 역량은 ${comps.map(
           (c, i) => html`${i ? ', ' : ''}<span class="em-comp">${c}</span>`,
-        )}입니다. 이를 조합해서 제가 세특 예시를 보여드리겠습니다. <span class="em-ask">더 마음에 드는 표현을 골라주세요.</span></p>`;
+        )}입니다. 이를 조합해서 제가 ${tab() === 'club' ? '특기사항' : '세특'} 예시를 보여드리겠습니다. <span class="em-ask">더 마음에 드는 표현을 골라주세요.</span></p>`;
 
     const chosenBox = chosen.length
       ? html`<div class="chosen-box"><div class="label">고른 문장 모음</div>${play.picks.map((p) =>

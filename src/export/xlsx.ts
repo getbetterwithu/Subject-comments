@@ -33,10 +33,10 @@ function ymd(d: Date): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
 }
 
-/** 「과목명_세특_20261216.xlsx」. 파일 이름에 못 쓰는 글자는 뺌 */
-export function exportFileName(subjectName: string, date: Date = new Date()): string {
-  const safe = subjectName.replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim() || '과목';
-  return `${safe}_세특_${ymd(date)}.xlsx`;
+/** 「과목명_세특_20261216.xlsx」, 동아리는 「동아리명_동아리_20261216.xlsx」. 파일 이름에 못 쓰는 글자는 뺌 */
+export function exportFileName(subjectName: string, date: Date = new Date(), club = false): string {
+  const safe = subjectName.replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim() || (club ? '동아리' : '과목');
+  return `${safe}_${club ? '동아리' : '세특'}_${ymd(date)}.xlsx`;
 }
 
 function byId<T extends { studentId: string }>(rows: T[]): T[] {
@@ -66,5 +66,5 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
 export function exportXlsx(input: ExportInput): { fileName: string; data: Uint8Array } {
   const wb = buildWorkbook(input);
   const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true }) as ArrayBuffer;
-  return { fileName: exportFileName(input.subjectName, input.date), data: new Uint8Array(out) };
+  return { fileName: exportFileName(input.subjectName, input.date, !input.subject?.length && !!input.club?.length), data: new Uint8Array(out) };
 }
