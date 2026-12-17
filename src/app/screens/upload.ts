@@ -43,13 +43,9 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
       firstSemester: '',
     };
     update((_w, s) => {
-      const w = s.works[t];
-      w.survey = slice;
-      // 새 설문이면 그 뒤 단계 결과는 맞지 않으므로 비움
-      w.cup = null;
-      w.expr = null;
-      w.students = {};
-      w.selected = null;
+      // 새 설문이면 그 뒤 단계 결과는 맞지 않으므로 비움.
+      // 작업 객체를 새로 만들어, 옛 설문으로 돌던 초안 만들기가 끝나도 새 설문 학생에 끼어들지 않게 함
+      s.works[t] = { ...s.works[t], survey: slice, cup: null, expr: null, students: {}, selected: null };
     });
     upError[t] = '';
   } catch {

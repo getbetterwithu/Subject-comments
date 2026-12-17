@@ -15,6 +15,7 @@ import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
 import { guessTitle } from '../../src/app/screens/upload.logic';
+import { runDraft } from '../../src/app/workLogic';
 import type { SheetTable, DetectedSurvey } from '../../src/survey';
 
 function xlsxFile(name: string): File {
@@ -157,6 +158,26 @@ describe('설문 올리기 화면', () => {
     await takeFile(new File(['아무 글'], 'x.csv'), 'subj');
     expect(work().survey).toBeNull();
     expect($('.err')?.textContent).toBe('읽을 수 없는 파일입니다');
+  });
+
+  it('옛 설문으로 돌던 초안이 다른 파일을 올린 뒤 끝나도 새 설문 학생에 들어가지 않음', async () => {
+    const L = '산화 환원 반응을 배우고 철이 녹스는 과정을 집에서 직접 관찰해 보았고 그 원리를 설명할 수 있게 되었다';
+    const aoa = [
+      ['응답일시', '학번 이름', '배운 점', '느낀 점', '더 알고 싶은 점'],
+      ['2026-12-07 10:00:00', '20101 김가나', L, L + '1', L + '2'],
+      ['2026-12-07 10:01:00', '20102 박다라', L + '3', L + '4', L + '5'],
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '설문');
+    await takeFile(new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer], '통합과학.xlsx'), 'subj');
+    const old = work();
+    setMockDelay(500);
+    const p = runDraft('subj', old, old.survey!.detected.students[0]!.row);
+    setMockDelay(0);
+    await takeFile(xlsxFile('통합과학 2.xlsx'), 'subj');
+    await p;
+    expect(work().survey!.fileName).toBe('통합과학 2.xlsx');
+    expect(work().students).toEqual({});
   });
 
   it('파일 이름 짐작', () => {
