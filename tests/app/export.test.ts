@@ -115,6 +115,16 @@ describe('내보내기', () => {
     expect(s.input.subject).toBeUndefined();
   });
 
+  it('다시 만들기에서 근거 부족이 나와 앞 초안이 남은 학생도 받음', () => {
+    update(() => {
+      student(work(), 5).draft = '관찰 결과를 정리함.';
+      student(work(), 5).status = '근거 부족';
+    });
+    const s = summarize('subj', work());
+    expect(s.input.subject!.map((r) => r.studentId)).toContain('20106');
+    expect(s.notEnough).toBe(1);
+  });
+
   it('받을 학생이 없으면 엑셀 단추 꺼짐', () => {
     update((w) => {
       for (const k of Object.keys(w.students)) w.students[k]!.draft = '';

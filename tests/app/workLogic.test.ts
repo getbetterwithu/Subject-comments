@@ -85,3 +85,43 @@ describe('동아리명이 비면 초안·검수를 부르지 않음', () => {
     expect(batchTargets(x, 'club')).toEqual([]);
   });
 });
+
+describe('다시 만들기 지시도 가려서 보냄', () => {
+  it('가리기가 켜져 있으면 지시·요청 속 학생 이름을 가림', async () => {
+    const { detectSurvey } = await import('../../src/survey');
+    const { setRealAi, setMock } = await import('../../src/app/ai');
+    const L = '산화 환원 반응을 배우고 철이 녹스는 과정을 집에서 직접 관찰해 보았고 그 원리를 설명할 수 있게 되었다';
+    const table = {
+      sheetName: 's', sheetNames: ['s'],
+      headers: ['응답일시', '학번 이름', '배운 점', '느낀 점'],
+      rows: [
+        ['2026-12-07 10:00:00', '20101 김가나', L, L + '1'],
+        ['2026-12-07 10:01:00', '20102 박다라', L + '2', L + '3'],
+      ],
+    };
+    const x = w(false);
+    const detected = detectSurvey(table);
+    x.survey = { ...x.survey!, table, detected, useQuestions: detected.questions.map((q) => q.no) };
+    x.mask = true;
+    x.expr = { students: [], play: null, chosen: [], requests: ['박다라 이야기는 빼 줘'] };
+    x.students['0'] = { ...emptyStudent(), instructions: ['김가나 이름은 쓰지 말 것'] };
+    let sent: { instructions: string[]; requests: string[] } | null = null;
+    setMock(false);
+    setRealAi({
+      draft: async (a: { instructions: string[]; requests: string[] }) => {
+        sent = a;
+        return { enough: false, comps: [], picked: [], draft: '' };
+      },
+    } as never);
+    try {
+      await runDraft('subj', x, 0);
+    } finally {
+      setRealAi(null);
+      setMock(true);
+    }
+    const out = JSON.stringify(sent);
+    expect(out).not.toContain('김가나');
+    expect(out).not.toContain('박다라');
+    expect(sent!.instructions[0]).toContain('학생 A');
+  });
+});
