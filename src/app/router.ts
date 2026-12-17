@@ -49,6 +49,10 @@ export function nextStep(from: ScreenId = state().screen): ScreenId | null {
 let host: HTMLElement | null = null;
 /** 마지막으로 있던 단계 화면(설정·시작 화면에서 단계 표시에 씀) */
 let lastStep: ScreenId | null = null;
+/** 설정을 열기 전에 있던 화면(설정의 「닫기」가 돌아갈 곳) */
+let beforeSettings: ScreenId = 'upload';
+/** 브라우저 뒤로·앞으로 가기로 옮길 때는 방문 기록을 새로 쌓지 않음 */
+let fromHistory = false;
 
 /** 앱 틀을 한 번 만듦(main.ts가 부름) */
 export function mountShell(el: HTMLElement): void {
@@ -68,6 +72,18 @@ export function mountShell(el: HTMLElement): void {
   onSaved(drawSaved);
   drawSaved(state().savedAt);
   show(state().screen);
+  // 브라우저 뒤로·앞으로 가기: 방문 기록에 남긴 화면으로 이동(주소는 그대로 둠)
+  history.replaceState({ ...(history.state ?? {}), screen: state().screen }, '');
+  window.addEventListener('popstate', (e) => {
+    const id = (e.state as { screen?: ScreenId } | null)?.screen;
+    if (!id || !screens.has(id)) return;
+    fromHistory = true;
+    try {
+      show(id);
+    } finally {
+      fromHistory = false;
+    }
+  });
 }
 
 function drawSaved(at: string | null): void {
@@ -117,13 +133,25 @@ function drawChrome(): void {
     idx >= 0
       ? html`<div class="mstep-t"><span>${list[idx]!.label}</span><span class="of">${idx + 1} / ${list.length}</span></div><div class="mbar">${list.map((_, i) => html`<i class="${i < idx ? 'done' : i === idx ? 'cur' : ''}"></i>`)}</div>`.s
       : '';
-  host.querySelector('#setBtn')?.classList.toggle('on', s.screen === 'settings');
+  // 설정 화면에서는 같은 자리 단추가 「닫기」(설정을 열기 전 화면으로)
+  const setBtn = host.querySelector('#setBtn') as HTMLElement | null;
+  if (setBtn) {
+    const inSettings = s.screen === 'settings';
+    setBtn.classList.toggle('on', inSettings);
+    setBtn.textContent = inSettings ? '닫기' : '설정';
+    setBtn.dataset.go = inSettings ? beforeSettings : 'settings';
+  }
 }
 
 /** 화면 이동. 열 수 없는 화면이면 설문 올리기로 */
 export function show(id: ScreenId): void {
   if (!canOpen(id) || !screens.has(id)) id = hasSurvey() && screens.has('work') ? 'work' : 'upload';
-  if (state().screen !== id) update((_w, s) => void (s.screen = id));
+  const from = state().screen;
+  if (id === 'settings' && from !== 'settings') beforeSettings = from;
+  if (from !== id) {
+    update((_w, s) => void (s.screen = id));
+    if (!fromHistory && host) history.pushState({ screen: id }, '');
+  }
   refresh();
   window.scrollTo?.(0, 0);
 }

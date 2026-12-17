@@ -52,9 +52,10 @@ describe('스키마', () => {
       walk(t.build({ mode: 'subject', subjectName: '통합과학', questions, students, competencyOrder: ['a'], student: { label: '가상 학생 1', competencies: [], answers: [] }, competency: 'a', chosenSentences: [], rejectedSentences: [], pastWritings: [], requests: [], styleGuide: '', targetBytes: 750, maxBytes: 1500, draft: '' } as never).schema);
     }
   });
-  it('16개가 아니면 실패', () => {
+  it('역량 후보는 8~16개면 받고, 그보다 적으면 실패', () => {
     const one = { name: 'x', description: 'd', coreCompetency: '공동체 역량', examples: [{ student: '학생 A', questionNo: 1, quote: 'q' }] };
-    expect(validateSchema(keywordsSchema, { candidates: [one] })[0]).toContain('최소 16개');
+    expect(validateSchema(keywordsSchema, { candidates: [one] })[0]).toContain('최소 8개');
+    expect(validateSchema(keywordsSchema, { candidates: Array.from({ length: 15 }, (_, i) => ({ ...one, name: `x${i}` })) })).toEqual([]);
     expect(validateSchema(keywordsSchema, { candidates: Array.from({ length: 16 }, (_, i) => ({ ...one, name: `x${i}` })) })).toEqual([]);
     expect(validateSchema(keywordsSchema, { candidates: [{ ...one, coreCompetency: '없는 역량' }] }).join()).toContain('허용 값');
   });

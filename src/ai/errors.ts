@@ -36,6 +36,7 @@ const SECRET_PATTERNS: [RegExp, (m: string, ...g: string[]) => string][] = [
   [/(x-api-key["']?\s*[:=]\s*["']?)([A-Za-z0-9._~+/=-]{8,})/gi, (_m, h, t) => `${h}${tail4(t!)}`],
   [/sk-ant-[A-Za-z0-9_-]{6,}/g, (m) => tail4(m)],
   [/AIza[0-9A-Za-z_-]{10,}/g, (m) => tail4(m)],
+  [/\bAQ\.[0-9A-Za-z._-]{10,}/g, (m) => tail4(m)],
   [/sk-(?:proj-)?[A-Za-z0-9_-]{10,}/g, (m) => tail4(m)],
 ];
 

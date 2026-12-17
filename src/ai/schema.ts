@@ -92,6 +92,27 @@ export function toAnthropicSchema(schema: JsonSchema): JsonSchema {
   return walk(schema) as JsonSchema;
 }
 
+/**
+ * 개수 상한(maxItems)을 넘은 배열은 앞에서부터 상한만큼 남김(깊은 곳까지).
+ * Anthropic 구조화 출력은 개수 제약을 받지 않으므로, 넘치게 와도 버리지 않고 받기 위함.
+ */
+export function trimToMaxItems(schema: JsonSchema, value: unknown): unknown {
+  const s = schema as S;
+  if (Array.isArray(value)) {
+    const arr = s.maxItems !== undefined && value.length > s.maxItems ? value.slice(0, s.maxItems) : value;
+    return s.items ? arr.map((v) => trimToMaxItems(s.items as S, v)) : arr;
+  }
+  if (value && typeof value === 'object' && s.properties) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const sub = s.properties[k];
+      out[k] = sub ? trimToMaxItems(sub, v) : v;
+    }
+    return out;
+  }
+  return value;
+}
+
 /** 응답 텍스트 → JSON → 스키마 검사. 실패하면 AiError('schema')를 던질 수 있게 오류 목록 반환. */
 export function parseJsonText(text: string): { ok: true; value: unknown } | { ok: false; error: string } {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');

@@ -12,7 +12,8 @@ export type DetectResult =
 export function detectProvider(key: string): DetectResult {
   const k = key.trim();
   if (k.startsWith('sk-ant-')) return { provider: 'anthropic', ready: true };
-  if (k.startsWith('AIza')) return { provider: 'gemini', ready: true };
+  // Gemini: 예전 키 AIza…, AI Studio가 새로 발급하는 키 AQ.…
+  if (k.startsWith('AIza') || k.startsWith('AQ.')) return { provider: 'gemini', ready: true };
   if (k.startsWith('sk-proj-') || k.startsWith('sk-')) return { provider: 'openai', ready: false };
   return { provider: null, ready: false };
 }

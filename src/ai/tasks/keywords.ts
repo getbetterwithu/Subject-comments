@@ -26,7 +26,8 @@ export interface KeywordsOutput {
 export const keywordsSchema = obj({
   candidates: {
     type: 'array',
-    minItems: 16,
+    // 16개를 달라고 하되, 조금 모자라게 와도 받음(역량 월드컵은 2의 거듭제곱으로 맞춰 대진을 짬)
+    minItems: 8,
     maxItems: 16,
     items: obj({
       name: str,
