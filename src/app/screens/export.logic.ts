@@ -46,7 +46,8 @@ export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSu
   for (const s of list) {
     const st = w.students[String(s.row)];
     const text = (st?.draft ?? '').trim();
-    if (st?.status === '근거 부족' || (!text && shouldSkipDraft(fidelityOf(w, s)))) {
+    // 다시 만들기에서 근거 부족이 나와도 앞 초안은 남으므로, 글이 있으면 받을 학생으로 셈
+    if (!text && (st?.status === '근거 부족' || shouldSkipDraft(fidelityOf(w, s)))) {
       notEnough++;
       continue;
     }
