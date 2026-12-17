@@ -8,17 +8,33 @@ import { findRatioColons, sentenceSpans } from './check';
 import {
   findConceptConflicts,
   findSpacingInconsistencies,
+  findTemplateRepeats,
   STANDARD_COMPOUND_SPACING,
   type ConceptConflict,
   type SpacingInconsistency,
+  type TemplateRepeat,
 } from './overlap';
+import {
+  findIntraDraftTermInconsistencies,
+  fixResponseTypos,
+  fixTextTypos,
+  type TermInconsistency,
+  type TypoFix,
+} from './typo';
 
 export {
   findConceptConflicts,
   findSpacingInconsistencies,
+  findTemplateRepeats,
+  findIntraDraftTermInconsistencies,
+  fixResponseTypos,
+  fixTextTypos,
   STANDARD_COMPOUND_SPACING,
   type ConceptConflict,
   type SpacingInconsistency,
+  type TemplateRepeat,
+  type TermInconsistency,
+  type TypoFix,
 };
 
 export type QualityLevel = 'block' | 'warn';
@@ -35,6 +51,8 @@ export interface QualityIssue {
 export interface QualityContext {
   samples?: string[];
   activities?: string[];
+  /** 설문 문항 제목 목록(문항 문구 그대로 옮기기 검사용, 선택) */
+  questionTexts?: string[];
 }
 
 export interface QualityRuleMatch {
@@ -230,9 +248,17 @@ const PLEONASM_PATTERNS: { label: string; re: RegExp }[] = [
   { label: '원인·인과관계 중복', re: /원인의\s*인과관계/ },
   { label: '많고 다양 중복', re: /많고\s*다양/ },
   { label: '생활 속 사례·일상 중복', re: /생활\s*속\s*사례가\s*일상과/ },
+  { label: '미리 예습 중복', re: /미리\s*예습/ },
+  { label: '다시 재확인 중복', re: /다시\s*재확인/ },
+  { label: '서로 상호 중복', re: /서로\s*상호/ },
+  { label: '과반수 이상 중복', re: /과반수\s*이상/ },
+  { label: '가장 최선 중복', re: /가장\s*최선/ },
+  { label: '먼저 선행 중복', re: /먼저\s*선행/ },
+  { label: '남은 여생 중복', re: /남은\s*여생/ },
+  { label: '새로 신설 중복', re: /새로\s*신설/ },
 ];
 
-const HOLLOW_ENDING_RE = /(?:살피며\s*생각함|연결해\s*떠올림|익히며\s*이해함)[.?!]?\s*$/;
+const HOLLOW_ENDING_RE = /(?:살피며\s*생각함|연결해\s*떠올림|익히며\s*이해함|(?:다시|스스로)\s*되돌아봄)[.?!]?\s*$/;
 
 const MISUSED_TAMSAEK_RE =
   /(?:방향을|연결을|역할을|방안을|해결책을|분야를|있음을|있다고|활동으로|연결해)\s*탐색함/;
@@ -243,6 +269,174 @@ const FACT_SUSPECT_CUES: { label: string; re: RegExp }[] = [
   { label: '다른 생물 수도 함께 변해야 안정 표현', re: /함께\s*변해야\s*생태계가\s*안정/ },
   { label: '산화가 작품 보존에 쓰임 표현', re: /산화가\s*작품\s*보존에\s*쓰/ },
 ];
+
+// ───────── 추가 품질 규칙 탐지기(4-36, 4-38, 4-41, AI 티 장부) ─────────
+
+/** 교실 밖 수동 노출 출처(4-41) */
+const PASSIVE_OUTSIDE_SOURCE_RE =
+  /(?<![가-힣])(?:뉴스|기사|방송|티비|TV|텔레비전|유튜브|유튜버|인터넷\s*영상|영상(?:에서|을\s*(?:보|시청))|SNS|미디어|신문|다큐|주변에서)/i;
+
+/** 수동 노출 서술 끝맺음(4-41) */
+const PASSIVE_EXPOSURE_END_RE =
+  /(?:접함|접했|접하|봄|보았|봤|들음|들었|알게\s*됨|알게\s*되었|시청함|시청했|찾아봄|접근함|인식함)[.?!]?\s*$/;
+
+/** 교사가 관찰할 수 있는 구체 행동·산출물(4-36, 4-41) */
+const OBSERVABLE_ACTION_RE =
+  /(?:설명|발표|소개|제시|질문|토론|토의|작성|측정|관찰|분석|비교|정리|도출|설계|제작|구현|분류|기록|표현|도식|그래프|표로|모형|보고서|발표\s*자료|산출물|포스터|카드\s*뉴스|구술|인터뷰|면담|역할극|수행|확인하|확인함|확인해|그려|만듦|구성함|제안함|반박함|중재함|수정함|실험(?:으로|에서|을\s*(?:수행|설계|진행|관찰)|의))/;
+
+function hasObservableAction(sentence: string, activities: readonly string[]): boolean {
+  if (OBSERVABLE_ACTION_RE.test(sentence)) return true;
+  return activities.some((a) => a.trim().length > 0 && sentence.includes(a.trim()));
+}
+
+function detectPassiveOutsideExposure(sentences: readonly string[], ctx?: QualityContext): QualityRuleMatch[] {
+  const acts = (ctx?.activities ?? []).map((a) => a.trim()).filter(Boolean);
+  const out: QualityRuleMatch[] = [];
+  sentences.forEach((s, idx) => {
+    const src = s.match(PASSIVE_OUTSIDE_SOURCE_RE);
+    if (!src) return;
+    if (!PASSIVE_EXPOSURE_END_RE.test(s)) return;
+    if (hasObservableAction(s, acts)) return;
+    out.push({
+      sentenceNo: idx + 1,
+      reason: `교실 밖 수동 노출(「${src[0]}」)만 서술하고 관찰 가능한 학생 행동·활동과 연결되지 않음.`,
+    });
+  });
+  return out;
+}
+
+/** 순수 감상·선호 회상 표현(4-36, 4-41) */
+const SUBJECTIVE_FEELING_RE =
+  /(?:좋게\s*느끼|재미있게\s*느끼|흥미롭게\s*느끼|인상\s*깊게\s*느끼|기억에\s*남는\s*[^\s.]+\s*(?:으로|로)\s*꼽음|기억에\s*남는다고\s*(?:함|밝힘|적음))/;
+
+/** 속마음·인지 상태 서술어 종결(4-36) */
+const INNER_STATE_END_RE =
+  /(?:생각함|이해함|깨달음|인식함|알게\s*됨|연결함|느낌|흥미를\s*(?:보임|느낌|가짐)|관심을\s*(?:보임|가짐))[.?!]?\s*$/;
+
+function detectInnerStateOnly(sentences: readonly string[], ctx?: QualityContext): QualityRuleMatch[] {
+  const acts = (ctx?.activities ?? []).map((a) => a.trim()).filter(Boolean);
+  const out: QualityRuleMatch[] = [];
+  sentences.forEach((s, idx) => {
+    const subj = s.match(SUBJECTIVE_FEELING_RE);
+    if (subj) {
+      out.push({
+        sentenceNo: idx + 1,
+        reason: `관찰 가능한 행동 대신 감상·회상 표현(「${subj[0]}」)으로 서술함.`,
+      });
+      return;
+    }
+    const end = s.match(INNER_STATE_END_RE);
+    if (!end) return;
+    // 같은 문장 또는 바로 앞뒤 문장에 관찰 가능한 행동이나 체크된 활동이 있으면 허용
+    const window = [sentences[idx - 1], s, sentences[idx + 1]].filter((x): x is string => !!x);
+    if (window.some((w) => hasObservableAction(w, acts))) return;
+    out.push({
+      sentenceNo: idx + 1,
+      reason: `속마음 서술어(「${end[0].trim()}」)로 끝났으나 같은 문장·앞뒤에 관찰 가능한 행동이나 체크된 활동이 없음.`,
+    });
+  });
+  return out;
+}
+
+/** 상투적 「모습」 끝맺음(AI 티 장부) */
+const CLICHE_ENDING_RE =
+  /(?:(?:한|하는|된|되는|보이는)\s*모습을\s*보임|(?:할\s*수\s*)?있게\s*된\s*모습(?:임|을\s*보임)?|태도를\s*보이는\s*모습임)[.?!]?\s*$/;
+
+/** 근거 없는 비교 과장(AI 티 장부) */
+const EMPTY_COMPARISON_RE =
+  /(?:학기\s*초(?:와\s*비교하여|에\s*비해)|이전(?:과\s*비교하여|에\s*비해)|전보다|처음보다)\s*(?:훨씬\s*더?|크게|많이|월등히|눈에\s*띄게)/;
+const CONCRETE_CHANGE_EVIDENCE_RE =
+  /(?:\d+(?:회|점|%|분|차시|개|건|배)|표로|그래프|도식|보고서|발표|실험|측정|오차|계산|구분|비교|토론|작성|수정|발음|어휘|원리|사례)/;
+
+function detectEndingConcentration(sentences: readonly string[]): QualityRuleMatch[] {
+  if (sentences.length < 3) return [];
+  const endings = sentences.map((s) => {
+    const t = s.trim().replace(/[.?!。！？]+$/, '');
+    const parts = t.split(/\s+/);
+    return parts[parts.length - 1] ?? '';
+  });
+  const counts = new Map<string, number>();
+  for (const e of endings) if (e) counts.set(e, (counts.get(e) ?? 0) + 1);
+  for (const [ending, count] of counts) {
+    if (count >= 3 && count / sentences.length >= 0.6) {
+      const lastIdx = endings.lastIndexOf(ending);
+      return [
+        {
+          sentenceNo: lastIdx + 1,
+          reason: `문장 끝맺음 「${ending}」이 ${sentences.length}문장 중 ${count}회(${Math.round((count * 100) / sentences.length)}%)로 지나치게 쏠림.`,
+        },
+      ];
+    }
+  }
+  return [];
+}
+
+const QUESTION_STOPWORDS = new Set([
+  '무엇인가요', '무엇인지', '무엇', '있나요', '쓰시오', '적어', '주세요', '작성해', '선택한',
+  '이유는', '부분', '내용은', '내용', '가장', '자신의', '본인의', '어떤', '대해', '대한',
+]);
+
+function questionStems(q: string): string[] {
+  const toks = q.match(/[가-힣A-Za-z0-9]{2,}/g) ?? [];
+  const out: string[] = [];
+  for (const t of toks) {
+    const stem = t.replace(TRAIL_PARTICLES_RE, '');
+    if (stem.length >= 2 && !QUESTION_STOPWORDS.has(t) && !QUESTION_STOPWORDS.has(stem)) {
+      out.push(stem);
+    }
+  }
+  return [...new Set(out)];
+}
+
+function detectQuestionEcho(sentences: readonly string[], ctx?: QualityContext): QualityRuleMatch[] {
+  const qs = (ctx?.questionTexts ?? []).map((q) => q.trim()).filter(Boolean);
+  if (!qs.length) return [];
+  const qStemList = qs.map((q) => questionStems(q)).filter((st) => st.length >= 2);
+  if (!qStemList.length) return [];
+  const out: QualityRuleMatch[] = [];
+  sentences.forEach((s, idx) => {
+    const sStems = new Set(
+      (s.match(/[가-힣A-Za-z0-9]{2,}/g) ?? []).map((t) => t.replace(TRAIL_PARTICLES_RE, '')).filter((t) => t.length >= 2),
+    );
+    for (const qStems of qStemList) {
+      const common = qStems.filter((st) => sStems.has(st));
+      if (common.length >= 3 && common.length / qStems.length >= 0.6) {
+        out.push({
+          sentenceNo: idx + 1,
+          reason: `설문 문항 문구와 핵심 어절(${common.slice(0, 3).join(', ')})이 크게 겹쳐 질문 표현을 그대로 옮긴 느낌을 줌.`,
+        });
+        break;
+      }
+    }
+  });
+  return out;
+}
+
+/** 1인칭 셀프 학생부 표현(인용부호 안 직접 발화는 제외) */
+// 「우리 반」은 교사가 쓰는 정상 표현이라 넣지 않음(저는·나는·제가·내가만)
+const FIRST_PERSON_SELF_RE = /(?<![가-힣])(?:저는|나는|제가|내가)(?=$|[^가-힣])/;
+
+function stripQuoted(s: string): string {
+  return s.replace(/['‘“「"][^'’”」"]*['’”」"]/g, '');
+}
+
+/** 점수·성적·석차·등급 언급(PAPS 체력평가·통계 탐구 문맥 제외) */
+const GRADE_RANK_MENTION_RE =
+  /(?<![가-힣])(?:모의고사\s*성적|내신\s*등급|석차|백분위|상위\s*\d+\s*%|좋은\s*점수를\s*받|우수한\s*성적을\s*거)/;
+const GRADE_RANK_EXEMPT_RE = /학생건강체력평가|PAPS|득점\s*자료|평균과\s*표준편차/;
+
+/** 근거 없는 인성 추측(사전 D4b): 인성 낱말 + 「~것으로 판단됨/보임/여겨짐」 */
+const CHARACTER_GUESS_RE =
+  /(?:애국심|리더십|인성|배려심|책임감|희생정신|공동체\s*의식)[^.?!]*?(?:뛰어날|훌륭할|우수할|높을|강할|클)\s*것으로\s*(?:판단됨|보임|여겨짐|생각됨|기대됨)/;
+
+function detectIntraDraftTermInconsistency(sentences: readonly string[], text: string): QualityRuleMatch[] {
+  const findings = findIntraDraftTermInconsistencies(text);
+  if (!findings.length) return [];
+  return findings.map((f) => {
+    const idx = sentences.findIndex((s) => f.terms.some((t) => s.includes(t)));
+    return { sentenceNo: idx >= 0 ? idx + 1 : 1, reason: f.reason };
+  });
+}
 
 // ───────── 규칙표(1줄 = 1규칙, 나쁜 예 1 + 좋은 예 3) ─────────
 
@@ -577,6 +771,207 @@ export const QUALITY_RULES: readonly QualityRule[] = [
               reason: `교과 사실 의심(${p.label}): 자동 수정하지 말고 교사가 직접 확인해야 함.`,
             });
           }
+        }
+      });
+      return out;
+    },
+  },
+  {
+    id: 'passive-outside-exposure',
+    category: '세특 근거·교실 밖 노출',
+    method: 'pattern',
+    level: 'block',
+    basis: '접수 4-41·4-13: 뉴스·영상·기사 등 교실 밖에서 수동적으로 접한 사실만 쓴 문장은 발표·보고서·분석 같은 관찰 가능한 학생 행동과 연결되지 않으면 세특 내용이 아니므로 막는다.',
+    badExample: '뉴스에서 엘니뇨로 따뜻한 겨울이 지속될 것이라는 내용을 접함.',
+    goodExamples: [
+      '기상 자료를 분석해 엘니뇨가 겨울철 강수 분포에 미치는 영향을 발표함.',
+      '뉴스 기사의 이상 고온 사례를 수업에서 배운 엘니뇨 원리와 비교해 보고서로 작성함.',
+      '코일과 자석의 상대 운동 실험에서 유도 전류의 방향 변화를 측정해 표로 정리함.',
+    ],
+    detect: (sentences, _text, ctx) => detectPassiveOutsideExposure(sentences, ctx),
+  },
+  {
+    id: 'inner-state-only',
+    category: '관찰 근거·속마음',
+    method: 'pattern',
+    level: 'warn',
+    basis: '접수 4-36·4-41: 세특은 교사가 관찰한 기록이므로, 속마음·감상 서술어 단독 사용 시 같은 문장·앞뒤에 관찰 가능한 행동이나 체크된 활동이 없으면 경고한다.',
+    badExample: '전자기 유도에 흥미를 보임.',
+    goodExamples: [
+      '수업에서 배운 중화 원리를 이해하고 모둠원에게 지시약 색 변화를 설명함.',
+      '코일 실험에서 전류 변화를 측정해 표로 정리함. 이를 바탕으로 전자기 유도 원리를 이해함.',
+      '모둠 발표에서 자료를 제시하며 생태계 평형의 의미를 인식함.',
+    ],
+    exampleContext: { activities: ['모둠 발표'] },
+    detect: (sentences, _text, ctx) => detectInnerStateOnly(sentences, ctx),
+  },
+  {
+    id: 'cliche-ending',
+    category: 'AI 티·상투 종결',
+    method: 'pattern',
+    level: 'warn',
+    basis: 'AI 티 장부: 「~한 모습을 보임」「~할 수 있게 된 모습」 같은 상투적 끝맺음을 경고한다.',
+    badExample: '수업 자료를 정리하여 적극적으로 참여하는 모습을 보임.',
+    goodExamples: [
+      '수업 자료를 표로 정리해 모둠원에게 핵심 원리를 설명함.',
+      '실험 결과를 바탕으로 오차 원인을 분석해 보고서로 작성함.',
+      '탐구 과정에서 제기된 의문을 실험 설계에 반영해 검증함.',
+    ],
+    detect: (sentences) => {
+      const out: QualityRuleMatch[] = [];
+      sentences.forEach((s, idx) => {
+        const m = CLICHE_ENDING_RE.exec(s);
+        if (m) {
+          out.push({
+            sentenceNo: idx + 1,
+            reason: `상투적 끝맺음(「${m[0].trim()}」): 구체적 행동 동사로 다듬기 권장.`,
+          });
+        }
+      });
+      return out;
+    },
+  },
+  {
+    id: 'empty-comparison',
+    category: 'AI 티·근거 없는 비교',
+    method: 'pattern',
+    level: 'warn',
+    basis: 'AI 티 장부: 「학기 초와 비교하여 훨씬 더」처럼 비교 과장 표현에 구체 변화 근거가 없으면 경고한다.',
+    badExample: '학기 초와 비교하여 훨씬 더 성장하고 발전함.',
+    goodExamples: [
+      '학기 초에 비해 실험 오차의 원인을 표와 그래프로 분석하는 정확도가 높아짐.',
+      '이전에 비해 모둠 토론에서 근거 자료를 제시하며 의견을 조율하는 횟수가 늘어남.',
+      '단원 학습을 거치며 산화와 환원의 전자 이동을 화학식으로 구분해 설명함.',
+    ],
+    detect: (sentences) => {
+      const out: QualityRuleMatch[] = [];
+      sentences.forEach((s, idx) => {
+        const m = EMPTY_COMPARISON_RE.exec(s);
+        if (m && !CONCRETE_CHANGE_EVIDENCE_RE.test(s.replace(m[0], ''))) {
+          out.push({
+            sentenceNo: idx + 1,
+            reason: `구체적 변화 근거 없는 비교 과장(「${m[0]}」)이 쓰임.`,
+          });
+        }
+      });
+      return out;
+    },
+  },
+  {
+    id: 'ending-concentration',
+    category: 'AI 티·어미 쏠림',
+    method: 'compare',
+    level: 'warn',
+    basis: 'AI 티 장부: 3문장 이상 초안에서 같은 끝맺음이 60% 이상(3회 이상) 반복되면 단조롭고 AI 티가 나므로 경고한다.',
+    badExample: '산화와 환원의 원리를 이해함. 중화 반응의 조건을 이해함. 전자기 유도의 법칙을 이해함.',
+    goodExamples: [
+      '산화와 환원의 전자 이동을 도식으로 정리함. 중화 반응의 온도 변화를 측정해 그래프로 나타냄. 전자기 유도 실험에서 전류 방향을 확인해 설명함.',
+      '생물다양성 보전 사례를 조사해 발표함. 먹이 그물 변화를 모형으로 비교하며 생태계 평형의 조건을 도출함.',
+      '지시약 색 변화를 관찰해 용액의 액성을 분류함.',
+    ],
+    detect: (sentences) => detectEndingConcentration(sentences),
+  },
+  {
+    id: 'question-echo',
+    category: 'AI 티·문항 문구 옮김',
+    method: 'compare',
+    level: 'warn',
+    basis: 'AI 티 장부: 설문 문항 제목의 핵심 어절을 그대로 옮겨 쓴 문장은 설문지 복붙 티가 나므로 경고한다.',
+    badExample: '일상생활에서 직접 찾아본 화학 반응 사례를 정리함.',
+    goodExamples: [
+      '철제 자전거가 공기와 수분에 노출되어 녹스는 현상을 산화 반응으로 설명함.',
+      '제산제가 위산을 중화하는 원리를 산과 염기의 반응식으로 정리함.',
+      '깎아 둔 사과의 갈변을 늦추는 조건을 실험으로 비교함.',
+    ],
+    exampleContext: { questionTexts: ['일상생활에서 직접 찾아본 화학 반응 사례'] },
+    detect: (sentences, _text, ctx) => detectQuestionEcho(sentences, ctx),
+  },
+  {
+    id: 'intra-draft-term-inconsistency',
+    category: '표기 통일',
+    method: 'compare',
+    level: 'warn',
+    basis: '접수 4-38: 한 학생의 한 초안 안에서 같은 용어의 이표기(산림/삼림)나 띄어쓰기(온실효과/온실 효과)가 섞이면 통일이 필요하다.',
+    badExample: '산림 벌채의 영향을 조사하고 삼림 보전 방안을 발표함. 또한 온실효과와 온실 효과의 차이를 정리함.',
+    goodExamples: [
+      '산림 벌채가 탄소 순환에 미치는 영향을 조사하고 산림 보전 방안을 발표함.',
+      '온실효과로 인한 기온 상승 자료를 분석하고 온실효과의 원리를 설명함.',
+      '지구온난화와 해수면 상승의 관계를 그래프로 정리해 발표함.',
+    ],
+    detect: (sentences, text) => detectIntraDraftTermInconsistency(sentences, text),
+  },
+  {
+    id: 'first-person-self',
+    category: '문체·1인칭',
+    method: 'dictionary',
+    level: 'block',
+    basis: '세특 피할 것 사전 C4: 교사 관찰 기록에 1인칭 주어(저는·제가·나는)가 인용 밖 본문에 들어가면 학생 자기 서술 복사 흔적이므로 막는다.',
+    badExample: '저는 산화 환원 실험에서 철의 부식 과정을 관찰하고 표로 정리함.',
+    goodExamples: [
+      '산화 환원 실험에서 철의 부식 과정을 관찰하고 표로 정리함.',
+      '성찰 일지에 ‘내가 직접 측정해 보니 규칙이 보였다’고 적고 다음 실험에 적용함.',
+      '우리 반 토의에서 실험 결과를 정리해 발표함.',
+    ],
+    detect: (sentences) => {
+      const out: QualityRuleMatch[] = [];
+      sentences.forEach((s, idx) => {
+        const m = FIRST_PERSON_SELF_RE.exec(stripQuoted(s));
+        if (m) {
+          out.push({
+            sentenceNo: idx + 1,
+            reason: `본문에 1인칭 주어(「${m[0]}」)가 남아 있어 교사 관찰 문체로 고쳐야 함.`,
+          });
+        }
+      });
+      return out;
+    },
+  },
+  {
+    id: 'character-guess',
+    category: '부풀림·인성 추측',
+    method: 'dictionary',
+    level: 'warn',
+    basis: '세특 피할 것 사전 D4(R-D4b): 관찰 행동 없이 인성 낱말을 「~것으로 판단됨」으로 추측하면 부풀림이므로 경고한다(같은 문장에 관찰 행동이 있으면 허용).',
+    badExample: '체육대회 준비 과정을 지켜본 바 배려심이 뛰어날 것으로 판단됨.',
+    goodExamples: [
+      '모둠장으로 역할을 나누고 어려워하는 모둠원의 대본 연습을 도와 발표를 완수하게 함.',
+      '자료를 해석해 결론을 도출하는 강점이 있어 실험 설계를 보완하면 탐구 능력이 더 높아질 것으로 기대함.',
+      '모둠원의 의견을 정리해 발표 자료를 작성하고 역할을 조율해 책임감이 높을 것으로 보임.',
+    ],
+    detect: (sentences, _text, ctx) => {
+      const acts = (ctx?.activities ?? []).map((a) => a.trim()).filter(Boolean);
+      const out: QualityRuleMatch[] = [];
+      sentences.forEach((s, idx) => {
+        const m = CHARACTER_GUESS_RE.exec(s);
+        if (m && !hasObservableAction(s, acts)) {
+          out.push({ sentenceNo: idx + 1, reason: `관찰 행동 없이 인성을 추측함(「${m[0]}」).` });
+        }
+      });
+      return out;
+    },
+  },
+  {
+    id: 'grade-rank-mention',
+    category: '성적·석차 언급',
+    method: 'dictionary',
+    level: 'warn',
+    basis: '세특 피할 것 사전 D5: 성취도·점수·석차 대신 수행의 특징을 서술하도록 경고한다(체력평가·통계 탐구 제외).',
+    badExample: '발표 평가에서 좋은 점수를 받으며 우수한 성적을 거둠.',
+    goodExamples: [
+      '반복 연습으로 자료 해석 근거를 또렷하게 제시하며 모둠 발표를 완수함.',
+      '학생건강체력평가에서 1등급을 받기 위해 심폐지구력 훈련 계획을 세워 실천함.',
+      '모둠별 득점 자료의 평균과 표준편차를 계산해 분포 차이를 설명함.',
+    ],
+    detect: (sentences) => {
+      const out: QualityRuleMatch[] = [];
+      sentences.forEach((s, idx) => {
+        if (GRADE_RANK_EXEMPT_RE.test(s)) return;
+        const m = GRADE_RANK_MENTION_RE.exec(s);
+        if (m) {
+          out.push({
+            sentenceNo: idx + 1,
+            reason: `점수·성적·석차 표현(「${m[0]}」) 대신 구체적 수행 특징으로 서술하기 권장.`,
+          });
         }
       });
       return out;

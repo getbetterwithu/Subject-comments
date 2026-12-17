@@ -113,8 +113,8 @@ describe('검토 화면', () => {
     expect(work().students['0']!.seen).toBeUndefined();
     expect(work().selected).toBe(0);
     // 다음 단계: 내보내기
-    expect($('[data-act="go-export"]')?.textContent).toContain('다음 단계: 내보내기');
-    $('[data-act="go-export"]')!.click();
+    expect($('.task-nav [data-nav="next"]')?.textContent).toContain('다음 단계: 내보내기');
+    $('.task-nav [data-nav="next"]')!.click();
     expect(state().screen).toBe('export');
   });
   it('걸러 보면 해당 없는 학생은 흐려지고 이전·다음 학생은 걸러 본 학생 안에서 움직임', () => {

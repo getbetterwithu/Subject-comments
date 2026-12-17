@@ -55,13 +55,14 @@ describe('이전 단계 버튼(모든 화면 같은 이름·모양)', () => {
     ['tone', '이전 단계: 역량 월드컵', 'cup'],
     ['work', '이전 단계: 표현 월드컵', 'expr'],
     ['export', '이전 단계: 작업 표', 'work'],
-  ] as const)('%s 화면 아래 줄 왼쪽에 「%s」', async (screen, label, to) => {
+  ] as const)('%s 화면 머리 줄에 「%s」', async (screen, label, to) => {
     update((w) => void (w.cup = { candidates: [{ name: '가', core: '지식정보처리', example: '' }], play: null, order: [0] }));
     show(screen);
     await flush();
-    const b = $('#screen .step-prev')!;
+    // 단계 이동은 머리 줄(지금 할 일) 오른쪽에 있고, 화면 아래 고정 줄은 없음
+    const b = $('.task-nav [data-nav="prev"]')!;
     expect(b.textContent).toBe(label);
-    expect(b.closest('.actionbar')).not.toBeNull();
+    expect($('#screen .actionbar.actfoot')).toBeNull();
     b.click();
     expect(state().screen).toBe(to);
   });
@@ -161,7 +162,7 @@ describe('가짜 AI 표현 문장(데모)', () => {
 describe('2차: 잠긴 단계로 가는 버튼(이름은 그대로, 꺼지고 옆에 까닭)', () => {
   it('역량 순서가 없으면 작업 표의 「이전 단계: 표현 월드컵」은 꺼지고 까닭이 보임', () => {
     show('work');
-    const b = $('#screen .step-prev') as HTMLButtonElement;
+    const b = $('.task-nav [data-nav="prev"]') as HTMLButtonElement;
     expect(b.textContent).toBe('이전 단계: 표현 월드컵');
     expect(b.disabled).toBe(true);
     expect(b.nextElementSibling?.textContent).toBe('역량 월드컵에서 순서를 먼저 확정해 주세요');
@@ -171,11 +172,14 @@ describe('2차: 잠긴 단계로 가는 버튼(이름은 그대로, 꺼지고 �
   it('역량 순서가 없으면 말투의 「건너뛰기」·「다음 단계: 표현 월드컵」이 꺼지고 눌러도 움직이지 않음', () => {
     show('tone');
     const skip = $('[data-act="skip"]') as HTMLButtonElement;
-    const go = $('[data-act="go"]') as HTMLButtonElement;
+    const go = $('.task-nav [data-nav="next"]') as HTMLButtonElement;
     expect(skip.disabled).toBe(true);
     expect(go.disabled).toBe(true);
     expect(go.textContent).toBe('다음 단계: 표현 월드컵');
-    expect($('#screen .nav-why')?.textContent).toBe('역량 월드컵에서 순서를 먼저 확정해 주세요');
+    expect(go.nextElementSibling?.textContent).toBe('역량 월드컵에서 순서를 먼저 확정해 주세요');
+    // 같은 까닭은 한 화면에 한 번만: 다음 단계 단추 아래에만 보이고 본문·막대 아래에는 없음
+    expect($$('.nav-why, .lock-note').filter((x) => x.textContent?.includes('역량 월드컵'))).toHaveLength(1);
+    expect($('.tone-paste-help')?.textContent).toContain('칸마다 예전 세특 하나로');
     skip.click();
     expect(state().screen).toBe('tone');
     expect(state().works.subj.tone.skipped).toBeUndefined();
@@ -185,15 +189,16 @@ describe('2차: 잠긴 단계로 가는 버튼(이름은 그대로, 꺼지고 �
     show('expr');
     await flush();
     expect(state().screen).toBe('expr');
-    expect($('#screen .step-prev')?.textContent).toBe('이전 단계: 말투');
+    expect($('.task-nav [data-nav="prev"]')?.textContent).toBe('이전 단계: 말투');
   });
   it('완료 표시와 잠금이 같은 기준: 후보와 맞지 않는 순서는 완료도 아니고 표현 월드컵도 잠김', () => {
     // 후보에 번호가 있는데 대진 기록이 없으면 순서를 믿지 않음(validOrder)
     update((w) => void (w.cup = { candidates: [{ id: 1, name: '가', core: '지식정보처리', example: '' }], play: null, order: [0] }));
     show('tone');
     expect($('#steps [data-go="cup"]')!.classList.contains('done')).toBe(false);
-    expect($('.lock-note')?.textContent).toBe('표현 월드컵은 역량 월드컵 순서를 확정하면 열립니다');
-  });
+    // 말투 화면은 다음 단계 단추가 잠김 까닭을 보이므로 막대 아래 줄은 생략(한 화면에 한 번만)
+    expect($('.lock-note')).toBeNull();
+    expect($('.task-nav [data-nav="next"]')?.nextElementSibling?.textContent).toBe('역량 월드컵에서 순서를 먼저 확정해 주세요');  });
 });
 
 describe('2차: 확정 뒤 안내는 8초 뒤·단계 이동·탭 전환 때 사라짐', () => {

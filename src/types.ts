@@ -5,6 +5,7 @@
 import type { SheetTable, DetectedSurvey } from './survey/types';
 import type { PolishChange, PolishFactSuspect } from './ai/tasks/polish';
 import type { QualityIssue } from './rules/qualityRules';
+import type { TypoFix } from './rules/typo';
 
 export type Tab = 'subj' | 'club';
 
@@ -96,13 +97,17 @@ export interface ReviewIssue {
   message: string;
   /** 기재요령 조항(2단계) */
   basis?: string;
+  /** 지적 상태(교정 뒤 반영됐는지). 없으면 open으로 봄 */
+  status?: 'open' | 'applied' | 'dismissed';
+  /** 인용을 지금 초안에서 찾았는지. false면 인용구를 따로 보임 */
+  quoteFound?: boolean;
 }
 export interface StudentWork {
   draft: string;
   status: StudentStatus;
   /** 근거가 있는 역량(역량 순서로 정렬됨) */
   comps: CompEvidence[];
-  /** 초안에 쓴 역량 이름 1~2개 */
+  /** 초안에 쓴 역량 이름(역량 순서대로) */
   picked: string[];
   /** 2·3단계 검수 결과. 아직 안 했으면 null */
   review: ReviewIssue[] | null;
@@ -122,6 +127,8 @@ export interface StudentWork {
   draftWarnings?: string[];
   /** 교정 단계 기록(원문·교정본·바뀐 곳·남은 위반). 예전 작업 파일에는 없음 */
   polishMeta?: PolishMeta;
+  /** 응답 오타를 고친 기록(초안에 쓰기 전). 예전 작업 파일에는 없음 */
+  typoFixes?: TypoFix[];
   /** 이 학생이 참여한 수업 활동(Work.activities 가운데 체크한 것, 글자 그대로). 예전 작업 파일에는 없음 */
   activityChecks?: string[];
 }
@@ -185,6 +192,8 @@ export interface Settings {
   geminiLight: string;
   /** AI 전송 시 학번·이름 제외 기본값 */
   maskDefault: boolean;
+  /** 구글 드라이브 연결용 OAuth 클라이언트 ID(비밀값 아님, 이 브라우저에만). 비면 배포 기본값 */
+  driveClientId?: string;
   /** 금지어용 학교명 */
   schoolNames: string[];
   /** 금지어용 학교 축제명 */

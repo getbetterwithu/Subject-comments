@@ -1,5 +1,7 @@
 // 1. 키워드 전수조사: 전체 응답에서 근거 있는 역량 후보 + 응답 속 예 + 6대 핵심역량 분류.
 
+import { wordSimilarity } from '../../rules/overlap';
+import { checkQuality } from '../../rules/qualityRules';
 import {
   CORE_COMPETENCIES, type Question, type StudentResponses, type TaskDef, type WritingMode,
   int, modeFocus, modeName, normalize, obj, renderQuestions, renderStudents, str,
@@ -81,14 +83,48 @@ ${modeName(input.mode, input.subjectName)}를 쓰기 위해, 아래 설문의 �
   },
 };
 
+export const KEYWORD_NAME_MAX_CHARS = 20;
+
 const actionKey = (text: string): string => text.normalize('NFC').replace(/[\s\p{P}]/gu, '').replace(/(?:하였다|한다|하다|함)$/, '');
+
+/** 4-4 중복 검사용 핵심 역량 이름(「자료 해석」「자료 해석력」「자료 해석 능력」을 같은 뿌리로 봄). */
+export function keywordNameCore(name: string): string {
+  const compact = normalize(name).normalize('NFC').replace(/[\s\p{P}]/gu, '');
+  const stripped = compact.replace(/(?:역량|능력|태도|자세|힘|력|성)$/, '');
+  return stripped.length >= 3 ? stripped : compact;
+}
 
 function candidateProblems(c: KeywordCandidate, input: KeywordsInput, accepted: KeywordCandidate[], count: number): string[] {
   const problems: string[] = [];
   if (!Number.isSafeInteger(c.id) || c.id < 1 || c.id > count || accepted.some((a) => a.id === c.id)) problems.push('중복 또는 미등록 후보 번호');
-  if (!c.name.trim() || accepted.some((a) => normalize(a.name) === normalize(c.name))) problems.push('역량 이름 중복');
+  const trimmedName = c.name.trim();
+  if (!trimmedName || accepted.some((a) => normalize(a.name) === normalize(trimmedName))) problems.push('역량 이름 중복');
+  else if (accepted.some((a) => keywordNameCore(a.name) === keywordNameCore(trimmedName))) {
+    problems.push('유사한 역량 이름 중복(4-4)');
+  }
+  if ([...trimmedName].length > KEYWORD_NAME_MAX_CHARS) {
+    problems.push(`역량 이름 길이 초과(${[...trimmedName].length}자 > ${KEYWORD_NAME_MAX_CHARS}자)`);
+  }
+  if (/[.!?。！？]|(?:하고|하며|하여|해서)\s/.test(trimmedName)) {
+    problems.push('역량 이름에 문장형·연결 표현을 쓰지 말 것');
+  }
+  for (const q of checkQuality(trimmedName)) {
+    if (q.level === 'block') problems.push(`역량 이름 품질 위반(${q.id}): ${q.reason}`);
+  }
+  for (const q of checkQuality(c.description)) {
+    if (q.level === 'block') problems.push(`역량 설명 품질 위반(${q.id}): ${q.reason}`);
+  }
   if (!c.action.trim() || !c.criterion.trim()) problems.push('대표 행동 또는 판단 기준 없음');
-  if (accepted.some((a) => actionKey(a.action) === actionKey(c.action) && actionKey(a.criterion) === actionKey(c.criterion))) problems.push('소재만 다른 같은 행동과 기준');
+  if (
+    accepted.some((a) => {
+      if (actionKey(a.action) === actionKey(c.action) && actionKey(a.criterion) === actionKey(c.criterion)) return true;
+      const lhs = `${a.action} ${a.criterion}`.trim();
+      const rhs = `${c.action} ${c.criterion}`.trim();
+      return lhs.split(/\s+/).length >= 3 && rhs.split(/\s+/).length >= 3 && wordSimilarity(lhs, rhs) >= 0.78;
+    })
+  ) {
+    problems.push('소재만 다른 같은 행동과 기준');
+  }
   if (!c.examples.length) problems.push('근거 예시 없음');
   for (const ex of c.examples) {
     const answer = input.students.find((s) => s.label === ex.student)?.answers.find((a) => a.no === ex.questionNo)?.text;

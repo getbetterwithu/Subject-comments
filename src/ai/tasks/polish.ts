@@ -31,6 +31,8 @@ export interface PolishInput {
   reviewIssues: PolishReviewNote[];
   /** 말투 참고용 샘플 문장(있을 때만) */
   styleSamples?: string[];
+  /** 체크된 교실 활동 목록(있을 때만) */
+  classActivities?: string[];
   /** 사용자 추가 금지어(학교명·축제명 등) */
   customBanned?: CustomBanned[];
 }
@@ -147,7 +149,7 @@ export const polishTask: TaskDef<PolishInput, PolishOutput> = {
       if (iss.kind === 'bytes') continue;
       problems.push(`코드 검사 위반(${iss.kind}): 「${iss.text}」`);
     }
-    const qIssues = checkQuality(text).filter((q) => q.level === 'block');
+    const qIssues = checkQuality(text, { activities: input.classActivities }).filter((q) => q.level === 'block');
     for (const q of qIssues) {
       problems.push(`문장 품질 위반(${q.id}, ${q.sentenceNo}번 문장): ${q.reason}`);
     }

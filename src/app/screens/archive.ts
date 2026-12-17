@@ -1,10 +1,10 @@
 import type { ScreenId, Tab, Work } from '../../types';
-import { driveAvailable } from '../../drive';
+import { driveBlockReason } from '../../drive';
 import { continueFromDrive, saveToDrive } from '../driveFlow';
 import { STEPS, show } from '../router';
 import { settings } from '../settings';
 import { exportJson, hasDrafts, importJson, state, tab, work } from '../store';
-import { download, flash, html, on, pickFile, pressTwice } from '../ui';
+import { download, flash, html, on, pickFile, pressTwice, raw } from '../ui';
 
 const lastSteps = new WeakMap<Work, ScreenId>();
 
@@ -44,10 +44,19 @@ export const art = (done: boolean) => html`<svg class="sc-art" viewBox="0 0 160 
 
 export const fileSave = () => html`<button type="button" class="btn" data-act="save">파일로 저장</button>`;
 export const fileLoad = () => html`<button type="button" class="btn" data-act="load">작업 불러오기</button>`;
-export const driveSave = () => driveAvailable() ? html`<button type="button" class="btn" data-act="drive">드라이브에 저장</button>` : '';
-export const driveLoad = () => driveAvailable() ? html`<div class="sc-drive">
-  <input class="input" type="url" aria-label="드라이브 스프레드시트 주소" placeholder="스프레드시트 주소" autocomplete="off">
-  <button type="button" class="btn" data-act="driveLoad">드라이브에서 불러오기</button></div>` : '';
+/** 드라이브 단추를 못 쓸 때 까닭 한 줄과 설정으로 가는 링크(숨기지 않음) */
+const driveWhy = (why: string | null) =>
+  why ? html`<p class="drive-why" role="note">${why} <button type="button" class="linkbtn" data-go="settings">설정 열기</button></p>` : '';
+export const driveSave = () => {
+  const why = driveBlockReason();
+  return html`<span class="drive-act"><button type="button" class="btn" data-act="drive" ${why ? raw('disabled') : ''}>드라이브(스프레드시트)에 저장</button>${driveWhy(why)}</span>`;
+};
+export const driveLoad = () => {
+  const why = driveBlockReason();
+  return html`<div class="sc-drive">
+  <input class="input" type="url" aria-label="드라이브 스프레드시트 주소" placeholder="스프레드시트 주소" autocomplete="off" ${why ? raw('disabled') : ''}>
+  <button type="button" class="btn" data-act="driveLoad" ${why ? raw('disabled') : ''}>드라이브에서 불러오기</button></div>${driveWhy(why)}`;
+};
 export const message = () => html`<p class="sc-message" role="status"></p>`;
 
 export function bindArchive(root: HTMLElement, close = () => {}): void {

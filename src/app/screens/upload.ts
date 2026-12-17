@@ -1,6 +1,6 @@
 /** 설문 올리기 화면 (Opus A 담당). 규칙은 docs/UI.md */
 import type { SurveySlice, Tab } from '../../types';
-import { registerScreen, refresh, show, nextStep } from '../router';
+import { registerScreen, refresh, show, nextStep, setStepNext, refreshNav, type StepNext } from '../router';
 import { html, on, raw, pickFile, flash, isBusy, setBusy, pressTwice, download, ICON, type Safe } from '../ui';
 import { state, update, work, tab, hasDrafts, exportJson, clearAll } from '../store';
 import { setActivities } from '../workLogic';
@@ -51,6 +51,8 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
       // 새 설문이면 그 뒤 단계 결과는 맞지 않으므로 비움.
       // 작업 객체를 새로 만들어, 옛 설문으로 돌던 초안 만들기가 끝나도 새 설문 학생에 끼어들지 않게 함
       s.works[t] = { ...s.works[t], survey: slice, cup: null, expr: null, students: {}, selected: null };
+      // 수업 활동 목록이 비어 있으면 기본 활동을 미리 채움(✕로 지우거나 직접 추가). 이미 있는 목록은 그대로
+      if (!s.works[t].activities?.length) s.works[t].activities = [...ACTIVITY_PRESETS];
     });
     upError[t] = '';
   } catch {
@@ -61,15 +63,119 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
   }
 }
 
+/** 수업 활동 기본 목록(소유자 지정). 학생별로 체크한 활동만 초안에 쓰임 */
+export const ACTIVITY_PRESETS: readonly string[] = ['발표', '보고서 제출', '구술 수행평가', '인터뷰', '동료평가', '친구에게 설명하기', '교사에게 설명하기', '문제 만들기'];
+
 const upError: Record<Tab, string> = { subj: '', club: '' };
+/** 끌어다 놓기 안내(여러 파일 중 첫 번째만 썼음 등) */
+const upNote: Record<Tab, string> = { subj: '', club: '' };
+/** 초안이 있는데 다른 파일을 놓았을 때: 「초안 지우고 다른 파일」로 확인받기 전까지 기다리는 파일 */
+const pendingDrop: Record<Tab, File | null> = { subj: null, club: null };
+
+export const BAD_FILE_MESSAGE = '.xlsx · .xls · .csv 파일만 올릴 수 있습니다';
+
+/** 메시지 줄(오류·안내·놓은 파일 확인) */
+function dropMessages(t: Tab): Safe {
+  const p = pendingDrop[t];
+  return html`${upError[t] ? html`<p class="err" role="alert">${upError[t]}</p>` : ''}${
+    upNote[t] ? html`<p class="up-note" role="status">${upNote[t]}</p>` : ''
+  }${p
+    ? html`<div class="up-confirm" role="alert"><span>「${p.name}」로 바꾸면 지금 초안·월드컵 결과가 지워집니다.</span><span class="grow"></span><button type="button" class="btn" data-act="dropCancel">취소</button><button type="button" class="btn danger" data-act="dropConfirm">초안 지우고 다른 파일</button></div>`
+    : ''}`;
+}
+
+/**
+ * 놓은 파일 처리(과목·동아리 탭 같음). 형식이 아니면 안내, 여러 개면 첫 번째만 쓰고 알림,
+ * 초안이 있으면 「다른 파일 올리기」와 같이 확인을 거침(바로 바꾸지 않음)
+ */
+export function dropFiles(files: ArrayLike<File> | null | undefined, t: Tab): void {
+  const list = files ? Array.from(files) : [];
+  if (!list.length) return;
+  const f = list[0]!;
+  upError[t] = '';
+  upNote[t] = list.length > 1 ? `파일 ${list.length}개 가운데 첫 번째(${f.name})만 올립니다` : '';
+  if (!OK_FILE.test(f.name)) {
+    upNote[t] = '';
+    upError[t] = `${BAD_FILE_MESSAGE} (놓은 파일: ${f.name})`;
+    pendingDrop[t] = null;
+    if (state().tab === t && state().screen === 'upload') refresh();
+    return;
+  }
+  if (hasDrafts(t)) {
+    pendingDrop[t] = f;
+    if (state().tab === t && state().screen === 'upload') refresh();
+    return;
+  }
+  pendingDrop[t] = null;
+  void takeFile(f, t);
+}
+
+/* ───── 앱 어디서든 파일을 놓아도 페이지가 바뀌지 않게, 설문 올리기 화면은 전체가 놓는 자리 ───── */
+let dragDepth = 0;
+const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer && Array.from(e.dataTransfer.types ?? []).includes('Files');
+
+function overlay(show: boolean): void {
+  let el = document.getElementById('dropOverlay');
+  if (!show) {
+    el?.remove();
+    document.body.classList.remove('file-dragging');
+    return;
+  }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'dropOverlay';
+    el.className = 'drop-overlay';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML = html`<div class="drop-overlay-box"><div class="drop-title">여기에 놓으면 설문을 올립니다</div><div class="drop-sub">.xlsx · .xls · .csv</div></div>`.s;
+    document.body.append(el);
+  }
+  document.body.classList.add('file-dragging');
+}
+
+let dropInstalled = false;
+/** 문서 전체의 끌어다 놓기 처리(한 번만 걸림) */
+export function installFileDrop(): void {
+  if (dropInstalled || typeof document === 'undefined') return;
+  dropInstalled = true;
+  const onUpload = (): boolean => state().screen === 'upload';
+  document.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    if (onUpload()) overlay(true);
+  });
+  document.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    // 기본 동작(브라우저가 파일을 열어 앱을 벗어남)을 늘 막음
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = onUpload() ? 'copy' : 'none';
+  });
+  document.addEventListener('dragleave', (e) => {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) overlay(false);
+  });
+  document.addEventListener('dragend', () => {
+    dragDepth = 0;
+    overlay(false);
+  });
+  document.addEventListener('drop', (e) => {
+    if (!e.dataTransfer || !(e.dataTransfer.files?.length || hasFiles(e))) return;
+    e.preventDefault();
+    dragDepth = 0;
+    overlay(false);
+    if (onUpload()) dropFiles(e.dataTransfer.files, tab());
+  });
+}
+installFileDrop();
 
 function emptyView(t: Tab): Safe {
   return html`<button type="button" class="drop drop-empty" data-act="pick">
       <div class="drop-title">설문 결과 파일 선택</div>
-      <div class="drop-sub">.xlsx · .csv</div>
+      <div class="drop-sub">.xlsx · .xls · .csv · 파일을 화면 어디에나 끌어다 놓아도 됩니다</div>
     </button>
-    ${upError[t] ? html`<p class="err">${upError[t]}</p>` : ''}
-    <div class="actionbar actfoot"><span class="grow"></span><button type="button" class="btn primary" disabled>다음 단계: 역량 월드컵${raw(ICON.right)}</button></div>`;
+    ${dropMessages(t)}`;
 }
 
 function limitChip(sv: SurveySlice, t: Tab): Safe {
@@ -159,6 +265,17 @@ function activityCard(acts: string[]): Safe {
   </div>`;
 }
 
+/** 머리 줄 「다음 단계: 역량 월드컵」의 켜짐·까닭·설명 */
+function uploadNext(t: Tab): StepNext {
+  const sv = work().survey;
+  const name = t === 'club' ? '동아리명' : '과목명';
+  if (isBusy(`upload:${t}`)) return { why: '설문을 읽고 있습니다' };
+  if (!sv) return { why: '설문 파일을 올려 주세요' };
+  if (!sv.useQuestions.length) return { why: '사용할 문항을 하나 이상 선택해 주세요' };
+  if (!sv.title.trim()) return { why: `${name}을 입력해 주세요` };
+  return { note: `선택한 문항 ${sv.useQuestions.length}개에서 AI가 역량 후보를 찾습니다` };
+}
+
 /** 탭별 학생 수(지우기 대상 표기) */
 const countOf = (t: Tab): number => state().works[t].survey?.detected.students.length ?? 0;
 
@@ -171,11 +288,11 @@ function loadedView(sv: SurveySlice, t: Tab, mask: boolean, acts: string[]): Saf
     ? html`<div class="grid2 cupl dup-layout">${roleTable(sv, t)}${dupPanel(sv)}</div>`
     : roleTable(sv, t);
   const name = t === 'club' ? '동아리명' : '과목명';
-  return html`<div class="up2">
+  return html`${dropMessages(t)}<div class="up2">
       <div class="up-card">
         <div class="drop" style="margin-bottom:16px">
           <div style="flex:1;min-width:200px">
-            <div class="drop-title" style="word-break:break-all">${sv.fileName}</div>
+            <div class="drop-title file-name">${sv.fileName}</div>
             <div class="drop-meta">응답 ${d.students.length}명 · 문항 ${d.columns.filter((c) => c.no !== undefined).length}개 · ${idText}</div>
           </div>
           <button type="button" class="btn" data-act="other">다른 파일 올리기</button>
@@ -210,11 +327,6 @@ function loadedView(sv: SurveySlice, t: Tab, mask: boolean, acts: string[]): Saf
           <p class="err up-clear-err" role="alert"></p>
         </div>
       </aside>
-    </div>
-    <div class="actionbar actfoot">
-      <span class="grow"></span>
-      <span class="exp">${used ? `선택한 문항 ${used}개에서 AI가 역량 후보를 찾습니다` : '사용할 문항을 하나 이상 선택해 주세요'}</span>
-      <button type="button" class="btn primary" data-act="next" ${used ? '' : raw('disabled')}>다음 단계: 역량 월드컵${raw(ICON.right)}</button>
     </div>`;
 }
 
@@ -231,6 +343,7 @@ registerScreen({
         ? loadedView(w.survey, t, w.mask, w.activities ?? [])
         : emptyView(t);
     root.innerHTML = html`<h2 class="h2">설문 올리기</h2>${body}`.s;
+    setStepNext(uploadNext(t));
 
     const addActivity = (): void => {
       const input = root.querySelector('#actIn') as HTMLInputElement | null;
@@ -260,7 +373,18 @@ registerScreen({
 
     on(root, 'click', '[data-act]', (el) => {
       const act = el.dataset.act;
-      if (act === 'pick') void choose();
+      if (act === 'pick') {
+        upNote[t] = '';
+        void choose();
+      } else if (act === 'dropConfirm') {
+        const f = pendingDrop[t];
+        pendingDrop[t] = null;
+        if (f) void takeFile(f, t);
+      } else if (act === 'dropCancel') {
+        pendingDrop[t] = null;
+        upNote[t] = '';
+        refresh();
+      }
       else if (act === 'actAdd') addActivity();
       else if (act === 'clearAll') {
         // 되돌릴 수 없으므로 한 번 더 눌러야 지움
@@ -294,15 +418,6 @@ registerScreen({
       } else if (act === 'common') {
         update((x) => void (x.survey && (x.survey.common = !x.survey.common)));
         refresh();
-      } else if (act === 'next') {
-        const sv = work().survey;
-        if (!sv || !sv.useQuestions.length) return;
-        if (!sv.title.trim()) {
-          flash(el, t === 'club' ? '동아리명 필요' : '과목명 필요');
-          (root.querySelector('[data-act=title]') as HTMLInputElement | null)?.focus();
-          return;
-        }
-        show(nextStep('upload') ?? 'cup');
       }
     });
 
@@ -346,6 +461,8 @@ registerScreen({
     on(root, 'input', '[data-act=title]', (el) => {
       const v = (el as HTMLInputElement).value;
       update((x) => void (x.survey && (x.survey.title = v)));
+      // 머리 줄의 「다음 단계」 켜짐·까닭만 고침(입력칸은 다시 그리지 않음)
+      refreshNav(uploadNext(t));
     });
 
     on(root, 'input', '[data-act=first]', (el) => {
@@ -360,14 +477,6 @@ registerScreen({
       if (chip) chip.innerHTML = limitChip(sv, t).s;
     });
 
-    // 끌어다 놓기
-    const drop = root.querySelector('.drop-empty');
-    drop?.addEventListener('dragover', (e) => e.preventDefault());
-    drop?.addEventListener('drop', (e) => {
-      const ev = e as DragEvent;
-      ev.preventDefault();
-      const f = ev.dataTransfer?.files?.[0];
-      if (f && OK_FILE.test(f.name)) void takeFile(f, t);
-    });
+    // 끌어다 놓기: 문서 전체에 걸려 있음(installFileDrop). 이 화면에서 놓으면 dropFiles
   },
 });

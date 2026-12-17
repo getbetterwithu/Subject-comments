@@ -1,5 +1,6 @@
-// 5. 학생 초안: 근거 있는 역량 찾기 → 역량 순서로 1~2개 → 샘플 말투·분량에 맞춘 초안, 문장별 근거 문항과 근거 인용.
+// 5. 학생 초안: 근거 있는 역량 전부 찾기 → 역량 순서대로 분량이 허용하는 만큼 앞에서부터 → 샘플 말투·분량에 맞춘 초안, 문장별 근거 문항과 근거 인용.
 
+import { niceBytes } from '../../rules/check';
 import { evidenceFindings } from '../../rules/evidence';
 import { checkQuality, splitSentences as qualitySplit } from '../../rules/qualityRules';
 import { compareTone, measureTone, renderToneProfile, splitSentences as toneSplit } from '../../rules/toneMatch';
@@ -73,7 +74,8 @@ export interface DraftOutput {
 export const draftSchema = obj({
   status: { type: 'string', enum: ['ok', 'insufficient'] },
   evidencedCompetencies: { type: 'array', items: obj({ name: str, reason: str, questionNos: { ...intArr, minItems: 1 } }) },
-  selected: { ...strArr, maxItems: 2 },
+  // 4-39: 개수 고정 상한 없음(근거 있는 역량을 월드컵 순서대로 분량이 허용하는 만큼 앞에서부터 채움)
+  selected: strArr,
   // evidence는 선택 항목으로 둠: 예전에 저장한 초안(evidence 없음)도 같은 모양으로 읽기 위함. 새 초안에서 비면 softCheck가 다시 쓰게 함.
   sentences: { type: 'array', items: obj({ text: str, questionNos: { ...intArr, minItems: 1 }, evidence: str }, ['text', 'questionNos']) },
   insufficientReason: str,
@@ -155,16 +157,51 @@ export function rankProblems(out: DraftOutput, input: DraftInput): string[] {
     .filter((c) => rank.has(c))
     .sort((a, b) => rank.get(a)! - rank.get(b)!);
   if (!evidenced.length && !out.selected.length) return [];
-  const problems: string[] = [];
   const selected = out.selected.map(compName);
-  for (const c of selected) if (!evidenced.includes(c)) problems.push(`selected의 ${c}는 근거 있는 역량(evidencedCompetencies) 목록에 없음`);
-  if (problems.length) return problems;
-  if (!out.selected.length) return ['selected가 비어 있음: 근거 있는 역량 중 순위가 앞선 1~2개를 골라야 함'];
+  // 근거 밖 역량은 selectedOutsideEvidence(하드 검사)가 맡음: 여기서는 순서만 봄
+  if (selected.some((c) => !evidenced.includes(c))) return [];
+  if (!out.selected.length) return ['selected가 비어 있음: 근거 있는 역량을 순위가 앞선 것부터 순서대로 골라야 함'];
   const top = evidenced.slice(0, out.selected.length);
   if (selected.some((c, i) => c !== top[i])) {
-    return [`selected가 순위순이 아님: 근거 있는 역량 중 순위가 앞선 ${top.length}개는 ${top.join(', ')}인데 ${out.selected.join(', ')}를 골랐음`];
+    // 앞순위를 건너뜀: 분량이 한도에 닿아 정당할 수 있어 경고로만 두되, 분량 여유가 있으면 그렇다고 적음
+    const bytes = niceBytes(draftText(out));
+    const full = bytes >= input.maxBytes * 0.85 || bytes >= input.targetBytes * 0.9;
+    return [
+      `selected가 순위순이 아님: 근거 있는 역량 중 순위가 앞선 ${top.length}개는 ${top.join(', ')}인데 ${out.selected.join(', ')}를 골랐음 — ${
+        full ? `분량 한도(${bytes}/${input.maxBytes}바이트) 때문이면 허용` : `분량 여유(${bytes}/${input.targetBytes}바이트)가 있어 앞순위를 건너뛸 까닭이 없음`
+      }`,
+    ];
   }
   return [];
+}
+
+/** 근거 밖 역량을 selected에 넣음(응답에 근거 없는 역량을 쓰는 허위 기재 위험): 하드 검사(다시 쓰게 함) */
+export function selectedOutsideEvidence(out: DraftOutput): string[] {
+  if (out.status !== 'ok') return [];
+  const evidenced = new Set(out.evidencedCompetencies.map((c) => compName(c.name)));
+  return out.selected.map(compName).filter((c) => !evidenced.has(c)).map((c) => `selected의 ${c}는 근거 있는 역량(evidencedCompetencies) 목록에 없음 — 응답에 근거가 없는 역량은 쓰지 말 것`);
+}
+
+/**
+ * 4-39: 근거 있는 역량보다 selected가 적을 때 분량 부족 축소인지 여유 누락인지 경고로 남김.
+ * 뒤쪽 역량을 줄이는 기준: 분량 한도(목표 90% 또는 최대 85% 이상)에 닿으면 뒤순위 역량부터 생략하고 경고로 알림.
+ */
+export function capacityCompetencyNote(out: DraftOutput, input: DraftInput): string | null {
+  if (out.status !== 'ok') return null;
+  const rank = new Map(input.competencyOrder.map((c, i) => [compName(c), i] as const));
+  const evidenced = [...new Set(out.evidencedCompetencies.map((c) => compName(c.name)))]
+    .filter((c) => rank.has(c))
+    .sort((a, b) => rank.get(a)! - rank.get(b)!);
+  if (!evidenced.length || out.selected.length >= evidenced.length) return null;
+  const selected = out.selected.map(compName);
+  const top = evidenced.slice(0, selected.length);
+  if (selected.some((c, i) => c !== top[i])) return null;
+  const omitted = evidenced.slice(selected.length);
+  const bytes = niceBytes(draftText(out));
+  if (bytes >= input.maxBytes * 0.85 || bytes >= input.targetBytes * 0.9) {
+    return `분량 한도(${bytes}/${input.maxBytes}바이트)로 뒤순위 역량(${omitted.join(', ')})을 줄임`;
+  }
+  return `분량 여유(${bytes}/${input.targetBytes}바이트)가 있으나 뒤순위 역량(${omitted.join(', ')})이 빠짐`;
 }
 
 /**
@@ -217,11 +254,17 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   note.push(...st.note);
   // 공통 문장 품질 규칙(qualityRules): block은 다시 쓰기 사유, warn은 기록만
   const qOwners = pieceOwners(out.sentences, qualitySplit);
-  for (const q of checkQuality(draftText(out), { samples: cleanList(input.sampleSentences), activities: cleanList(input.classActivities) })) {
+  for (const q of checkQuality(draftText(out), {
+    samples: cleanList(input.sampleSentences),
+    activities: cleanList(input.classActivities),
+    questionTexts: input.questions.map((x) => x.text),
+  })) {
     (q.level === 'block' ? fix : note).push(remapSentenceNo(`문장 ${q.sentenceNo} [${q.id}]: ${q.reason}`, qOwners, out.sentences));
   }
-  // 순위: 경고(받되 기록)
+  // 순위 및 분량에 따른 뒤순위 역량 축소: 경고(받되 기록)
   note.push(...rankProblems(out, input));
+  const capNote = capacityCompetencyNote(out, input);
+  if (capNote) note.push(capNote);
   return { fix, note };
 }
 
@@ -260,15 +303,19 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 
 순서대로 한다.
 1. 이 학생 응답에서 근거가 있는 역량을 역량 순서 목록에서 모두 찾는다(evidencedCompetencies). 역량마다 reason에 그렇게 본 까닭을 응답 속 장면으로 한 줄(40자 안팎, 명사형 어미) 쓰고, questionNos에 근거 문항 번호를 적는다. 목록에 없는 역량은 쓰지 않는다.
-2. 그중 역량 순서가 앞선 것부터 1~2개를 고른다(selected). 근거 있는 역량 가운데 순위가 앞선 것을 순서대로 고르며, 건너뛰지 않는다.
+2. 근거가 있는 역량 전부를 역량 순서가 앞선 것부터 차례로 고른다(selected). 개수 상한을 고정하지 않으며, 분량(바이트) 한도가 허용하는 만큼 앞순위 역량부터 본문에 담아낸다. 분량이 부족할 때만 뒤순위 역량부터 줄이고 앞순위 역량은 건너뛰지 않는다.
 3. 고른 역량이 응답 속 실제 장면으로 드러나게 초안을 쓴다(sentences). 문장마다 근거 문항 번호(questionNos)와 근거 인용(evidence)을 적는다.
 
 ## 분량과 짜임
 - 분량: 목표 약 ${input.targetBytes}바이트(한글 약 ${chars}자), 절대 ${input.maxBytes}바이트(한글 ${maxChars}자)를 넘지 않는다. 한글 1자는 3바이트, 영문·숫자·공백은 1바이트.
-- 3~5문장으로 쓴다. 응답이 적으면 적게 쓰고, 분량을 채우려고 지어내지 않는다.
+- 3~5문장이 기본이며, 근거 있는 역량이 많고 분량 한도가 허용하면 앞순위부터 자연스럽게 담고 한도가 부족하면 뒤순위 역량부터 줄인다. 응답이 적으면 적게 쓰고, 분량을 채우려고 지어내지 않는다.
 - 짜임은 수업 장면 → 행동 → 드러난 특성 → 변화. 응답에 없는 단계는 건너뛴다. 근거 없는 성장·변화 문장은 만들지 않는다.
 - 「처음에는 … 이후에는 …」 같은 변화는 응답에 전후가 함께 있을 때만 쓴다. 없으면 한 일의 과정을 서술한다.
 - 어려움은 응답에 근거가 분명할 때만, 행동 문장 안의 부사절 하나로 쓴다(예: 「처음에는 헷갈렸으나 예시를 비교하며 정리함」). 어려움만으로 한 문장을 만들거나 어려움으로 첫 문장을 열지 않는다. 응답이 한 단어이거나 학생이 재미있다고 답한 곳에는 어려움을 쓰지 않는다.
+
+## 관찰 가능한 행동 중심(속마음·수동 노출 금지)
+- 생각은 학생이 하고 세특은 교사가 관찰해서 쓴다. 「생각함」「이해함」「깨달음」「인식함」「알게 됨」「연결함」「느낌」「흥미를 보임」「좋게 느끼고」 같은 속마음·감상 서술어를 단독으로 쓰지 말고, 같은 문장이나 앞뒤 문장에 교사가 관찰할 수 있는 행동(설명·발표·제시·질문·토론·작성·실험·산출물 또는 체크된 교실 활동)과 함께 서술한다.
+- 뉴스·영상·기사·TV·주변에서 「접함/봄/들음/알게 됨」처럼 수동적으로 노출된 사실만 쓴 문장은 세특 내용이 아니므로 쓰지 않는다. 체크된 교실 활동과 연결할 수 있을 때만 그 활동의 행동으로 서술하고, 체크된 활동이 없으면 교실 밖 노출은 뺀다.
 
 ## 말투의 우선순위
 공통 작성 규칙 > 고른 샘플 문장 > 요청 목록 > 말투 요약 순으로 따른다. 앞 순위와 부딪치면 뒤 순위를 따르지 않는다.
@@ -322,6 +369,7 @@ ${CUMULATIVE_REQUEST_RULES}
       if (!order.has(compName(c.name))) problems.push(`순서 목록에 없는 역량 ${c.name}`);
       for (const n of c.questionNos) if (!nos.has(n)) problems.push(`${c.name}: 없는 문항 번호 ${n}`);
     }
+    problems.push(...selectedOutsideEvidence(out));
     return problems;
   },
   softCheck: draftSoftCheck,

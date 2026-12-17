@@ -1,6 +1,7 @@
 /** 설정(키 제외). localStorage에 둠 */
 import type { Settings } from '../types';
 import { local } from './safeStorage';
+import { setClientIdSource } from '../drive/config';
 
 const KEY = 'seteuk.settings';
 
@@ -35,6 +36,7 @@ export function settings(): Settings {
     maskDefault: saved.maskDefault !== false,
     schoolNames: list(saved.schoolNames),
     festivalNames: list(saved.festivalNames),
+    driveClientId: typeof saved.driveClientId === 'string' ? saved.driveClientId.trim() : '',
   };
   return cache;
 }
@@ -53,3 +55,6 @@ export function saveSettings(patch: Partial<Settings>): Settings {
 export function resetSettingsCache(): void {
   cache = null;
 }
+
+// 드라이브 연결은 설정에 넣은 클라이언트 ID를 먼저 씀
+setClientIdSource(() => settings().driveClientId ?? '');

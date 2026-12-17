@@ -5,8 +5,9 @@ import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
 import { checkText, byteLimit, type CheckResult, type RecordKind } from '../rules/check';
 import { checkQuality, type QualityIssue } from '../rules/qualityRules';
+import { fixResponseTypos } from '../rules/typo';
 import { polishTask, type PolishChange, type PolishFactSuspect, type PolishOutput } from '../ai/tasks/polish';
-import { draftTask, maxAttempts, reviewTask } from '../ai/tasks';
+import { draftTask, maxAttempts, reconcileReviewIssues, reviewTask } from '../ai/tasks';
 import { ai, AiUnavailable, callsOf, isMock, type AiQuestion, type AiStudent } from './ai';
 import { settings } from './settings';
 import { cleanNames, student, update } from './store';
@@ -245,9 +246,16 @@ function setPolishMeta(w: Work, row: number, meta: PolishMeta): void {
   update(() => void (student(w, row).polishMeta = meta));
 }
 
-function formatCodeBlocks(kind: Tab, w: Work, text: string, samples: string[]): { blocks: string[]; warns: QualityIssue[]; ruleBlocks: number } {
+function formatCodeBlocks(
+  kind: Tab,
+  w: Work,
+  text: string,
+  samples: string[],
+  activities?: string[],
+  questionTexts?: string[],
+): { blocks: string[]; warns: QualityIssue[]; ruleBlocks: number } {
   const res = ruleCheck(kind, w, text);
-  const q = checkQuality(text, { samples });
+  const q = checkQuality(text, { samples, activities, questionTexts });
   const blocks = [
     ...res.issues.map((i) => `코드 검사(${i.kind}): 「${i.text}」 ${i.rule}`),
     ...q.filter((x) => x.level === 'block').map((x) => `${x.sentenceNo}번 문장(${x.id}): ${x.reason}`),
@@ -268,13 +276,23 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
     listener(w, row);
     return true;
   }
-  const me = (sent ?? aiStudents(w)).get(row);
-  if (!me) return true;
+  const meRaw = (sent ?? aiStudents(w)).get(row);
+  if (!meRaw) return true;
+  // 4-38: 학번·이름 가림(maskSurvey) 뒤에 확실한 오타만 교정해 가림과 충돌·개인정보 유출 없이 AI에 보냄
+  const typoRes = fixResponseTypos(meRaw.answers);
+  const me: AiStudent = typoRes.fixes.length ? { label: meRaw.label, answers: typoRes.answers } : meRaw;
+  update(() => {
+    const st = student(w, row);
+    if (typoRes.fixes.length) st.typoFixes = typoRes.fixes;
+    else delete st.typoFixes;
+  });
   setLoading(w, row, true);
   listener(w, row);
   let ok = true;
   try {
     const questions = aiQuestions(w);
+    const questionTexts = questions.map((q) => q.title);
+    const checkedActs = checkedActivities(w, row);
     // 입력칸의 지시를 이 학생 지시 목록 끝에 쌓음(같은 지시를 잇달아 다시 쌓지는 않음)
     update(() => commitInstruction(student(w, row)));
     const st0 = student(w, row);
@@ -294,7 +312,7 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
       requests: baseRequests,
       instructions: baseInstructions,
       // 활동 이름도 요청 글과 같이 가림을 거침(이름에 학생 이름이 들어 있어도 나가지 않게)
-      classActivities: maskTexts(w, checkedActivities(w, row)).texts,
+      classActivities: maskTexts(w, checkedActs).texts,
     };
 
     let callsUsed = 0;
@@ -308,7 +326,7 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
         st.error = '';
       });
     } else {
-      let check1 = formatCodeBlocks(kind, w, out.draft, samples);
+      let check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts);
       for (
         let retry = 0;
         // 바깥 재시도는 초안 예산이 남았을 때만(안쪽 재시도로 예산을 다 썼으면 중복해서 다시 부르지 않음)
@@ -320,7 +338,7 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
         callsUsed += callsOf(nextOut);
         if (nextOut.enough && nextOut.draft.trim()) {
           out = nextOut;
-          check1 = formatCodeBlocks(kind, w, out.draft, samples);
+          check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts);
         } else {
           break;
         }
@@ -345,7 +363,7 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
       let reviewIssues: { stage: 2 | 3; quote: string; message: string; basis?: string }[] = [];
       if (callsUsed + REVIEW_CALL_BUDGET <= MAX_AI_CALLS_PER_STUDENT) {
         callsUsed += await runReviewInner(kind, w, row, me);
-        reviewIssues = student(w, row).review ?? [];
+        reviewIssues = (student(w, row).review ?? []).filter((r) => r.status !== 'dismissed' && r.status !== 'applied');
       }
 
       const beforePolish = student(w, row).draft;
@@ -402,7 +420,9 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
               quote: unmaskText(f.quote, maskedDraft.table),
               reason: f.reason,
             }));
-            const check2 = candidate ? formatCodeBlocks(kind, w, candidate, samples) : { blocks: ['교정 결과가 비어 있음'], warns: [] };
+            const check2 = candidate
+              ? formatCodeBlocks(kind, w, candidate, samples, checkedActs, questionTexts)
+              : { blocks: ['교정 결과가 비어 있음'], warns: [] };
             if (check2.blocks.length === 0) {
               const changed = candidate !== beforePolish;
               if (changed) {
@@ -411,6 +431,17 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
                   st.prevDraft = beforePolish;
                   st.draft = candidate;
                   st.reviewedDraft = candidate;
+                  // 4-37: 교정으로 바뀐 초안 기준으로 기존 검수 항목의 quoteFound·status('applied'|'open'|'dismissed')를 갱신
+                  if (st.review) {
+                    // 인용을 못 찾는 지적 가운데 교정이 실제로 그 구절을 바꾼 기록(changes.before)이 있는 것만 「반영됨」, 나머지는 open 유지
+                    const flat = (x: string) => x.replace(/\s+/g, '');
+                    const changedBefore = changes.map((c) => flat(c.before)).filter(Boolean);
+                    st.review = reconcileReviewIssues(st.review, candidate).map((r) =>
+                      r.quoteFound === false && r.status === 'open' && changedBefore.some((b) => b.includes(flat(r.quote)) || flat(r.quote).includes(b))
+                        ? { ...r, status: 'applied' as const }
+                        : r,
+                    );
+                  }
                 });
               }
               meta = {
@@ -470,8 +501,9 @@ async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): P
   const issues = await ai().review({ kind, questions: aiQuestions(w), student: me, draft: sent.texts[0] ?? draft });
   update(() => {
     const st = student(w, row);
-    // 지적한 문구 속 가린 말은 화면에서 원래 말로
-    st.review = issues.map((i) => ({ ...i, quote: unmaskText(i.quote, sent.table) }));
+    // 지적한 문구 속 가린 말은 화면에서 원래 말로 + 현재 초안 기준 quoteFound·status(4-37·4-40)
+    const unmasked = issues.map((i) => ({ ...i, quote: unmaskText(i.quote, sent.table) }));
+    st.review = reconcileReviewIssues(unmasked, draft);
     st.reviewedDraft = draft;
   });
   return callsOf(issues);

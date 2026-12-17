@@ -4,13 +4,14 @@
  * - 모든 키가 막히면 다른 프로바이더로 넘어가지 않고 AiUnavailable(이름과 끝 4자리, 상태만. 키 값 없음).
  */
 import type { Competency, ReviewIssue, Tab, VirtualStudent } from '../types';
-import { setRealAi, setKeyTester, AiUnavailable, noteCalls, type AiTasks, type AiQuestion, type AiStudent } from './ai';
+import { setRealAi, setKeyTester, AiUnavailable, noteCalls, noteWarnings, type AiTasks, type AiQuestion, type AiStudent } from './ai';
 import { listKeys, setKeyStatus, last4, type KeyEntry, type KeyKind } from './keyStore';
 import { work, tab } from './store';
 import {
-  KeyRing, KEY_STATUS_LABEL, runTask, createAnthropicProvider, createGeminiProvider, classifyAnthropicError, classifyGeminiError,
+  KeyRing, KEY_STATUS_LABEL, runTask, maxAttempts, createAnthropicProvider, createGeminiProvider, classifyAnthropicError, classifyGeminiError,
   redactSecrets, redactAiError,
-  surveyKeywordsTask, virtualStudentsTask, sentencePairTask, styleGuideTask, draftTask, reviewTask, draftText, obj,
+  surveyKeywordsTask, virtualStudentsTask, sentencePairTask, sentencePairReviewTask, styleGuideTask, draftTask, reviewTask,
+  sanitizeReviewOutput, reconcileReviewIssues, draftText, obj,
   columnRolesTask, needsColumnRoles, chooseGeminiModels, listGeminiModels, claudeModelFor,
   isAiError,
   type Provider, type TaskDef, type KeyStatus, type WritingMode, type Question, type StudentResponses,
@@ -191,6 +192,14 @@ export async function runWithKeysFull<In, Out>(
   throw redactAiError(res.error, secrets);
 }
 
+/** 표현 월드컵 한 번(한 쌍)의 실제 AI 호출 상한: 첫 생성·되읽기·재생성·키 순환·Gemini 내려가기까지 합산 */
+export const PAIR_CALL_BUDGET = 7;
+/** 되읽기 뒤 재생성 시도 상한 */
+const PAIR_REGEN_ATTEMPTS = 2;
+
+/** 실패한 호출도 프로바이더를 부른 만큼 예산에 넣음(모르면 1) */
+const callsOfError = (err: unknown): number => (err && typeof err === 'object' && typeof (err as { calls?: unknown }).calls === 'number' ? (err as { calls: number }).calls : 1);
+
 /** AiTasks 구현 */
 export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
   return {
@@ -235,26 +244,77 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
     },
 
     async sentencePair({ questions, student, comp, chosen, carried, rejected, base, requests, globalRequests, trail }) {
-      const out = await runWithKeys(
-        sentencePairTask,
-        {
-          mode: modeOf(tab()),
-          subjectName: curTitle(),
-          student: toAiVirtual(student),
-          questions: toQuestions(questions),
-          competency: comp,
-          chosenSentences: chosen,
-          carriedSentences: carried,
-          rejectedSentences: rejected,
-          refineFrom: base,
-          requests,
-          globalRequests,
-          choiceTrail: trail,
-        },
-        'write',
-        deps,
-      );
-      return [out.options[0]!.text, out.options[1]!.text];
+      const aiStudent = toAiVirtual(student);
+      const aiQs = toQuestions(questions);
+      const pairInput = {
+        mode: modeOf(tab()),
+        subjectName: curTitle(),
+        student: aiStudent,
+        questions: aiQs,
+        competency: comp,
+        chosenSentences: chosen,
+        carriedSentences: carried,
+        rejectedSentences: rejected,
+        refineFrom: base,
+        requests,
+        globalRequests,
+        choiceTrail: trail,
+      };
+      // 4-33(라): 첫 생성 → 경량 모델 되읽기 → 부자연스러우면 1회 재생성. 실제 프로바이더 호출 수(키 순환·Gemini 내려가기 포함)를
+      // used로 세고 PAIR_CALL_BUDGET을 넘기지 않음. 예산이 모자라거나 실패하면 마지막 후보를 쓰고 그 사실을 경고로 남김(화면에 보임)
+      const warnings: string[] = [];
+      let used = 0;
+      const left = (): number => PAIR_CALL_BUDGET - used;
+      const first = await runWithKeysFull(sentencePairTask, pairInput, 'write', deps, { maxAttempts: Math.min(maxAttempts(sentencePairTask), left()) });
+      used += first.calls;
+      let out = first.data;
+      const answerSummary = aiStudent.answers.map((a) => `문항 ${a.questionNo}: ${a.text}`).join('\n');
+      if (left() < 1) {
+        warnings.push('호출 한도에 닿아 표현 되읽기 검토를 하지 못했습니다');
+      } else {
+        let rev: { natural: boolean; issues: string[] } | null = null;
+        try {
+          const r = await runWithKeysFull(
+            sentencePairReviewTask,
+            { competency: comp, studentAnswers: answerSummary, options: [out.options[0]!.text, out.options[1]!.text] },
+            'light',
+            deps,
+            { maxAttempts: Math.min(maxAttempts(sentencePairReviewTask), left()) },
+          );
+          used += r.calls;
+          rev = r.data;
+        } catch (err) {
+          used += callsOfError(err);
+          if (err instanceof AiUnavailable) throw err;
+          warnings.push('표현 되읽기 검토에 실패해 처음 받은 표현을 보입니다');
+        }
+        if (rev && !rev.natural && rev.issues.length > 0) {
+          if (left() < 1) {
+            warnings.push('호출 한도에 닿아 어색한 표현을 다시 쓰지 못했습니다');
+          } else {
+            try {
+              const retryRes = await runWithKeysFull(
+                sentencePairTask,
+                {
+                  ...pairInput,
+                  rejectedSentences: [...pairInput.rejectedSentences, out.options[0]!.text, out.options[1]!.text],
+                  reviewFeedback: rev.issues,
+                },
+                'write',
+                deps,
+                { maxAttempts: Math.min(PAIR_REGEN_ATTEMPTS, left()) },
+              );
+              used += retryRes.calls;
+              out = retryRes.data;
+            } catch (err) {
+              used += callsOfError(err);
+              if (err instanceof AiUnavailable) throw err;
+              warnings.push('어색한 표현을 다시 쓰는 데 실패해 처음 받은 표현을 보입니다');
+            }
+          }
+        }
+      }
+      return noteWarnings(noteCalls([out.options[0]!.text, out.options[1]!.text] as [string, string], used), warnings);
     },
 
     async styleGuide({ chosen, toneSamples, requests }) {
@@ -318,10 +378,11 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
         'light',
         deps,
       );
+      const clean = sanitizeReviewOutput(out);
       const withFix = (reason: string, fix: string): string => (fix.trim() ? `${reason} → ${fix.trim()}` : reason);
-      const issues: ReviewIssue[] = [
-        ...out.violations.map((v): ReviewIssue => ({ stage: 2, quote: v.quote, message: withFix(v.reason, v.suggestion), basis: v.clause })),
-        ...out.evidenceIssues.map(
+      const rawIssues: ReviewIssue[] = [
+        ...clean.violations.map((v): ReviewIssue => ({ stage: 2, quote: v.quote, message: withFix(v.reason, v.suggestion), basis: v.clause })),
+        ...clean.evidenceIssues.map(
           (e): ReviewIssue => ({
             stage: 3,
             quote: e.quote,
@@ -329,6 +390,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
           }),
         ),
       ];
+      const issues = reconcileReviewIssues(rawIssues, draft);
       return noteCalls(issues, calls);
     },
 

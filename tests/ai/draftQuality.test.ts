@@ -180,7 +180,8 @@ describe('순위 검사(E2): selected = 근거 있는 역량 중 순위가 앞�
     expect(rankProblems(o, input)).toEqual([]);
   });
   it('근거 없는 역량을 selected에 넣으면 걸림, insufficient는 대상 아님', () => {
-    expect(rankProblems(out(GOOD, { evidencedCompetencies: ev('탐구력'), selected: ['자료 해석력'] }), input)[0]).toContain('목록에 없음');
+    // 근거 밖 역량은 순위 경고가 아니라 하드 검사(check)로 걸림
+    expect(draftTask.check!(out(GOOD, { evidencedCompetencies: ev('탐구력'), selected: ['자료 해석력'] }), input).join()).toContain('목록에 없음');
     expect(rankProblems(out([], { status: 'insufficient', evidencedCompetencies: [], selected: [] }), input)).toEqual([]);
   });
 });

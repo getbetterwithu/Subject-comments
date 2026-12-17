@@ -1,6 +1,7 @@
 /** 역량 월드컵 화면 (확정 안 1: 왼쪽 두 후보 대결 · 오른쪽 대진 흐름, 부전승 표시). */
 import type { Competency, Tab, Work } from '../../types';
-import { registerScreen, refresh, show, nextStep, advance, prevStepButton, stepLabel } from '../router';
+import { registerScreen, refresh, show, nextStep, advance, stepLabel, setStepNext } from '../router';
+import { stepState } from '../steps.logic';
 import { html, on, raw, aiLoad, isBusy, setBusy, pressTwice, type Safe } from '../ui';
 import { state, update, work, tab } from '../store';
 import { ai } from '../ai';
@@ -223,7 +224,8 @@ registerScreen({
       const body = cupError[t]
         ? html`<p class="err">${cupError[t]}</p><div class="btns"><button type="button" class="btn primary" data-act="retry">다시 시도</button></div>`
         : aiLoad('AI가 응답에서 역량을 찾고 있어요');
-      root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead(false)}${body}<div class="actionbar actfoot">${prevStepButton('cup')}</div>`.s;
+      root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead(false)}${body}`.s;
+      setStepNext({ why: '역량 후보를 받은 뒤 순서를 확정해 주세요' });
       on(root, 'click', '[data-act=retry]', () => {
         cupError[t] = '';
         void loadCandidates(t);
@@ -240,7 +242,9 @@ registerScreen({
     }
     const respondents = w.survey?.detected.students.length ?? 0;
     const body = p.b.done ? doneView(cands, ranking(p.b)) : playView(cands, p, respondents);
-    root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead(p.b.done)}${body}<div class="actionbar actfoot">${prevStepButton('cup')}</div>`.s;
+    root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead(p.b.done)}${body}`.s;
+    // 순서를 확정해야 다음 단계로(확정하면 자동으로 넘어감)
+    setStepNext(stepState(w, 'cup') === 'done' ? {} : { why: p.b.done ? '「이 순서로 확정」을 눌러 주세요' : '대결을 끝까지 고른 뒤 「이 순서로 확정」을 눌러 주세요' });
 
     const setPlay = (np: Play): void => {
       update((x) => { if (x.cup) { x.cup.play = np; x.cup.order = cands.length === 1 ? [0] : null; } });

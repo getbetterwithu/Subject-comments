@@ -113,6 +113,15 @@ export function noteCalls<T extends object>(result: T, calls: number): T {
   return result;
 }
 
+const resultWarnings = new WeakMap<object, string[]>();
+/** 결과에 화면에 보일 경고를 붙임(없으면 그대로) */
+export function noteWarnings<T extends object>(result: T, warnings: string[]): T {
+  if (warnings.length) resultWarnings.set(result, [...warnings]);
+  return result;
+}
+/** 결과에 붙은 경고(없으면 빈 목록) */
+export const warningsOf = (result: object | null | undefined): string[] => (result && resultWarnings.get(result)) || [];
+
 /** 결과에 붙은 실제 호출 수. 기록이 없으면(가짜 AI 등) 1 */
 export const callsOf = (result: object | null | undefined): number => (result && callCounts.get(result)) ?? 1;
 

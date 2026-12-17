@@ -99,7 +99,7 @@ describe('설문 올리기 화면', () => {
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     expect($('#limitChip .chip')?.textContent).toBe('남은 한도 750바이트');
     // 다음 → 역량 월드컵
-    $('[data-act=next]')!.click();
+    $('.task-nav [data-nav="next"]')!.click();
     expect(state().screen).toBe('cup');
   });
 

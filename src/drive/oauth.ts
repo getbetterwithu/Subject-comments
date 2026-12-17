@@ -6,7 +6,7 @@
  *    원래 창에 넘기고 팝업을 닫음(구글 로그인 페이지의 창 격리 때문에 window.opener는 끊길 수 있어 쓰지 않음)
  * 4. 원래 창이 state를 맞춰 보고 토큰을 메모리에만 둠(저장소·파일에 쓰지 않음)
  */
-import { DRIVE_CONFIG, DRIVE_SCOPE, GOOGLE_AUTH_URL, redirectUriOf, type DriveConfig } from './config';
+import { driveConfig, DRIVE_SCOPE, GOOGLE_AUTH_URL, redirectUriOf, type DriveConfig } from './config';
 import { DriveError } from './errors';
 
 export const OAUTH_CHANNEL = 'seteuk.drive.oauth';
@@ -132,7 +132,7 @@ export function forgetToken(): void {
  * 토큰 받기: 메모리에 쓸 만한 것이 있으면 그것, 없으면 팝업 로그인.
  * 단추를 누른 그 순간에 불러야 팝업이 막히지 않음.
  */
-export function requestToken(cfg: DriveConfig = DRIVE_CONFIG, env: OAuthEnv = browserEnv()): Promise<DriveToken> {
+export function requestToken(cfg: DriveConfig = driveConfig(), env: OAuthEnv = browserEnv()): Promise<DriveToken> {
   const have = currentToken(env.now());
   if (have) return Promise.resolve(have);
   if (!cfg.clientId.trim()) return Promise.reject(new DriveError('config', '드라이브 저장이 설정되지 않았습니다.'));

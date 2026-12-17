@@ -511,3 +511,70 @@ export function findConceptConflicts(docs: OverlapDoc[]): ConceptConflict[] {
   }
   return out.sort((a, b) => b.entries.length - a.entries.length || a.subject.localeCompare(b.subject));
 }
+
+// ───────── 학생 간 같은 틀(문장 구조) 반복 탐지 (AI 티 장부) ─────────
+
+export interface TemplateRepeat {
+  level: 'warn';
+  pattern: string;
+  ids: string[];
+  reason: string;
+}
+
+const FRAME_DIFF_THEN_AFTER = /(?:처음에는?|초반에는?)[^.!?]*?(?:어렵|어려워|헷갈|혼동)[^.!?]*[.!?]\s*(?:이후|그\s*뒤|나중에|점차)[^.!?]*?(?:이해함|파악함|정리함|알게\s*됨)/;
+
+function endingSignature(text: string): string {
+  const sents = sentenceSpans(text)
+    .map(({ start, end }) => text.slice(start, end).trim())
+    .filter(Boolean);
+  if (sents.length < 3) return '';
+  return sents
+    .map((s) => {
+      const ws = words(s);
+      return ws[ws.length - 1] ?? '';
+    })
+    .filter(Boolean)
+    .join(' → ');
+}
+
+/**
+ * 여러 학생 초안 사이에서 같은 문장 틀(「처음에는 X를 어렵게 느낌. 이후 이해함.」 또는 3문장 이상 동일한 어미 배열)이
+ * 반복되는 묶음을 경고(warn)로 탐지한다.
+ */
+export function findTemplateRepeats(docs: OverlapDoc[], minDocs = 3): TemplateRepeat[] {
+  const out: TemplateRepeat[] = [];
+  const diffFrameIds: string[] = [];
+  const byEndingSig = new Map<string, string[]>();
+
+  for (const doc of docs) {
+    if (FRAME_DIFF_THEN_AFTER.test(doc.text)) diffFrameIds.push(doc.id);
+    const sig = endingSignature(doc.text);
+    if (sig) {
+      const list = byEndingSig.get(sig) ?? [];
+      list.push(doc.id);
+      byEndingSig.set(sig, list);
+    }
+  }
+
+  if (diffFrameIds.length >= minDocs) {
+    out.push({
+      level: 'warn',
+      pattern: '처음에는 ~ 어려움 → 이후 ~ 이해/정리',
+      ids: diffFrameIds,
+      reason: `${diffFrameIds.length}명의 초안이 「처음에는 어려움 → 이후 이해」 같은 틀로 반복됨.`,
+    });
+  }
+
+  for (const [sig, ids] of byEndingSig) {
+    if (ids.length >= minDocs) {
+      out.push({
+        level: 'warn',
+        pattern: `어미 배열(${sig})`,
+        ids,
+        reason: `${ids.length}명의 초안이 같은 문장 끝맺음 순서(${sig})를 반복함.`,
+      });
+    }
+  }
+
+  return out.sort((a, b) => b.ids.length - a.ids.length || a.pattern.localeCompare(b.pattern));
+}

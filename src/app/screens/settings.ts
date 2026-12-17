@@ -1,4 +1,5 @@
 /** 설정 화면 (메인 담당). 규칙은 docs/UI.md */
+import { driveConfig, validClientId } from '../../drive';
 import type { Tab } from '../../types';
 import { registerScreen, refresh } from '../router';
 import { html, on, raw, pressTwice, isBusy, setBusy, ICON, type Safe } from '../ui';
@@ -55,6 +56,9 @@ function section(title: string, sum: string, inner: Safe): Safe {
   return html`<section class="set-row"><div class="set-lab"><h3>${title}</h3><p class="sum">${sum}</p></div><div class="set-panel">${inner}</div></section>`;
 }
 
+/** 클라이언트 ID 형식 오류 안내(다시 그려도 남게) */
+let driveIdErr = '';
+
 registerScreen({
   id: 'settings',
   render(root) {
@@ -90,11 +94,16 @@ registerScreen({
     const wipe = html`<div class="line"><div class="grow">등록한 API 키 ${keys.length}개</div><div class="acts"><button type="button" class="btn danger" data-act="clearKeys" ${keys.length ? '' : raw('disabled')}>키 모두 지우기</button></div></div>
       <div class="line"><div class="grow">${TAB_NAME.subj} ${count('subj')}명 · ${TAB_NAME.club} ${count('club')}명</div><div class="acts"><button type="button" class="btn danger" data-act="clearWork">작업 모두 지우기</button></div></div>`;
 
+    const here = `${location.origin}${location.pathname}`;
+    const drive = html`<p class="drive-help">구글 클라우드 콘솔에서 만든 「웹 애플리케이션」 OAuth 클라이언트 ID를 넣으면 드라이브(스프레드시트)에 저장하고 불러올 수 있습니다. 비밀값이 아니며 이 브라우저에만 저장됩니다. 콘솔의 「승인된 리디렉션 URI」에 지금 주소(${here})를 등록해야 합니다.</p>
+      <div class="addrow"><input class="input" id="driveId" value="${s.driveClientId ?? ''}" placeholder="예: 1234567890-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false" aria-label="구글 클라이언트 ID"><button type="button" class="btn primary" data-act="driveIdSave">저장</button><button type="button" class="btn danger" data-act="driveIdClear" ${s.driveClientId ? '' : raw('disabled')}>지우기</button></div>
+      <p class="err drive-id-err" role="alert">${driveIdErr}</p>`;
     root.innerHTML = html`<div class="set sc-settings">
       <h2 class="h2">설정</h2>
       ${section('AI 연결', `${keys.length}개 등록됨`, ai)}
       ${section('개인정보', s.maskDefault ? '학번·이름 가림' : '학번과 이름을 그대로 전송합니다', priv)}
       ${section('초안에서 제외할 표현', `${banned.length}개`, ban)}
+      ${section('구글 드라이브 연결', s.driveClientId ? '클라이언트 ID 입력됨' : driveConfig().clientId ? '배포 기본값 사용' : '연결 설정 없음', drive)}
       ${section('이 브라우저 정리', '드라이브 사본은 남습니다.', wipe)}
     </div>`.s;
 
@@ -209,5 +218,20 @@ registerScreen({
       void clearAll(settings().maskDefault).then(() => refresh());
     });
     on(root, 'click', '[data-act="reload"]', () => location.reload());
+    on(root, 'click', '[data-act="driveIdSave"]', () => {
+      const v = (root.querySelector('#driveId') as HTMLInputElement).value.trim();
+      if (!validClientId(v)) {
+        driveIdErr = '형식이 맞지 않습니다. 「숫자-영문.apps.googleusercontent.com」 꼴의 클라이언트 ID를 넣어 주세요';
+        return refresh();
+      }
+      driveIdErr = '';
+      saveSettings({ driveClientId: v });
+      refresh();
+    });
+    on(root, 'click', '[data-act="driveIdClear"]', () => {
+      driveIdErr = '';
+      saveSettings({ driveClientId: '' });
+      refresh();
+    });
   },
 });

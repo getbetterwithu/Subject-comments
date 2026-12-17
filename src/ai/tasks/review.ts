@@ -41,6 +41,7 @@ export const reviewTask: TaskDef<ReviewInput, ReviewOutput> = {
     system: `# 작업: ${modeName(input.mode, input.subjectName)} 초안 검수
 
 두 가지를 본다. 문제가 없으면 빈 목록을 돌려준다. 억지로 찾지 않는다.
+문제가 아니거나 응답과 일치하면 절대로 항목을 내지 않는다. reason에 「문제 없음」「일치함」「문제가 되지 않음」「위반 아님」처럼 문제가 없다는 결론을 적는 항목은 금지한다.
 
 ## 2단계: 기재요령 위반(violations)
 - 위 기재요령 발췌에 어긋나는 부분만 표시한다(기재 금지 사항, 학교명, 세특 입력 불가 항목, 단순 나열 등).
@@ -66,3 +67,57 @@ export const reviewTask: TaskDef<ReviewInput, ReviewOutput> = {
     return problems;
   },
 };
+
+const NON_ISSUE_END_RE =
+  /(?:문제\s*(?:가\s*)?없(?:음|다|으며|어\s*보임)?|문제가\s*되지\s*않(?:음|다)?|응답(?:과|내용과|과\s*내용이)?\s*일치(?:함|한다)?|근거(?:가\s*충분|와\s*일치|가\s*있어\s*문제\s*없)(?:함|음|다)?|위반(?:이|에)?\s*(?:아니|해당하지\s*않)(?:음|다)?|지적할\s*(?:사항|문제|부분)이?\s*없(?:음|다)?|적절(?:하게\s*(?:서술|반영|표현))?(?:함|됨|하다))$/;
+
+/** 4-40: 검수 이유가 스스로 「문제 없음·일치함·문제가 되지 않음」으로 결론 내리는 비지적 항목인지 판별. */
+export function isNonIssueReason(reasonOrMessage: string): boolean {
+  const head = reasonOrMessage.split('→')[0] ?? reasonOrMessage;
+  const cleaned = head
+    .replace(/^(?:부풀림|응답에 없음)\s*:\s*/, '')
+    .trim()
+    .replace(/[.!?。！？\s]+$/, '');
+  if (!cleaned) return false;
+  const m = NON_ISSUE_END_RE.exec(cleaned);
+  if (!m) return false;
+  // 끝이 「문제 없음·적절함」이어도 그 앞에 문제를 가리키는 말이 있으면(「정도를 올려 썼으나 문장은 적절함」) 진짜 지적으로 남김
+  const before = cleaned.slice(0, m.index);
+  return !PROBLEM_HINT_RE.test(before);
+}
+
+/** 이유 앞부분에서 문제를 가리키는 말(부풀림·과장·없음·틀림·어긋남 등)이나 「~으나·~지만」 같은 뒤집는 연결 */
+const PROBLEM_HINT_RE =
+  /부풀|과장|올려\s*(?:썼|씀|적)|없(?:는|음|어|고|으나|지만)|근거\s*(?:가\s*)?(?:부족|약)|틀(?:리|림|렸)|어긋|불일치|다르|달라|위반(?!\s*(?:에|이)?\s*(?:해당하지|아니))|빠(?:졌|짐)|누락|지나치|(?:으나|지만|는데|하나)\s/;
+
+/** 4-40: 「문제 없음·일치함」류 비지적 항목을 검수 결과 목록에서 제외. */
+export function sanitizeReviewOutput(out: ReviewOutput): ReviewOutput {
+  return {
+    violations: out.violations.filter((v) => !isNonIssueReason(v.reason)),
+    evidenceIssues: out.evidenceIssues.filter((e) => !isNonIssueReason(e.reason)),
+  };
+}
+
+/**
+ * 4-37·4-40: 현재 초안 기준으로 검수 항목의 quoteFound와 status('open'|'applied'|'dismissed')를 맞춘다.
+ * - 현재 초안에서 인용구를 (공백 무시하고도) 못 찾으면 quoteFound=false, status는 open 유지(화면이 「인용 못 찾음」으로 따로 보임)
+ * - 이유가 스스로 「문제 없음·일치함」 결론이면 status='dismissed'
+ */
+export function reconcileReviewIssues<
+  T extends { quote: string; message: string; status?: 'open' | 'applied' | 'dismissed'; quoteFound?: boolean },
+>(issues: readonly T[], currentDraft: string): T[] {
+  const norm = (s: string) => s.replace(/\s+/g, '');
+  const body = norm(currentDraft);
+  return issues.map((issue) => {
+    const q = issue.quote.trim();
+    const quoteFound = !q || body.includes(norm(q));
+    if (isNonIssueReason(issue.message)) {
+      return { ...issue, quoteFound, status: 'dismissed' as const };
+    }
+    // 인용을 지금 초안에서 못 찾아도 반영 완료로 단정하지 않음(모델이 인용을 살짝 바꿨을 수 있음): open + quoteFound=false
+    if (!quoteFound) {
+      return { ...issue, quoteFound: false, status: issue.status === 'dismissed' ? ('dismissed' as const) : ('open' as const) };
+    }
+    return { ...issue, quoteFound: true, status: issue.status === 'dismissed' ? 'dismissed' : 'open' };
+  });
+}

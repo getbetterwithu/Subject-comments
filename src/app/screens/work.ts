@@ -1,6 +1,7 @@
 /** 작업 표 화면 (확정 안 1: 왼쪽 학생 목록 + 오른쪽 학생 상세, 조건부 버튼 자리 고정, 활동 체크 칩). */
 import type { Work, Tab } from '../../types';
-import { registerScreen, show, prevStepButton } from '../router';
+import { registerScreen, show } from '../router';
+import { bindArchive, driveSave, message } from './archive';
 import { work, tab, update, student } from '../store';
 import { html, on, raw, aiLoad, ICON, type Safe } from '../ui';
 import {
@@ -146,7 +147,17 @@ function checksHtml(i: StudentInfo, busy: boolean): Safe {
     const mine = (st.review ?? []).filter((r) => r.stage === n);
     if (wait) return row('wait', name, busy ? 'AI가 검수하고 있어요' : '초안이 수정되어 다시 검수가 필요합니다');
     if (!mine.length) return row('ok', name, okText);
-    return row('warn', name, mine.map((r, k) => html`${k ? raw('<br>') : ''}<s>${r.quote}</s> ${r.message}${r.basis ? html` <span class="dim">${r.basis}</span>` : ''}`));
+    // 교정 등으로 이미 반영된 지적(status)은 흐리게 「이미 반영됨」, 인용을 초안에서 못 찾으면(quoteFound=false) 인용구를 따로 보임
+    const open = mine.filter((r) => !r.status || r.status === 'open');
+    if (!open.length) return row('ok', name, html`${okText}${mine.length ? html` <span class="dim">(지적 ${mine.length}건 이미 반영됨)</span>` : ''}`);
+    const sorted = [...open, ...mine.filter((r) => r.status && r.status !== 'open')];
+    return row('warn', name, sorted.map((r, k) => {
+      const done = !!r.status && r.status !== 'open';
+      const quote = r.quoteFound === false
+        ? html`<span class="rv-quote">인용: 「${r.quote}」(지금 초안에서 위치를 찾지 못함)</span> `
+        : html`<s>${r.quote}</s> `;
+      return html`${k ? raw('<br>') : ''}<span class="${done ? 'rv-done' : ''}">${done ? html`<span class="chip">${r.status === 'applied' ? '이미 반영됨' : '넘김'}</span> ` : ''}${quote}${r.message}${r.basis ? html` <span class="dim">${r.basis}</span>` : ''}</span>`;
+    }));
   };
   const lap = i.overlaps.length
     ? row('warn', '겹치는 문장', i.overlaps.map((o, k) => html`${k ? raw('<br>') : ''}<s>${o.phrase}</s> ${o.ids.length}명에게 같은 문장`))
@@ -186,7 +197,11 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
   const stale = !!st && st.review !== null && st.reviewedDraft !== st.draft;
   const off = (v: boolean): Safe | '' => (v ? raw('disabled') : '');
 
-  const answers = html`<div class="sec"><div class="label">학생 응답</div><div class="qa">${usedQuestions(w).map((q) => {
+  const fixes = st?.typoFixes ?? [];
+  const typoLine = fixes.length
+    ? html`<p class="typo-fix" role="note">응답 교정: ${fixes.map((f, k) => html`${k ? ', ' : ''}${f.from}→${f.to}(문항 ${f.questionNo})`)}</p>`
+    : '';
+  const answers = html`<div class="sec"><div class="label">학생 응답</div>${typoLine}<div class="qa">${usedQuestions(w).map((q) => {
     const a = s.answers[q.no] ?? '';
     return html`<div><span class="q"><b>${q.no}</b>${q.title}</span><span class="${flagNos.has(q.no) ? 'thin' : ''}">${a || '—'}</span></div>`;
   })}</div></div>`;
@@ -213,7 +228,9 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
         <textarea class="draft" id="dr" aria-label="초안" spellcheck="false">${st.draft}</textarea></div>
       <div class="sec"><div class="label"><span>검수</span><button type="button" class="btn sm" data-act="review" ${off(!stale || busy)}>다시 검수</button></div><div class="checks" id="checks">${checksHtml(i, busy)}</div></div>
       <div class="sec">${st.error ? html`<p class="err" style="margin-bottom:10px">${st.error}</p>` : ''}
-        ${st.instructions.length ? html`<div class="words insts" aria-label="쌓인 지시">${st.instructions.map((t, n) => html`<span class="word">${t}<button type="button" data-inst="${n}" aria-label="${t} 빼기">${raw(ICON.x)}</button></span>`)}</div>` : ''}
+        <div class="label"><label for="inst">다시 만들기 지시</label><span class="opt-tag">선택</span></div>
+        <p class="redo-help">이 칸에는 이 학생 초안을 어떻게 고칠지(분량·말투 등)를 적습니다. 적고 「다시 만들기」를 누르면 이 학생 초안만 AI가 이 지시대로 다시 씁니다. 적은 지시는 아래 목록에 쌓여 다음에 다시 만들 때도 함께 가며, ✕로 뺄 수 있습니다.</p>
+        ${st.instructions.length ? html`<div class="insts-lab">쌓인 지시 ${st.instructions.length}개</div><div class="words insts" aria-label="쌓인 지시">${st.instructions.map((t, n) => html`<span class="word">${t}<button type="button" data-inst="${n}" aria-label="${t} 빼기">${raw(ICON.x)}</button></span>`)}</div>` : ''}
         <div class="redo"><input class="memo" id="inst" aria-label="분량·말투 지시" placeholder="예: 300자로, 문장을 더 짧게" value="${st.instruction}">
         <button type="button" class="btn" data-act="restore" ${off(busy || st.prevDraft === undefined)}>되돌리기</button><button type="button" class="btn" data-act="draft" ${off(busy || running || noName)}>다시 만들기</button></div></div>`;
   }
@@ -234,11 +251,10 @@ function drawActions(w: Work, infos: StudentInfo[]): void {
   const noNext = rows.length === 0 || at < 0 || at >= rows.length - 1;
   const seen = infos.filter((x) => x.seen).length;
   el.innerHTML = i
-    ? html`${prevStepButton('work')}<span class="actionbar-sep" aria-hidden="true"></span><button type="button" class="btn" data-act="prev" ${noPrev ? raw('disabled') : ''}>${raw(ICON.left)}이전 학생</button>
+    ? html`<button type="button" class="btn" data-act="prev" ${noPrev ? raw('disabled') : ''}>${raw(ICON.left)}이전 학생</button>
         <button type="button" class="btn" data-act="next" ${noNext ? raw('disabled') : ''}>다음 학생${raw(ICON.right)}</button>
         <button type="button" class="btn ${i.seen ? '' : 'primary'}" data-act="seen" aria-pressed="${i.seen ? 'true' : 'false'}">${i.seen ? '확인 취소' : html`${raw(ICON.check)}확인 완료`}</button>
-        <span class="actionbar-prog push">확인 완료 ${seen} / ${infos.length}명</span>
-        <button type="button" class="btn" data-act="go-export">다음 단계: 내보내기${raw(ICON.right)}</button>`.s
+        <span class="actionbar-prog push">확인 완료 ${seen} / ${infos.length}명</span>`.s
     : '';
 }
 
@@ -311,7 +327,8 @@ registerScreen({
         <div class="title-row">
           <div><h2 class="h1">${w.survey?.title || (shownTab === 'club' ? '동아리 특기사항' : '과목 세특')}</h2><p class="sub" id="meta"></p></div>
           <div class="prog" id="prog"></div>
-          <div class="title-btns">
+          <div class="title-btns work-save">${driveSave()}${message()}</div>
+          <div class="title-btns batch-col">
             <button type="button" class="btn primary" id="batchBtn" data-act="batch">전체 초안 만들기</button>
             <span class="batch-why" id="batchWhy"></span>
           </div>
@@ -330,11 +347,16 @@ registerScreen({
             </div>
             <div class="roster" id="rows" role="group" aria-label="학생"></div>
           </aside>
-          <div id="detail"></div>
+          <div class="detail-col">
+            <!-- 학생 이동·확인 완료는 단계 이동이 아니므로 학생 상세 바로 위에 붙임(짧은 창에서도 보이게) -->
+            <div class="student-bar" id="actions" role="group" aria-label="학생 이동과 확인"></div>
+            <div id="detail"></div>
+          </div>
         </div>
       </div>
-      <div class="actionbar" id="actions"></div>
     </div>`.s;
+    // 드라이브(스프레드시트) 저장 단추(작업 관리 시트와 같은 처리)
+    bindArchive(el);
     drawAll(w);
 
     const kind = shownTab;

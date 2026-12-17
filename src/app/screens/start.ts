@@ -6,7 +6,6 @@ import { state, update, emptyWork, tab, hasDrafts, saveBlock, unblockSave } from
 import { settings } from '../settings';
 import { listKeys } from '../keyStore';
 import { isMock } from '../ai';
-import { driveAvailable } from '../../drive';
 import { art, bindArchive, driveLoad, fileLoad, fileSave, icon, message, resumeStep } from './archive';
 
 const TAB_NAME: Record<Tab, string> = { subj: '과목 세특', club: '동아리 특기사항' };
@@ -41,7 +40,7 @@ registerScreen({
           <div class="sc-entry">${icon('plus')}<div><b>처음부터</b><p>새 설문을 올려 시작하세요.</p></div>
             <button type="button" class="btn ${has ? '' : 'primary'}" data-act="new">새 작업 시작</button></div>
           <div class="sc-entry">${icon('file')}<div><b>저장한 작업</b><p>컴퓨터에서 파일을 선택하세요.</p></div>${fileLoad()}</div>
-          ${driveAvailable() ? html`<div class="sc-entry">${icon('cloud')}<div><b>구글 드라이브</b>${driveLoad()}</div></div>` : ''}
+          <div class="sc-entry">${icon('cloud')}<div><b>구글 드라이브</b>${driveLoad()}</div></div>
           ${noKey ? html`<div class="sc-entry">${icon('key')}<div><b>인공지능 연결</b><p>등록된 API 키가 없습니다.</p></div>
             <button type="button" class="btn" data-act="keys">API 키 등록</button></div>` : ''}
           ${message()}

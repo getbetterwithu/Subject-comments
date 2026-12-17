@@ -309,6 +309,9 @@ function fixStudents(v: unknown): Record<string, StudentWork> {
         : {}),
       ...(isPolishMeta(raw.polishMeta) ? { polishMeta: raw.polishMeta } : {}),
       ...(Array.isArray(raw.activityChecks) ? { activityChecks: cleanNames(raw.activityChecks) } : {}),
+      ...(Array.isArray(raw.typoFixes)
+        ? { typoFixes: raw.typoFixes.filter((f): f is { from: string; to: string; questionNo: number } => !!f && typeof f.from === 'string' && typeof f.to === 'string' && typeof f.questionNo === 'number') }
+        : {}),
     };
   }
   return out;

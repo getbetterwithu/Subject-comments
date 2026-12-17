@@ -1,8 +1,9 @@
 /** 표현 월드컵 화면 (확정 안 1: 왼쪽 고정 근거·접이식 선택한 문장, 오른쪽 두 표현 세로 비교). */
-import { registerScreen, refresh, show, nextStep, advance, prevStepButton, stepLabel } from '../router';
+import { registerScreen, refresh, show, nextStep, advance, stepLabel, setStepNext } from '../router';
+import { stepState } from '../steps.logic';
 import { work, update, tab } from '../store';
 import { html, on, raw, aiLoad, isBusy, setBusy, sizeText, type Safe } from '../ui';
-import { ai, isMock } from '../ai';
+import { ai, isMock, warningsOf } from '../ai';
 import { toneSamplesForAi } from '../workLogic';
 import type { Tab, VirtualStudent } from '../../types';
 import { aiInputs } from './cup.logic';
@@ -87,6 +88,9 @@ async function loadStudents(): Promise<void> {
  * 지금 문장의 두 표현을 AI에 받음. 다듬기면 base를 함께.
  * 누적 맥락: 이 문장 요청 전부, 앞에서 이어진 요청, 고른 표현 이력, 떨어진 표현, 앞 학생들 고른 문장을 늘 함께 보냄.
  */
+/** 표현을 받는 동안 생긴 경고(되읽기 실패·호출 한도 등). 표현은 그대로 보이고 이 한 줄만 덧붙임 */
+let pairWarn = '';
+
 async function loadPair(base?: string): Promise<void> {
   if (busy()) return;
   const t = tab();
@@ -100,6 +104,7 @@ async function loadPair(base?: string): Promise<void> {
   const { questions } = aiInputs(w);
   setBusy(BUSY_PAIR, true);
   errMsg = '';
+  pairWarn = '';
   loadMsg = base ? 'AI가 다듬고 있어요' : 'AI가 문장을 쓰고 있어요';
   refresh();
   try {
@@ -121,6 +126,7 @@ async function loadPair(base?: string): Promise<void> {
         toneSamples: toneSamplesForAi(w),
       });
       got = acceptPair(play, pair);
+      pairWarn = warningsOf(pair).join(' · ');
     }
     if (!got) throw new Error('새 표현을 받지 못했습니다');
     savePlay(t, got);
@@ -220,8 +226,8 @@ registerScreen({
       if (!busy() && !errMsg) queueMicrotask(() => void loadStudents());
       root.innerHTML = html`${head}
         ${isBusy(BUSY_STUDENTS) ? aiLoad(loadMsg) : ''}
-        ${errMsg ? html`<p class="err">${errMsg}</p><div class="btns"><button type="button" class="btn primary" data-act="retry-students">다시 시도</button></div>` : ''}
-        <div class="actionbar actfoot">${prevStepButton('expr')}</div>`.s;
+        ${errMsg ? html`<p class="err">${errMsg}</p><div class="btns"><button type="button" class="btn primary" data-act="retry-students">다시 시도</button></div>` : ''}`.s;
+      setStepNext({ why: '예시 학생을 받은 뒤 표현을 골라 주세요' });
       on(root, 'click', '[data-act="retry-students"]', () => {
         errMsg = '';
         void loadStudents();
@@ -268,7 +274,9 @@ registerScreen({
 
     const err = errMsg
       ? html`<p class="err" style="margin-top:12px">${errMsg}</p><div class="btns"><button type="button" class="btn" data-act="retry">다시 시도</button></div>`
-      : '';
+      : pairWarn
+        ? html`<p class="pair-warn" role="status">${pairWarn}</p>`
+        : '';
 
     let body: Safe;
     if (play.done) {
@@ -327,7 +335,8 @@ registerScreen({
       </div>`;
     }
 
-    root.innerHTML = html`${head}${lead}${body}<div class="actionbar actfoot">${prevStepButton('expr')}</div>`.s;
+    root.innerHTML = html`${head}${lead}${body}`.s;
+    setStepNext(stepState(w, 'expr') === 'done' ? {} : { why: play.done ? '「이 말투로 확정」을 눌러 주세요' : '두 표현 가운데 하나씩 끝까지 골라 주세요' });
 
     // ── 이벤트 ──
     const pick = (k: 0 | 1) => {

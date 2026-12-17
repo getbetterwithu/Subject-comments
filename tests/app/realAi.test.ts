@@ -381,8 +381,8 @@ describe('실제 AI 연결', () => {
     expect(f2.calls[0]!.body.model).toBe('gw-model-a');
     expect(f.calls[0]!.headers['authorization']).toMatch(/^Bearer /);
     expect(out).toEqual([
-      { stage: 2, quote: '녹이 스는', message: '사유 → 고칠 말', basis: '1-3' },
-      { stage: 3, quote: '직접 확인함', message: '부풀림: 정도' },
+      { stage: 2, quote: '녹이 스는', message: '사유 → 고칠 말', basis: '1-3', status: 'open', quoteFound: true },
+      { stage: 3, quote: '직접 확인함', message: '부풀림: 정도', status: 'open', quoteFound: true },
     ]);
   });
 
@@ -421,6 +421,7 @@ describe('실제 AI 연결', () => {
     const f = mockFetch([
       ok(vs),
       ok({ options: [{ text: '자료의 변화를 설명함.', evidenceQuestionNos: [2], compliance: [] }, { text: '자료의 변화를 풀어냄.', evidenceQuestionNos: [2], compliance: [] }] }),
+      ok({ natural: true, issues: [] }),
       ok({ guide: { endings: ['~함'], sentenceLength: '짧게', structure: '상황→행동', avoid: [], requestRules: [] }, text: '말투 지침 글' }),
     ]);
     const real = makeRealAi({ fetch: f.fetch, sleep: noSleep });
@@ -490,6 +491,7 @@ describe('실제 AI 연결', () => {
         { text: '녹이 스는 과정을 집에서 관찰하고 까닭을 밝힘.', evidenceQuestionNos: [2], compliance: kept(all) },
         { text: '녹이 스는 과정을 집에서 관찰하고 까닭을 짚음.', evidenceQuestionNos: [2], compliance: kept(all) },
       ] }),
+      ok({ natural: true, issues: [] }),
       ok({ ...DRAFT_OUT, compliance: kept(['샘플 요청', '첫 지시', '둘째 지시']) }),
     ]);
     const real = makeRealAi({ fetch: f.fetch, sleep: noSleep });
@@ -504,7 +506,7 @@ describe('실제 AI 연결', () => {
       expect(sent1).toContain(x);
     }
     await real.draft({ ...draftArgs, samples: ['고른 샘플임.'], requests: ['샘플 요청'], instructions: ['첫 지시', '둘째 지시'] });
-    const sent2 = JSON.stringify(f.calls[1]!.body);
+    const sent2 = JSON.stringify(f.calls[2]!.body);
     for (const x of ['고른 샘플임.', '1. 샘플 요청', '2. 첫 지시', '3. 둘째 지시']) expect(sent2).toContain(x);
   });
 

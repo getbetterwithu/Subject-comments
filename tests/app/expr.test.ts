@@ -207,20 +207,20 @@ describe('말투 화면', () => {
   it('말투 분석: 결과를 같은 화면에서 보인 뒤 「다음 단계」로 표현 월드컵', async () => {
     await setup();
     show('tone');
-    expect(($('[data-act="go"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(($('.task-nav [data-nav="next"]') as HTMLButtonElement).disabled).toBe(true);
     const ta = $('textarea.big') as HTMLTextAreaElement;
     ta.value = '산화 환원 실험에서 변인을 통제하여 결과를 정리함.';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     show('tone');
     $('[data-act="analyze"]')!.click();
     expect($('.ai-load')?.textContent).toContain('AI가 말투를 분석하고 있어요');
-    expect(($('[data-act="go"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(($('.task-nav [data-nav="next"]') as HTMLButtonElement).disabled).toBe(true);
     await flush();
     expect(work().tone.used).toBe(true);
     expect(work().styleGuide).toContain('명사형');
     expect(state().screen).toBe('tone');
     expect($('.tone-result:not(.empty)')).not.toBeNull();
-    $('[data-act="go"]')!.click();
+    $('.task-nav [data-nav="next"]')!.click();
     expect(state().screen).toBe('expr');
   });
 

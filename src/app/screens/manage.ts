@@ -1,4 +1,3 @@
-import { driveAvailable } from '../../drive';
 import { clearKeys, listKeys } from '../keyStore';
 import { refresh, show } from '../router';
 import { settings } from '../settings';
@@ -67,7 +66,7 @@ function openManage(host: HTMLElement, trigger: HTMLButtonElement): void {
         <p>과목과 동아리 작업을 함께 보관합니다.</p>
         <div class="sc-actions">${fileSave()}${driveSave()}</div></section>
       <section class="sc-card"><h3>${icon('cloud')}작업 불러오기</h3>
-        <p>저장한 작업 파일${driveAvailable() ? '이나 드라이브 스프레드시트' : ''}를 엽니다.</p>
+        <p>저장한 작업 파일이나 드라이브 스프레드시트를 엽니다.</p>
         ${driveLoad()}<div class="sc-actions">${fileLoad()}</div></section>
       <section class="sc-card"><h3>${icon('undo')}복원 · 개인정보 · 설정</h3>
         <p>${w.mask ? 'AI에 보낼 때 학번과 이름을 가립니다.' : 'AI에 학번과 이름이 그대로 전송됩니다.'}</p>

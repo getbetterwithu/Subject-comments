@@ -79,6 +79,19 @@ export function mountShell(el: HTMLElement): void {
     </div>
     <div class="sheet"><div id="screen"></div></div>
   </div>`.s;
+  on(el, 'click', '[data-nav]', (b) => {
+    if ((b as HTMLButtonElement).disabled) return;
+    const here = state().screen;
+    if (b.dataset.nav === 'prev') {
+      const p = prevStep(here);
+      if (p) show(p);
+      return;
+    }
+    const n = nextStep(here);
+    if (!n) return;
+    if (stepNext?.onNext) stepNext.onNext();
+    else show(n);
+  });
   on(el, 'click', '[data-go]', (b) => {
     if ((b as HTMLButtonElement).disabled) return;
     show(b.dataset.go as ScreenId);
@@ -160,10 +173,12 @@ function drawChrome(): void {
   // 「지금 할 일」 한 줄과 「n / 6」(단계 화면일 때만)
   const todo = host.querySelector('#todo') as HTMLElement;
   const line = here >= 0 ? todoLine(w, s.screen) : '';
-  const notes = here >= 0 || idx >= 0 ? lockNotes(w, hasSurvey()) : [];
+  // 잠긴 단계 까닭은 한 화면에 한 번만: 머리 줄의 이전·다음 단추가 이미 잠김 까닭을 보이면 막대 아래 줄은 생략
+  const navLocked = here >= 0 && [prevStep(s.screen), nextStep(s.screen)].some((x) => !!x && !!stepLock(x));
+  const notes = (here >= 0 || idx >= 0) && !navLocked ? lockNotes(w, hasSurvey()) : [];
   const flashNote = notice && notice.screen === s.screen && notice.tab === s.tab && Date.now() < notice.until ? notice.text : '';
   todo.innerHTML = line
-    ? html`${flashNote ? html`<p class="stage-note" role="status">${raw(ICON.check)}${flashNote}</p>` : ''}<div class="task-row"><div class="task-main"><span class="task-eyebrow">지금 할 일</span><h1 class="task-headline">${line}</h1></div><div class="step-fraction">${here + 1} <span>/ ${list.length}</span></div></div>${
+    ? html`${flashNote ? html`<p class="stage-note" role="status">${raw(ICON.check)}${flashNote}</p>` : ''}<div class="task-row"><div class="task-main"><span class="task-eyebrow">지금 할 일 · ${here + 1} / ${list.length}</span><h1 class="task-headline">${line}</h1></div>${navHtml(s.screen)}</div>${
         notes.length ? html`<p class="lock-note">${notes.join(' · ')}</p>` : ''
       }`.s
     : '';
@@ -184,6 +199,44 @@ function drawChrome(): void {
     setBtn.textContent = inSettings ? '닫기' : '설정';
     setBtn.dataset.go = inSettings ? beforeSettings : 'settings';
   }
+}
+
+/* ───── 머리 줄 오른쪽 단계 이동(이전 단계 · 다음 단계) ───── */
+
+/** 화면이 그릴 때 알려 주는 「다음 단계」 상태. 없으면 다음 단계가 열려 있는지만 봄 */
+export interface StepNext {
+  /** 꺼 둘 까닭(버튼 바로 아래에 보임). 없으면 켜짐 */
+  why?: string;
+  /** 켜져 있을 때 버튼 아래 작은 설명(무엇을 하는지) */
+  note?: string;
+  /** 누르면 할 일(검사·저장 뒤 이동). 없으면 다음 단계로 이동만 */
+  onNext?: () => void;
+}
+let stepNext: StepNext | null = null;
+
+/** 화면이 render 안에서 부름: 이 화면의 「다음 단계」 버튼 상태 */
+export function setStepNext(n: StepNext): void {
+  stepNext = n;
+}
+
+function navHtml(id: ScreenId): Safe {
+  const prev = prevStep(id);
+  const next = nextStep(id);
+  const prevWhy = prev ? stepLock(prev) : null;
+  const nextWhy = next ? (stepNext?.why ?? stepLock(next)) : null;
+  return html`<div class="task-nav">${
+    prev
+      ? html`<div class="nav-prev-wrap"><button type="button" class="btn nav-prev step-prev" data-nav="prev" ${prevWhy ? raw('disabled') : ''} title="${prevWhy ?? ''}">${raw(ICON.left)}이전 단계: ${stepLabel(prev)}</button>${
+          prevWhy ? html`<span class="nav-why" role="note">${prevWhy}</span>` : ''
+        }</div>`
+      : ''
+  }${
+    next
+      ? html`<div class="nav-next-wrap"><button type="button" class="btn primary nav-next" data-nav="next" ${nextWhy ? raw('disabled') : ''}>다음 단계: ${stepLabel(next)}${raw(ICON.right)}</button>${
+          nextWhy ? html`<span class="nav-why" role="note">${nextWhy}</span>` : stepNext?.note ? html`<span class="nav-sub">${stepNext.note}</span>` : ''
+        }</div>`
+      : ''
+  }</div>`;
 }
 
 /** 단계 이름(없으면 빈 글) */
@@ -258,13 +311,21 @@ export function show(id: ScreenId): void {
 /** 지금 화면을 처음부터 다시 그림(위 막대·단계 포함) */
 export function refresh(): void {
   if (!host) return;
-  drawChrome();
+  // 화면을 먼저 그려 「다음 단계」 상태(setStepNext)를 받은 뒤 머리 줄을 그림
+  stepNext = null;
   const slot = host.querySelector('#screen') as HTMLElement;
   const root = document.createElement('section');
   root.className = 'screen';
   root.dataset.screen = state().screen;
   screens.get(state().screen)?.render(root);
+  drawChrome();
   slot.replaceChildren(root);
+}
+
+/** 화면이 다시 그리지 않고 「다음 단계」 상태만 바꿀 때(글 입력 등) 머리 줄만 다시 그림 */
+export function refreshNav(n: StepNext): void {
+  stepNext = n;
+  if (host) drawChrome();
 }
 
 /** 탭 바꾸기(과목 세특 / 동아리 특기사항). 화면은 같은 단계를 유지 */

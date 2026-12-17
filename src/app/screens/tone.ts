@@ -1,12 +1,16 @@
 /** 말투 화면 (Opus B 담당). 규칙은 docs/UI.md */
-import { registerScreen, refresh, show, nextStep, prevStepButton, stepLock, lockWhy, stepLabel } from '../router';
+import { registerScreen, refresh, show, nextStep, stepLock, setStepNext, type StepNext } from '../router';
 import { work, update, tab } from '../store';
 import { html, on, aiLoad, isBusy, setBusy, sizeText, raw, ICON } from '../ui';
 import { ai } from '../ai';
 import { toneSamplesForAi } from '../workLogic';
+import { mergeIntoSamples, pasteCells, pasteNote, sortCells } from './tone.logic';
 
 const BUSY = 'tone.style';
 let errMsg = '';
+/** 표 붙여넣기 안내 한 줄과, 「붙여넣기 되돌리기」로 돌아갈 상자들 */
+let pasteMsg = '';
+let beforePaste: string[] | null = null;
 
 const filled = (samples: string[]): string[] => samples.filter((t) => t.trim());
 
@@ -17,6 +21,17 @@ function setSamples(fn: (s: string[]) => string[]): void {
   update((w) => {
     w.tone.samples = fn(boxes(w.tone.samples));
   });
+}
+
+/** 머리 줄 「다음 단계」: 말투 분석을 마쳐야 켜짐(아니면 건너뛰기 안내) */
+function toneNext(): StepNext {
+  const n = nextStep('tone');
+  const lock = n ? stepLock(n) : null;
+  if (lock) return { why: lock };
+  if (isBusy(BUSY)) return { why: 'AI가 말투를 분석하고 있습니다' };
+  const w = work();
+  if (!(w.tone.used && w.styleGuide.trim())) return { why: '「말투 분석」을 마치거나 「건너뛰기」를 눌러 주세요' };
+  return { onNext: goNext };
 }
 
 /** 다음 단계로(잠겨 있으면 움직이지 않음: 버튼이 꺼져 있고 옆에 까닭이 보임) */
@@ -92,9 +107,13 @@ registerScreen({
           <div class="label">예전 ${kind} <span class="opt-tag">선택</span></div>
           <div>${list.map(
             (t, i) => html`<div class="tone"><textarea class="big" data-i="${i}" aria-label="예전 ${kind} ${i + 1}" placeholder="예전에 쓴 ${kind}을 붙여 넣어 주세요" ${busy ? 'disabled' : ''}>${t}</textarea>
-              <div class="tone-h"><span data-size="${i}">${sizeText(t)}</span><button type="button" class="btn sm" data-x="${i}" aria-label="예전 ${kind} ${i + 1} 삭제" ${busy ? 'disabled' : ''}>삭제</button></div></div>`,
+              <div class="tone-h"><span data-size="${i}">${sizeText(t)}</span>${
+                i > 0 ? html`<button type="button" class="btn sm" data-join="${i}" aria-label="예전 ${kind} ${i + 1}을 위 칸과 합치기" ${busy ? 'disabled' : ''}>위 칸과 합치기</button>` : ''
+              }<button type="button" class="btn sm" data-x="${i}" aria-label="예전 ${kind} ${i + 1} 삭제" ${busy ? 'disabled' : ''}>삭제</button></div></div>`,
           )}</div>
-          <div class="tone-tools"><button type="button" class="btn sm" data-act="add" ${busy ? 'disabled' : ''}>예전 ${kind} 추가</button><span class="grow"></span><button type="button" class="btn" data-act="analyze" ${busy || !n ? 'disabled' : ''}>말투 분석</button></div>
+          ${pasteMsg ? html`<p class="up-note tone-paste-note" role="status">${pasteMsg}${beforePaste ? html` <button type="button" class="btn sm" data-act="undoPaste">붙여넣기 되돌리기</button>` : ''}</p>` : ''}
+          <div class="tone-tools"><button type="button" class="btn sm" data-act="add" ${busy ? 'disabled' : ''}>예전 ${kind} 추가</button><span class="grow"></span><button type="button" class="btn" data-act="skip" ${busy || nextLock ? 'disabled' : ''} title="${nextLock ?? ''}">건너뛰기</button><button type="button" class="btn primary" data-act="analyze" ${busy || !n ? 'disabled' : ''}>말투 분석</button></div>
+          <p class="tone-paste-help">엑셀·구글 시트에서 여러 칸을 끌어 복사해 붙여 넣으면 칸마다 예전 세특 하나로 나뉘어 들어갑니다.</p>
           ${busy ? aiLoad('AI가 말투를 분석하고 있어요', { inline: true }) : ''}
           ${errMsg ? html`<p class="err">${errMsg}</p>` : ''}
         </div>
@@ -102,14 +121,8 @@ registerScreen({
           ? guideCard(w.styleGuide, n)
           : html`<div class="tone-result empty"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 17c0-4 1.5-7 5-9M13 17c0-4 1.5-7 5-9"/></svg><span>예전 ${kind}을 넣고 「말투 분석」을 누르면<br>문장 끝·길이·짜임이 여기에 보입니다.</span></div>`}</div>
       </div>
-      <div class="actionbar actfoot">
-        ${prevStepButton('tone')}
-        <span class="grow"></span>
-        ${n && !ready ? html`<span class="exp">말투 분석을 마치면 다음 단계로 갈 수 있습니다</span>` : ''}
-        ${lockWhy(nextLock)}
-        <button type="button" class="btn" data-act="skip" ${busy || nextLock ? 'disabled' : ''}>건너뛰기</button>
-        <button type="button" class="btn primary" data-act="go" ${busy || !ready || nextLock ? 'disabled' : ''}>다음 단계: ${stepLabel(nextStep('tone'))}${raw(ICON.right)}</button>
-      </div>`.s;
+`.s;
+    setStepNext(toneNext());
 
     // 글을 칠 때는 다시 그리지 않고 값과 크기 표시만 고침(커서 유지)
     on(root, 'input', 'textarea[data-i]', (el) => {
@@ -119,6 +132,9 @@ registerScreen({
       setSamples((s) => s.map((x, j) => (j === i ? v : x)));
       const out = root.querySelector(`[data-size="${i}"]`);
       if (out) out.textContent = sizeText(v);
+      // 「말투 분석」 버튼은 글이 하나라도 있으면 켬(다시 그리지 않으므로 여기서 고침)
+      const btn = root.querySelector('[data-act="analyze"]') as HTMLButtonElement | null;
+      if (btn) btn.disabled = isBusy(BUSY) || !filled(work().tone.samples).length;
     });
     on(root, 'click', '[data-x]', (el) => {
       if (isBusy(BUSY)) return;
@@ -126,6 +142,41 @@ registerScreen({
       setSamples((s) => {
         const next = s.filter((_, j) => j !== i);
         return next.length ? next : [''];
+      });
+      refresh();
+    });
+    // 엑셀·구글 시트·한글 표에서 여러 칸을 붙이면 칸 하나를 예전 세특 하나로 나눔(한 칸·평범한 글은 그대로 붙음)
+    on(root, 'paste', 'textarea[data-i]', (el, ev) => {
+      const e = ev as ClipboardEvent;
+      const cd = e.clipboardData;
+      if (!cd || isBusy(BUSY)) return;
+      const cells = pasteCells(cd.getData('text/html') ?? '', cd.getData('text/plain') ?? '');
+      if (!cells) return;
+      e.preventDefault();
+      const i = Number((el as HTMLTextAreaElement).dataset.i);
+      const { kept, skipped } = sortCells(cells);
+      const before = boxes(work().tone.samples);
+      const res = mergeIntoSamples(before, i, kept);
+      beforePaste = res.added ? [...before] : null;
+      setSamples(() => res.samples);
+      pasteMsg = res.added ? pasteNote(res.added, skipped, res.dropped) : `나눠 넣을 글이 없습니다(건너뛴 칸 ${skipped}개${res.dropped ? ` · 상한을 넘은 ${res.dropped}개` : ''})`;
+      refresh();
+    });
+    on(root, 'click', '[data-act="undoPaste"]', () => {
+      if (!beforePaste) return;
+      const prev = beforePaste;
+      beforePaste = null;
+      pasteMsg = '';
+      setSamples(() => prev);
+      refresh();
+    });
+    on(root, 'click', '[data-join]', (el) => {
+      if (isBusy(BUSY)) return;
+      const i = Number(el.dataset.join);
+      setSamples((s) => {
+        if (i <= 0 || i >= s.length) return s;
+        const merged = [s[i - 1]!.trim(), s[i]!.trim()].filter(Boolean).join('\n');
+        return [...s.slice(0, i - 1), merged, ...s.slice(i + 1)];
       });
       refresh();
     });
