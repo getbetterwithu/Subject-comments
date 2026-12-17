@@ -230,7 +230,22 @@ registerScreen({
     on(root, 'click', '[data-dup-row]', (el) => {
       const id = el.dataset.dupId;
       const row = Number(el.dataset.dupRow);
-      if (!id || Number.isNaN(row)) return;
+      if (!id || Number.isNaN(row) || el.getAttribute('aria-pressed') === 'true') return;
+      // 초안이 있으면 한 번 더 눌러야 바뀜(고르지 않은 응답의 초안은 작업 표·엑셀에서 빠지므로)
+      if (hasDrafts(t) && !el.dataset.armed) {
+        const meta = el.querySelector('.dup-meta');
+        if (!meta) return;
+        const before = meta.textContent ?? '';
+        el.dataset.armed = '1';
+        meta.textContent = '초안 두고 이 응답 쓰기';
+        setTimeout(() => {
+          if (!el.dataset.armed) return;
+          delete el.dataset.armed;
+          meta.textContent = before;
+        }, 3000);
+        return;
+      }
+      delete el.dataset.armed;
       update((x) => void (x.survey && (x.survey = pickDuplicate(x.survey, id, row))));
       refresh();
     });

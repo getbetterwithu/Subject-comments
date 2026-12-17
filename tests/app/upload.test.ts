@@ -264,6 +264,10 @@ describe('설문 올리기 화면', () => {
     show('upload');
     expect(work().survey!.detected.students.map((s) => [s.studentId, s.row])).toEqual([['20101', 0], ['20102', 1]]);
     expect($('[data-dup-row="0"]')?.getAttribute('aria-pressed')).toBe('true');
+    // 초안이 있으면 한 번 더 눌러야 바뀜
+    $('[data-dup-row="2"]')!.click();
+    expect(work().survey!.detected.students.map((s) => [s.studentId, s.row])).toEqual([['20101', 0], ['20102', 1]]);
+    expect($('[data-dup-row="2"] .dup-meta')?.textContent).toBe('초안 두고 이 응답 쓰기');
     $('[data-dup-row="2"]')!.click();
     expect(work().survey!.detected.students.map((s) => [s.studentId, s.row])).toEqual([['20102', 1], ['20101', 2]]);
   });
