@@ -14,6 +14,8 @@ function load(p: string): ArrayBuffer {
 const has = (p: string) => fs.existsSync(p);
 
 describe.runIf(has(SCI))('통합과학 설문', () => {
+  // 건너뛴 묶음도 안쪽은 실행되므로 파일이 없으면 여기서 멈춤
+  if (!has(SCI)) return void it.skip('파일 없음', () => {});
   const t = parseSurveyFile(load(SCI));
   const s = detectSurvey(t);
 
@@ -88,6 +90,8 @@ describe.runIf(has(SCI))('통합과학 설문', () => {
 });
 
 describe.runIf(has(BROAD))('방송반 설문', () => {
+  // 건너뛴 묶음도 안쪽은 실행되므로 파일이 없으면 여기서 멈춤
+  if (!has(BROAD)) return void it.skip('파일 없음', () => {});
   const t = parseSurveyFile(load(BROAD));
   const s = detectSurvey(t);
 
