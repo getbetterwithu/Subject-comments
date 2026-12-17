@@ -95,15 +95,13 @@ function playView(cands: Competency[], p: Play, respondents: number): Safe {
 /** 적용 예: 역량이 여럿 보이는 학생과 둘만 보이는 학생 */
 function applyExamples(cands: Competency[], order: number[]): Safe {
   const pos = (i: number): number => order.indexOf(i);
-  const pickSets: [string, number[]][] = [
-    ['역량 5개가 보이는 학생', [0, 2, 5, 8, 12].filter((i) => i < cands.length)],
-    ['역량 2개가 보이는 학생', [9, 3].filter((i) => i < cands.length)],
-  ];
+  // 후보가 적으면 보이는 역량 수가 줄어드므로 제목의 개수는 실제로 보이는 수로
+  const pickSets: number[][] = [[0, 2, 5, 8, 12], [9, 3]].map((set) => set.filter((i) => i < cands.length));
   return html`${pickSets
-    .filter(([, set]) => set.length >= 2)
-    .map(([title, set]) => {
+    .filter((set) => set.length >= 2)
+    .map((set) => {
       const sorted = [...set].sort((x, y) => pos(x) - pos(y));
-      return html`<div class="ap"><div class="ap-t">${title}</div><div class="chips">${sorted.map(
+      return html`<div class="ap"><div class="ap-t">역량 ${set.length}개가 보이는 학생</div><div class="chips">${sorted.map(
         (i, k) => html`<span class="chip ${k < 2 ? 'acc' : ''}"><b>${k + 1}</b> ${cands[i]!.name}</span>`,
       )}</div></div>`;
     })}`;
@@ -118,7 +116,7 @@ function doneView(cands: Competency[], order: number[]): Safe {
         )}</ol>
       </div>
       <div>
-        <div class="card soft"><div class="label">적용 예</div>${applyExamples(cands, order)}</div>
+        ${cands.length >= 3 ? html`<div class="card soft"><div class="label">적용 예</div>${applyExamples(cands, order)}</div>` : ''}
         <div class="btns"><button type="button" class="btn" data-act="reset">처음부터</button><button type="button" class="btn primary" data-act="save">이 순서로 정하기</button></div>
       </div>
     </div>`;

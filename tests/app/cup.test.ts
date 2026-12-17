@@ -10,7 +10,7 @@ import '../../src/app/screens/work';
 import '../../src/app/screens/export';
 import '../../src/app/screens/settings';
 import { mountShell, show } from '../../src/app/router';
-import { state, replaceState, emptyState, clearAll, work } from '../../src/app/store';
+import { state, replaceState, emptyState, clearAll, work, update } from '../../src/app/store';
 import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
@@ -102,5 +102,26 @@ describe('역량 월드컵', () => {
     // 돌아오면 정한 순서가 보임
     show('cup');
     expect($$('.final li').length).toBe(16);
+    expect($$('.ap-t').map((e) => e.textContent)).toEqual(['역량 5개가 보이는 학생', '역량 2개가 보이는 학생']);
+  });
+
+  it('후보가 8개면 적용 예 제목도 보이는 수(3개)대로', async () => {
+    setMock(true);
+    setMockDelay(0);
+    await clearAll();
+    replaceState(emptyState());
+    document.body.innerHTML = '<div id="app"></div>';
+    mountShell(document.getElementById('app')!);
+    await takeFile(xlsxFile('통합과학.xlsx'), 'subj');
+    const cands = Array.from({ length: 8 }, (_, i) => ({ name: `역량${i}`, core: '지식정보처리', example: '' }));
+    let p = newPlay(8);
+    while (!p.b.done) {
+      const [a, b] = curPair(p.b);
+      p = choose(p, a, b);
+    }
+    update((w) => void (w.cup = { candidates: cands, play: p, order: null }));
+    show('cup');
+    expect($$('.ap-t').map((e) => e.textContent)).toEqual(['역량 3개가 보이는 학생']);
+    expect($$('.ap .chip').length).toBe(3);
   });
 });
