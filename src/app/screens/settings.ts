@@ -17,9 +17,9 @@ const SHARED_KEY_LABEL = '공유받은 키가 있으면 입력해주세요. 재�
 const STATUS_TEXT: Record<KeyEntry['status'], string> = {
   ok: '연결됨',
   credit: '크레딧 부족',
-  spend_limit: '이번 달 한도 참',
+  spend_limit: '이번 달 한도 도달',
   invalid: '쓸 수 없는 키',
-  temporary: '잠시 오류',
+  temporary: '일시적인 오류',
 };
 const TAB_NAME: Record<Tab, string> = { subj: '과목 세특', club: '동아리 특기사항' };
 
@@ -44,7 +44,7 @@ function keyRow(k: KeyEntry, i: number): Safe {
     <div class="acts">
       ${i > 0 ? html`<button type="button" class="btn" data-act="first" data-id="${k.id}">먼저 쓰기</button>` : ''}
       <button type="button" class="btn" data-act="test" data-id="${k.id}" ${busy ? raw('disabled') : ''}>${busy ? '확인 중' : '연결 확인'}</button>
-      <button type="button" class="btn" data-act="del" data-id="${k.id}">지우기</button>
+      <button type="button" class="btn danger" data-act="del" data-id="${k.id}">지우기</button>
     </div>
     ${msg ? html`<div class="kmsg">${msg}</div>` : ''}</div>`;
 }
@@ -80,22 +80,22 @@ registerScreen({
         ${gwErr ? html`<p class="err" style="margin-top:8px">${gwErr}</p>` : ''}
       </details></div>`;
 
-    const priv = html`<div class="line">${toggle('maskDefault', s.maskDefault, 'AI에 보낼 때 학번·이름 가리기')}</div>
+    const priv = html`<div class="line">${toggle('maskDefault', s.maskDefault, '새 작업에서 학번과 이름 가리기')}</div>
       <div class="line"><dl class="well"><dt>작업 표에서</dt><dd>${shown}</dd><dt>AI가 받는 글</dt><dd>${s.maskDefault ? '학생 A' : shown}</dd></dl></div>`;
 
     const ban = html`${banned.length ? html`<div class="line"><div class="words">${banned.map((w) => html`<span class="word">${w}<button type="button" data-word="${w}" aria-label="${w} 지우기">${raw(ICON.x)}</button></span>`)}</div></div>` : ''}
       <div class="line col"><label class="field-lab" for="wvalue">학교 이름, 축제·행사 이름</label>
         <div class="addrow"><input class="input" id="wvalue" placeholder="예: 한빛고, 한빛제" autocomplete="off"><button type="button" class="btn primary" data-act="addWord">추가</button></div></div>`;
 
-    const wipe = html`<div class="line"><div class="grow">키 ${keys.length}개</div><div class="acts"><button type="button" class="btn danger" data-act="clearKeys" ${keys.length ? '' : raw('disabled')}>키 모두 지우기</button></div></div>
+    const wipe = html`<div class="line"><div class="grow">등록한 API 키 ${keys.length}개</div><div class="acts"><button type="button" class="btn danger" data-act="clearKeys" ${keys.length ? '' : raw('disabled')}>키 모두 지우기</button></div></div>
       <div class="line"><div class="grow">${TAB_NAME.subj} ${count('subj')}명 · ${TAB_NAME.club} ${count('club')}명</div><div class="acts"><button type="button" class="btn danger" data-act="clearWork">작업 모두 지우기</button></div></div>`;
 
-    root.innerHTML = html`<div class="set">
+    root.innerHTML = html`<div class="set sc-settings">
       <h2 class="h2">설정</h2>
-      ${section('AI 연결', `${keys.length}개 연결됨`, ai)}
-      ${section('개인정보', s.maskDefault ? '학번·이름 가림' : '학번·이름 그대로 보냄', priv)}
-      ${section('초안에 쓰면 안 되는 말', `${banned.length}개`, ban)}
-      ${section('지우기', '이 브라우저에 저장된 것', wipe)}
+      ${section('AI 연결', `${keys.length}개 등록됨`, ai)}
+      ${section('개인정보', s.maskDefault ? '학번·이름 가림' : '학번과 이름을 그대로 전송합니다', priv)}
+      ${section('초안에서 제외할 표현', `${banned.length}개`, ban)}
+      ${section('이 브라우저 정리', '드라이브 사본은 남습니다.', wipe)}
     </div>`.s;
 
     const gw = root.querySelector('#gw') as HTMLDetailsElement;
@@ -199,13 +199,13 @@ registerScreen({
       refresh();
     });
     on(root, 'click', '[data-act="clearKeys"]', (b) => {
-      if (!pressTwice(b, '모두 지우기')) return;
+      if (!pressTwice(b, '키 삭제 확인')) return;
       clearKeys();
       testMsg.clear();
       refresh();
     });
     on(root, 'click', '[data-act="clearWork"]', (b) => {
-      if (!pressTwice(b, '모두 지우기')) return;
+      if (!pressTwice(b, '작업 삭제 확인')) return;
       void clearAll(settings().maskDefault).then(() => refresh());
     });
     on(root, 'click', '[data-act="reload"]', () => location.reload());

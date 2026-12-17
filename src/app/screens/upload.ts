@@ -1,8 +1,10 @@
 /** 설문 올리기 화면 (Opus A 담당). 규칙은 docs/UI.md */
 import type { SurveySlice, Tab } from '../../types';
 import { registerScreen, refresh, show, nextStep } from '../router';
-import { html, on, raw, pickFile, flash, isBusy, setBusy, pressTwice, download, type Safe } from '../ui';
-import { state, update, work, tab, hasDrafts, exportJson } from '../store';
+import { html, on, raw, pickFile, flash, isBusy, setBusy, pressTwice, download, ICON, type Safe } from '../ui';
+import { state, update, work, tab, hasDrafts, exportJson, clearAll } from '../store';
+import { setActivities } from '../workLogic';
+import { settings } from '../settings';
 import { parseSurveyFile, detectSurvey } from '../../survey';
 import { byteLimit, niceBytes } from '../../rules/check';
 import { ai } from '../ai';
@@ -67,7 +69,7 @@ function emptyView(t: Tab): Safe {
       <div class="drop-sub">.xlsx · .csv</div>
     </button>
     ${upError[t] ? html`<p class="err">${upError[t]}</p>` : ''}
-    <div class="btns"><button type="button" class="btn primary" disabled>다음</button></div>`;
+    <div class="actionbar actfoot"><span class="grow"></span><button type="button" class="btn primary" disabled>다음 단계: 역량 월드컵${raw(ICON.right)}</button></div>`;
 }
 
 function limitChip(sv: SurveySlice, t: Tab): Safe {
@@ -143,7 +145,24 @@ function dupPanel(sv: SurveySlice): Safe {
   </aside>`;
 }
 
-function loadedView(sv: SurveySlice, t: Tab, mask: boolean): Safe {
+/** 수업 활동 칸(목록 한 번 입력, 학생별 참여는 작업 표에서 체크) */
+function activityCard(acts: string[]): Safe {
+  return html`<div class="up-card soft" id="actCard">
+    <div class="label">수업 활동 <span class="new-tag">새 기능</span></div>
+    ${acts.length
+      ? html`<div class="act-chips">${acts.map(
+          (a) => html`<span class="act-chip">${a}<button type="button" data-act-del="${a}" aria-label="${a} 삭제">${raw(ICON.x)}</button></span>`,
+        )}</div>`
+      : html`<p class="up-hint" style="margin:0">발표·보고서·구술·인터뷰처럼 수업에서 한 활동을 입력해 주세요.</p>`}
+    <div class="act-add"><input class="input" id="actIn" aria-label="수업 활동" placeholder="예: 모둠 발표" autocomplete="off"><button type="button" class="btn" data-act="actAdd">추가</button></div>
+    <p class="up-hint">학생별 참여는 작업 표에서 체크하며, 입력한 활동 이름만 초안에 쓰입니다.</p>
+  </div>`;
+}
+
+/** 탭별 학생 수(지우기 대상 표기) */
+const countOf = (t: Tab): number => state().works[t].survey?.detected.students.length ?? 0;
+
+function loadedView(sv: SurveySlice, t: Tab, mask: boolean, acts: string[]): Safe {
   const d = sv.detected;
   const idText = d.missingIdentity ? html`<span style="color:var(--warn);font-weight:700">학번·이름 칸 없음</span>` : '학번·이름 칸 찾음';
   const used = sv.useQuestions.length;
@@ -151,27 +170,51 @@ function loadedView(sv: SurveySlice, t: Tab, mask: boolean): Safe {
   const main = hasDup
     ? html`<div class="grid2 cupl dup-layout">${roleTable(sv, t)}${dupPanel(sv)}</div>`
     : roleTable(sv, t);
-  return html`<div class="drop">
-      <div style="flex:1;min-width:200px">
-        <div class="drop-title" style="word-break:break-all">${sv.fileName}</div>
-        <div class="drop-meta">응답 ${d.students.length}명 · 문항 ${d.columns.filter((c) => c.no !== undefined).length}개 · ${idText}</div>
+  const name = t === 'club' ? '동아리명' : '과목명';
+  return html`<div class="up2">
+      <div class="up-card">
+        <div class="drop" style="margin-bottom:16px">
+          <div style="flex:1;min-width:200px">
+            <div class="drop-title" style="word-break:break-all">${sv.fileName}</div>
+            <div class="drop-meta">응답 ${d.students.length}명 · 문항 ${d.columns.filter((c) => c.no !== undefined).length}개 · ${idText}</div>
+          </div>
+          <button type="button" class="btn" data-act="other">다른 파일 올리기</button>
+        </div>
+        <div class="label">사용할 문항 선택 <span style="font-weight:600">초안의 근거로 쓸 문항만 「사용」으로 둡니다</span></div>
+        ${main}
       </div>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-        <input class="input" data-act="title" value="${sv.title}" aria-label="${t === 'club' ? '동아리명' : '과목명'}" placeholder="${t === 'club' ? '동아리명' : '과목명'}" style="max-width:220px">
-        ${t === 'subj'
-          ? html`<button type="button" class="toggle ${sv.common ? 'on' : ''}" data-act="common" aria-pressed="${sv.common}"><span class="sw"></span>공통과목</button>`
-          : ''}
-        ${limitChip(sv, t)}
-${hasDrafts(t) ? html`<button type="button" class="btn sm" data-act="backup">파일로 저장</button>` : ''}<button type="button" class="btn sm" data-act="other">다른 파일</button>
-      </div>
+      <aside class="up2-side">
+        <div class="up-card">
+          <div class="label">기록 정보</div>
+          <div class="stack">
+            <input class="input" data-act="title" value="${sv.title}" aria-label="${name}" placeholder="${name}">
+            <div class="row">${t === 'subj'
+              ? html`<button type="button" class="toggle ${sv.common ? 'on' : ''}" data-act="common" aria-pressed="${sv.common}"><span class="sw"></span>공통과목</button>`
+              : ''}<span style="flex:1"></span><span id="limitChip">${limitChip(sv, t)}</span></div>
+            ${t === 'subj' && sv.common
+              ? html`<div class="card" style="padding:0;border:0"><div class="label" style="margin-bottom:4px">1학기 세특<span class="opt-tag">선택 · ${niceBytes(sv.firstSemester).toLocaleString('ko-KR')}바이트</span></div><textarea class="big" data-act="first" aria-label="1학기 세특" placeholder="붙여 넣으면 남은 분량을 계산합니다">${sv.firstSemester}</textarea></div>`
+              : ''}
+          </div>
+        </div>
+        ${activityCard(acts)}
+        <div class="up-card">
+          <div class="label">개인정보</div>
+          <button type="button" class="toggle ${mask ? 'on' : ''}" data-act="mask" aria-pressed="${mask}"><span class="sw"></span>AI에 보낼 때 학번·이름 가리기</button>
+          ${hasDrafts(t) ? html`<div class="row" style="margin-top:16px"><button type="button" class="btn" data-act="backup">파일로 저장</button></div>` : ''}
+        </div>
+        <div class="up-card up-danger">
+          <div class="label">이 브라우저 정리</div>
+          <p class="up-hint" style="margin:0 0 12px">드라이브 사본은 남습니다.</p>
+          <div class="row"><div style="flex:1"><b>저장된 작업 전체</b><p class="up-hint" style="margin:0">과목 세특 ${countOf('subj')}명 · 동아리 ${countOf('club')}명</p></div>
+          <button type="button" class="btn danger" data-act="clearAll">작업 모두 지우기</button></div>
+          <p class="err up-clear-err" role="alert"></p>
+        </div>
+      </aside>
     </div>
-    ${t === 'subj' && sv.common
-      ? html`<div class="card"><div class="label">1학기 세특<span class="opt-tag">선택 · ${niceBytes(sv.firstSemester).toLocaleString('ko-KR')}바이트</span></div><textarea class="big" data-act="first" aria-label="1학기 세특">${sv.firstSemester}</textarea></div>`
-      : ''}
-    ${main}
-    <div class="btns" style="justify-content:space-between;align-items:center">
-      <button type="button" class="toggle ${mask ? 'on' : ''}" data-act="mask" aria-pressed="${mask}"><span class="sw"></span>AI에 보낼 때 학번·이름 가리기</button>
-      <button type="button" class="btn primary" data-act="next" ${used ? '' : raw('disabled')}>다음</button>
+    <div class="actionbar actfoot">
+      <span class="grow"></span>
+      <span class="exp">${used ? `선택한 문항 ${used}개에서 AI가 역량 후보를 찾습니다` : '사용할 문항을 하나 이상 선택해 주세요'}</span>
+      <button type="button" class="btn primary" data-act="next" ${used ? '' : raw('disabled')}>다음 단계: 역량 월드컵${raw(ICON.right)}</button>
     </div>`;
 }
 
@@ -185,9 +228,30 @@ registerScreen({
     const body = loading
       ? html`<div class="ai-load" role="status" aria-live="polite"><span class="ai-dots"><i></i><i></i><i></i></span><span>설문을 읽고 있어요</span><span class="ai-bar indet"><i></i></span></div>`
       : w.survey
-        ? loadedView(w.survey, t, w.mask)
+        ? loadedView(w.survey, t, w.mask, w.activities ?? [])
         : emptyView(t);
     root.innerHTML = html`<h2 class="h2">설문 올리기</h2>${body}`.s;
+
+    const addActivity = (): void => {
+      const input = root.querySelector('#actIn') as HTMLInputElement | null;
+      const v = input?.value.trim() ?? '';
+      if (!v) return;
+      setActivities(work(), [...(work().activities ?? []), v]);
+      refresh();
+      (document.querySelector('#actIn') as HTMLInputElement | null)?.focus();
+    };
+    on(root, 'click', '[data-act-del]', (el) => {
+      const name = el.dataset.actDel ?? '';
+      setActivities(work(), (work().activities ?? []).filter((a) => a !== name));
+      refresh();
+    });
+    on(root, 'keydown', '#actIn', (_el, ev) => {
+      const e = ev as KeyboardEvent;
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        addActivity();
+      }
+    });
 
     const choose = async (): Promise<void> => {
       const f = await pickFile(ACCEPT);
@@ -197,6 +261,21 @@ registerScreen({
     on(root, 'click', '[data-act]', (el) => {
       const act = el.dataset.act;
       if (act === 'pick') void choose();
+      else if (act === 'actAdd') addActivity();
+      else if (act === 'clearAll') {
+        // 되돌릴 수 없으므로 한 번 더 눌러야 지움
+        // 과목·동아리 두 탭의 작업을 함께 지움(작업 관리 시트와 같은 동작·이름). 되돌릴 수 없어 두 번 눌러야 함
+        if (!pressTwice(el, '작업 삭제 확인')) return;
+        // 지우는 동안 버튼을 잠그고, 실패하면 작업 관리 시트와 같은 안내를 보임
+        el.setAttribute('disabled', '');
+        void clearAll(settings().maskDefault)
+          .then(() => show('upload'))
+          .catch(() => {
+            const msg = root.querySelector('.up-clear-err');
+            if (msg) msg.textContent = '저장된 작업을 지우지 못했습니다. 다시 시도하세요.';
+            el.removeAttribute('disabled');
+          });
+      }
       else if (act === 'applyRole') {
         const p = pendingRole[t];
         pendingRole[t] = null;
@@ -275,10 +354,10 @@ registerScreen({
       // 남은 한도·바이트만 고쳐 그림(입력 중 다시 그리면 커서가 튐)
       const sv = work().survey;
       if (!sv) return;
-      const tag = root.querySelector('.card .opt-tag');
+      const tag = root.querySelector('.up-card .opt-tag');
       if (tag) tag.textContent = `선택 · ${niceBytes(sv.firstSemester).toLocaleString('ko-KR')}바이트`;
-      const chip = root.querySelector('.drop .chip');
-      if (chip) chip.outerHTML = limitChip(sv, t).s;
+      const chip = root.querySelector('#limitChip');
+      if (chip) chip.innerHTML = limitChip(sv, t).s;
     });
 
     // 끌어다 놓기

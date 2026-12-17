@@ -54,6 +54,8 @@ export interface ToneSlice {
   samples: string[];
   /** 「다음」으로 넘어가 말투 살피기를 했는지 */
   used: boolean;
+  /** 「건너뛰기」를 눌렀는지(단계 막대의 「건너뜀」 표시). 예전 저장본에는 없음 */
+  skipped?: boolean;
 }
 
 /* ───────── 4 표현 월드컵 (B 소유) ───────── */
@@ -120,6 +122,8 @@ export interface StudentWork {
   draftWarnings?: string[];
   /** 교정 단계 기록(원문·교정본·바뀐 곳·남은 위반). 예전 작업 파일에는 없음 */
   polishMeta?: PolishMeta;
+  /** 이 학생이 참여한 수업 활동(Work.activities 가운데 체크한 것, 글자 그대로). 예전 작업 파일에는 없음 */
+  activityChecks?: string[];
 }
 
 /** 교정 단계 기록(원문·교정본·바뀐 곳·남은 위반) */
@@ -152,6 +156,8 @@ export interface Work {
   students: Record<string, StudentWork>;
   /** 작업 표에서 고른 학생(줄 번호) */
   selected: number | null;
+  /** 수업 전체 활동 목록(발표·보고서 등, 선생님이 한 번 입력). 예전 작업 파일에는 없음 */
+  activities?: string[];
 }
 
 export interface AppState {

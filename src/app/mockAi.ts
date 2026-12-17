@@ -72,11 +72,16 @@ export const mockAi: AiTasks = {
     const src = Object.values(student.answers)
       .filter((a) => [...a].length >= 12)
       .sort((x, y) => y.length - x.length);
-    const seed = base ?? toSentence(src[0] ?? `${comp}이 드러나는 활동을 함`);
+    // 역량마다 다른 응답에서 문장을 만들어, 확정한 문장 미리보기에 같은 문장이 되풀이되지 않게 함(가짜 AI 전용)
+    const at = (student.comps ?? []).indexOf(comp);
+    const k = at >= 0 ? at : [...comp].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 0);
+    const pick = src.length ? src[k % src.length] : undefined;
+    const seed = base ?? toSentence(pick ?? `${comp}이 드러나는 활동을 함`);
     const tails = ['정리함.', '설명함.', '파악함.', '짚어 냄.', '밝힘.', '풀어 씀.', '확인함.', '드러냄.'];
     const out: string[] = [];
     for (let i = 0; i < tails.length * 3 && out.length < 2; i++) {
-      const head = seed.replace(/[가-힣 ]{1,6}\.$/, '').trim();
+      // 마지막 어절(서술어)을 통째로 떼고 새 끝맺음을 붙임(어절 중간을 자르면 「…점을 스 정리함」처럼 깨짐)
+      const head = seed.replace(/\s*\S+\.$/, '').trim();
       const extra = i >= tails.length ? ` ${comp}의 면에서` : '';
       const t = `${head}${extra} ${request && i % 2 ? '간결하게 ' : ''}${tails[i % tails.length]}`;
       if (t !== seed && !rejected.includes(t) && !out.includes(t)) out.push(t);

@@ -1,13 +1,17 @@
 /** 작업 표의 검토 기능: 확인 진행·봤음, 걸러 보기, 순서, 같은 지적 묶음, 겹치는 문장, 쌓인 지시 */
 import { describe, it, expect, beforeEach } from 'vitest';
 import '../../src/app/screens/work';
+import '../../src/app/screens/export';
 import '../../src/app/screens/settings';
 import { mountShell, show } from '../../src/app/router';
 import { replaceState, emptyState, clearAll, update, work, student, exportJson, importJson, state } from '../../src/app/store';
 import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { detectSurvey } from '../../src/survey/detect';
-import { reviewInfo, visible, groups, overlapWords, FILTERS, OVERLAP_NAME, FIX_INSTRUCTION } from '../../src/app/screens/work.logic';
+import {
+  reviewInfo, visible, groups, overlapWords, FILTERS, OVERLAP_NAME, FIX_INSTRUCTION,
+  type WorkWithActivities, type StudentWithActivities,
+} from '../../src/app/screens/work.logic';
 import type { SheetTable } from '../../src/survey/types';
 
 const A = '엘니뇨로 인한 기후 이상 뉴스를 여러 번 봤는데 원인과 결과를 인과관계에 맞춰 배우니 이해가 쉬웠다';
@@ -78,49 +82,58 @@ describe('검토 계산', () => {
 });
 
 describe('검토 화면', () => {
-  it('확인 진행, 이름 칸 표시, 겹치는 문장 경고', () => {
+  it('확인 진행, 왼쪽 학생 목록 표시, 겹치는 문장 경고, 조건부 버튼 자리 고정(비활성)', () => {
     expect($('#prog')?.textContent).toContain('0 / 4');
     const tiles = $$('#rows [data-row]');
-    expect(tiles.map((t) => t.textContent)).toEqual(['가나다', '라마바', '사아자', '차카타']);
+    expect(tiles.map((t) => t.querySelector('.stu-nm')?.textContent)).toEqual(['가나다', '라마바', '사아자', '차카타']);
     expect(tiles.map((t) => t.classList.contains('has'))).toEqual([true, true, false, false]);
     expect(tiles[3]!.classList.contains('thin')).toBe(true);
     expect($$('#checks .row')[3]!.textContent).toContain('2명에게 같은 문장');
-    expect($('#pills')?.textContent).toContain('확인 1');
+    expect($('#pills')?.textContent).toContain('확인할 곳 1');
+    // 조건부 버튼(다시 검수·되돌리기)은 자리에 두고 필요 없으면 비활성
+    expect(($('[data-act="review"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(($('[data-act="restore"]') as HTMLButtonElement).disabled).toBe(true);
   });
-  it('「봤음, 다음 학생」: 표시하고 다음으로, 저장본에 남고, 취소할 수 있음', () => {
+  it('「확인 완료」 토글과 「다음 학생」「다음 단계: 내보내기」가 별도 동작함', () => {
+    expect($('[data-act="seen"]')?.textContent).toContain('확인 완료');
     $('[data-act="seen"]')!.click();
     expect(work().students['0']!.seen).toBe(true);
-    expect(work().selected).toBe(1);
+    // 한 버튼 한 동작: 확인 완료를 눌러도 학생이 바뀌지 않음
+    expect(work().selected).toBe(0);
     expect($('#prog')?.textContent).toContain('1 / 4');
     expect($$('#rows [data-row]')[0]!.classList.contains('seen')).toBe(true);
+    expect($('[data-act="seen"]')?.textContent).toBe('확인 취소');
     const text = exportJson();
     replaceState(emptyState());
     importJson(text);
     expect(state().works.subj.students['0']!.seen).toBe(true);
     show('work');
-    $$('#rows [data-row]')[0]!.click();
-    expect($('[data-act="seen"]')?.textContent).toBe('봤음 취소');
+    expect($('[data-act="seen"]')?.textContent).toBe('확인 취소');
     $('[data-act="seen"]')!.click();
     expect(work().students['0']!.seen).toBeUndefined();
     expect(work().selected).toBe(0);
+    // 다음 단계: 내보내기
+    expect($('[data-act="go-export"]')?.textContent).toContain('다음 단계: 내보내기');
+    $('[data-act="go-export"]')!.click();
+    expect(state().screen).toBe('export');
   });
-  it('걸러 보면 해당 없는 학생은 흐려지고 이전·다음은 걸러 본 학생 안에서 움직임', () => {
+  it('걸러 보면 해당 없는 학생은 흐려지고 이전·다음 학생은 걸러 본 학생 안에서 움직임', () => {
     $('[data-f="rv"]')!.click();
-    expect($$('#rows .dim').map((t) => t.textContent)).toEqual(['사아자', '차카타']);
+    expect($$('#rows .dim .stu-nm').map((t) => t.textContent)).toEqual(['사아자', '차카타']);
     $('[data-act="next"]')!.click();
     expect(work().selected).toBe(1);
-    $('[data-act="next"]')!.click();
-    expect(work().selected).toBe(1);
+    expect(($('[data-act="next"]') as HTMLButtonElement).disabled).toBe(true);
     document.querySelector('.screen')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     expect(work().selected).toBe(0);
     $('[data-f="all"]')!.click();
     $('[data-sort="todo"]')!.click();
-    expect($$('#rows [data-row]').map((t) => t.textContent)).toEqual(['라마바', '가나다', '차카타', '사아자']);
+    expect($$('#rows [data-row] .stu-nm').map((t) => t.textContent)).toEqual(['라마바', '가나다', '차카타', '사아자']);
     $('[data-sort="no"]')!.click();
   });
-  it('같은 지적 묶음을 고르면 「n명 한 번에 다시 만들기」: 지적에 맞는 지시가 쌓이고 입력칸은 비움', async () => {
-    expect($('[data-act="bulk"]')).toBeNull();
+  it('같은 지적 묶음을 고르면 「n명 한 번에 다시 만들기」가 활성화되고 지적 지시가 쌓임', async () => {
+    expect(($('[data-act="bulk"]') as HTMLButtonElement).disabled).toBe(true);
     $(`[data-g="${OVERLAP_NAME}"]`)!.click();
+    expect(($('[data-act="bulk"]') as HTMLButtonElement).disabled).toBe(false);
     expect($('[data-act="bulk"]')?.textContent).toBe('2명 한 번에 다시 만들기');
     $('[data-act="bulk"]')!.click();
     expect($('#batchLoad')?.textContent).toContain('AI가 초안을 다시 쓰고 있어요');
@@ -131,6 +144,21 @@ describe('검토 화면', () => {
     }
     expect(work().students['2']!.instructions).toEqual([]);
     expect($('#batchLoad')?.classList.contains('hide')).toBe(true);
+  });
+  it('수업 활동 목록이 있으면 학생별 활동 체크 칩이 보이고 토글 저장됨(없으면 숨김)', () => {
+    expect($('.act-strip')).toBeNull();
+    update((w) => {
+      (w as WorkWithActivities).activities = ['모둠 발표', '탐구 보고서', '구술 평가'];
+    });
+    show('work');
+    const chips = $$('[data-activity]');
+    expect(chips.map((c) => c.dataset.activity)).toEqual(['모둠 발표', '탐구 보고서', '구술 평가']);
+    $('[data-activity="모둠 발표"]')!.click();
+    $('[data-activity="구술 평가"]')!.click();
+    expect((work().students['0'] as StudentWithActivities).activityChecks).toEqual(['모둠 발표', '구술 평가']);
+    expect($('[data-activity="모둠 발표"]')?.getAttribute('aria-pressed')).toBe('true');
+    $('[data-activity="모둠 발표"]')!.click();
+    expect((work().students['0'] as StudentWithActivities).activityChecks).toEqual(['구술 평가']);
   });
   it('쌓인 지시는 칩으로 보이고 하나씩 뺄 수 있음', () => {
     update((w) => void (student(w, 0).instructions = ['더 짧게', '협업 장면을 넣어']));
@@ -159,12 +187,21 @@ describe('검토 화면', () => {
 });
 
 describe('틀', () => {
-  it('지난·지금·다음 단계가 구별되고, 폰 폭용 「작업 표 5 / 6」이 있으며, 설정에서도 단계가 꺼져 보이지 않음', () => {
-    const cls = (): string[] => $$('#steps .step').map((b) => (b.classList.contains('cur') ? 'cur' : b.classList.contains('done') ? 'done' : 'next'));
-    expect(cls()).toEqual(['done', 'done', 'done', 'done', 'cur', 'next']);
+  it('실제로 끝낸 단계만 체크·건너뛴 단계는 건너뜀, 폰 폭용 「작업 표 5 / 6」이 있으며, 설정에서도 단계가 꺼져 보이지 않음', () => {
+    const cls = (): string[] => $$('#steps .step').map((b) =>
+      b.classList.contains('cur') ? 'cur' : b.classList.contains('done') ? 'done' : b.classList.contains('skip') ? 'skip' : 'next');
+    // 역량 월드컵·표현 월드컵을 아직 안 끝냈으면 체크하지 않음
+    expect(cls()[1]).toBe('next');
+    update((w) => {
+      w.cup = { candidates: [{ name: '가', core: '지식정보처리', example: '' }], play: null, order: [0] };
+      w.tone.skipped = true;
+      w.expr = { students: [], play: { done: true }, chosen: ['고른 문장임.'], requests: [] };
+    });
+    show('work');
+    expect(cls()).toEqual(['done', 'done', 'skip', 'done', 'cur', 'next']);
     expect($('#mstep')?.textContent).toBe('작업 표5 / 6');
     show('settings');
-    expect(cls()).toEqual(['done', 'done', 'done', 'done', 'cur', 'next']);
+    expect(cls()).toEqual(['done', 'done', 'skip', 'done', 'cur', 'next']);
     expect($('#steps .step.on')).toBeNull();
     expect($('#setBtn')?.classList.contains('on')).toBe(true);
   });

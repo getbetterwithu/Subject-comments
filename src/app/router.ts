@@ -1,6 +1,8 @@
 /** 공통 레이아웃(위 막대·탭·단계)과 화면 이동. 사용법은 docs/UI.md */
 import type { ScreenId, Tab } from '../types';
-import { state, update, hasSurvey, onSaved, tab, saveBlock } from './store';
+import { state, update, hasSurvey, onSaved, tab, saveBlock, work } from './store';
+import { lockNotes, lockReason, stepState, todoLine } from './steps.logic';
+import { mountManage } from './screens/manage';
 import { html, on, raw, ICON, type Safe } from './ui';
 
 export interface Screen {
@@ -32,11 +34,14 @@ export function stepsFor(_t: Tab = tab()): { id: ScreenId; label: string }[] {
   return STEPS;
 }
 
-/** 설문을 올리기 전에는 시작·설정·설문 올리기만 */
+/**
+ * 열 수 있는 화면. 설문을 올리기 전에는 시작·설정·설문 올리기만.
+ * 열어도 할 일이 없는 막다른 화면(예: 역량 순서 없이 표현 월드컵)은 잠그고 까닭을 단계 막대에 보임(steps.logic의 lockReason)
+ */
 export function canOpen(id: ScreenId): boolean {
   if (id === 'start' || id === 'settings' || id === 'upload') return true;
   if (!hasSurvey()) return false;
-  return stepsFor().some((s) => s.id === id);
+  return stepsFor().some((s) => s.id === id) && lockReason(work(), id) === null;
 }
 
 /** 지금 화면 다음 단계(없으면 null) */
@@ -57,17 +62,32 @@ let fromHistory = false;
 /** 앱 틀을 한 번 만듦(main.ts가 부름) */
 export function mountShell(el: HTMLElement): void {
   host = el;
-  el.innerHTML = html`<div class="app">
-    <aside class="side">
+  // 위: 앱 막대(이름·기록 종류·저장 상태·설정) → 단계 막대(T1)와 「지금 할 일」 → 화면
+  el.innerHTML = html`<div class="app app-top">
+    <header class="topbar">
       <button type="button" class="brand" data-go="start">${raw(ICON.mark)}세특 작업실</button>
-      <div class="side-foot"><span class="saved" id="saved"></span><button type="button" class="btn" id="setBtn" data-go="settings">설정</button></div>
       <div class="tabs" id="tabs" role="group" aria-label="기록 종류"></div>
+      <span class="topbar-gap"></span>
+      <span class="saved hide" id="saved" aria-hidden="true"></span>
+      <div class="manage-slot" id="manage"></div>
+      <button type="button" class="btn" id="setBtn" data-go="settings">설정</button>
+    </header>
+    <div class="stage" id="stage">
       <nav class="steps" id="steps" aria-label="단계"></nav>
+      <div class="taskbar" id="todo"></div>
       <div class="mstep" id="mstep"></div>
-    </aside>
+    </div>
     <div class="sheet"><div id="screen"></div></div>
   </div>`.s;
-  on(el, 'click', '[data-go]', (b) => show(b.dataset.go as ScreenId));
+  on(el, 'click', '[data-go]', (b) => {
+    if ((b as HTMLButtonElement).disabled) return;
+    show(b.dataset.go as ScreenId);
+  });
+  // 단계 막대를 누를 때 입력칸의 포커스가 빠지며 화면이 먼저 다시 그려지면 첫 클릭이 사라질 수 있어,
+  // 누르는 순간 포커스 이동을 막음(클릭은 그대로 감)
+  el.addEventListener('mousedown', (e) => {
+    if ((e.target as Element | null)?.closest?.('#steps [data-go]')) e.preventDefault();
+  });
   on(el, 'click', '[data-tab]', (b) => setTab(b.dataset.tab as Tab));
   onSaved(drawSaved);
   drawSaved(state().savedAt);
@@ -118,21 +138,44 @@ function drawChrome(): void {
   if (here >= 0) lastStep = s.screen;
   // 설정·시작 화면에서는 마지막으로 있던 단계를 「지금」으로 보임(전부 꺼진 것처럼 보이지 않게)
   const idx = here >= 0 ? here : list.findIndex((x) => x.id === lastStep && canOpen(x.id));
+  // 끝낸 단계만 체크, 건너뛴 말투는 「건너뜀」, 못 여는 단계는 까닭을 함께 보임
+  const w = work();
+  const states = list.map((x) => stepState(w, x.id));
   const steps = host.querySelector('#steps') as HTMLElement;
   steps.innerHTML = list
     .map((x, i): Safe => {
       const open = canOpen(x.id);
-      const cls = ['step', i === here ? 'on' : '', i === idx ? 'cur' : '', idx >= 0 && i < idx ? 'done' : '', open ? '' : 'lock'].filter(Boolean).join(' ');
-      return html`<button type="button" data-go="${x.id}" class="${cls}" ${i === idx ? raw('aria-current="step"') : ''} ${open ? '' : raw('disabled')}><span class="n">${idx >= 0 && i < idx ? raw(ICON.check) : i + 1}</span><span class="l">${x.label}</span></button>`;
+      const st = i === idx ? 'cur' : states[i]!;
+      const why = open ? null : (hasSurvey() ? lockReason(w, x.id) : '설문을 먼저 올려 주세요');
+      const cls = ['step', st, i === here ? 'on' : '', open ? '' : 'lock'].filter(Boolean).join(' ');
+      // 지금 서 있는 단계도 실제로 끝났으면 큰 원 안에 체크(「지금」은 원 크기·색으로 구분)
+      const finished = states[i] === 'done';
+      const mark = st === 'done' || (st === 'cur' && finished) ? raw(ICON.check) : i + 1;
+      return html`<button type="button" data-go="${x.id}" class="${cls}${st === 'cur' && finished ? ' cur-done' : ''}" ${i === idx ? raw('aria-current="step"') : ''} ${open ? '' : raw('disabled')} title="${why ?? ''}"><span class="n">${mark}</span><span class="l">${x.label}${
+        st === 'skip' ? html`<span class="skip-tag">건너뜀</span>` : ''
+      }${st === 'cur' && finished ? html`<span class="skip-tag">완료</span>` : ''}</span></button>`;
     })
     .map((x) => x.s)
     .join('');
-  // 폰 폭: 지금 단계 이름과 「5 / 6」
+  // 「지금 할 일」 한 줄과 「n / 6」(단계 화면일 때만)
+  const todo = host.querySelector('#todo') as HTMLElement;
+  const line = here >= 0 ? todoLine(w, s.screen) : '';
+  const notes = here >= 0 || idx >= 0 ? lockNotes(w, hasSurvey()) : [];
+  const flashNote = notice && notice.screen === s.screen && notice.tab === s.tab && Date.now() < notice.until ? notice.text : '';
+  todo.innerHTML = line
+    ? html`${flashNote ? html`<p class="stage-note" role="status">${raw(ICON.check)}${flashNote}</p>` : ''}<div class="task-row"><div class="task-main"><span class="task-eyebrow">지금 할 일</span><h1 class="task-headline">${line}</h1></div><div class="step-fraction">${here + 1} <span>/ ${list.length}</span></div></div>${
+        notes.length ? html`<p class="lock-note">${notes.join(' · ')}</p>` : ''
+      }`.s
+    : '';
+  // 좁은 폭: 지금 단계 이름과 「5 / 6」, 단계 막대는 가로로 넘겨 이동
   const m = host.querySelector('#mstep') as HTMLElement;
   m.innerHTML =
     idx >= 0
-      ? html`<div class="mstep-t"><span>${list[idx]!.label}</span><span class="of">${idx + 1} / ${list.length}</span></div><div class="mbar">${list.map((_, i) => html`<i class="${i < idx ? 'done' : i === idx ? 'cur' : ''}"></i>`)}</div>`.s
+      ? html`<div class="mstep-t"><span>${list[idx]!.label}</span><span class="of">${idx + 1} / ${list.length}</span></div><div class="mbar">${list.map((_, i) => html`<i class="${i === idx ? 'cur' : states[i] === 'done' ? 'done' : states[i] === 'skip' ? 'skip' : ''}"></i>`)}</div>`.s
       : '';
+  // 작업 관리(작업 이름 칩 → 시트): 그릴 때마다 연결(마지막 단계 기록도 여기서 함)
+  const slot = host.querySelector('#manage') as HTMLElement | null;
+  if (slot) mountManage(slot);
   // 설정 화면에서는 같은 자리 단추가 「닫기」(설정을 열기 전 화면으로)
   const setBtn = host.querySelector('#setBtn') as HTMLElement | null;
   if (setBtn) {
@@ -143,11 +186,67 @@ function drawChrome(): void {
   }
 }
 
+/** 단계 이름(없으면 빈 글) */
+export const stepLabel = (id: ScreenId | null): string => stepsFor().find((x) => x.id === id)?.label ?? '';
+
+/** 다음 화면 위에 잠시 보일 한 줄 안내(확정한 뒤 자동으로 넘어갈 때). 탭·화면이 같을 때만, 8초 뒤 지움 */
+let notice: { text: string; screen: ScreenId; tab: Tab; until: number } | null = null;
+let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+export const NOTICE_MS = 8000;
+
+function dropNotice(): void {
+  notice = null;
+  if (noticeTimer) clearTimeout(noticeTimer);
+  noticeTimer = null;
+  host?.querySelector('.stage-note')?.remove();
+}
+
+/** 확정하고 다음 단계로 넘어가며, 넘어간 화면 위에 한 줄 안내를 보임(다음 단계가 잠겨 있으면 넘어가지 않음) */
+export function advance(from: ScreenId, text: string): void {
+  const to = nextStep(from);
+  if (!to || !canOpen(to)) return void refresh();
+  dropNotice();
+  notice = { text, screen: to, tab: tab(), until: Date.now() + NOTICE_MS };
+  noticeTimer = setTimeout(dropNotice, NOTICE_MS);
+  show(to);
+}
+
+/**
+ * 단계 이동 버튼의 공통 규칙: 버튼 이름은 늘 가려는 단계 이름 그대로 두고,
+ * 그 단계가 잠겨 있으면 버튼을 끄고 바로 옆에 까닭을 글로 보임(누르면 다른 곳으로 튕기는 일이 없게).
+ * 돌려주는 값: 잠긴 까닭(열려 있으면 null)
+ */
+export function stepLock(target: ScreenId): string | null {
+  if (canOpen(target)) return null;
+  return hasSurvey() ? lockReason(work(), target) ?? '아직 열 수 없습니다' : '설문을 먼저 올려 주세요';
+}
+
+/** 잠긴 단계로 가는 버튼 옆의 까닭 한 줄 */
+export const lockWhy = (why: string | null): Safe => (why ? html`<span class="nav-why">${why}</span>` : html``);
+
+/** 이전 단계 id(첫 단계면 null) */
+export function prevStep(from: ScreenId = state().screen): ScreenId | null {
+  const list = stepsFor();
+  const i = list.findIndex((s) => s.id === from);
+  return i > 0 ? list[i - 1]!.id : null;
+}
+
+/** 화면 아래 행동 줄 왼쪽의 「이전 단계: ○○」(모든 화면 같은 이름·모양). 첫 단계면 빈 글 */
+export function prevStepButton(id: ScreenId): Safe {
+  const prev = prevStep(id);
+  if (!prev) return html``;
+  const why = stepLock(prev);
+  return html`<button type="button" class="btn step-prev" data-go="${prev}" ${why ? raw('disabled') : ''}>${raw(ICON.left)}이전 단계: ${stepLabel(prev)}</button>${lockWhy(why)}`;
+}
+
 /** 화면 이동. 열 수 없는 화면이면 설문 올리기로 */
 export function show(id: ScreenId): void {
-  if (!canOpen(id) || !screens.has(id)) id = hasSurvey() && screens.has('work') ? 'work' : 'upload';
+  // 못 여는 화면이면: 설문이 없으면 설문 올리기, 역량 순서가 없어 못 여는 표현 월드컵은 역량 월드컵, 그 밖은 작업 표
+  if (!canOpen(id) || !screens.has(id)) id = !hasSurvey() ? 'upload' : id === 'expr' && screens.has('cup') ? 'cup' : screens.has('work') ? 'work' : 'upload';
   const from = state().screen;
   if (id === 'settings' && from !== 'settings') beforeSettings = from;
+  // 안내는 그 안내를 띄운 화면(같은 탭)에서만: 다른 단계로 옮기면 버림
+  if (notice && (notice.screen !== id || notice.tab !== tab())) dropNotice();
   if (from !== id) {
     update((_w, s) => void (s.screen = id));
     if (!fromHistory && host) history.pushState({ screen: id }, '');
@@ -171,6 +270,7 @@ export function refresh(): void {
 /** 탭 바꾸기(과목 세특 / 동아리 특기사항). 화면은 같은 단계를 유지 */
 export function setTab(t: Tab): void {
   if (state().tab === t) return;
+  dropNotice();
   update((_w, s) => void (s.tab = t));
   show(state().screen);
 }

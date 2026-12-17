@@ -1,0 +1,145 @@
+/* 클로드대장 몫: 위 막대·단계 막대(T1)·「지금 할 일」, 설문 올리기(안 2), 말투(안 1), 화면 아래 행동 줄.
+   색·글꼴·모서리는 styles.css :root의 토큰을 var()로만 씀(없을 때를 위해 시안 값을 대체값으로 둠). */
+
+/* ── 틀: 위 막대 + 단계 막대 + 작업지 ── */
+.app.app-top{display:flex;flex-direction:column;min-height:100vh}
+.topbar{display:flex;align-items:center;gap:16px;padding:12px 32px;background:var(--surface);border-bottom:1px solid var(--line)}
+.topbar .brand{margin:0;padding:0}
+.topbar .tabs{flex-direction:row;gap:4px;padding:4px;margin:0;border:0;border-radius:8px;background:var(--bg)}
+.topbar .tabs button{height:36px;border-radius:6px;padding:0 16px;font-size:15px;text-align:center}
+.topbar .tabs button.on{background:var(--surface);box-shadow:var(--shadow-sm)}
+.topbar-gap{flex:1}
+.topbar .saved{padding:0}
+.topbar #setBtn.on{background:var(--active)}
+.app-top .sheet{margin:0 24px 24px;flex:1}
+
+/* 단계 막대 T1: 번호 원 + 이름 + 이어진 선 */
+.stage{padding:24px 32px 16px}
+.stage .steps{display:flex;flex-direction:row;align-items:flex-start;gap:0;margin-bottom:24px}
+.stage .step{flex:1;flex-direction:column;justify-content:flex-start;align-items:center;gap:8px;height:auto;padding:0 4px;background:transparent;border-radius:8px;text-align:center;font-size:14px;color:var(--muted);white-space:normal}
+.stage .step + .step::before{content:"";position:absolute;top:16px;left:-50%;right:50%;width:auto;height:2px;background:var(--line-strong)}
+.stage .step.done::before,.stage .step.cur::before,.stage .step.skip::before{background:var(--primary)}
+.stage .step + .step.done::before,.stage .step + .step.cur::before,.stage .step + .step.skip::before{background:var(--primary)}
+.stage .step .n{position:relative;z-index:1;width:32px;height:32px;font-size:15px}
+.stage .step.done .n{background:var(--primary-soft);border-color:var(--primary);color:var(--primary)}
+.stage .step.skip .n{border-style:dashed;border-color:var(--primary);color:var(--primary);background:var(--surface)}
+.stage .step.cur .n{width:40px;height:40px;margin-top:-4px;background:var(--primary);border-color:var(--primary);color:#fff;font-size:17px}
+.stage .step.done,.stage .step.skip{color:var(--ink);font-weight:600}
+.stage .step.cur{color:var(--primary);font-weight:800;font-size:15px}
+.stage .step.lock{opacity:.55}
+.stage .step.on{background:transparent}
+.stage .step:not(:disabled):hover{background:transparent}
+.stage .step:not(:disabled):hover .l{text-decoration:underline;text-underline-offset:3px}
+.stage .step .l{display:flex;flex-direction:column;align-items:center;gap:2px}
+.skip-tag{font-size:12px;font-weight:600;color:var(--muted)}
+.stage .why{font-size:12px;font-weight:600;color:var(--warn)}
+.taskbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.taskbar:empty{display:none}
+/* 「지금 할 일」 글자 모양(.task-eyebrow·.task-headline·.step-fraction)은 styles.css 공통 규칙을 씀 */
+.task-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.stage .mstep{display:none}
+
+/* 화면 아래 행동 줄: 작업 표와 같은 .actionbar 모양을 씀(여기서는 안쪽 칸만) */
+.actionbar .grow{flex:1}
+.actionbar .exp{font-size:14px;font-weight:600;color:var(--muted)}
+.screen .actionbar.actfoot{margin:24px 0 0;border-radius:var(--radius);border:1px solid var(--line)}
+
+/* ── 설문 올리기(안 2): 왼쪽 문항 고르기, 오른쪽 설정 칸 ── */
+.up2{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+.up2-side{display:flex;flex-direction:column;gap:16px;position:sticky;top:16px}
+.up-card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px}
+.up-card.soft{background:var(--primary-soft);border-color:var(--line)}
+.up-card .label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--muted);margin-bottom:12px}
+.up-card .stack{display:flex;flex-direction:column;gap:12px}
+.up-card .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.up-hint{font-size:14px;color:var(--muted);margin-top:8px}
+.new-tag{display:inline-block;font-size:12px;font-weight:800;color:var(--warn);border:1px solid var(--todo-line);background:var(--warn-soft);border-radius:4px;padding:0 6px}
+.up2 .act-chips{display:flex;flex-wrap:wrap;gap:8px}
+.up2 .act-chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 6px 0 12px;border-radius:999px;border:1px solid var(--primary);background:var(--primary);color:#fff;font-size:14px;font-weight:700}
+.up2 .act-chip button{display:grid;place-items:center;width:22px;height:22px;border:0;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;padding:0}
+.up2 .act-add{display:flex;gap:8px;margin-top:12px}
+.up2 .act-add .input{flex:1;min-width:0}
+
+/* ── 말투(안 1): 왼쪽 입력, 오른쪽 결과 ── */
+.tone1{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.tone-result{background:var(--primary-soft);border:1px solid var(--line);border-radius:10px;padding:24px;min-height:220px}
+.tone-result .h3{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:800;margin-bottom:16px}
+.tone-result.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;color:var(--muted);background:var(--surface);border-style:dashed}
+.tone-tools{display:flex;align-items:center;gap:8px;margin-top:8px}
+.tone-tools .grow{flex:1}
+
+@media (max-width:1100px){
+  .up2,.tone1{grid-template-columns:minmax(0,1fr)}
+  .up2-side{position:static}
+}
+@media (max-width:900px){
+  .topbar{flex-wrap:wrap;padding:10px 16px}
+  .topbar .tabs{flex:1 1 100%;order:5}
+  .stage{padding:16px}
+  /* 좁은 폭: 단계 막대를 가로로 넘겨 눌러 이동(이름은 지금 단계만 굵게) */
+  .stage .steps{display:flex;overflow-x:auto;margin-bottom:12px;padding-bottom:4px}
+  .stage .step{flex:0 0 88px}
+  .stage .step + .step::before{display:none}
+  .task-headline{font-size:20px}
+  .app-top .sheet{margin:0 8px 8px}
+}
+
+/* 확정 뒤 넘어온 화면의 한 줄 안내, 잠긴 단계 까닭 한 줄, 작업 표 「전체 초안 만들기」 제외 까닭 */
+.taskbar{flex-direction:column;align-items:stretch}
+.task-row{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.stage-note{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-weight:700;font-size:14px}
+.lock-note{margin:8px 0 0;font-size:14px;font-weight:600;color:var(--warn)}
+.stage .step.cur-done .n{background:var(--primary);color:#fff}
+.batch-why{font-size:13px;color:var(--muted)}
+.actionbar-sep{width:1px;align-self:stretch;background:var(--line);margin:0 8px}
+.up-danger{border-color:var(--danger-soft)}
+
+/* 좁은 폭: 위 막대를 낮게, 단계 막대는 막대 안에서만 가로로 넘김, 아래 행동 줄이 본문을 가리지 않게 */
+.app.app-top{min-width:0;max-width:100vw}
+.stage{min-width:0;overflow:hidden}
+.stage .steps{max-width:100%}
+@media (max-width:900px){
+  .actionbar{position:static}
+}
+@media (max-width:640px){
+  .topbar{gap:8px;padding:8px 12px}
+  .topbar .tabs{flex:1 1 auto;order:0}
+  .topbar .tabs button{font-size:13px;padding:0 8px;height:32px;white-space:nowrap}
+  .topbar .brand{font-size:16px}
+  .sc-trigger [data-sc-time],.sc-trigger .sc-tag{display:none}
+  .sc-trigger .sc-name{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .stage .step{flex:0 0 72px;font-size:12px}
+  .task-row{flex-wrap:wrap}
+}
+
+/* 잠긴 단계로 가는 버튼 옆 까닭, 지우기 실패 안내 */
+.nav-why{font-size:13px;font-weight:600;color:var(--warn)}
+.up-clear-err:empty{display:none}
+.up-clear-err{margin:8px 0 0}
+
+/* 가로 넘침 방지: 그리드·표가 화면 폭을 밀어내지 않게 */
+.up2>*,.tone1>*{min-width:0}
+.up2 .qwrap{overflow-x:auto;max-width:100%}
+.up2 .drop{flex-wrap:wrap}
+.up2 .drop>div{min-width:0!important}
+#screen,.sheet{min-width:0;max-width:100%}
+
+@media (max-width:640px){
+  /* 위 막대 한 줄: 이름 글자는 숨기고 표시만, 탭은 줄여서 */
+  .topbar{flex-wrap:nowrap}
+  .topbar .brand{font-size:0;gap:0}
+  .topbar .tabs{flex:1 1 auto;min-width:0}
+  .topbar .tabs button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .topbar #setBtn{padding:0 10px}
+  /* 단계 막대: 번호만(지금 단계만 이름), 한 줄에 다 들어가게 */
+  .stage{padding:8px 12px}
+  .stage .steps{margin-bottom:8px;overflow-x:visible}
+  .stage .step{flex:1 1 0;min-width:0}
+  .stage .step .l{display:none}
+  .stage .step.cur .l{display:flex;position:absolute;top:100%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px}
+  .stage .step.cur{padding-bottom:18px}
+  .stage .step .n{width:26px;height:26px;font-size:13px}
+  .stage .step.cur .n{width:30px;height:30px;margin-top:-2px;font-size:14px}
+  .task-headline{font-size:17px}
+  .task-eyebrow{display:none}
+}

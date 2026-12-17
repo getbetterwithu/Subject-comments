@@ -183,7 +183,7 @@ describe('말투 화면', () => {
   it('문구, 칸 추가·지우기, 글 치면 크기만 고침', async () => {
     await setup();
     show('tone');
-    expect($('.lead')?.textContent).toBe('선생님이 과거에 작성한 세특 내용이 있다면 첨부해주세요.');
+    expect($('.tone1 .label')?.textContent).toContain('예전 세특');
     expect($$('textarea.big').length).toBe(1);
     $('[data-act="add"]')!.click();
     expect($$('textarea.big').length).toBe(2);
@@ -200,23 +200,27 @@ describe('말투 화면', () => {
   it('동아리 탭에서는 「세특」 대신 「특기사항」', async () => {
     await setup('club');
     show('tone');
-    expect($('.lead')?.textContent).toBe('선생님이 과거에 작성한 특기사항 내용이 있다면 첨부해주세요.');
-    expect($('.label')?.textContent).toContain('예전 특기사항');
+    expect($('.tone1 .label')?.textContent).toContain('예전 특기사항');
     expect($('textarea.big')?.getAttribute('aria-label')).toBe('예전 특기사항 1');
   });
 
-  it('다음: 예전 세특으로 말투 지침을 만들고 표현 월드컵으로', async () => {
+  it('말투 분석: 결과를 같은 화면에서 보인 뒤 「다음 단계」로 표현 월드컵', async () => {
     await setup();
     show('tone');
+    expect(($('[data-act="go"]') as HTMLButtonElement).disabled).toBe(true);
     const ta = $('textarea.big') as HTMLTextAreaElement;
     ta.value = '산화 환원 실험에서 변인을 통제하여 결과를 정리함.';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
-    $('[data-act="go"]')!.click();
-    expect($('.ai-load')?.textContent).toContain('AI가 말투를 살피고 있어요');
+    show('tone');
+    $('[data-act="analyze"]')!.click();
+    expect($('.ai-load')?.textContent).toContain('AI가 말투를 분석하고 있어요');
     expect(($('[data-act="go"]') as HTMLButtonElement).disabled).toBe(true);
     await flush();
     expect(work().tone.used).toBe(true);
     expect(work().styleGuide).toContain('명사형');
+    expect(state().screen).toBe('tone');
+    expect($('.tone-result:not(.empty)')).not.toBeNull();
+    $('[data-act="go"]')!.click();
     expect(state().screen).toBe('expr');
   });
 
@@ -228,34 +232,38 @@ describe('말투 화면', () => {
     show('tone');
     $('[data-act="skip"]')!.click();
     expect(work().tone.used).toBe(false);
+    expect(work().tone.skipped).toBe(true);
     expect(work().styleGuide).toBe('');
     expect(state().screen).toBe('expr');
+    expect($('#steps .step.skip .skip-tag')?.textContent).toBe('건너뜀');
   });
 });
 
 describe('표현 월드컵 화면', () => {
-  it('가상 학생 → 두 표현 → 고르기·다듬기·이전 → 이 틀로 정하기', async () => {
+  it('예시 학생 → 두 표현 → 선택·다듬기·이전 → 이 말투로 확정', async () => {
     await setup();
     show('expr');
     await Promise.resolve();
-    expect($('.ai-load')?.textContent).toContain('가상 학생');
+    expect($('.ai-load')?.textContent).toContain('예시 학생');
     await flush();
     const e = work().expr!;
     expect(e.students.length).toBe(3);
     // AI로 보낸 학생 응답에 이름·학번이 없음(가짜 AI가 받은 것으로 만든 가상 학생)
     expect(JSON.stringify(e.students)).not.toMatch(/김가나|박다라|이마바|20101/);
     expect($$('.ver').length).toBe(2);
-    expect($('#sampleLead')?.textContent).toContain(`예시 학생(${e.students[0]!.name})의 설문 응답으로 본 학생의 역량은`);
-    expect($('#sampleLead')?.textContent).toContain('더 마음에 드는 표현을 골라주세요.');
+    expect($('[data-act="decide"]')).toBeNull();
+    expect($('#sampleLead')?.textContent).toContain(`예시 학생(${e.students[0]!.name})의 응답을 보고`);
+    expect($('#sampleLead')?.textContent).toContain('더 마음에 드는 쪽을 누르세요.');
 
     // 카드를 고르면 카드 안에 두 단추
     $$('.ver')[0]!.click();
-    expect($('[data-act="choose"]')?.textContent).toBe('이 문장으로 할게요');
-    expect($('[data-act="refine"]')?.textContent).toBe('더 다듬어볼게요');
+    expect($('[data-act="choose"]')?.textContent).toBe('이 표현 선택');
+    expect($('[data-act="refine"]')?.textContent).toBe('표현 다듬기');
 
-    // 더 다듬어볼게요 → 요청 입력 → 다듬기
+    // 표현 다듬기 → 요청 입력 → 요청 반영
     const before = [...(asPlay(work().expr!.play, ['자료 해석', '협업 조율', '탐구 설계', '진로 연결', '끈기'], e.students)!.pair!)];
     $('[data-act="refine"]')!.click();
+    expect($('[data-act="do-refine"]')?.textContent).toBe('요청 반영');
     const req = $('[data-role="req"]') as HTMLTextAreaElement;
     req.value = '더 짧게';
     req.dispatchEvent(new Event('input', { bubbles: true }));
@@ -267,10 +275,17 @@ describe('표현 월드컵 화면', () => {
     const after = $$('.ver .ver-txt').map((x) => x.textContent);
     for (const t of before) expect(after).not.toContain(t);
 
-    // 이전 → 다듬기 전 표현으로
+    // 이전 문장 → 다듬기 전 표현으로
     $('[data-act="undo"]')!.click();
     expect($$('.ver .ver-txt').map((x) => x.textContent)).toEqual(before);
     expect(work().expr!.requests).toEqual([]);
+
+    // 한 문장을 고르면 왼쪽 패널에 접이식 「선택한 문장」이 나타남
+    $$('.ver')[0]!.click();
+    $('[data-act="choose"]')!.click();
+    await flush();
+    expect($('details.chosen-fold summary')?.textContent).toContain('선택한 문장 (1개)');
+    expect($('[data-act="decide"]')).toBeNull();
 
     // 끝까지 고르기
     let guard = 0;
@@ -283,6 +298,7 @@ describe('표현 월드컵 화면', () => {
     const total = e.students.reduce((a, s) => a + new Set(s.comps).size, 0);
     expect(work().expr!.chosen.length).toBe(total);
     expect($('.chosen-box')).not.toBeNull();
+    expect($('[data-act="decide"]')?.textContent).toBe('이 말투로 확정');
     $('[data-act="decide"]')!.click();
     expect($('.ai-load')?.textContent).toContain('AI가 말투를 살피고 있어요');
     await flush();
@@ -319,12 +335,15 @@ describe('표현 월드컵 화면', () => {
     expect($$('#vbar .chip.keep').map((x) => x.textContent)).toEqual(['앞 요청: 협업 장면을 더 구체적…']);
   });
 
-  it('역량 순서가 없으면 역량 월드컵으로 안내', async () => {
+  it('역량 순서가 없으면 표현 월드컵은 잠기고 역량 월드컵으로 감(단계 막대에 까닭)', async () => {
     await setup();
     update((w) => {
       w.cup = null;
     });
     show('expr');
-    expect($('[data-act="go-cup"]')).not.toBeNull();
+    expect(state().screen).toBe('cup');
+    const exprBtn = $('#steps [data-go="expr"]') as HTMLButtonElement;
+    expect(exprBtn.disabled).toBe(true);
+    expect(exprBtn.getAttribute('title')).toBe('역량 월드컵에서 순서를 먼저 확정해 주세요');
   });
 });

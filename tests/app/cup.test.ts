@@ -14,7 +14,7 @@ import { state, replaceState, emptyState, clearAll, work, update } from '../../s
 import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
-import { newPlay, choose, ranking, undo, matchesLeft, curPair, bracketSize, aiInputs } from '../../src/app/screens/cup.logic';
+import { newPlay, choose, ranking, undo, matchesLeft, curPair, bracketSize, aiInputs, roundByeIndex } from '../../src/app/screens/cup.logic';
 
 function xlsxFile(name: string): File {
   const aoa = [
@@ -92,10 +92,11 @@ describe('역량 월드컵', () => {
     await flush();
     expect($$('.pick').length).toBe(2);
     expect($('.sample-note')?.textContent).toBe('후보 16개 · 응답 3명');
-    expect($('.lead')?.textContent).toBe('선생님께서 학생의 여러 역량 가운데 어떤 것에 더 큰 가치를 두시는지 먼저 확인하겠습니다.');
+    expect($('.lead')?.textContent).toBe('두 역량 가운데 세특에 먼저 담고 싶은 쪽을 누르세요.');
     for (let i = 0; i < 16; i++) $$('.pick')[0]!.click();
     expect($('.final')).not.toBeNull();
     expect($$('.final li').length).toBe(16);
+    expect($('[data-act=save]')?.textContent).toBe('이 순서로 확정');
     $('[data-act=save]')!.click();
     expect(work().cup!.order!.length).toBe(16);
     expect(state().screen).toBe('tone');
@@ -123,5 +124,29 @@ describe('역량 월드컵', () => {
     show('cup');
     expect($$('.ap-t').map((e) => e.textContent)).toEqual(['역량 3개가 보이는 학생']);
     expect($$('.ap .chip').length).toBe(3);
+  });
+
+  it('홀수 후보(7개)는 부전승 표시와 라운드 흐름 SVG를 보이고 7개 순위를 모두 확정함', async () => {
+    setMock(true);
+    setMockDelay(0);
+    await clearAll();
+    replaceState(emptyState());
+    document.body.innerHTML = '<div id="app"></div>';
+    mountShell(document.getElementById('app')!);
+    await takeFile(xlsxFile('통합과학.xlsx'), 'subj');
+    const cands = Array.from({ length: 7 }, (_, i) => ({ name: `역량${i + 1}`, core: '지식정보처리', example: `예시 ${i + 1}` }));
+    const p0 = newPlay(7, cands);
+    expect(roundByeIndex(p0.b)).toBe(6);
+    update((w) => void (w.cup = { candidates: cands, play: p0, order: null }));
+    show('cup');
+    expect($('.round')?.textContent).toContain('부전승: 역량7');
+    expect($('.brk-svg-wrap svg')).not.toBeNull();
+    expect($('.brk li.bye')?.textContent).toContain('부전승');
+    expect($('[data-act="undo"]')?.textContent).toBe('이전 대결');
+    expect($('[data-act="reset"]')?.textContent).toBe('대결 다시 시작');
+    let guard = 0;
+    while (!$('.final') && guard++ < 20) $$('.pick')[0]!.click();
+    expect($$('.final li').length).toBe(7);
+    expect($('[data-act="save"]')?.textContent).toBe('이 순서로 확정');
   });
 });

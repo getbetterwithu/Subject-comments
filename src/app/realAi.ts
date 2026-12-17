@@ -286,6 +286,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
           targetBytes: a.targetBytes,
           maxBytes: a.limitBytes,
           sampleSentences: a.samples,
+          classActivities: a.classActivities,
           requests: a.requests,
           instructions: a.instructions,
         },

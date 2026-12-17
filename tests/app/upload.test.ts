@@ -97,7 +97,7 @@ describe('설문 올리기 화면', () => {
     const ta = $('[data-act=first]') as HTMLTextAreaElement;
     ta.value = '가'.repeat(250);
     ta.dispatchEvent(new Event('input', { bubbles: true }));
-    expect($('.drop .chip')?.textContent).toBe('남은 한도 750바이트');
+    expect($('#limitChip .chip')?.textContent).toBe('남은 한도 750바이트');
     // 다음 → 역량 월드컵
     $('[data-act=next]')!.click();
     expect(state().screen).toBe('cup');

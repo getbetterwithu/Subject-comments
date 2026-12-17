@@ -12,6 +12,8 @@ import '../../src/app/screens/settings';
 import { mountShell, show, setTab } from '../../src/app/router';
 import { state, replaceState, emptyState, clearAll, update, work, student } from '../../src/app/store';
 import { detectSurvey } from '../../src/survey';
+import { mountManage } from '../../src/app/screens/manage';
+import { resumeStep } from '../../src/app/screens/archive';
 import { summarize } from '../../src/app/screens/export.logic';
 import type { SurveySlice } from '../../src/types';
 
@@ -68,13 +70,13 @@ describe('내보내기', () => {
     expect(s.input.subject!.map((r) => r.studentId)).toEqual(['20101', '20102', '20103']);
   });
 
-  it('화면: 라벨+숫자, 다시 볼 학생, JSON 단추 없음', () => {
+  it('화면: 라벨+숫자, 검토할 학생과 작업 파일 저장', () => {
     show('export');
     const labels = $$('.label').map((e) => e.textContent);
-    expect(labels).toEqual(expect.arrayContaining(['받을 학생', '근거 부족', '초안 없음', '이름 빈 학생', '바이트 초과']));
+    expect(labels).toEqual(expect.arrayContaining(['내보낼 학생', '근거 부족', '초안 없음', '이름 미입력', '분량 초과']));
     expect($$('.rowline').length).toBe(2);
-    expect($('[data-act=json]')).toBeNull();
-    expect(document.body.textContent).not.toContain('작업 저장');
+    expect($('[data-act=save]')?.textContent).toBe('파일로 저장');
+    expect(document.body.textContent).not.toContain('초안 작성 완료');
   });
 
   it('「작업 표」 단추 → 그 학생을 고른 작업 표', () => {
@@ -84,7 +86,57 @@ describe('내보내기', () => {
     expect(work().selected).toBe(2);
   });
 
-  it('엑셀로 받기: 과목 탭 열과 파일 이름', async () => {
+  it('모든 학생의 초안이 있으면 완료 표시', () => {
+    update((w) => {
+      for (const s of w.survey!.detected.students) student(w, s.row).draft = '결과를 정리함.';
+    });
+    show('export');
+    expect($('#screen .sc-tag')?.textContent).toBe('초안 작성 완료');
+  });
+
+  it('마지막 단계는 작업별로 분리하고 교체 시 작업 표로 돌아감', () => {
+    const host = document.createElement('div');
+    show('export');
+    mountManage(host);
+    show('start');
+    expect(resumeStep('subj')).toBe('export');
+    expect(resumeStep('club')).toBe('upload');
+    $('[data-act=resume]')!.click();
+    expect(state().screen).toBe('export');
+    show('start');
+    replaceState({ ...state(), works: { ...state().works, subj: { ...work() } } });
+    expect(resumeStep('subj')).toBe('work');
+  });
+
+  it('관리 시트에 작업 범위와 가림 상태를 표시하고 직전 초안을 복원함', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    update((w) => { w.selected = 0; w.mask = false; student(w, 0).prevDraft = '앞선 초안'; });
+    const proto = HTMLDialogElement.prototype;
+    const open = proto.showModal, close = proto.close;
+    proto.showModal = function () { this.open = true; };
+    proto.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
+    try {
+      mountManage(host);
+      mountManage(host);
+      host.querySelector('button')!.click();
+      expect(host.querySelectorAll('dialog')).toHaveLength(1);
+      expect(host.textContent).toContain('가림 꺼짐');
+      expect(host.textContent).toContain('과목 세특 6명');
+      expect(host.textContent).toContain('드라이브 사본은 남습니다.');
+      host.querySelector<HTMLButtonElement>('[data-act=clearWork]')!.click();
+      expect(host.textContent).toContain('작업 삭제 확인');
+      expect(work().survey).not.toBeNull();
+      host.querySelector<HTMLButtonElement>('[data-act=restore]')!.click();
+      expect(work().students['0']?.draft).toBe('앞선 초안');
+      expect(host.querySelector('dialog')).toBeNull();
+    } finally {
+      proto.showModal = open;
+      proto.close = close;
+    }
+  });
+
+  it('엑셀 내려받기: 과목 탭 열과 파일 이름', async () => {
     const blobs: Blob[] = [];
     URL.createObjectURL = vi.fn((b: Blob) => (blobs.push(b), 'blob:x')) as typeof URL.createObjectURL;
     URL.revokeObjectURL = vi.fn();

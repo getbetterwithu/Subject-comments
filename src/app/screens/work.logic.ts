@@ -99,11 +99,56 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
 export type FilterId = 'all' | 'rv' | 'over' | 'thin' | 'unseen';
 export const FILTERS: { id: FilterId; label: string; test: (i: StudentInfo) => boolean }[] = [
   { id: 'all', label: '전체', test: () => true },
-  { id: 'rv', label: '검수 지적', test: (i) => i.kinds.some((k) => k !== ISSUE_NAME.bytes) },
+  { id: 'rv', label: '확인할 곳', test: (i) => i.kinds.some((k) => k !== ISSUE_NAME.bytes) },
   { id: 'over', label: '바이트 초과', test: (i) => i.over },
   { id: 'thin', label: '근거 부족', test: (i) => i.thin },
-  { id: 'unseen', label: '아직 안 봄', test: (i) => !i.seen },
+  { id: 'unseen', label: '확인 전', test: (i) => !i.seen },
 ];
+
+/* ───── 수업 활동 데이터 계약(Work.activities / StudentWork.activityChecks) ───── */
+
+export type WorkWithActivities = Work & { activities?: string[] };
+export type StudentWithActivities = StudentWork & { activityChecks?: string[] };
+
+/** 수업 전체 활동 목록(없거나 비었으면 빈 배열) */
+export function workActivities(w: Work): string[] {
+  const raw = (w as WorkWithActivities).activities;
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const x of raw) {
+    if (typeof x !== 'string') continue;
+    const t = x.trim();
+    if (t && !seen.has(t)) {
+      seen.add(t);
+      out.push(t);
+    }
+  }
+  return out;
+}
+
+/** 학생이 참여한 활동 목록(수업 전체 활동 목록에 있는 것만 유지) */
+export function studentActivityChecks(st: StudentWork | undefined, activities: readonly string[]): string[] {
+  const raw = (st as StudentWithActivities | undefined)?.activityChecks;
+  if (!Array.isArray(raw) || !activities.length) return [];
+  const allow = new Set(activities);
+  return [...new Set(raw.filter((x): x is string => typeof x === 'string' && allow.has(x)))];
+}
+
+/** 학생의 특정 수업 활동 참여 여부를 토글해 저장 */
+export function toggleStudentActivity(w: Work, row: number, activity: string): string[] {
+  const allowed = workActivities(w);
+  if (!allowed.includes(activity)) return [];
+  let next: string[] = [];
+  update(() => {
+    const st = student(w, row) as StudentWithActivities;
+    const cur = studentActivityChecks(st, allowed);
+    next = cur.includes(activity) ? cur.filter((x) => x !== activity) : [...cur, activity];
+    if (next.length) st.activityChecks = next;
+    else delete st.activityChecks;
+  });
+  return next;
+}
 
 export type SortId = 'no' | 'todo';
 

@@ -40,6 +40,8 @@ export interface DraftInput {
   instructions: string[];
   /** 이번 초안 요청이 AI를 부를 수 있는 최대 횟수(남은 호출 예산). 없으면 작업 기본값 */
   maxCalls?: number;
+  /** 이 학생이 참여했다고 선생님이 체크한 수업 활동(글자 그대로). 없으면 활동 이름을 쓰지 않음 */
+  classActivities?: string[];
 }
 
 /** 한 문장에서 고른 표현 이력 한 칸 */

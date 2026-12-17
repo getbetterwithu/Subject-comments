@@ -30,9 +30,9 @@ export const ROLE_LABEL: Record<RoleChoice, string> = {
   grade: '학년',
   class: '반',
   number: '번호',
-  question: '문항',
-  choice: '객관식',
-  exclude: '제외',
+  question: '사용',
+  choice: '사용(객관식)',
+  exclude: '사용 안 함',
 };
 
 /** 표에 보일 역할. 정하지 못한 칸(확인 필요)은 null */

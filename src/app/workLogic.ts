@@ -9,7 +9,7 @@ import { polishTask, type PolishChange, type PolishFactSuspect, type PolishOutpu
 import { draftTask, maxAttempts, reviewTask } from '../ai/tasks';
 import { ai, AiUnavailable, callsOf, isMock, type AiQuestion, type AiStudent } from './ai';
 import { settings } from './settings';
-import { student, update } from './store';
+import { cleanNames, student, update } from './store';
 import { safeError } from './keyStore';
 import { rankedNames, validOrder } from './screens/cup.logic';
 
@@ -163,6 +163,41 @@ export function commitInstruction(st: StudentWork): void {
   if (t && st.instructions[st.instructions.length - 1] !== t) st.instructions.push(t);
 }
 
+/* ───── 수업 활동(목록 한 번 입력, 학생별 참여 체크) ───── */
+
+/** 수업 활동 목록을 바꿈(빈 것·겹치는 것 뺌). 목록에서 빠진 활동은 학생 체크에서도 뺌 */
+export function setActivities(w: Work, names: string[]): void {
+  update(() => {
+    const list = cleanNames(names);
+    if (list.length) w.activities = list;
+    else delete w.activities;
+    for (const st of Object.values(w.students)) {
+      if (!st.activityChecks) continue;
+      const kept = st.activityChecks.filter((a) => list.includes(a));
+      if (kept.length) st.activityChecks = kept;
+      else delete st.activityChecks;
+    }
+  });
+}
+
+/** 한 학생의 활동 참여 체크를 켜고 끔(목록에 있는 활동만) */
+export function toggleActivityCheck(w: Work, row: number, name: string): void {
+  if (!(w.activities ?? []).includes(name)) return;
+  update(() => {
+    const st = student(w, row);
+    const cur = st.activityChecks ?? [];
+    const next = cur.includes(name) ? cur.filter((a) => a !== name) : [...cur, name];
+    if (next.length) st.activityChecks = (w.activities ?? []).filter((a) => next.includes(a));
+    else delete st.activityChecks;
+  });
+}
+
+/** 초안에 넘길 이 학생의 체크된 활동(지금 목록에 있는 것만, 목록 순서) */
+export function checkedActivities(w: Work, row: number): string[] {
+  const mine = w.students[String(row)]?.activityChecks ?? [];
+  return (w.activities ?? []).filter((a) => mine.includes(a));
+}
+
 /* ───── 교정 단계 연결 및 호출 상한 ───── */
 
 /*
@@ -258,6 +293,8 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
       samples,
       requests: baseRequests,
       instructions: baseInstructions,
+      // 활동 이름도 요청 글과 같이 가림을 거침(이름에 학생 이름이 들어 있어도 나가지 않게)
+      classActivities: maskTexts(w, checkedActivities(w, row)).texts,
     };
 
     let callsUsed = 0;

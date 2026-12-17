@@ -240,12 +240,17 @@ function normalize(v: unknown, maskDefault: boolean): AppState {
       cup: src.cup ?? null,
       tone:
         src.tone && Array.isArray(src.tone.samples) && src.tone.samples.every((x) => typeof x === 'string')
-          ? { samples: src.tone.samples.length ? src.tone.samples : [''], used: src.tone.used === true }
+          ? {
+              samples: src.tone.samples.length ? src.tone.samples : [''],
+              used: src.tone.used === true,
+              ...(src.tone.skipped === true ? { skipped: true } : {}),
+            }
           : e.tone,
       expr: src.expr ?? null,
       styleGuide: typeof src.styleGuide === 'string' ? src.styleGuide : '',
       students: fixStudents(src.students),
       selected: typeof src.selected === 'number' ? src.selected : null,
+      ...(Array.isArray(src.activities) ? { activities: cleanNames(src.activities) } : {}),
     };
   };
   const works = (o.works ?? {}) as Partial<Record<Tab, unknown>>;
@@ -257,6 +262,17 @@ function normalize(v: unknown, maskDefault: boolean): AppState {
     works: { subj: fix(works.subj), club: fix(works.club) },
     savedAt: typeof o.savedAt === 'string' ? o.savedAt : null,
   };
+}
+
+/** 활동 이름 목록: 글만, 앞뒤 공백 없이, 빈 것·겹치는 것 빼고 */
+export function cleanNames(v: unknown[]): string[] {
+  const out: string[] = [];
+  for (const x of v) {
+    if (typeof x !== 'string') continue;
+    const t = x.trim();
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
 }
 
 /** 저장본의 교정 메타가 쓸 만한 모양인지(원문·교정본 글, 목록들) */
@@ -292,6 +308,7 @@ function fixStudents(v: unknown): Record<string, StudentWork> {
         ? { draftWarnings: raw.draftWarnings.filter((x): x is string => typeof x === 'string') }
         : {}),
       ...(isPolishMeta(raw.polishMeta) ? { polishMeta: raw.polishMeta } : {}),
+      ...(Array.isArray(raw.activityChecks) ? { activityChecks: cleanNames(raw.activityChecks) } : {}),
     };
   }
   return out;

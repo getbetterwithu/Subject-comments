@@ -75,6 +75,7 @@ describe('작업 표', () => {
     $('[data-act="draft"]')!.click();
     expect($('#detail .ai-load')).toBeTruthy();
     await settle();
+    expect(($('[data-act="review"]') as HTMLButtonElement).disabled).toBe(true);
     const ta = $('#dr') as HTMLTextAreaElement;
     ta.value = '전국 대회에서 발표했다';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
@@ -82,9 +83,9 @@ describe('작업 표', () => {
     expect($('#drb')?.textContent).toContain('32 / 1,500');
     expect($('#checks')?.textContent).toContain('쓰면 안 되는 말');
     expect($('#checks')?.textContent).toContain('명사형 어미 아님');
-    expect($('[data-act="review"]')).toBeTruthy();
+    expect(($('[data-act="review"]') as HTMLButtonElement).disabled).toBe(false);
     expect($('#rows [data-row]')?.classList.contains('has')).toBe(true);
-    expect($('#pills')?.textContent).toContain('확인');
+    expect($('#pills')?.textContent).toContain('확인할 곳');
     expect(document.activeElement === ta || $('#dr') === ta).toBe(true);
   });
 

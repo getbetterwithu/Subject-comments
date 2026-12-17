@@ -97,6 +97,15 @@ export function matchesLeft(b: Bracket): number {
   return totalMatches(b.n) - Object.keys(b.out).length - (b.third !== null ? 1 : 0);
 }
 
+/** 현재 홀수 본선 라운드에서 부전승으로 올라가는 후보 번호(없으면 null) */
+export function roundByeIndex(b: Bracket): number | null {
+  if (b.done || b.phase !== 'main') return null;
+  if (b.round % 2 === 1 && b.pool.length % 2 === 1 && b.pool.length >= 3) {
+    return b.pool[b.pool.length - 1] ?? null;
+  }
+  return null;
+}
+
 /** w가 이김. 지금 대결이 아니면 그대로 */
 export function choose(p: Play, w: number, l: number): Play {
   const b = p.b;

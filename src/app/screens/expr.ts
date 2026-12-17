@@ -1,7 +1,7 @@
-/** 표현 월드컵 화면 (Opus B 담당). 규칙은 docs/UI.md */
-import { registerScreen, refresh, show, nextStep } from '../router';
+/** 표현 월드컵 화면 (확정 안 1: 왼쪽 고정 근거·접이식 선택한 문장, 오른쪽 두 표현 세로 비교). */
+import { registerScreen, refresh, show, nextStep, advance, prevStepButton, stepLabel } from '../router';
 import { work, update, tab } from '../store';
-import { html, on, aiLoad, isBusy, setBusy, sizeText } from '../ui';
+import { html, on, raw, aiLoad, isBusy, setBusy, sizeText, type Safe } from '../ui';
 import { ai, isMock } from '../ai';
 import { toneSamplesForAi } from '../workLogic';
 import type { Tab, VirtualStudent } from '../../types';
@@ -14,6 +14,17 @@ import {
 const BUSY_STUDENTS = 'expr.students';
 const BUSY_PAIR = 'expr.pair';
 const BUSY_GUIDE = 'expr.guide';
+
+const PERSON_SVG =
+  '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">' +
+  '<circle cx="9" cy="6" r="3" stroke="#1D5C63" stroke-width="1.6"/>' +
+  '<path d="M3.5 15C4.4 12.2 6.5 11 9 11C11.5 11 13.6 12.2 14.5 15" stroke="#1D5C63" stroke-width="1.6" stroke-linecap="round"/></svg>';
+
+const radioSvg = (selected: boolean): string =>
+  `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">` +
+  `<circle cx="8" cy="8" r="6.5" stroke="#1D5C63" stroke-width="1.6" fill="${selected ? '#1D5C63' : 'none'}"/>` +
+  (selected ? `<path d="M5.2 8.2L7.2 10.2L11 6.2" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` : '') +
+  `</svg>`;
 
 // 화면 안에서만 쓰는 잠깐의 값(저장하지 않음)
 let sel: 0 | 1 | null = null;
@@ -55,7 +66,7 @@ async function loadStudents(): Promise<void> {
   const { questions, students } = aiInputs(w);
   setBusy(BUSY_STUDENTS, true);
   errMsg = '';
-  loadMsg = 'AI가 가상 학생을 만들고 있어요';
+  loadMsg = 'AI가 예시 학생을 만들고 있어요';
   refresh();
   try {
     const vs = await ai().virtualStudents({ questions, students, order });
@@ -122,7 +133,7 @@ async function loadPair(base?: string): Promise<void> {
   }
 }
 
-/** 「이 틀로 정하기」: 고른 문장 모음·예전 세특·요청 → 말투 지침 */
+/** 「이 말투로 확정」: 선택한 문장·예전 세특·요청 → 말투 지침 */
 async function decideGuide(): Promise<void> {
   if (busy()) return;
   const t = tab();
@@ -148,24 +159,42 @@ async function decideGuide(): Promise<void> {
     setBusy(BUSY_GUIDE, false);
     refresh();
   }
-  if (!errMsg) {
-    const n = nextStep('expr');
-    if (n) show(n);
-  }
+  if (!errMsg && nextStep('expr')) advance('expr', `표현을 확정했습니다. 다음은 ${stepLabel(nextStep('expr'))}입니다`);
 }
 
-function studentCard(s: VirtualStudent, questions: { no: number; title: string }[]) {
+function chosenFold(play: ExprPlay, vs: VirtualStudent[]): Safe | '' {
+  const chosen = allPicks(play);
+  if (!chosen.length) return '';
+  return html`<details class="chosen-fold chosen-box">
+    <summary><span>선택한 문장 (${chosen.length}개)</span><span class="opt-tag">펼쳐 보기</span></summary>
+    <div class="chosen-fold-body">${play.picks.map((p, idx) =>
+      p.length ? html`<div class="chosen-txt"><b>${vs[idx]?.name ?? `예시 학생 ${idx + 1}`}</b> — ${p.join(' ')}</div>` : '',
+    )}</div>
+  </details>`;
+}
+
+function evidencePanel(
+  s: VirtualStudent,
+  questions: { no: number; title: string }[],
+  comps: string[],
+  curComp: string | null,
+  play: ExprPlay,
+  vs: VirtualStudent[],
+): Safe {
   const qs = questions.filter((q) => s.answers[q.no]?.trim());
-  return html`<div class="card"><div class="stu-h"><div><span class="nm">${s.name}</span><span class="id">가상 학생</span></div></div>
+  return html`<aside class="evidence-panel" aria-label="판단 근거">
+    <div class="stu-header">
+      <span class="stu-name">${raw(PERSON_SVG)}<span>${s.name}</span><span class="opt-tag">(예시 학생)</span></span>
+      <span class="opt-tag">응답 ${qs.length}개</span>
+    </div>
+    <div class="chips" style="margin-bottom:14px">${comps.map(
+      (c) => html`<span class="chip ${c === curComp ? 'cur-comp' : ''}">${c}${c === curComp ? ' (지금 문장)' : ''}</span>`,
+    )}</div>
     <div class="qa">${qs.map(
       (q) => html`<div><span class="q"><b>${q.no}</b>${q.title}</span><span class="${[...(s.answers[q.no] ?? '')].length < 12 ? 'thin' : ''}">${s.answers[q.no]}</span></div>`,
-    )}</div></div>`;
-}
-
-function compCard(comps: string[], curComp: string | null) {
-  return html`<div class="card"><div class="label">역량</div><div class="chips">${comps.map(
-    (c) => html`<span class="chip ${c === curComp ? 'acc' : ''}">${c}</span>`,
-  )}</div></div>`;
+    )}</div>
+    ${chosenFold(play, vs)}
+  </aside>`;
 }
 
 registerScreen({
@@ -177,8 +206,8 @@ registerScreen({
     const head = html`<h2 class="h2">표현 월드컵</h2>`;
 
     if (!order.length) {
-      root.innerHTML = html`${head}<p class="lead">역량 월드컵에서 <span class="em-key">순서</span>를 먼저 정해 주세요.</p>
-        <div class="btns"><button class="btn primary" data-act="go-cup">역량 월드컵</button></div>`.s;
+      root.innerHTML = html`${head}<p class="lead">역량 월드컵에서 <span class="em-key">역량 순서</span>를 먼저 확정해 주세요.</p>
+        <div class="btns"><button type="button" class="btn primary" data-act="go-cup">역량 월드컵으로 이동</button></div>`.s;
       on(root, 'click', '[data-act="go-cup"]', () => show('cup'));
       return;
     }
@@ -186,12 +215,13 @@ registerScreen({
     const vs = w.expr?.students ?? [];
     const play = vs.length ? readPlay(vs, order) : null;
 
-    // 순서가 바뀌었거나 아직 없으면 가상 학생부터(실패하면 다시 시도 단추)
+    // 순서가 바뀌었거나 아직 없으면 예시 학생부터(실패하면 다시 시도 단추)
     if (!play) {
       if (!busy() && !errMsg) queueMicrotask(() => void loadStudents());
       root.innerHTML = html`${head}
         ${isBusy(BUSY_STUDENTS) ? aiLoad(loadMsg) : ''}
-        ${errMsg ? html`<p class="err">${errMsg}</p><div class="btns"><button class="btn primary" data-act="retry-students">다시 시도</button></div>` : ''}`.s;
+        ${errMsg ? html`<p class="err">${errMsg}</p><div class="btns"><button type="button" class="btn primary" data-act="retry-students">다시 시도</button></div>` : ''}
+        <div class="actionbar actfoot">${prevStepButton('expr')}</div>`.s;
       on(root, 'click', '[data-act="retry-students"]', () => {
         errMsg = '';
         void loadStudents();
@@ -211,16 +241,8 @@ registerScreen({
     }
 
     const lead = play.done
-      ? ''
-      : html`<p class="lead" id="sampleLead">예시 학생(<span class="em-stu">${student.name}</span>)의 설문 응답으로 본 학생의 역량은 ${comps.map(
-          (c, i) => html`${i ? ', ' : ''}<span class="em-comp">${c}</span>`,
-        )}입니다. 이를 조합해서 제가 ${tab() === 'club' ? '특기사항' : '세특'} 예시를 보여드리겠습니다. <span class="em-ask">더 마음에 드는 표현을 골라주세요.</span></p>`;
-
-    const chosenBox = chosen.length
-      ? html`<div class="chosen-box"><div class="label">고른 문장 모음</div>${play.picks.map((p) =>
-          p.length ? html`<div class="chosen-txt">${p.join(' ')}</div>` : '',
-        )}</div>`
-      : '';
+      ? html`<p class="lead" id="sampleLead">선택한 문장을 확인한 뒤 <span class="em-ask">「이 말투로 확정」</span>을 누르세요.</p>`
+      : html`<p class="lead" id="sampleLead">예시 학생(<span class="em-stu">${student.name}</span>)의 응답을 보고 두 표현 가운데 <span class="em-ask">더 마음에 드는 쪽을 누르세요.</span></p>`;
 
     // 앞 문장·앞 학생에서 이어지는 요청과 이 문장에 한 요청을 나눠 보임(긴 요청은 줄이고 전체는 title)
     const short = (r: string) => {
@@ -232,41 +254,80 @@ registerScreen({
       ...play.sentReqs.map((r) => html`<span class="chip acc" title="${r}">요청: ${short(r)}</span>`),
     ];
     const canUndo = !busy() && (fineOpen || play.hist.length > 0);
-    const vbar = html`<div class="round" id="vbar"><span class="v-lbl">${
-      cur ? html`가상 학생 ${cur.si + 1} / ${vs.length} · 문장 ${cur.step + 1} / ${cur.total} · <span class="v-comp">${cur.comp}</span>` : ''
-    }</span><div class="chips">${reqChips}</div><button class="btn sm" data-act="undo" style="margin-left:auto" ${canUndo ? '' : 'disabled'}>이전</button></div>`;
+    const vbar = html`<div class="round" id="vbar">
+      <div class="round-left">
+        <span class="v-lbl">${
+          cur
+            ? html`예시 학생 ${cur.si + 1} / ${vs.length} · 문장 ${cur.step + 1} / ${cur.total} · <span class="v-comp">${cur.comp}</span>`
+            : html`예시 학생 ${vs.length}명 선택 완료 (총 ${chosen.length}문장)`
+        }</span>
+        <div class="chips">${reqChips}</div>
+      </div>
+      ${play.done ? '' : html`<button type="button" class="btn sm" data-act="undo" ${canUndo ? '' : raw('disabled')}>이전 문장</button>`}
+    </div>`;
 
-    let cards: unknown = '';
-    if (!play.done) {
+    const err = errMsg
+      ? html`<p class="err" style="margin-top:12px">${errMsg}</p><div class="btns"><button type="button" class="btn" data-act="retry">다시 시도</button></div>`
+      : '';
+
+    let body: Safe;
+    if (play.done) {
+      body = html`<div class="stage-box chosen-box">
+        ${vbar}
+        <p class="dim" style="margin:0 0 4px">선택한 문장을 기준으로 전체 학생 초안의 말투를 맞춥니다.</p>
+        <div class="expr-done-grid">${vs.map((st, idx) =>
+          html`<div class="done-stu-card"><h4>${st.name} (${(play.picks[idx] ?? []).length}문장)</h4><p>${(play.picks[idx] ?? []).join(' ') || '—'}</p></div>`,
+        )}</div>
+        ${err}
+        <div class="btns">${
+          isBusy(BUSY_GUIDE)
+            ? aiLoad(loadMsg, { inline: true })
+            : html`<button type="button" class="btn primary" data-act="decide">이 말투로 확정</button>`
+        }</div>
+      </div>`;
+    } else {
+      let cards: Safe | '' = '';
       if (isBusy(BUSY_PAIR)) cards = html`<div class="vers loading">${aiLoad(loadMsg)}</div>`;
       else if (play.pair) {
         cards = html`<div class="vers">${play.pair.map((t, k) => {
           const isOn = sel === k;
-          let act: unknown = '';
+          const label = k === 0 ? '표현 A' : '표현 B';
+          const toneTag = w.tone.used && play.refines === 0 && k === 0 ? html`<span class="chip acc">파악한 말투</span>` : '';
+          let act: Safe | '' = '';
           if (isOn) {
             act = fineOpen
-              ? html`<div class="ver-actions"><textarea class="ver-ta" data-role="req" rows="2" placeholder="예: 두 번째 문장을 더 짧게 고쳐 주세요">${fineDraft}</textarea><div class="ver-btns"><button type="button" class="btn sm ghost" data-act="cancel-refine">취소</button><button type="button" class="btn sm primary" data-act="do-refine">다듬기</button></div></div>`
-              : html`<div class="ver-actions"><div class="ver-btns"><button type="button" class="btn sm primary" data-act="choose">이 문장으로 할게요</button><button type="button" class="btn sm" data-act="refine">더 다듬어볼게요</button></div></div>`;
+              ? html`<div class="ver-actions">
+                  <textarea class="ver-ta" data-role="req" rows="2" placeholder="예: 문장을 조금 더 담백하게 고쳐 주세요">${fineDraft}</textarea>
+                  <div class="ver-btns">
+                    <button type="button" class="btn sm" data-act="cancel-refine">취소</button>
+                    <button type="button" class="btn sm primary" data-act="do-refine">요청 반영</button>
+                  </div>
+                </div>`
+              : html`<div class="ver-actions">
+                  <div class="ver-btns">
+                    <span class="ver-hint">마음에 들면 선택하고, 수정할 부분이 있으면 요청을 적어 다듬으세요</span>
+                    <button type="button" class="btn sm" data-act="refine">표현 다듬기</button>
+                    <button type="button" class="btn sm primary" data-act="choose">이 표현 선택</button>
+                  </div>
+                </div>`;
           }
-          const toneTag = w.tone.used && play.refines === 0 && k === 0 ? html`<span class="vn">파악한 말투</span>` : '';
-          return html`<div class="ver ${isOn ? 'on' : ''}" data-v="${k}" role="button" tabindex="0" aria-pressed="${String(isOn)}">${toneTag}<div class="ver-txt">${t}</div><div class="vb">${sizeText(t)}</div>${act}</div>`;
+          return html`<div class="ver ${isOn ? 'on' : ''}" data-v="${k}" role="button" tabindex="0" aria-pressed="${String(isOn)}">
+            <div class="ver-head">
+              <span class="vn">${raw(radioSvg(isOn))}<span>${label}</span>${toneTag}</span>
+              <span class="vb">${sizeText(t)}</span>
+            </div>
+            <div class="ver-txt">${t}</div>
+            ${act}
+          </div>`;
         })}</div>`;
       }
+      body = html`<div class="expr-layout">
+        ${evidencePanel(student, questions, comps, cur?.comp ?? null, play, vs)}
+        <div class="stage-box">${vbar}${cards}${err}</div>
+      </div>`;
     }
 
-    const err = errMsg
-      ? html`<p class="err">${errMsg}</p><div class="btns"><button class="btn" data-act="retry">다시 시도</button></div>`
-      : '';
-
-    const finish = play.done
-      ? html`<div class="btns">${
-          isBusy(BUSY_GUIDE) ? aiLoad(loadMsg, { inline: true }) : html`<button class="btn primary" data-act="decide">이 틀로 정하기</button>`
-        }</div>`
-      : '';
-
-    root.innerHTML = html`${head}${lead}${chosenBox}${vbar}${cards}${err}${finish}
-      <div style="height:26px"></div>
-      <div class="grid2 half"><div>${studentCard(student, questions)}</div><div>${compCard(comps, cur?.comp ?? null)}</div></div>`.s;
+    root.innerHTML = html`${head}${lead}${body}<div class="actionbar actfoot">${prevStepButton('expr')}</div>`.s;
 
     // ── 이벤트 ──
     const pick = (k: 0 | 1) => {

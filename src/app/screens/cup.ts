@@ -1,10 +1,13 @@
-/** 역량 월드컵 화면 (Opus A 담당). 규칙은 docs/UI.md */
+/** 역량 월드컵 화면 (확정 안 1: 왼쪽 두 후보 대결 · 오른쪽 대진 흐름, 부전승 표시). */
 import type { Competency, Tab, Work } from '../../types';
-import { registerScreen, refresh, show, nextStep } from '../router';
-import { html, on, aiLoad, isBusy, setBusy, pressTwice, type Safe } from '../ui';
+import { registerScreen, refresh, show, nextStep, advance, prevStepButton, stepLabel } from '../router';
+import { html, on, raw, aiLoad, isBusy, setBusy, pressTwice, type Safe } from '../ui';
 import { state, update, work, tab } from '../store';
 import { ai } from '../ai';
-import { aiInputs, acceptPlay, newPlay, curPair, matchesLeft, choose, undo, ranking, ROUND_NAME, type Bracket, type Play } from './cup.logic';
+import {
+  aiInputs, acceptPlay, newPlay, curPair, matchesLeft, roundByeIndex,
+  choose, undo, ranking, ROUND_NAME, type Bracket, type Play,
+} from './cup.logic';
 
 /* ───── 후보 불러오기 ───── */
 
@@ -34,32 +37,90 @@ async function loadCandidates(t: Tab): Promise<void> {
 
 /* ───── 그리기 ───── */
 
-function lead(): Safe {
-  return html`<p class="lead">선생님께서 학생의 여러 역량 가운데 <span class="em-key">어떤 것에 더 큰 가치</span>를 두시는지 <span class="em-ask">먼저 확인하겠습니다.</span></p>`;
+const ARROW_CIRCLE_SVG =
+  '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">' +
+  '<circle cx="9" cy="9" r="7.5" stroke="#1D5C63" stroke-width="1.6"/>' +
+  '<path d="M7.5 6L10.8 9L7.5 12" stroke="#1D5C63" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function lead(done: boolean): Safe {
+  const kindLabel = tab() === 'club' ? '특기사항' : '세특';
+  if (done) {
+    return html`<p class="lead">완성된 역량 순서를 확인한 뒤 <span class="em-ask">「이 순서로 확정」</span>을 누르세요.</p>`;
+  }
+  return html`<p class="lead">두 역량 가운데 ${kindLabel}에 <span class="em-key">먼저 담고 싶은 쪽</span>을 누르세요.</p>`;
 }
 
 function card(c: Competency): Safe {
-  return html`<span class="chip gold">${c.core}</span><div class="kw">${c.name}</div>${c.example ? html`<div class="ex">${c.example}</div><div class="from">예</div>` : ''}`;
+  return html`<div>
+      <span class="chip acc">${c.core}</span>
+      <div class="kw">${c.name}</div>
+      ${c.example ? html`<div class="ex"><span class="from">설문 응답 예</span>${c.example}</div>` : ''}
+    </div>
+    <div class="pick-foot"><span>이 역량 선택</span>${raw(ARROW_CIRCLE_SVG)}</div>`;
+}
+
+/** 라운드 진행 흐름 요약 SVG (후보 수 유동 대응: 7강→4강→결승 등) */
+function roundFlowSvg(b: Bracket): Safe {
+  const rounds: number[] = [];
+  let r = b.n;
+  while (r >= 2) {
+    rounds.push(r);
+    if (r === 2) break;
+    r = Math.ceil(r / 2);
+  }
+  if (!rounds.length) return html``;
+  const cols = rounds.length;
+  const w = 320;
+  const stepX = cols > 1 ? (w - 84) / (cols - 1) : 0;
+  const nodes = rounds.map((rn, idx) => {
+    const cx = cols > 1 ? 42 + idx * stepX : 160;
+    const isCur = b.phase === 'main' && b.round === rn;
+    const isDone = b.done || b.round < rn || (b.phase === 'third' && rn > 2);
+    const hasBye = rn > 2 && rn % 2 === 1;
+    const label = ROUND_NAME[rn] ?? `${rn}강`;
+    const fill = isCur ? '#1D5C63' : isDone ? '#E3F0EF' : '#FFFFFF';
+    const stroke = isCur || isDone ? '#1D5C63' : '#CCC7BE';
+    const txtColor = isCur ? '#FFFFFF' : isDone ? '#1D5C63' : '#5B6472';
+    const line = idx < cols - 1
+      ? `<line x1="${cx + 28}" y1="24" x2="${cx + stepX - 28}" y2="24" stroke="${isDone ? '#1D5C63' : '#CCC7BE'}" stroke-width="2"/>`
+      : '';
+    const byeTag = hasBye
+      ? `<text x="${cx}" y="52" font-size="10" font-weight="700" fill="#B7791F" text-anchor="middle">부전승 1</text>`
+      : '';
+    return `${line}<rect x="${cx - 28}" y="10" width="56" height="28" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>` +
+      `<text x="${cx}" y="28" font-size="11.5" font-weight="700" fill="${txtColor}" text-anchor="middle">${label}</text>${byeTag}`;
+  }).join('');
+  return html`<div class="brk-svg-wrap"><svg viewBox="0 0 ${w} 60" width="100%" height="58" role="img" aria-label="라운드 진행 흐름">${raw(nodes)}</svg></div>`;
 }
 
 function bracketList(cands: Competency[], b: Bracket): Safe {
+  const [pa, pc] = b.done ? [-1, -1] : curPair(b);
+  const byeIdx = roundByeIndex(b);
   const alive = new Set(b.phase === 'third' ? [...b.pool, ...b.sf] : [...b.pool, ...b.next]);
   return html`${cands.slice(0, b.n).map((c, i) => {
     const o = b.out[i];
     const isSf = b.sf.includes(i);
+    const isPlaying = !b.done && (i === pa || i === pc);
+    const isBye = i === byeIdx;
     const live = alive.has(i) || (isSf && b.third === null);
-    const st = live
-      ? html`<span class="st-txt alive">남음</span>`
-      : isSf
-        ? html`<span class="st-txt">${i === b.third ? '3위' : '4위'}</span>`
-        : html`<span class="st-txt">${ROUND_NAME[o ?? 0] ?? `${o}강`} 탈락</span>`;
-    return html`<li class="${alive.has(i) || isSf ? '' : 'out'}"><span>${c.name}</span>${st}</li>`;
+    const liCls = isPlaying ? 'playing' : isBye ? 'bye' : live || isSf ? '' : 'out';
+    const st = isPlaying
+      ? html`<span class="st-txt alive">지금 대결</span>`
+      : isBye
+        ? html`<span class="st-txt bye-txt">부전승</span>`
+        : live
+          ? html`<span class="st-txt alive">남음</span>`
+          : isSf
+            ? html`<span class="st-txt">${i === b.third ? '3위' : '4위'}</span>`
+            : html`<span class="st-txt">${ROUND_NAME[o ?? 0] ?? `${o}강`} 탈락</span>`;
+    return html`<li class="${liCls}"><span>${c.name}</span>${st}</li>`;
   })}`;
 }
 
 function playView(cands: Competency[], p: Play, respondents: number): Safe {
   const b = p.b;
   const [a, c] = curPair(b);
+  const byeIdx = roundByeIndex(b);
   let label: string;
   let total: number;
   let idx: number;
@@ -72,21 +133,41 @@ function playView(cands: Competency[], p: Play, respondents: number): Safe {
     total = Math.floor(b.round / 2);
     idx = total - Math.floor(b.pool.length / 2);
   }
-  const dots = Array.from({ length: total }, (_, i) => html`<i class="${i < idx ? 'd' : ''}"></i>`);
+  const dots = Array.from({ length: total }, (_, i) => html`<i class="${i < idx ? 'd' : i === idx ? 'now' : ''}"></i>`);
   return html`<div class="grid2 cupl">
-      <div>
-        <div class="round"><b style="color:var(--ink)">${total > 1 ? `${label} · ${idx + 1} / ${total}` : label}</b><div class="dots">${dots}</div><span style="margin-left:auto">남은 대결 ${matchesLeft(b)}</span></div>
+      <div class="stage-box">
+        <div class="round">
+          <div class="round-left">
+            <span class="round-badge">${total > 1 ? `${label} · ${idx + 1} / ${total}경기` : label}</span>
+            <div class="dots" aria-hidden="true">${dots}</div>
+            ${byeIdx !== null && cands[byeIdx] ? html`<span class="chip warn">부전승: ${cands[byeIdx]!.name}</span>` : ''}
+          </div>
+          <span>남은 대결 ${matchesLeft(b)}경기</span>
+        </div>
         <div class="cup">
           <button type="button" class="pick" data-win="${a}" data-lose="${c}">${card(cands[a]!)}</button>
-          <div class="vs">VS</div>
+          <div class="vs"><span class="vs-badge" aria-hidden="true">VS</span></div>
           <button type="button" class="pick" data-win="${c}" data-lose="${a}">${card(cands[c]!)}</button>
         </div>
-        <div class="btns" style="justify-content:space-between;align-items:center">
+        <div class="stage-foot">
           <span class="sample-note">후보 ${b.n}개 · 응답 ${respondents}명</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-act="undo" ${p.hist.length ? '' : 'disabled'}>이전</button><button type="button" class="btn" data-act="reset">처음부터</button></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn" data-act="undo" ${p.hist.length ? '' : 'disabled'}>이전 대결</button>
+            <button type="button" class="btn" data-act="reset">대결 다시 시작</button>
+          </div>
         </div>
       </div>
-      <div class="brk-panel"><div class="label">대진</div><ul class="brk">${bracketList(cands, b)}</ul></div>
+      <aside class="brk-panel" aria-label="전체 대진 흐름">
+        <div class="label"><span>대진 흐름</span><span class="opt-tag">후보 ${b.n}개</span></div>
+        ${roundFlowSvg(b)}
+        <ul class="brk">${bracketList(cands, b)}</ul>
+        <div class="brk-legend">
+          <span class="leg-item"><i class="leg-dot" style="background:var(--primary)"></i>지금 대결</span>
+          <span class="leg-item"><i class="leg-dot" style="background:var(--primary-soft);border:1px solid var(--primary)"></i>남음</span>
+          <span class="leg-item"><i class="leg-dot" style="background:var(--warn-soft);border:1px solid var(--warn)"></i>부전승</span>
+          <span class="leg-item"><i class="leg-dot" style="background:var(--line)"></i>탈락</span>
+        </div>
+      </aside>
     </div>`;
 }
 
@@ -106,16 +187,20 @@ function applyExamples(cands: Competency[], order: number[]): Safe {
 }
 
 function doneView(cands: Competency[], order: number[]): Safe {
+  const kindLabel = tab() === 'club' ? '특기사항' : '세특';
   return html`<div class="grid2 cupd">
       <div class="card">
-        <div class="label">${tab() === 'club' ? '특기사항' : '세특'}에 쓰는 순서</div>
+        <div class="label"><span>${kindLabel}에 쓰는 역량 순서</span><span class="opt-tag">${order.length}개 완료</span></div>
         <ol class="final">${order.map(
           (i, k) => html`<li class="${k < 3 ? 'top' : ''}"><span class="no">${k + 1}</span><span class="nm">${cands[i]!.name}</span><span class="chip">${cands[i]!.core}</span></li>`,
         )}</ol>
       </div>
-      <div>
-        ${cands.length >= 3 ? html`<div class="card soft"><div class="label">적용 예</div>${applyExamples(cands, order)}</div>` : ''}
-        <div class="btns"><button type="button" class="btn" data-act="reset">처음부터</button><button type="button" class="btn primary" data-act="save">이 순서로 정하기</button></div>
+      <div class="card soft">
+        ${cands.length >= 3 ? html`<div class="label"><span>적용 예</span><span class="opt-tag">상위 1~2개 우선 반영</span></div>${applyExamples(cands, order)}` : ''}
+        <div class="btns">
+          <button type="button" class="btn" data-act="reset">대결 다시 시작</button>
+          <button type="button" class="btn primary" data-act="save">이 순서로 확정</button>
+        </div>
       </div>
     </div>`;
 }
@@ -138,7 +223,7 @@ registerScreen({
       const body = cupError[t]
         ? html`<p class="err">${cupError[t]}</p><div class="btns"><button type="button" class="btn primary" data-act="retry">다시 시도</button></div>`
         : aiLoad('AI가 응답에서 역량을 찾고 있어요');
-      root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead()}${body}`.s;
+      root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead(false)}${body}<div class="actionbar actfoot">${prevStepButton('cup')}</div>`.s;
       on(root, 'click', '[data-act=retry]', () => {
         cupError[t] = '';
         void loadCandidates(t);
@@ -155,7 +240,7 @@ registerScreen({
     }
     const respondents = w.survey?.detected.students.length ?? 0;
     const body = p.b.done ? doneView(cands, ranking(p.b)) : playView(cands, p, respondents);
-    root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead()}${body}`.s;
+    root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead(p.b.done)}${body}<div class="actionbar actfoot">${prevStepButton('cup')}</div>`.s;
 
     const setPlay = (np: Play): void => {
       update((x) => { if (x.cup) { x.cup.play = np; x.cup.order = cands.length === 1 ? [0] : null; } });
@@ -178,7 +263,7 @@ registerScreen({
         if (!cur?.b.done) return;
         const order = ranking(cur.b);
         update((x) => void (x.cup && (x.cup.order = order)));
-        show(nextStep('cup') ?? 'work');
+        advance('cup', `역량 순서를 확정했습니다. 다음은 ${stepLabel(nextStep('cup'))}입니다`);
       }
     });
   },
