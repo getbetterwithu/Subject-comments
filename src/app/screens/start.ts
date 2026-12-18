@@ -1,6 +1,6 @@
 /** 시작 화면 (메인 담당). 규칙은 docs/UI.md */
 import type { Tab } from '../../types';
-import { registerScreen, show, setTab, STEPS } from '../router';
+import { registerScreen, show, setTab, STEPS, openSettings } from '../router';
 import { html, on, pressTwice, type Safe } from '../ui';
 import { state, update, emptyWork, tab, hasDrafts, saveBlock, unblockSave } from '../store';
 import { settings } from '../settings';
@@ -60,7 +60,7 @@ registerScreen({
       setTab(t);
       show(target);
     });
-    on(root, 'click', '[data-act="keys"]', () => show('settings'));
+    on(root, 'click', '[data-act="keys"]', () => openSettings('ai'));
     on(root, 'click', '[data-act="new"]', (b) => {
       if (saveBlock() === 'load') {
         // 읽지 못한 남은 작업을 덮어쓰게 되므로 한 번 더 누르게 함

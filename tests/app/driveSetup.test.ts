@@ -65,17 +65,42 @@ describe('화면: 숨기지 않고 꺼 둠', () => {
     expect(b).not.toBeNull();
     expect(b.textContent).toBe('드라이브(스프레드시트)에 저장');
     expect(b.disabled).toBe(true);
-    const why = b.parentElement!.querySelector('.drive-why')!;
+    // 작업 화면은 단추 옆에, 내보내기는 「파일로 저장」과 같은 줄 아래에 안내문 한 번
+    const why = (b.parentElement!.querySelector('.drive-why') ?? b.parentElement!.parentElement!.querySelector('.drive-why'))!;
+    if (id === 'export') {
+      expect(b.parentElement!.querySelector('[data-act="save"]')).not.toBeNull();
+      expect(b.parentElement!.nextElementSibling).toBe(why);
+      expect(document.querySelectorAll('#screen .drive-why')).toHaveLength(1);
+    }
     expect(why.textContent).toContain('구글 연결 설정(클라이언트 ID)이 아직 없습니다');
     (why.querySelector('[data-go="settings"]') as HTMLElement).click();
     expect(document.querySelector('#screen .sc-settings')).not.toBeNull();
   });
-  it('작업 관리 시트에도 저장·불러오기 단추가 보이고 꺼져 있음', () => {
+  it('설정 「이 작업」에도 저장·불러오기 단추가 보이고 꺼져 있으며, 링크는 「구글 연결」 칸을 엶', () => {
     show('work');
     ($('.sc-trigger') as HTMLElement).click();
-    const dlg = $('dialog.sc-dialog')!;
-    expect((dlg.querySelector('[data-act="drive"]') as HTMLButtonElement).disabled).toBe(true);
-    expect((dlg.querySelector('[data-act="driveLoad"]') as HTMLButtonElement).disabled).toBe(true);
+    const pane = $('#screen [data-p="work"]')!;
+    expect(pane.hidden).toBe(false);
+    expect((pane.querySelector('[data-act="drive"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((pane.querySelector('[data-act="driveLoad"]') as HTMLButtonElement).disabled).toBe(true);
+    const link = pane.querySelector('.drive-why [data-pane="google"]') as HTMLElement;
+    expect(link.textContent).toBe('구글 연결 열기');
+    link.click();
+    expect(($('#screen [data-p="google"]') as HTMLElement).hidden).toBe(false);
+    expect(($('#screen [data-p="work"]') as HTMLElement).hidden).toBe(true);
+  });
+  it('설정 「이 작업」: 안내문은 칸 안에 한 번만, 저장 단추 둘은 같은 줄, 「설정에서 입력하세요」 없이 링크만', () => {
+    show('settings');
+    const pane = $('#screen [data-p="work"]')!;
+    const whys = pane.querySelectorAll('.drive-why');
+    expect(whys).toHaveLength(1);
+    expect(whys[0]!.textContent).toContain('클라이언트 ID)이 아직 없습니다.');
+    expect(whys[0]!.textContent).not.toContain('설정에서 입력하세요');
+    const drive = pane.querySelector('[data-act="drive"]')!;
+    const file = pane.querySelector('[data-act="save"]')!;
+    expect(drive.parentElement).toBe(file.parentElement);
+    expect(drive.parentElement!.classList.contains('sc-actions')).toBe(true);
+    expect(drive.parentElement!.nextElementSibling).toBe(whys[0]);
   });
   it('시작 화면의 드라이브에서 불러오기도 보이고 꺼져 있음', () => {
     show('start');

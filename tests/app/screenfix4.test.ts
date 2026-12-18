@@ -74,7 +74,7 @@ describe('2. 키가 없으면 AI 연결 카드 맨 위에 빈 구분선이 없�
   it('키 목록 칸을 그리지 않아 첫 줄이 카드의 첫 요소(구분선 없음)', () => {
     show('settings');
     expect($('#keys')).toBeNull();
-    const panel = $('.set-row .set-panel')!;
+    const panel = $('.set-row[data-p="ai"] .set-panel')!;
     const first = panel.firstElementChild as HTMLElement;
     expect(first.classList.contains('line')).toBe(true);
     expect(first.matches('.line:first-child')).toBe(true);

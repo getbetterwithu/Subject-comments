@@ -106,7 +106,9 @@
   .topbar .tabs{flex:1 1 auto;order:0}
   .topbar .tabs button{font-size:13px;padding:0 8px;height:32px;white-space:nowrap}
   .topbar .brand{font-size:16px}
-  .sc-trigger [data-sc-time],.sc-trigger .sc-tag{display:none}
+  /* 좁은 폭: 저장 시각은 숨기고 가림 표시는 작게 남김 */
+  .sc-trigger [data-sc-time]{display:none}
+  .app-top .sc-trigger .sc-tag{font-size:12px;padding:2px 6px;white-space:nowrap}
   .sc-trigger .sc-name{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .stage .step{flex:0 0 72px;font-size:12px}
   .task-row{flex-wrap:wrap}
@@ -349,4 +351,22 @@ textarea.draft#dr{overflow-y:hidden;resize:none}
   .ai-dots i:nth-child(2) { opacity: 0.6; }
   .ai-dots i:nth-child(3) { opacity: 0.3; }
   .ai-bar.indet i { animation: none; width: 100%; opacity: 0.35; }
+}
+
+/* 긴 칸과 짧은 칸을 오갈 때 스크롤바 유무로 화면이 옆으로 흔들리지 않게: 스크롤바를 늘 그림
+   (scrollbar-gutter는 빈 홈에 바탕색이 보여 위 막대가 화면 끝까지 닿지 않음) */
+html{overflow-y:scroll}
+
+/* 좁은 폭(640px 이하): 문항 표를 가로 세 칸으로 나누지 않고 문항마다 「번호 · 칸」 아래 역할 상자(전체 폭)로 쌓음 */
+@media (max-width:640px){
+  .up2 .qwrap{overflow-x:visible}
+  .up2 .qtable,.up2 .qtable tbody{display:block;width:100%}
+  .up2 .qtable colgroup,.up2 .qtable tr:first-child{display:none}
+  .up2 .qtable tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;padding:12px 0;border-bottom:1px solid var(--rule)}
+  .up2 .qtable td{display:block;padding:0;border:0;min-width:0}
+  .up2 .qtable td:nth-child(2){min-width:0;word-break:keep-all;overflow-wrap:break-word}
+  .up2 .qtable td:nth-child(3){display:none}
+  .up2 .qtable td:nth-child(4){grid-column:1/-1}
+  .up2 .qtable .select{width:100%;max-width:none;min-width:0}
+  .up2 .qtable [data-act=applyRole]{display:block;width:100%;margin-top:6px;white-space:normal;height:auto;min-height:var(--ctl)}
 }

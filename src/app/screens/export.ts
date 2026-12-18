@@ -3,7 +3,7 @@ import { registerScreen, show } from '../router';
 import { html, on, download, flash } from '../ui';
 import { work, tab, update } from '../store';
 import { exportXlsx } from '../../export/xlsx';
-import { art, bindArchive, driveSave, fileSave, icon, message } from './archive';
+import { art, bindArchive, driveNote, driveSave, fileSave, message } from './archive';
 import { summarize } from './export.logic';
 
 const fmt = (n: number): string => n.toLocaleString('ko-KR');
@@ -34,8 +34,7 @@ registerScreen({
           <div class="sc-actions"><button type="button" class="btn primary" data-act="xlsx" ${sum.exported ? '' : 'disabled'}>엑셀 내려받기</button></div>
         </div>${art(done)}</section>
         <section class="sc-card"><h2>작업 보관</h2><p>이어서 편집하려면 작업 파일을 저장하세요.</p>
-          <div class="sc-entry">${icon('file')}<div><b>내 컴퓨터</b><p>작업 파일</p></div>${fileSave()}</div>
-          <div class="sc-entry">${icon('cloud')}<div><b>구글 드라이브</b><p>스프레드시트</p></div>${driveSave()}</div>
+          <div class="sc-actions">${fileSave()}${driveSave(false, false)}</div>${driveNote()}
           ${message()}
         </section>
       </div>

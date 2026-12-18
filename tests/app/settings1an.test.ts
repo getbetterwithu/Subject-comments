@@ -1,5 +1,5 @@
 // 설정 정리 1안: 가림 스위치 하나(예전 저장본 옮기기 포함), 「쓰지 않을 말」 한 목록(예전 목록 옮기기, 초안에서 잡기),
-// 작업 시트에는 저장·불러오기·되돌리기만, 설문 화면 오른쪽 기둥에서 개인정보·이 브라우저 정리 뺌. 합성 자료만 씀.
+// 위 막대에는 작업 이름·저장·가림 표시만(저장·불러오기·되돌리기는 설정 「이 작업」), 설문 화면 오른쪽 기둥에서 개인정보·이 브라우저 정리 뺌. 합성 자료만 씀.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import '../../src/app/screens/start';
 import '../../src/app/screens/upload';
@@ -181,34 +181,24 @@ describe('자리 정리', () => {
     expect($('[data-act="clearAll"]')).toBeNull();
   });
 
-  it('작업 관리 시트: 저장·불러오기·되돌리기만, 설정 열기·지우기 없음', () => {
-    const proto = HTMLDialogElement.prototype;
-    const open = proto.showModal;
-    proto.showModal = function () { this.open = true; };
-    try {
-      const host = document.createElement('div');
-      document.body.append(host);
-      mountManage(host);
-      host.querySelector('button')!.click();
-      const d = host.querySelector('dialog')!;
-      expect(d.querySelector('[data-act="save"]')).not.toBeNull();
-      expect(d.querySelector('[data-act="load"]')).not.toBeNull();
-      expect(d.querySelector('[data-act="restore"]')).not.toBeNull();
-      expect(d.querySelector('[data-act="settings"]')).toBeNull();
-      expect(d.querySelector('[data-go="settings"]')).toBeNull();
-      expect(d.querySelector('[data-act="clearWork"]')).toBeNull();
-      expect(d.querySelector('[data-act="clearKeys"]')).toBeNull();
-      expect(d.textContent).not.toContain('설정 열기');
-      expect(d.textContent).not.toContain('이 브라우저 정리');
-    } finally {
-      proto.showModal = open;
-    }
+  it('설정 「이 작업」 칸: 저장·불러오기·되돌리기만, 지우기는 「이 브라우저 정리」 칸에만', () => {
+    show('settings');
+    const d = $('[data-p="work"]')!;
+    expect(d.querySelector('[data-act="save"]')).not.toBeNull();
+    expect(d.querySelector('[data-act="load"]')).not.toBeNull();
+    expect(d.querySelector('[data-act="restore"]')).not.toBeNull();
+    expect(d.querySelector('[data-act="clearWork"]')).toBeNull();
+    expect(d.querySelector('[data-act="clearKeys"]')).toBeNull();
+    expect(document.querySelectorAll('[data-act="clearWork"]')).toHaveLength(1);
+    expect($('[data-p="wipe"] [data-act="clearWork"]')).not.toBeNull();
   });
 
-  it('설정 한 곳에 AI 연결·개인정보·쓰지 않을 말·구글 드라이브 연결·이 브라우저 정리(두 번 누르기 그대로)', async () => {
+  it('설정 한 곳에 이 작업·AI 연결·개인정보·쓰지 않을 말·구글 연결·이 브라우저 정리(두 번 누르기 그대로)', async () => {
     show('settings');
     const titles = [...document.querySelectorAll('.sc-settings .set-lab h3')].map((h) => h.textContent);
-    expect(titles).toEqual(['AI 연결', '개인정보', '쓰지 않을 말', '구글 드라이브 연결', '이 브라우저 정리']);
+    expect(titles).toEqual(['이 작업', 'AI 연결', '개인정보', '쓰지 않을 말', '구글 연결', '이 브라우저 정리']);
+    const nav = [...document.querySelectorAll('.sc-settings .set-nav [data-pane]')].map((h) => h.textContent);
+    expect(nav).toEqual(titles);
     $('[data-act="clearWork"]')!.click();
     await flush();
     expect(state().works.subj.survey).not.toBeNull();
@@ -218,12 +208,13 @@ describe('자리 정리', () => {
     expect(state().works.subj.survey).toBeNull();
   });
 
-  it('시작 화면의 키 바로가기는 설정으로 감', () => {
+  it('시작 화면의 키 바로가기는 설정의 「AI 연결」 칸으로 감', () => {
     show('start');
     const k = $('[data-act="keys"]');
     if (k) {
       k.click();
       expect(state().screen).toBe('settings');
+      expect(($('[data-p="ai"]') as HTMLElement).hidden).toBe(false);
     }
   });
 });

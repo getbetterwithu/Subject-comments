@@ -29,6 +29,8 @@ const paths = {
   undo: 'M10 4 3 11l7 7M3 11h11a6 6 0 0 1 6 6v3',
   key: 'M10 13a5 5 0 1 1 2 2L6 21H3v-3z M16 8h1',
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  ban: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M5.6 5.6l12.8 12.8',
 };
 export const icon = (name: keyof typeof paths) => html`<svg class="sc-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
 
@@ -45,24 +47,25 @@ export const art = (done: boolean) => html`<svg class="sc-art" viewBox="0 0 160 
 export const fileSave = () => html`<button type="button" class="btn" data-act="save">파일로 저장</button>`;
 export const fileLoad = () => html`<button type="button" class="btn" data-act="load">작업 불러오기</button>`;
 /**
- * 드라이브 단추를 못 쓸 때 까닭 한 줄과 설정으로 가는 링크(숨기지 않음).
- * 작업 관리 시트 안에서는 바로 옆에 「설정」 단추가 있으므로 링크 대신 그 자리를 알림(link=false)
+ * 드라이브 단추를 못 쓸 때 까닭 한 줄과 설정의 「구글 연결」로 가는 링크(숨기지 않음).
+ * 설정 안(「이 작업」 칸)에서는 같은 화면의 칸만 바꾸므로 링크 이름을 「구글 연결 열기」로 둠(inSettings=true)
  */
-const driveWhy = (why: string | null, link = true) =>
+const driveWhy = (why: string | null, inSettings = false) =>
   why
-    ? link
-      ? html`<p class="drive-why" role="note">${why} <button type="button" class="linkbtn" data-go="settings">설정 열기</button></p>`
-      : html`<p class="drive-why" role="note">${why} 위쪽 「설정」의 구글 드라이브 연결에서 정합니다.</p>`
+    ? html`<p class="drive-why" role="note">${inSettings ? why.replace(/\s*설정에서 입력하세요\.?$/, '') : why} <button type="button" class="linkbtn" data-go="settings" data-pane="google">${inSettings ? '구글 연결 열기' : '설정 열기'}</button></p>`
     : '';
-export const driveSave = (link = true) => {
+/** 칸 안에 안내문을 한 번만 둘 때(설정 「이 작업」): 단추만 그리고 안내문은 driveNote로 따로 */
+export const driveNote = (inSettings = false) => driveWhy(driveBlockReason(), inSettings);
+export const driveSave = (inSettings = false, withWhy = true) => {
   const why = driveBlockReason();
-  return html`<span class="drive-act"><button type="button" class="btn" data-act="drive" ${why ? raw('disabled') : ''}>드라이브(스프레드시트)에 저장</button>${driveWhy(why, link)}</span>`;
+  if (!withWhy) return html`<button type="button" class="btn" data-act="drive" ${why ? raw('disabled') : ''}>드라이브(스프레드시트)에 저장</button>`;
+  return html`<span class="drive-act"><button type="button" class="btn" data-act="drive" ${why ? raw('disabled') : ''}>드라이브(스프레드시트)에 저장</button>${driveWhy(why, inSettings)}</span>`;
 };
-export const driveLoad = (link = true) => {
+export const driveLoad = (inSettings = false, withWhy = true) => {
   const why = driveBlockReason();
   return html`<div class="sc-drive">
   <input class="input" type="url" aria-label="드라이브 스프레드시트 주소" placeholder="스프레드시트 주소" autocomplete="off" ${why ? raw('disabled') : ''}>
-  <button type="button" class="btn" data-act="driveLoad" ${why ? raw('disabled') : ''}>드라이브에서 불러오기</button></div>${driveWhy(why, link)}`;
+  <button type="button" class="btn" data-act="driveLoad" ${why ? raw('disabled') : ''}>드라이브에서 불러오기</button></div>${withWhy ? driveWhy(why, inSettings) : ''}`;
 };
 export const message = () => html`<p class="sc-message" role="status"></p>`;
 

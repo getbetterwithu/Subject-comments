@@ -18,12 +18,12 @@ const BUSY_GUIDE = 'expr.guide';
 
 const PERSON_SVG =
   '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">' +
-  '<circle cx="9" cy="6" r="3" stroke="#1D5C63" stroke-width="1.6"/>' +
-  '<path d="M3.5 15C4.4 12.2 6.5 11 9 11C11.5 11 13.6 12.2 14.5 15" stroke="#1D5C63" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  '<circle cx="9" cy="6" r="3" stroke="#0071E3" stroke-width="1.6"/>' +
+  '<path d="M3.5 15C4.4 12.2 6.5 11 9 11C11.5 11 13.6 12.2 14.5 15" stroke="#0071E3" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
 const radioSvg = (selected: boolean): string =>
   `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">` +
-  `<circle cx="8" cy="8" r="6.5" stroke="#1D5C63" stroke-width="1.6" fill="${selected ? '#1D5C63' : 'none'}"/>` +
+  `<circle cx="8" cy="8" r="6.5" stroke="#0071E3" stroke-width="1.6" fill="${selected ? '#0071E3' : 'none'}"/>` +
   (selected ? `<path d="M5.2 8.2L7.2 10.2L11 6.2" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` : '') +
   `</svg>`;
 

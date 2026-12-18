@@ -410,7 +410,7 @@ registerScreen({
         </div>
       </div>
     </div>`.s;
-    // 드라이브(스프레드시트) 저장 단추(작업 관리 시트와 같은 처리)
+    // 드라이브(스프레드시트) 저장 단추(설정 「이 작업」과 같은 처리)
     bindArchive(el);
     drawAll(w);
 
@@ -491,7 +491,7 @@ registerScreen({
       (el.querySelector('.title-row .h1') as HTMLElement).textContent = v;
       drawAll(w);
     });
-    // 파일·드라이브 저장은 위 막대의 「작업 관리」 시트로 모음
+    // 파일·드라이브 저장은 설정의 「이 작업」 칸으로 모음
     on<InputEvent>(el, 'input', '#dr', (ta) => {
       const row = cur();
       if (row !== null) onDraftInput(w, row, (ta as HTMLTextAreaElement).value);

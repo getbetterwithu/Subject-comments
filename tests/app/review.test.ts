@@ -86,7 +86,7 @@ describe('지금 작업을 덮어쓰기 전에', () => {
     importJson(good);
     expect(work().students['0']?.draft).toBe('초안임.');
   });
-  it('초안이 있으면 「다른 파일」은 한 번 더 눌러야 함(파일 저장은 작업 관리 시트에서)', () => {
+  it('초안이 있으면 「다른 파일」은 한 번 더 눌러야 함(파일 저장은 설정 「이 작업」에서)', () => {
     seed();
     update((w) => void (student(w, 0).draft = '초안임.'));
     show('upload');

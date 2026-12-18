@@ -42,8 +42,8 @@ async function loadCandidates(t: Tab): Promise<void> {
 
 const ARROW_CIRCLE_SVG =
   '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">' +
-  '<circle cx="9" cy="9" r="7.5" stroke="#1D5C63" stroke-width="1.6"/>' +
-  '<path d="M7.5 6L10.8 9L7.5 12" stroke="#1D5C63" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  '<circle cx="9" cy="9" r="7.5" stroke="#0071E3" stroke-width="1.6"/>' +
+  '<path d="M7.5 6L10.8 9L7.5 12" stroke="#0071E3" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function lead(done: boolean): Safe {
   const kindLabel = tab() === 'club' ? '특기사항' : '세특';
@@ -81,11 +81,11 @@ function roundFlowSvg(b: Bracket): Safe {
     const isDone = b.done || b.round < rn || (b.phase === 'third' && rn > 2);
     const hasBye = rn > 2 && rn % 2 === 1;
     const label = ROUND_NAME[rn] ?? `${rn}강`;
-    const fill = isCur ? '#1D5C63' : isDone ? '#E3F0EF' : '#FFFFFF';
-    const stroke = isCur || isDone ? '#1D5C63' : '#CCC7BE';
-    const txtColor = isCur ? '#FFFFFF' : isDone ? '#1D5C63' : '#5B6472';
+    const fill = isCur ? '#0071E3' : isDone ? '#E7F2FF' : '#FFFFFF';
+    const stroke = isCur || isDone ? '#0071E3' : '#D4D4DB';
+    const txtColor = isCur ? '#FFFFFF' : isDone ? '#0071E3' : '#63636B';
     const line = idx < cols - 1
-      ? `<line x1="${cx + 28}" y1="24" x2="${cx + stepX - 28}" y2="24" stroke="${isDone ? '#1D5C63' : '#CCC7BE'}" stroke-width="2"/>`
+      ? `<line x1="${cx + 28}" y1="24" x2="${cx + stepX - 28}" y2="24" stroke="${isDone ? '#0071E3' : '#D4D4DB'}" stroke-width="2"/>`
       : '';
     const byeTag = hasBye
       ? `<text x="${cx}" y="52" font-size="10" font-weight="700" fill="#B7791F" text-anchor="middle">부전승 1</text>`

@@ -108,34 +108,26 @@ describe('내보내기', () => {
     expect(resumeStep('subj')).toBe('work');
   });
 
-  it('관리 시트에 작업 범위와 가림 상태를 표시하고 직전 초안을 복원함', () => {
+  it('위 막대에 가림 상태, 설정 「이 작업」에 작업 범위를 표시하고 직전 초안을 복원함', () => {
     const host = document.createElement('div');
     document.body.append(host);
     update((w) => { w.selected = 0; w.mask = false; student(w, 0).prevDraft = '앞선 초안'; });
-    const proto = HTMLDialogElement.prototype;
-    const open = proto.showModal, close = proto.close;
-    proto.showModal = function () { this.open = true; };
-    proto.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
-    try {
-      mountManage(host);
-      mountManage(host);
-      host.querySelector('button')!.click();
-      expect(host.querySelectorAll('dialog')).toHaveLength(1);
-      expect(host.textContent).toContain('가림 꺼짐');
-      expect(host.textContent).toContain('과목 세특 6명');
-      // 설정 정리 1안: 작업 시트에는 저장·불러오기·되돌리기만(지우기·설정 열기는 설정 화면으로)
-      expect(host.querySelector('[data-act=clearWork]')).toBeNull();
-      expect(host.querySelector('[data-act=clearKeys]')).toBeNull();
-      expect(host.querySelector('[data-act=settings]')).toBeNull();
-      expect(host.textContent).not.toContain('설정 열기');
-      expect(host.textContent).toContain('되돌리기');
-      host.querySelector<HTMLButtonElement>('[data-act=restore]')!.click();
-      expect(work().students['0']?.draft).toBe('앞선 초안');
-      expect(host.querySelector('dialog')).toBeNull();
-    } finally {
-      proto.showModal = open;
-      proto.close = close;
-    }
+    mountManage(host);
+    mountManage(host);
+    expect(host.querySelectorAll('button')).toHaveLength(1);
+    expect(host.querySelector('dialog')).toBeNull();
+    expect(host.textContent).toContain('가림 꺼짐');
+    expect(host.textContent).not.toContain('작업 관리');
+    // 위 막대의 같은 단추(앱 틀 안에 있어야 화면 이동이 걸림)
+    ($('#manage .sc-trigger') as HTMLElement).click();
+    expect(state().screen).toBe('settings');
+    const pane = $('#screen [data-p="work"]')!;
+    expect(pane.textContent).toContain('과목 세특 6명');
+    expect(pane.querySelector('[data-act=clearWork]')).toBeNull();
+    expect(pane.querySelector('[data-act=clearKeys]')).toBeNull();
+    pane.querySelector<HTMLButtonElement>('[data-act=restore]')!.click();
+    expect(work().students['0']?.draft).toBe('앞선 초안');
+    expect($('#screen [data-p="work"] .sc-message')?.textContent).toBe('직전 초안으로 되돌렸습니다.');
   });
 
   it('엑셀 내려받기: 과목 탭 열과 파일 이름', async () => {

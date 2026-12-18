@@ -1,13 +1,16 @@
 /** 설정 화면 (메인 담당). 규칙은 docs/UI.md */
 import { driveConfig, validClientId } from '../../drive';
 import type { Tab } from '../../types';
-import { registerScreen, refresh } from '../router';
+import { registerScreen, refresh, settingsPane, setSettingsPane, type SettingsPane } from '../router';
 import { html, on, raw, pressTwice, isBusy, setBusy, ICON, type Safe } from '../ui';
 import { settings, saveSettings } from '../settings';
 import { listKeys, addKey, removeKey, moveKey, clearKeys, setRemember, last4, needsReload, type KeyEntry } from '../keyStore';
-import { clearAll, setMaskAll, state, work } from '../store';
+import { clearAll, setMaskAll, state, tab, work } from '../store';
 import { testKey } from '../ai';
+import { isLoading, restoreDraft } from '../workLogic';
 import { buildGateway, guessKey, kindName, words } from './settings.logic';
+import { bindArchive, driveLoad, driveNote, driveSave, fileLoad, fileSave, icon } from './archive';
+import { workTitle } from './manage';
 
 /* 소유자가 정한 문구(바꿀 때는 여기만) */
 const REMEMBER_ON = '다음에 열어도 남음';
@@ -52,9 +55,29 @@ function keyRow(k: KeyEntry, i: number): Safe {
 
 const val = (root: HTMLElement, id: string): string => ((root.querySelector('#' + id) as HTMLInputElement | null)?.value ?? '').trim();
 
-function section(title: string, sum: string, inner: Safe): Safe {
-  return html`<section class="set-row"><div class="set-lab"><h3>${title}</h3><p class="sum">${sum}</p></div><div class="set-panel">${inner}</div></section>`;
+/** 왼쪽 목록(이름·그림). 순서대로: 작업 / 이 브라우저 / 정리 */
+const PANES: { id: SettingsPane; title: string; icon: Parameters<typeof icon>[0] }[] = [
+  { id: 'work', title: '이 작업', icon: 'folder' },
+  { id: 'ai', title: 'AI 연결', icon: 'key' },
+  { id: 'priv', title: '개인정보', icon: 'shield' },
+  { id: 'ban', title: '쓰지 않을 말', icon: 'ban' },
+  { id: 'google', title: '구글 연결', icon: 'cloud' },
+  { id: 'wipe', title: '이 브라우저 정리', icon: 'trash' },
+];
+const paneTitle = (id: SettingsPane): string => PANES.find((p) => p.id === id)!.title;
+
+function navButton(id: SettingsPane, cur: SettingsPane): Safe {
+  const p = PANES.find((x) => x.id === id)!;
+  return html`<button type="button" class="${id === 'wipe' ? 'dz' : ''}" data-pane="${id}" aria-current="${id === cur ? 'true' : 'false'}">${icon(p.icon)}${p.title}</button>`;
 }
+
+/** 오른쪽 칸 하나. 고른 칸만 보이고 나머지는 hidden(다시 그리지 않고 칸만 바꿈) */
+function section(id: SettingsPane, cur: SettingsPane, sum: string, inner: Safe): Safe {
+  return html`<section class="set-row" data-p="${id}" ${id === cur ? '' : raw('hidden')}><div class="set-lab"><h3>${paneTitle(id)}</h3><p class="sum">${sum}</p></div><div class="set-panel">${inner}</div></section>`;
+}
+
+/** 「이 작업」 칸에서 방금 한 일(되돌리기 뒤 다시 그려도 한 번 보이게) */
+let workNote = '';
 
 /** 클라이언트 ID 형식 오류 안내(다시 그려도 남게) */
 let driveIdErr = '';
@@ -100,18 +123,65 @@ registerScreen({
       <div class="line"><div class="grow">${TAB_NAME.subj} ${count('subj')}명 · ${TAB_NAME.club} ${count('club')}명</div><div class="acts"><button type="button" class="btn danger" data-act="clearWork" ${clearing ? raw('disabled') : ''}>작업 모두 지우기</button></div></div>
       ${clearErr ? html`<p class="err clear-err" role="alert">${clearErr}</p>` : ''}`;
 
+    // 이 작업: 저장·불러오기·직전 초안 되돌리기(예전 위 막대 「작업 관리」 시트에 있던 것)
+    const t = tab();
+    const w = work();
+    const students = w.survey?.detected.students ?? [];
+    const selected = students.find((x) => x.row === w.selected) ?? students[0];
+    const canRestore = !!selected && w.students[String(selected.row)]?.prevDraft !== undefined && !isLoading(w, selected.row);
+    // 가림이 켜져 있으면 이름 대신 학번만 보임(학번이 없으면 괄호를 붙이지 않음)
+    const who = !selected ? '' : w.mask ? selected.studentId : selected.name || selected.studentId;
+    const workSum = w.survey ? `${workTitle()} · ${TAB_NAME[t]} ${count(t)}명` : `${TAB_NAME[t]} · 설문을 올리기 전입니다`;
+    const note = workNote;
+    workNote = '';
+    const thisWork = html`<div class="line col"><h4 class="set-h4">${icon('file')}작업 저장</h4><p class="set-note">과목과 동아리 작업을 함께 보관합니다.</p>
+        <div class="sc-actions">${fileSave()}${driveSave(true, false)}</div>${driveNote(true)}</div>
+      <div class="line col"><h4 class="set-h4">${icon('cloud')}작업 불러오기</h4><p class="set-note">저장한 작업 파일이나 드라이브 스프레드시트를 엽니다.</p>
+        ${driveLoad(true, false)}<div class="sc-actions">${fileLoad()}</div></div>
+      <div class="line col"><h4 class="set-h4">${icon('undo')}되돌리기</h4><p class="set-note">다시 만들기 직전의 초안으로 돌아갑니다.</p>
+        <div class="sc-actions"><button type="button" class="btn" data-act="restore" ${canRestore ? '' : raw('disabled')}>직전 초안 되돌리기${who ? ' (' + who + ')' : ''}</button></div></div>
+      <p class="sc-message" role="status">${note}</p>`;
+
     const here = `${location.origin}${location.pathname}`;
     const drive = html`<p class="drive-help">구글 클라우드 콘솔에서 만든 「웹 애플리케이션」 OAuth 클라이언트 ID를 넣으면 드라이브(스프레드시트)에 저장하고 불러올 수 있습니다. 비밀값이 아니며 이 브라우저에만 저장됩니다. 콘솔의 「승인된 리디렉션 URI」에 지금 주소(${here})를 등록해야 합니다.</p>
       <div class="addrow"><input class="input" id="driveId" value="${s.driveClientId ?? ''}" placeholder="예: 1234567890-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false" aria-label="구글 클라이언트 ID"><button type="button" class="btn primary" data-act="driveIdSave">저장</button><button type="button" class="btn danger" data-act="driveIdClear" ${s.driveClientId ? '' : raw('disabled')}>지우기</button></div>
       <p class="err drive-id-err" role="alert">${driveIdErr}</p>`;
+    const cur = settingsPane();
     root.innerHTML = html`<div class="set sc-settings">
       <h2 class="h2">설정</h2>
-      ${section('AI 연결', `${keys.length}개 등록됨`, ai)}
-      ${section('개인정보', s.maskDefault ? '학번·이름 가림' : '학번과 이름을 그대로 전송합니다', priv)}
-      ${section('쓰지 않을 말', banned.length ? `${banned.length}개 · 작업이 바뀌어도 남습니다` : '작업이 바뀌어도 남습니다', ban)}
-      ${section('구글 드라이브 연결', s.driveClientId ? '클라이언트 ID 입력됨' : driveConfig().clientId ? '배포 기본값 사용' : '연결 설정 없음', drive)}
-      ${section('이 브라우저 정리', '드라이브 사본은 남습니다.', wipe)}
+      <div class="set-wrap">
+        <nav class="set-nav" aria-label="설정 차례">
+          <div class="t">작업</div>${navButton('work', cur)}<hr>
+          <div class="t">이 브라우저</div>${navButton('ai', cur)}${navButton('priv', cur)}${navButton('ban', cur)}${navButton('google', cur)}<hr>
+          ${navButton('wipe', cur)}
+        </nav>
+        <div class="set-main">
+          ${section('work', cur, workSum, thisWork)}
+          ${section('ai', cur, `${keys.length}개 등록됨`, ai)}
+          ${section('priv', cur, s.maskDefault ? '학번·이름 가림' : '학번과 이름을 그대로 전송합니다', priv)}
+          ${section('ban', cur, banned.length ? `${banned.length}개 · 작업이 바뀌어도 남습니다` : '작업이 바뀌어도 남습니다', ban)}
+          ${section('google', cur, s.driveClientId ? '클라이언트 ID 입력됨' : driveConfig().clientId ? '배포 기본값 사용' : '연결 설정 없음', drive)}
+          ${section('wipe', cur, '드라이브 사본은 남습니다.', wipe)}
+        </div>
+      </div>
     </div>`.s;
+
+    // 왼쪽 목록: 다시 그리지 않고 보이는 칸만 바꿈(입력 중인 글이 남게)
+    on(root, 'click', '.set-nav [data-pane]', (b) => {
+      const id = b.dataset.pane as SettingsPane;
+      setSettingsPane(id);
+      root.querySelectorAll<HTMLElement>('.set-nav [data-pane]').forEach((x) => x.setAttribute('aria-current', x === b ? 'true' : 'false'));
+      root.querySelectorAll<HTMLElement>('.set-main [data-p]').forEach((x) => { x.hidden = x.dataset.p !== id; });
+    });
+
+    // 작업 저장·불러오기(파일·드라이브). 불러오면 그 작업의 단계 화면으로 감
+    bindArchive(root);
+    on(root, 'click', '[data-act="restore"]', () => {
+      if (!selected || w !== work() || !canRestore) return;
+      restoreDraft(w, selected.row);
+      workNote = '직전 초안으로 되돌렸습니다.';
+      refresh();
+    });
 
     const gw = root.querySelector('#gw') as HTMLDetailsElement;
     // toggle은 올라오지 않는 이벤트라 요소에 직접 검(요소는 그릴 때마다 새로 생김)

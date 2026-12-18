@@ -1,0 +1,103 @@
+/* 애플 안(2026-12-18 소유자 결정): 겉모습만 바꿈. 배치·단추 위치·문구는 그대로.
+   원본은 작업 표 시안의 apple-look 블록이고, 같은 규칙을 모든 화면(시작·설문 올리기·역량 월드컵·말투·
+   표현 월드컵·작업 표·내보내기·설정·동아리 탭)에 고르게 넓힘. 외부 글꼴·링크 없음(기기 글꼴만). 마지막에 불러옴 */
+
+/* 1. 색·모서리 토큰: 앞선 청록 계열 변수를 모두 파랑 계열로 */
+:root{
+  --bg:#f5f5f7;--ground:#f5f5f7;--surface:#fff;--surface-soft:#f5f5f7;--raised:#f5f5f7;
+  --ink:#1d1d1f;--text-2:#3a3a40;--muted:#63636b;
+  --primary:#0071e3;--primary-hover:#0064ca;--primary-soft:#e7f2ff;
+  --line:#e7e7ec;--line-strong:#d4d4db;--rule:#ededf1;--active:#ededf1;
+  --ok-line:#b9d8fb;--radius:16px;--r-in:10px;
+  /* 경고 글자는 흰 바탕·옅은 노랑 바탕 모두에서 대비 4.5 이상(5.6~6.3) */
+  --warn:#8a5300;
+  --shadow-sm:0 1px 3px #12122a0a;--shadow-md:0 5px 22px #13142a0c;--shadow-lg:0 14px 36px #13142a24
+}
+body,.app{background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+.app :is(button,input,textarea,select){font-family:inherit}
+
+/* 2. 막대: 반투명 흰 바탕 */
+.app .topbar,.app .work-stack .student-bar{background:#ffffffc2;backdrop-filter:saturate(175%) blur(22px);-webkit-backdrop-filter:saturate(175%) blur(22px);border-color:#ffffffbf;box-shadow:0 3px 16px #12122a0c}
+.app .work-stack .student-bar{border-radius:16px}
+
+/* 3. 카드: 테두리 대신 옅은 그림자, 큰 모서리(화면마다 이름이 다른 카드를 함께) */
+.app :is(.card,.stage-box,.brk-panel,.evidence-panel,.work-roster-panel,.work-strip,.work-detail-card,.up-card,.sc-card,.sc-page .stats,.sc-settings .set-panel){border-color:transparent;background:var(--surface);border-radius:18px;box-shadow:var(--shadow-md)}
+.app .card.soft{background:var(--surface-soft);box-shadow:none}
+.app .sc-hero{background:var(--primary-soft)}
+.app .set-nav{border-color:transparent;border-radius:18px;background:#ebebf0}
+.app .set-nav button{border-radius:10px}
+.app .set-nav button[aria-current="true"]{background:var(--surface);color:var(--primary);box-shadow:0 1px 4px #14142a1f}
+.app .sc-settings .set-row:last-child .set-panel,.app .sc-card.sc-danger{background:var(--danger-soft,var(--surface));border-color:transparent}
+.app :is(.done-stu-card,.qa,.tone-result,.final li){border-radius:14px}
+.app .qa{border-color:transparent;background:#f5f5f7}
+.app .draft{background:#fbfbfd;border-color:#dedee4;border-radius:14px;line-height:1.7}
+.app .final li.top{border-color:var(--ok-line);background:#f3f8ff}
+
+/* 4. 글자 */
+.app .task-headline{font-size:clamp(26px,2.5vw,36px);font-weight:800;letter-spacing:-.022em;line-height:1.24;text-wrap:balance}
+.app :is(.h1,.nm,.brand,.who){font-weight:750;letter-spacing:-.022em}
+.app .task-eyebrow{background:#e3efff;color:#0063c6;border-radius:99px}
+.app :is(.sub,.id,.opt-tag,.batch-why,.actionbar-prog,.roster-legend){color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* 5. 단계 막대: 가는 선, 지금 단계만 진하게 */
+.app .stage .step .n{border-width:1px;font-weight:500;box-shadow:none}
+.app .stage .step .l{font-weight:500;text-decoration:none}
+.app .stage .step.cur .l{color:#0064ca;font-weight:700}
+.app .stage .step::before,.app .stage .step::after{height:1px}
+
+/* 6. 단추: 주 단추는 파란 알약, 보조 단추(기본·ghost)는 옅은 회색 알약, 위험 단추는 빨강 유지 */
+.app .btn{border-radius:999px;background:#ededf1;color:#222227;border-color:transparent;box-shadow:none;font-weight:600}
+.app .btn.primary{background:#0071e3;border-color:#0071e3;color:#fff;box-shadow:0 2px 5px #0071e31a}
+.app .btn.danger{background:var(--surface);border-color:var(--danger);color:var(--danger)}
+.app .sc-settings .btn.danger{border-color:var(--sc-danger);color:var(--sc-danger)}
+.app .btn:disabled{background:#eeeef1;border-color:transparent;color:#777780;opacity:.72;box-shadow:none}
+.app .sc-trigger.btn{background:var(--surface);box-shadow:0 1px 4px #14142a14}
+.app .linkbtn{color:var(--primary)}
+
+/* 7. 탭·나눔 단추·학생 칸 */
+.app .topbar .tabs,.app .work-strip .seg{background:#e9e9ee;border-color:transparent;border-radius:11px;padding:3px;gap:1px}
+.app .topbar .tabs button,.app .work-strip .seg button{background:transparent;border:0;border-radius:8px;color:#46464e;box-shadow:none}
+.app .topbar .tabs button.on,.app .work-strip .seg button.on{background:#fff;color:#1d1d1f;box-shadow:0 1px 4px #14142a24,0 0 0 1px #10102506;font-weight:650}
+.app .work-strip .tile{border-color:transparent;border-radius:12px;background:#f5f5f7}
+.app .work-strip .tile.sel{background:#0071e3;color:#fff;box-shadow:0 2px 6px #0071e329}
+
+/* 8. 칩·입력 칸 */
+.app .chip,.app .sc-tag{border-radius:999px}
+.app :is(.chip.acc,.chip.ok,.chip.cur-comp,.chip.gold){border-color:var(--ok-line)}
+.app .batch-bar{border-color:var(--ok-line);border-radius:12px}
+.app :is(.input,.memo,.select,textarea){border-radius:10px;border-color:var(--line-strong)}
+.app :is(button,textarea,input,select,summary,a,[tabindex]):focus-visible{outline:3px solid #0071e3;outline-offset:3px}
+
+/* 9. 도는 표시: 모양은 그대로, 색만 */
+.app .ai-spin{border-color:#b9d8fb;border-top-color:var(--primary)}
+
+/* 10. 움직임: 누를 때 살짝 작아짐. 움직임 줄이기 설정이면 모두 끔 */
+.app button{transition:scale 165ms ease-out,background-color 140ms ease,box-shadow 140ms ease}
+@media(hover:hover){
+  .app .btn:enabled:hover{background:#e0e0e6}
+  .app .btn.primary:enabled:hover{background:#0064ca;border-color:#0064ca;color:#fff}
+  .app .btn.danger:enabled:hover{background:var(--danger-soft);color:var(--danger)}
+  .app .work-strip .tile:not(.sel):hover{background:#e7f2ff}
+}
+.app button:enabled:active{scale:.97;transition-duration:65ms}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  .app .topbar,.app .work-stack .student-bar{background:#fff;backdrop-filter:none;-webkit-backdrop-filter:none;border-color:#85858d}
+}
+@media(prefers-reduced-motion:reduce){
+  .app *,.app *::before,.app *::after{transition:none!important;animation:none!important;scale:none!important;scroll-behavior:auto!important}
+}
+
+/* ── Aside 확인 뒤 손봄(2026-12-18) ── */
+/* 1. 잠긴 단계: 옅게 두되 읽히게(흰 동그라미 4.3, 바탕 위 글자 3.9) */
+.app .stage .step.lock .n{color:#7a7a82;border-color:var(--line-strong)}
+.app .stage .step.lock .l{color:#7a7a82}
+/* 4. 「이 브라우저 정리」는 골라도 빨강 */
+.app .set-nav button.dz,.app .set-nav button.dz[aria-current="true"]{color:var(--danger)}
+.app .set-nav button.dz[aria-current="true"]{background:var(--danger-soft,var(--surface))}
+/* 5. 위험 단추도 꺼지면 다른 꺼진 단추처럼 회색 */
+.app .btn.danger:disabled,.app .sc-settings .btn.danger:disabled{background:#eeeef1;border-color:transparent;color:#777780;opacity:.72}
+/* 6. 파란 글자(가림 칩·링크): 옅은 파랑 바탕에서도 대비 5 이상 */
+.app .sc-tag,.app .linkbtn{color:#0062c4}
+.app .sc-off{color:var(--ink)}
+/* 7. 시작·내보내기 두 카드 제목을 같은 높이·크기로 */
+.app .sc-grid>.sc-card>h2,.app .sc-hero h2{margin-top:0;font-size:24px;line-height:1.3}

@@ -1,6 +1,7 @@
 import './styles.css';
 import './styles.claude.css';
 import './styles.codex.css';
+import './styles.apple.css';
 import './screens/start';
 import './screens/upload';
 import './screens/cup';

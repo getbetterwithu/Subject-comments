@@ -56,6 +56,18 @@ let host: HTMLElement | null = null;
 let lastStep: ScreenId | null = null;
 /** 설정을 열기 전에 있던 화면(설정의 「닫기」가 돌아갈 곳) */
 let beforeSettings: ScreenId = 'upload';
+/** 설정 왼쪽 목록에서 고른 칸(설정을 다시 그려도 남음). 처음은 「이 작업」 */
+export type SettingsPane = 'work' | 'ai' | 'priv' | 'ban' | 'google' | 'wipe';
+let pane: SettingsPane = 'work';
+export const settingsPane = (): SettingsPane => pane;
+export function setSettingsPane(p: SettingsPane): void {
+  pane = p;
+}
+/** 설정의 한 칸을 바로 엶(예: 시작 화면의 키 바로가기 → AI 연결) */
+export function openSettings(p: SettingsPane): void {
+  pane = p;
+  show('settings');
+}
 /** 브라우저 뒤로·앞으로 가기로 옮길 때는 방문 기록을 새로 쌓지 않음 */
 let fromHistory = false;
 
@@ -94,6 +106,8 @@ export function mountShell(el: HTMLElement): void {
   });
   on(el, 'click', '[data-go]', (b) => {
     if ((b as HTMLButtonElement).disabled) return;
+    // data-pane이 있으면 설정의 그 칸을 엶(위 막대 작업 이름 → 「이 작업」, 드라이브 까닭 링크 → 「구글 연결」)
+    if (b.dataset.pane) pane = b.dataset.pane as SettingsPane;
     show(b.dataset.go as ScreenId);
   });
   // 단계 막대를 누를 때 입력칸의 포커스가 빠지며 화면이 먼저 다시 그려지면 첫 클릭이 사라질 수 있어,
@@ -188,7 +202,7 @@ function drawChrome(): void {
     idx >= 0
       ? html`<div class="mstep-t"><span>${list[idx]!.label}</span><span class="of">${idx + 1} / ${list.length}</span></div><div class="mbar">${list.map((_, i) => html`<i class="${i === idx ? 'cur' : states[i] === 'done' ? 'done' : states[i] === 'skip' ? 'skip' : ''}"></i>`)}</div>`.s
       : '';
-  // 작업 관리(작업 이름 칩 → 시트): 그릴 때마다 연결(마지막 단계 기록도 여기서 함)
+  // 작업 이름·저장 표시·가림 표시(이름을 누르면 설정의 「이 작업」): 그릴 때마다 연결(마지막 단계 기록도 여기서 함)
   const slot = host.querySelector('#manage') as HTMLElement | null;
   if (slot) mountManage(slot);
   // 설정 화면에서는 같은 자리 단추가 「닫기」(설정을 열기 전 화면으로)

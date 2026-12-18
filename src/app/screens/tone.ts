@@ -109,7 +109,7 @@ registerScreen({
             (t, i) => html`<div class="tone"><textarea class="big" data-i="${i}" aria-label="예전 ${kind} ${i + 1}" placeholder="예전에 쓴 ${kind}을 붙여 넣어 주세요" ${busy ? 'disabled' : ''}>${t}</textarea>
               <div class="tone-h"><span data-size="${i}">${sizeText(t)}</span>${
                 i > 0 ? html`<button type="button" class="btn sm" data-join="${i}" aria-label="예전 ${kind} ${i + 1}을 위 칸과 합치기" ${busy ? 'disabled' : ''}>위 칸과 합치기</button>` : ''
-              }<button type="button" class="btn sm" data-x="${i}" aria-label="예전 ${kind} ${i + 1} 삭제" ${busy ? 'disabled' : ''}>삭제</button></div></div>`,
+              }<button type="button" class="btn sm danger" data-x="${i}" aria-label="예전 ${kind} ${i + 1} 삭제" ${busy ? 'disabled' : ''}>삭제</button></div></div>`,
           )}</div>
           ${pasteMsg ? html`<p class="up-note tone-paste-note" role="status">${pasteMsg}${beforePaste ? html` <button type="button" class="btn sm" data-act="undoPaste">붙여넣기 되돌리기</button>` : ''}</p>` : ''}
           <div class="tone-tools"><button type="button" class="btn sm" data-act="add" ${busy ? 'disabled' : ''}>예전 ${kind} 추가</button><span class="grow"></span><button type="button" class="btn" data-act="skip" ${busy || nextLock ? 'disabled' : ''} title="${nextLock ?? ''}">건너뛰기</button><button type="button" class="btn primary" data-act="analyze" ${busy || !n ? 'disabled' : ''}>말투 분석</button></div>
