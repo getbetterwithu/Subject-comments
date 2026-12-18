@@ -7,6 +7,7 @@ import '../../src/app/screens/tone';
 import '../../src/app/screens/expr';
 import '../../src/app/screens/work';
 import '../../src/app/screens/export';
+import '../../src/app/screens/settings';
 import { mountShell, show, setTab, NOTICE_MS } from '../../src/app/router';
 import { clearAll, emptyState, replaceState, state, update, student } from '../../src/app/store';
 import { setRealAi, setMock, type AiTasks, type DraftInput } from '../../src/app/ai';
@@ -106,18 +107,21 @@ describe('작업 표 「전체 초안 만들기」 숫자 기준', () => {
   });
 });
 
-describe('설문 화면 「작업 모두 지우기」', () => {
-  it('대상(두 탭 학생 수)을 보이고, 두 번 누르면 두 탭 모두 지움', async () => {
+describe('「작업 모두 지우기」는 설정 화면 한 곳', () => {
+  it('설문 화면에는 없고, 설정 화면에서 대상(두 탭 학생 수)을 보이고 두 번 누르면 두 탭 모두 지움', async () => {
     update((_w, s) => void (s.works.club.survey = survey(1)));
     show('upload');
-    const b = $('[data-act="clearAll"]')!;
+    expect($('[data-act="clearAll"]')).toBeNull();
+    expect($('[data-act="clearWork"]')).toBeNull();
+    show('settings');
+    const b = $('[data-act="clearWork"]')!;
     expect(b.textContent).toBe('작업 모두 지우기');
-    expect(b.closest('.up-card')?.textContent).toContain('과목 세특 2명 · 동아리 1명');
-    expect(b.closest('#actCard')).toBeNull();
+    expect(b.closest('.line')?.textContent).toContain('과목 세특 2명 · 동아리 특기사항 1명');
     b.click();
     expect(state().works.subj.survey).not.toBeNull();
-    b.click();
-    await flush();
+    $('[data-act="clearWork"]')!.click();
+    // 저장소에서 먼저 지운 뒤에 작업을 비우므로 끝나기를 기다림
+    for (let i = 0; i < 200 && state().works.subj.survey; i++) await flush();
     expect(state().works.subj.survey).toBeNull();
     expect(state().works.club.survey).toBeNull();
   });

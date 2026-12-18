@@ -20,7 +20,7 @@ import {
 import { applyAiColumnRoles, buildColumnRoleQuery } from '../survey/roles';
 import type { VirtualStudent as AiVirtualStudent } from '../ai/tasks/virtualStudents';
 import { polishTask } from '../ai/tasks/polish';
-import { setPolishRunner, type PolishRunner } from './workLogic';
+import { setPolishRunner, maskTexts, type PolishRunner } from './workLogic';
 import type { GeminiLikeClient } from '../ai/providers/gemini';
 
 export interface RealAiDeps {
@@ -68,7 +68,12 @@ const BLOCKED: KeyStatus[] = ['credit', 'spend_limit', 'invalid'];
 const modeOf = (k: Tab): WritingMode => (k === 'club' ? 'club' : 'subject');
 
 /** 프로바이더가 받지 않는 정보(과목명, 탭)는 지금 작업에서 읽음 */
-const curTitle = (): string => work().survey?.title.trim() || (tab() === 'club' ? '동아리' : '과목');
+/** 지금 작업의 과목·동아리 이름. 가림이 켜져 있으면 이 반 이름을 가려 보냄 */
+const curTitle = (): string => {
+  const w = work();
+  const t = w.survey?.title.trim();
+  return t ? (maskTexts(w, [t]).texts[0] ?? t) : tab() === 'club' ? '동아리' : '과목';
+};
 
 function toQuestions(qs: AiQuestion[]): Question[] {
   return qs.map((q) => ({ no: q.no, text: q.title }));

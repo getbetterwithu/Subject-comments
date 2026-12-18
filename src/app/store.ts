@@ -1,6 +1,7 @@
 /** 작업 상태 한 객체, 자동 저장, JSON 내려받기·올리기. 사용법은 docs/UI.md */
 import type { AppState, Tab, Work, StudentWork, ScreenId } from '../types';
 import { idbGet, idbSet, idbDel } from './storage';
+import { settings, saveSettings } from './settings';
 
 const KEY = 'state';
 export const FORMAT = 'seteuk-studio' as const;
@@ -85,6 +86,27 @@ export function setMemoryOnly(v: boolean): void {
   memoryOnly = v;
 }
 
+/** 두 탭 가운데 하나라도 작업 내용(설문·학생 기록·예전 세특·말투 지침·월드컵·수업 활동)이 있는지 */
+export function hasAnyWork(): boolean {
+  return (['subj', 'club'] as const).some((t) => {
+    const w = current.works[t];
+    return (
+      !!w.survey ||
+      Object.keys(w.students).length > 0 ||
+      w.tone.samples.some((x) => x.trim()) ||
+      !!w.styleGuide.trim() ||
+      !!w.cup ||
+      !!w.expr ||
+      (w.activities?.length ?? 0) > 0
+    );
+  });
+}
+
+/** 화면 위치만 바꿈(저장하지 않음). 작업이 하나도 없을 때 화면을 옮겼다고 「저장됨」이 되지 않게 */
+export function setScreenQuiet(id: AppState['screen']): void {
+  current.screen = id;
+}
+
 function scheduleSave(): void {
   dirty = true;
   if (timer) clearTimeout(timer);
@@ -165,6 +187,7 @@ export async function loadSaved(maskDefault = true): Promise<'loaded' | 'none' |
     blocked = 'load';
     return 'failed';
   }
+  unifyMask();
   knownSavedAt = current.savedAt;
   dirty = false;
   return 'loaded';
@@ -180,15 +203,47 @@ export function replaceState(next: AppState): void {
   scheduleSave();
 }
 
-/** 이 브라우저의 작업 모두 지우기 */
+/**
+ * 학번·이름 가림을 설정의 스위치 하나로 맞춤. 예전 저장본·불러온 파일에서 작업 가운데 하나라도 가림이 켜져 있었거나
+ * 설정이 켜져 있으면 켜짐(가림이 저절로 꺼지는 일이 없게), 그 값을 모든 작업에 씀
+ */
+export function unifyMask(): void {
+  const on = settings().maskDefault || current.works.subj.mask || current.works.club.mask;
+  if (on !== settings().maskDefault) saveSettings({ maskDefault: on });
+  current.works.subj.mask = on;
+  current.works.club.mask = on;
+}
+
+/** 설정의 가림 스위치를 바꿈: 설정과 모든 작업의 가림을 함께 바꾸고 저장 */
+export function setMaskAll(on: boolean): void {
+  saveSettings({ maskDefault: on });
+  current.works.subj.mask = on;
+  current.works.club.mask = on;
+  // 작업이 없으면 저장할 것이 없음(설정은 따로 저장됨)
+  if (hasAnyWork()) scheduleSave();
+}
+
+/**
+ * 이 브라우저의 작업 모두 지우기. 브라우저 저장소에서 먼저 지우고, 성공했을 때만 화면의 작업을 비움.
+ * 지우지 못하면 작업은 그대로 두고 거부(reject)함: 부른 쪽이 안내하고 다시 누르게 함
+ */
 export async function clearAll(maskDefault = true): Promise<void> {
+  // 지우는 동안 예약된 저장이 끼어들어 지운 것을 되살리지 않게 멈춤
   if (timer) clearTimeout(timer);
   timer = null;
+  if (!memoryOnly) {
+    try {
+      // 앞선 저장이 실패했어도 지우기는 시도함
+      await pending.catch(() => undefined).then(() => idbDel(KEY));
+    } catch (e) {
+      if (dirty) scheduleSave();
+      throw e;
+    }
+  }
   current = emptyState(maskDefault);
   blocked = null;
   knownSavedAt = null;
   dirty = false;
-  if (!memoryOnly) await pending.then(() => idbDel(KEY));
   savedListeners.forEach((f) => f(null));
 }
 
@@ -219,6 +274,7 @@ export function importJson(text: string, maskDefault = true): void {
     throw new FormatError('JSON 아님');
   }
   current = normalize(v, maskDefault);
+  unifyMask();
   // 사용자가 고른 파일로 바꾸는 것이므로 멈춘 저장을 풀고 덮어씀
   unblockSave();
   scheduleSave();
@@ -251,6 +307,7 @@ function normalize(v: unknown, maskDefault: boolean): AppState {
       students: fixStudents(src.students),
       selected: typeof src.selected === 'number' ? src.selected : null,
       ...(Array.isArray(src.activities) ? { activities: cleanNames(src.activities) } : {}),
+      ...(Array.isArray(src.commonActivities) ? { commonActivities: cleanNames(src.commonActivities) } : {}),
     };
   };
   const works = (o.works ?? {}) as Partial<Record<Tab, unknown>>;
@@ -309,6 +366,7 @@ function fixStudents(v: unknown): Record<string, StudentWork> {
         : {}),
       ...(isPolishMeta(raw.polishMeta) ? { polishMeta: raw.polishMeta } : {}),
       ...(Array.isArray(raw.activityChecks) ? { activityChecks: cleanNames(raw.activityChecks) } : {}),
+      ...(Array.isArray(raw.activityOff) ? { activityOff: cleanNames(raw.activityOff) } : {}),
       ...(Array.isArray(raw.typoFixes)
         ? { typoFixes: raw.typoFixes.filter((f): f is { from: string; to: string; questionNo: number } => !!f && typeof f.from === 'string' && typeof f.to === 'string' && typeof f.questionNo === 'number') }
         : {}),

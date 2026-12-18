@@ -43,13 +43,86 @@ export function on<E extends Event = Event>(
   });
 }
 
-/** AI가 일하는 동안 보이는 표시. pct를 주면 진행 막대, 없으면 흐르는 막대 */
-export function aiLoad(msg: string, opts: { pct?: number; count?: string; inline?: boolean } = {}): Safe {
+/* ───── AI가 일하는 동안 보이는 표시: 도는 표시 · 무엇을 하는지 · 지난 시간 ───── */
+/** 이 시간이 넘으면 「평소보다 오래 걸리고 있습니다」를 덧붙임(초) */
+export const AI_LATE_SEC = 40;
+export const AI_LATE_TEXT = '평소보다 오래 걸리고 있습니다';
+/** 일마다 시작 시각. 화면을 다시 그려도 지난 시간이 이어지게 key로 기억 */
+const aiSince = new Map<string, number>();
+let aiTick: ReturnType<typeof setInterval> | null = null;
+/** 하는 일이 중간에 바뀌는 표시(초안 쓰기 → 검수 → 다듬기): 1초마다 문구를 다시 읽음 */
+const aiMsgs = new Map<string, () => string>();
+
+/** 「0:07」 */
+export function clockText(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** 일을 시작한 시각(처음 부르면 지금으로 정함) */
+export function aiStart(key: string): number {
+  let t = aiSince.get(key);
+  if (t === undefined) aiSince.set(key, (t = Date.now()));
+  return t;
+}
+/** 일이 끝나면 시각을 지움(다음 일은 0:00부터) */
+export function aiEnd(key: string): void {
+  aiSince.delete(key);
+}
+
+/** 화면에 떠 있는 표시의 시간을 1초마다 고침. 표시가 하나도 없으면 멈춤 */
+function aiUpdate(): void {
+  if (typeof document === 'undefined') return;
+  const els = document.querySelectorAll<HTMLElement>('[data-ai-since]');
+  if (!els.length) {
+    if (aiTick) clearInterval(aiTick);
+    aiTick = null;
+    aiMsgs.clear();
+    return;
+  }
+  const now = Date.now();
+  els.forEach((el) => {
+    const sec = (now - Number(el.dataset.aiSince)) / 1000;
+    const fn = el.dataset.aiMsg ? aiMsgs.get(el.dataset.aiMsg) : undefined;
+    const m = fn ? el.querySelector('.ai-msg') : null;
+    if (m && fn && m.textContent !== fn()) m.textContent = fn();
+    const tm = el.querySelector('.ai-time');
+    if (tm) tm.textContent = clockText(sec);
+    if (sec >= AI_LATE_SEC && !el.querySelector('.ai-late')) el.insertAdjacentHTML('beforeend', `<span class="ai-late">${AI_LATE_TEXT}</span>`);
+  });
+}
+/** 시간 고침을 멈춤(시험에서 가짜 시계로 바꿀 때) */
+export function aiClockStop(): void {
+  if (aiTick) clearInterval(aiTick);
+  aiTick = null;
+}
+function aiWatch(): void {
+  if (aiTick || typeof setInterval !== 'function') return;
+  aiTick = setInterval(aiUpdate, 1000);
+}
+
+/** 도는 표시(움직임 줄이기 설정이면 멈춘 점 세 개로 바뀜) */
+const AI_SPIN = '<span class="ai-spin" aria-hidden="true"></span><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+
+/** 표시 안쪽(도는 표시 · 문구 · [개수] · [막대] · 지난 시간 · [늦음 안내]). 감싸는 요소에 data-ai-since를 붙여야 시간이 흐름 */
+export function aiParts(msg: string, since: number, extra: Safe | '' = ''): Safe {
+  aiWatch();
+  const sec = (Date.now() - since) / 1000;
+  return html`${raw(AI_SPIN)}<span class="ai-msg">${msg}</span>${extra}<time class="ai-time" aria-hidden="true">${clockText(sec)}</time>${sec >= AI_LATE_SEC ? html`<span class="ai-late">${AI_LATE_TEXT}</span>` : ''}`;
+}
+
+/** AI가 일하는 동안 보이는 표시. pct를 주면 진행 막대, 없으면 흐르는 막대. key가 같으면 다시 그려도 시간이 이어짐(setBusy 키를 쓰면 끝날 때 저절로 지움) */
+export function aiLoad(
+  msg: string,
+  opts: { pct?: number; count?: string; inline?: boolean; key?: string; since?: number; msgKey?: string; msgOf?: () => string } = {},
+): Safe {
   const bar =
     opts.pct === undefined
       ? raw('<span class="ai-bar indet"><i></i></span>')
       : html`<span class="ai-bar"><i style="width:${Math.max(0, Math.min(100, Math.round(opts.pct)))}%"></i></span>`;
-  return html`<div class="ai-load ${opts.inline ? 'inline' : ''}" role="status" aria-live="polite"><span class="ai-dots"><i></i><i></i><i></i></span><span>${msg}</span>${opts.count ? html`<span class="ai-cnt">${opts.count}</span>` : ''}${bar}</div>`;
+  const since = opts.since ?? (opts.key ? aiStart(opts.key) : Date.now());
+  if (opts.msgKey && opts.msgOf) aiMsgs.set(opts.msgKey, opts.msgOf);
+  return html`<div class="ai-load ${opts.inline ? 'inline' : ''}" role="status" aria-live="polite" data-ai-since="${since}"${opts.msgKey ? html` data-ai-msg="${opts.msgKey}"` : ''}>${aiParts(msg, since, html`${opts.count ? html`<span class="ai-cnt">${opts.count}</span>` : ''}${bar}`)}</div>`;
 }
 
 /** 나이스 바이트: 한글 3, 영문·숫자 1, 줄바꿈 1 */
@@ -123,8 +196,14 @@ export function flash(btn: HTMLElement, msg: string): void {
 const busySet = new Set<string>();
 export const isBusy = (key: string): boolean => busySet.has(key);
 export function setBusy(key: string, v: boolean): void {
-  if (v) busySet.add(key);
-  else busySet.delete(key);
+  if (v) {
+    busySet.add(key);
+    aiEnd(key);
+    aiStart(key);
+  } else {
+    busySet.delete(key);
+    aiEnd(key);
+  }
 }
 
 /** 화면에서 쓰는 작은 그림(인라인 SVG, 고정 문자열) */

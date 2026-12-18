@@ -59,7 +59,8 @@ describe('설문 올리기 화면', () => {
     const sv = work().survey!;
     expect(sv.title).toBe('통합과학');
     expect(sv.useQuestions).toEqual([2, 3, 4]);
-    expect($('.drop-meta')?.textContent).toContain('응답 3명 · 문항 4개 · 학번·이름 칸 찾음');
+    // 파일 칸의 문항 수는 학번·이름 칸을 빼고 셈(아래 「선택한 문항」과 같은 기준)
+    expect($('.drop-meta')?.textContent).toContain('응답 3명 · 문항 3개 · 학번·이름 칸 찾음');
     const rows = $$('.qtable tr');
     expect(rows.length).toBe(1 + 6); // 머리 + 칸 6개(메타 2, 학번·이름, 문항 3)
     const sel = (col: number) => $(`select[data-col="${col}"]`) as HTMLSelectElement;
@@ -72,7 +73,8 @@ describe('설문 올리기 화면', () => {
     expect(rows[4]!.textContent).toContain('짧은 답');
     expect(sel(4).value).toBe('question');
     expect($$('.qtable .chip.warn').length).toBe(0);
-    expect($('[data-act=mask]')?.classList.contains('on')).toBe(true);
+    // 가림 스위치는 설정 한 곳(설문 화면 오른쪽 기둥에는 없음)
+    expect($('[data-act=mask]')).toBeNull();
     // 문항 빼기 → 다시 문항으로
     const change = (col: number, v: string) => {
       const el = sel(col);

@@ -5,6 +5,7 @@ import { stepState } from '../steps.logic';
 import { html, on, raw, aiLoad, isBusy, setBusy, pressTwice, type Safe } from '../ui';
 import { state, update, work, tab } from '../store';
 import { ai } from '../ai';
+import { maskQuestions } from '../workLogic';
 import {
   aiInputs, acceptPlay, newPlay, curPair, matchesLeft, roundByeIndex,
   choose, undo, ranking, ROUND_NAME, type Bracket, type Play,
@@ -22,7 +23,8 @@ async function loadCandidates(t: Tab): Promise<void> {
   try {
     const w = state().works[t];
     const { questions, students } = aiInputs(w);
-    const cands = await ai().keywords({ kind: t, questions, students });
+    // 문항 제목도 가림을 거침(학생 자료는 aiInputs가 이미 가림)
+    const cands = await ai().keywords({ kind: t, questions: maskQuestions(w, questions), students });
     const list = cands.filter((c) => c && c.name);
     if (!list.length) throw new Error('설문 응답에서 근거가 확인된 역량 후보가 없습니다. 쓸 문항이나 응답을 확인해 주세요.');
     update((_w, s) => {
@@ -223,7 +225,7 @@ registerScreen({
       if (!isBusy(`cup:${t}`) && !cupError[t]) void loadCandidates(t);
       const body = cupError[t]
         ? html`<p class="err">${cupError[t]}</p><div class="btns"><button type="button" class="btn primary" data-act="retry">다시 시도</button></div>`
-        : aiLoad('AI가 응답에서 역량을 찾고 있어요');
+        : aiLoad('AI가 응답에서 역량을 찾고 있어요', { key: `cup:${t}` });
       root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead(false)}${body}`.s;
       setStepNext({ why: '역량 후보를 받은 뒤 순서를 확정해 주세요' });
       on(root, 'click', '[data-act=retry]', () => {

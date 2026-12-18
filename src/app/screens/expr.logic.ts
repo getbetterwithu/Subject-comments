@@ -60,14 +60,63 @@ export function asPlay(v: unknown, order: string[], students: VirtualStudent[]):
   const p = v as ExprPlay | null;
   if (!p || typeof p !== 'object' || p.orderKey !== orderKeyOf(order)) return null;
   if (!Array.isArray(p.picks) || p.picks.length !== students.length || !Array.isArray(p.hist)) return null;
-  // 예전 저장본에는 문장별 요청·고른 이력이 없음
+  // 예전 저장본에는 문장별 요청·고른 이력이 없음. 예전에 들어간 이미지·링크 꼴 요청은 걸러 냄
+  const reqs = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map(cleanRequest).filter(Boolean) : [];
   const fill = <T extends ExprSnap>(s: T): T => ({
     ...s,
-    requests: Array.isArray(s.requests) ? s.requests : [],
-    sentReqs: Array.isArray(s.sentReqs) ? s.sentReqs : [],
+    requests: reqs(s.requests),
+    sentReqs: reqs(s.sentReqs),
     trail: Array.isArray(s.trail) ? s.trail : [],
   });
   return { ...fill(p), hist: p.hist.map(fill) };
+}
+
+/**
+ * 요청 글 다듬기: 이미지·링크 꼴(「![…](…)」「[Image](…」, http…, www.…)은 빼고 남은 말만.
+ * 남은 말이 없으면 빈 글(요청으로 넣지 않음)
+ */
+export function cleanRequest(text: string): string {
+  const t = text
+    .replace(/!?\[[^\]\n]*\]\([^)\s]*\)?/g, ' ')
+    .replace(/\b(?:https?:\/\/|www\.)\S*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /[\p{L}\p{N}]/u.test(t) ? t : '';
+}
+
+/**
+ * 요청 하나 지우기. which가 'global'이면 앞에서 이어진 요청의 idx번째, 'sent'면 지금 문장 요청의 idx번째.
+ * 지운 요청은 앞으로 AI에 보내지 않음: 고른 이력에 붙은 같은 요청, 「이전」용 지난 시점(hist)에 남은 같은 요청도 함께 뺌
+ * (되돌려도 지운 요청이 살아나지 않게)
+ */
+export function removeRequest(p: ExprPlay, which: 'global' | 'sent', idx: number): ExprPlay {
+  const g = p.requests.length - p.sentReqs.length;
+  const at = which === 'global' ? idx : g + idx;
+  if (!Number.isInteger(idx) || idx < 0 || (which === 'global' ? idx >= g : idx >= p.sentReqs.length)) return p;
+  const text = p.requests[at];
+  const strip = (trail: ChoiceStep[]): ChoiceStep[] =>
+    trail.map((st) => {
+      if (st.request !== text) return st;
+      const { request: _drop, ...rest } = st;
+      return rest;
+    });
+  const sentReqs = which === 'sent' ? p.sentReqs.filter((_, i) => i !== idx) : [...p.sentReqs];
+  const hist = p.hist.map((h) => ({
+    ...h,
+    requests: h.requests.filter((r) => r !== text),
+    sentReqs: h.sentReqs.filter((r) => r !== text),
+    trail: strip(h.trail),
+  }));
+  return { ...p, requests: p.requests.filter((_, i) => i !== at), sentReqs, trail: strip(p.trail), hist };
+}
+
+/**
+ * 다듬기가 실패했을 때: 다듬기 전 표현 쌍·떨어진 표현·고른 이력을 그대로 되살리고, 요청만 다듬기 뒤 것으로 둠
+ * (표현은 다시 고를 수 있고, 요청은 ✕로 줄인 뒤 다시 다듬을 수 있음)
+ */
+export function keepPairAfterFail(before: ExprPlay, after: ExprPlay): ExprPlay {
+  return { ...before, requests: [...after.requests], sentReqs: [...after.sentReqs] };
 }
 
 /** 지금 문장보다 앞에서 받아 이어지는 요청 */
@@ -160,7 +209,7 @@ export function choose(p: ExprPlay, students: VirtualStudent[], order: string[],
  */
 export function refine(p: ExprPlay, k: 0 | 1, request: string): { play: ExprPlay; base: string; request: string } {
   const base = p.pair?.[k] ?? '';
-  const req = request.trim();
+  const req = cleanRequest(request);
   const step: ChoiceStep = { chosen: base, notChosen: p.pair ? [p.pair[1 - k]!] : [] };
   const made = p.sentReqs[p.sentReqs.length - 1];
   if (p.refines > 0 && made) step.request = made;

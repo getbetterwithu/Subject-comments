@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import type { Plugin } from 'vite';
 
@@ -8,6 +10,16 @@ import type { Plugin } from 'vite';
  * 보안 정책을 써 넣는다. 게이트웨이를 새로 넣으면 새로 고친 뒤부터 적용된다.
  */
 const CSP_BOOT = `(function(){var a=["https://api.anthropic.com","https://generativelanguage.googleapis.com","https://sheets.googleapis.com"];function r(s){try{var v=JSON.parse(s.getItem("seteuk.gateways")||"[]");for(var i=0;i<v.length;i++){if(typeof v[i]==="string"&&/^https:\\/\\/[a-z0-9.-]+(:\\d+)?$/i.test(v[i])&&a.indexOf(v[i])<0)a.push(v[i])}}catch(e){}}try{r(sessionStorage)}catch(e){}try{r(localStorage)}catch(e){}var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="connect-src "+a.join(" ");document.head.appendChild(m)})();`;
+
+/**
+ * 탭 아이콘: index.html의 <link rel="icon"|"apple-touch-icon" href="./src/app/icons/…png">를 data: 주소로 바꿔 넣는다.
+ * 빌드 결과는 한 파일이고 보안 정책이 그림을 data:로만 허용하므로(img-src data:), 따로 둔 그림 파일은 막힌다.
+ */
+export function inlineIcons(html: string, root: string): string {
+  return html.replace(/(<link rel="(?:icon|apple-touch-icon)"[^>]*?href=")\.\/(src\/app\/icons\/[\w.-]+\.png)(")/g, (_m, a: string, path: string, b: string) =>
+    `${a}data:image/png;base64,${readFileSync(join(root, path)).toString('base64')}${b}`,
+  );
+}
 
 const sha = (s: string): string => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`;
 
@@ -22,7 +34,8 @@ function singleFile(): Plugin {
     enforce: 'post',
     transformIndexHtml: {
       order: 'pre',
-      handler(html, ctx) {
+      handler(html0, ctx) {
+        const html = inlineIcons(html0, dirname(ctx.filename));
         // 개발 서버에서는 모듈 스크립트·핫 리로드가 필요하므로 정책을 느슨하게
         if (ctx.server) {
           return html

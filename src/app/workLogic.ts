@@ -46,15 +46,16 @@ export function targetBytes(kind: Tab, w: Work): number {
   return limit;
 }
 
+/** 설정의 「쓰지 않을 말」 목록이 검사·교정에 들어갈 때의 분류 이름 */
+export const AVOID_CATEGORY = '쓰지 않을 말';
+
 export function ruleCheck(kind: Tab, w: Work, text: string): CheckResult {
   const s = settings();
   return checkText(text, {
     kind: recordKind(kind, w),
     firstSemesterText: w.survey?.firstSemester ?? '',
-    custom: [
-      { words: s.schoolNames, category: '학교명' },
-      { words: s.festivalNames, category: '학교 축제명' },
-    ],
+    // 쓰지 않을 말이 초안에 있으면 1단계 규칙에서 「쓰면 안 되는 말」로 잡음(확인할 곳)
+    custom: [{ words: s.avoidWords, category: AVOID_CATEGORY }],
   });
 }
 
@@ -71,8 +72,32 @@ export function compOrder(w: Work): string[] {
   return rankedNames(c.candidates, order);
 }
 
+/** AI에 보낼 문항(가림이 켜져 있으면 문항 제목도 이 반 이름을 가림). 화면·코드 검사에는 usedQuestions의 원래 제목을 씀 */
 export function aiQuestions(w: Work): AiQuestion[] {
-  return usedQuestions(w).map((q) => ({ no: q.no, title: q.title }));
+  return maskQuestions(w, usedQuestions(w).map((q) => ({ no: q.no, title: q.title })));
+}
+
+/** 문항 목록의 제목만 가림(스위치가 꺼져 있으면 그대로) */
+export function maskQuestions(w: Work, qs: AiQuestion[]): AiQuestion[] {
+  const t = maskTexts(w, qs.map((q) => q.title)).texts;
+  return qs.map((q, i) => ({ ...q, title: t[i] ?? q.title }));
+}
+
+/** AI에 보낼 설문 제목(과목·동아리 이름). 가림이 켜져 있으면 이 반 이름을 가림 */
+export function aiTitle(w: Work): string {
+  const t = w.survey?.title ?? '';
+  return t ? (maskTexts(w, [t]).texts[0] ?? t) : t;
+}
+
+/**
+ * 학생 한 명을 AI에 보낼 꼴로: 보내기 바로 앞에 그때의 가림 상태로 새로 만듦
+ * (여러 명을 쓰는 도중에 가림을 켜도, 차례가 아직 오지 않은 학생은 가려서 나감). 확실한 오타는 고쳐 보냄.
+ */
+export function aiStudentFor(w: Work, row: number): { me: AiStudent; fixes: ReturnType<typeof fixResponseTypos>['fixes'] } | null {
+  const raw = aiStudents(w).get(row);
+  if (!raw) return null;
+  const typo = fixResponseTypos(raw.answers);
+  return { me: typo.fixes.length ? { label: raw.label, answers: typo.answers } : raw, fixes: typo.fixes };
 }
 
 /** AI에 보낼 학생들(줄 번호 → 이름표와 답). 스위치가 켜져 있으면 학번·이름과 본문 속 이름을 가림 */
@@ -131,21 +156,43 @@ export function clubNameMissing(kind: Tab, w: Work): boolean {
 /* ───── 실행 상태(저장하지 않음) ───── */
 const loading = new Set<Work>();
 const loadingRows = new WeakMap<Work, Set<number>>();
+/** 학생별로 AI가 무엇을 언제부터 하는지(진행 표시의 문구·지난 시간) */
+export type LoadWhat = 'draft' | 'redo' | 'review' | 'polish';
+export interface LoadInfo {
+  what: LoadWhat;
+  since: number;
+}
+const loadingInfo = new WeakMap<Work, Map<number, LoadInfo>>();
 export interface Batch {
   running: boolean;
   done: number;
   total: number;
+  /** 시작 시각(ms) */
+  since?: number;
 }
 const batches = new WeakMap<Work, Batch>();
 
 export const isLoading = (w: Work, row: number): boolean => loadingRows.get(w)?.has(row) ?? false;
 export const batchOf = (w: Work): Batch => batches.get(w) ?? { running: false, done: 0, total: 0 };
+export const loadInfo = (w: Work, row: number): LoadInfo | undefined => loadingInfo.get(w)?.get(row);
+/** 같은 일 안에서 단계가 바뀜(쓰기 → 검수 → 다듬기). 지난 시간은 처음부터 셈 */
+function setPhase(w: Work, row: number, what: LoadWhat): void {
+  const info = loadingInfo.get(w)?.get(row);
+  if (info) info.what = what;
+}
 
-function setLoading(w: Work, row: number, v: boolean): void {
+function setLoading(w: Work, row: number, v: boolean, what: LoadWhat = 'draft'): void {
   let set = loadingRows.get(w);
   if (!set) loadingRows.set(w, (set = new Set()));
-  if (v) set.add(row);
-  else set.delete(row);
+  let info = loadingInfo.get(w);
+  if (!info) loadingInfo.set(w, (info = new Map()));
+  if (v) {
+    set.add(row);
+    info.set(row, { what, since: Date.now() });
+  } else {
+    set.delete(row);
+    info.delete(row);
+  }
   if (set.size) loading.add(w);
   else loading.delete(w);
 }
@@ -166,37 +213,122 @@ export function commitInstruction(st: StudentWork): void {
 
 /* ───── 수업 활동(목록 한 번 입력, 학생별 참여 체크) ───── */
 
-/** 수업 활동 목록을 바꿈(빈 것·겹치는 것 뺌). 목록에서 빠진 활동은 학생 체크에서도 뺌 */
+/**
+ * 수업 활동 기본 목록(소유자 지정)과 「모든 학생 공통」 기본값. 활동 이름·공통 여부는 이 데이터로만 정함.
+ * 학생별로 체크한 활동(공통 활동은 끈 학생을 뺀 모두)만 초안에 쓰임
+ */
+export const ACTIVITY_PRESET_DATA: readonly { name: string; common: boolean }[] = [
+  { name: '발표', common: true },
+  { name: '보고서 제출', common: true },
+  { name: '구술 수행평가', common: false },
+  { name: '인터뷰', common: false },
+  { name: '동료평가', common: false },
+  { name: '친구에게 설명하기', common: false },
+  { name: '교사에게 설명하기', common: false },
+  { name: '문제 만들기', common: false },
+];
+
+/**
+ * 「모든 학생 공통」으로 켠 활동(지금 목록에 있는 것만, 목록 순서).
+ * 한 번도 정하지 않은 작업(예전 저장본 포함)은 기본 목록 데이터에서 공통인 활동마다, 그 활동을 따로 체크한 학생이
+ * 한 명도 없거나 전원이면 공통으로 보고, 일부만 체크했으면 공통이 아닌 것으로 봄(개별 체크를 그대로 둠)
+ */
+export function commonActivities(w: Work): string[] {
+  const list = w.activities ?? [];
+  if (Array.isArray(w.commonActivities)) {
+    const set = new Set(w.commonActivities);
+    return list.filter((a) => set.has(a));
+  }
+  const rows = (w.survey?.detected.students ?? []).map((s) => String(s.row));
+  const checks = rows.map((r) => w.students[r]?.activityChecks ?? []);
+  return list.filter((a) => {
+    if (!ACTIVITY_PRESET_DATA.some((p) => p.common && p.name === a)) return false;
+    const n = checks.filter((c) => c.includes(a)).length;
+    return n === 0 || n === rows.length;
+  });
+}
+
+/** 공통 표시를 한 번도 정하지 않은 작업이면 지금 보이는 공통 여부를 그대로 적어 둠(학생 체크가 바뀌어도 공통 여부가 저절로 바뀌지 않게) */
+function fixCommon(w: Work): void {
+  if (!Array.isArray(w.commonActivities)) w.commonActivities = commonActivities(w);
+}
+
+/** 수업 활동 목록을 바꿈(빈 것·겹치는 것 뺌). 목록에서 빠진 활동은 학생 체크·공통 표시에서도 뺌 */
 export function setActivities(w: Work, names: string[]): void {
   update(() => {
     const list = cleanNames(names);
+    fixCommon(w);
     if (list.length) w.activities = list;
     else delete w.activities;
+    w.commonActivities = (w.commonActivities ?? []).filter((a) => list.includes(a));
     for (const st of Object.values(w.students)) {
-      if (!st.activityChecks) continue;
-      const kept = st.activityChecks.filter((a) => list.includes(a));
-      if (kept.length) st.activityChecks = kept;
-      else delete st.activityChecks;
+      for (const key of ['activityChecks', 'activityOff'] as const) {
+        const cur = st[key];
+        if (!cur) continue;
+        const kept = cur.filter((a) => list.includes(a));
+        if (kept.length) st[key] = kept;
+        else delete st[key];
+      }
     }
   });
 }
 
-/** 한 학생의 활동 참여 체크를 켜고 끔(목록에 있는 활동만) */
+/**
+ * 활동 하나의 「모든 학생 공통」을 켜고 끔. 켜면 학생별로 끈 학생을 뺀 모두가 체크되고,
+ * 끄면 학생별로 따로 체크한 것만 남음. 선생님이 끈 학생(결석 등)은 켜고 끄는 사이에 저절로 참여로 돌아오지 않음
+ */
+export function setActivityCommon(w: Work, name: string, on: boolean): void {
+  if (!(w.activities ?? []).includes(name)) return;
+  update(() => {
+    const cur = commonActivities(w).filter((a) => a !== name);
+    const next = on ? [...cur, name] : cur;
+    w.commonActivities = (w.activities ?? []).filter((a) => next.includes(a));
+  });
+}
+
+/** 한 학생의 실제 참여 활동(목록 순서): 공통 활동은 끈 것만 빼고, 나머지는 체크한 것만 */
+export function studentActivities(w: Work, st: StudentWork | undefined): string[] {
+  const common = new Set(commonActivities(w));
+  const on = st?.activityChecks ?? [];
+  const off = st?.activityOff ?? [];
+  return (w.activities ?? []).filter((a) => (common.has(a) ? !off.includes(a) : on.includes(a)));
+}
+
+/**
+ * 한 학생의 활동 참여 체크를 켜고 끔(목록에 있는 활동만). 공통 활동은 이 학생만 빼거나 되돌림.
+ * 공통 활동에서 끌 때는 따로 체크한 기록도 지워, 공통을 꺼도 이 학생이 다시 참여로 돌아오지 않게 함.
+ * 공통이 아닌 활동을 켤 때는 끈 기록을 지워, 나중에 공통을 켜도 빠지지 않게 함
+ */
 export function toggleActivityCheck(w: Work, row: number, name: string): void {
   if (!(w.activities ?? []).includes(name)) return;
   update(() => {
+    fixCommon(w);
+    const common = commonActivities(w).includes(name);
     const st = student(w, row);
-    const cur = st.activityChecks ?? [];
-    const next = cur.includes(name) ? cur.filter((a) => a !== name) : [...cur, name];
-    if (next.length) st.activityChecks = (w.activities ?? []).filter((a) => next.includes(a));
-    else delete st.activityChecks;
+    const set = (key: 'activityChecks' | 'activityOff', next: string[]): void => {
+      if (next.length) st[key] = (w.activities ?? []).filter((a) => next.includes(a));
+      else delete st[key];
+    };
+    const on = st.activityChecks ?? [];
+    const off = st.activityOff ?? [];
+    if (common) {
+      if (off.includes(name)) set('activityOff', off.filter((a) => a !== name));
+      else {
+        set('activityOff', [...off, name]);
+        set('activityChecks', on.filter((a) => a !== name));
+      }
+    } else if (on.includes(name)) {
+      set('activityChecks', on.filter((a) => a !== name));
+    } else {
+      set('activityChecks', [...on, name]);
+      set('activityOff', off.filter((a) => a !== name));
+    }
   });
 }
 
 /** 초안에 넘길 이 학생의 체크된 활동(지금 목록에 있는 것만, 목록 순서) */
 export function checkedActivities(w: Work, row: number): string[] {
-  const mine = w.students[String(row)]?.activityChecks ?? [];
-  return (w.activities ?? []).filter((a) => mine.includes(a));
+  return studentActivities(w, w.students[String(row)]);
 }
 
 /* ───── 교정 단계 연결 및 호출 상한 ───── */
@@ -268,7 +400,7 @@ function formatCodeBlocks(
  * 학생 한 명 초안(재시도) → 1차 코드 검사 → 2·3단계 검수 → 조건부 교정(1회) → 2차 코드 검사.
  * 돌려주는 값: AI를 더 부를 수 없으면(키 없음·모두 막힘) false
  */
-export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<number, AiStudent>): Promise<boolean> {
+export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean> {
   const src = w.survey?.detected.students.find((s) => s.row === row);
   if (!src || isLoading(w, row) || noRoom(kind, w) || clubNameMissing(kind, w)) return true;
   if (shouldSkipDraft(fidelityOf(w, src))) {
@@ -276,47 +408,50 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
     listener(w, row);
     return true;
   }
-  const meRaw = (sent ?? aiStudents(w)).get(row);
-  if (!meRaw) return true;
   // 4-38: 학번·이름 가림(maskSurvey) 뒤에 확실한 오타만 교정해 가림과 충돌·개인정보 유출 없이 AI에 보냄
-  const typoRes = fixResponseTypos(meRaw.answers);
-  const me: AiStudent = typoRes.fixes.length ? { label: meRaw.label, answers: typoRes.answers } : meRaw;
+  const first = aiStudentFor(w, row);
+  if (!first) return true;
+  const typoRes = { fixes: first.fixes };
+  /** 보낼 때마다 그때의 가림 상태로 다시 만듦(쓰는 도중에 가림을 켜도 다음 요청부터 가려서 나감) */
+  const meNow = (): AiStudent => aiStudentFor(w, row)?.me ?? first.me;
   update(() => {
     const st = student(w, row);
     if (typoRes.fixes.length) st.typoFixes = typoRes.fixes;
     else delete st.typoFixes;
   });
-  setLoading(w, row, true);
+  setLoading(w, row, true, student(w, row).draft ? 'redo' : 'draft');
   listener(w, row);
   let ok = true;
   try {
-    const questions = aiQuestions(w);
-    const questionTexts = questions.map((q) => q.title);
+    // 코드 검사(문항 문구를 베꼈는지)는 원래 제목으로, AI에 보내는 문항은 보낼 때 가림
+    const questionTexts = usedQuestions(w).map((q) => q.title);
     const checkedActs = checkedActivities(w, row);
     // 입력칸의 지시를 이 학생 지시 목록 끝에 쌓음(같은 지시를 잇달아 다시 쌓지는 않음)
     update(() => commitInstruction(student(w, row)));
     const st0 = student(w, row);
     const samples = [...(w.expr?.chosen ?? [])];
-    const baseRequests = maskTexts(w, [...(w.expr?.requests ?? [])]).texts;
-    const baseInstructions = maskTexts(w, [...st0.instructions]).texts;
-    const reqArgs = {
+    const instructions0 = [...st0.instructions];
+    /** AI에 보낼 꼴. 부를 때마다 그때의 가림 상태로 다시 만듦 */
+    const reqArgs = () => ({
       kind,
-      title: w.survey?.title ?? '',
-      questions,
-      student: me,
+      title: aiTitle(w),
+      questions: aiQuestions(w),
+      student: meNow(),
       order: compOrder(w),
-      styleGuide: w.styleGuide,
+      // 말투 지침에도 선생님 요청에서 온 이름이 들어 있을 수 있어 같은 가림을 거침
+      styleGuide: maskTexts(w, [w.styleGuide]).texts[0] ?? '',
       targetBytes: targetBytes(kind, w),
       limitBytes: limitBytes(kind, w),
-      samples,
-      requests: baseRequests,
-      instructions: baseInstructions,
+      // 고른 표현에도 이 반 이름이 들어 있을 수 있어 같은 가림을 거침(코드 검사에는 원래 글)
+      samples: maskTexts(w, samples).texts,
+      requests: maskTexts(w, [...(w.expr?.requests ?? [])]).texts,
+      instructions: maskTexts(w, instructions0).texts,
       // 활동 이름도 요청 글과 같이 가림을 거침(이름에 학생 이름이 들어 있어도 나가지 않게)
       classActivities: maskTexts(w, checkedActs).texts,
-    };
+    });
 
     let callsUsed = 0;
-    let out = await ai().draft({ ...reqArgs, maxCalls: DRAFT_CALL_BUDGET });
+    let out = await ai().draft({ ...reqArgs(), maxCalls: DRAFT_CALL_BUDGET });
     callsUsed += callsOf(out);
 
     if (!out.enough) {
@@ -334,7 +469,8 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
         retry++
       ) {
         const fixNote = `다음 문장 품질 위반을 고쳐 다시 작성할 것: ${check1.blocks.join(' / ')}`;
-        const nextOut = await ai().draft({ ...reqArgs, instructions: [...baseInstructions, fixNote], maxCalls: DRAFT_CALL_BUDGET - callsUsed });
+        const args = reqArgs();
+        const nextOut = await ai().draft({ ...args, instructions: [...args.instructions, maskTexts(w, [fixNote]).texts[0] ?? fixNote], maxCalls: DRAFT_CALL_BUDGET - callsUsed });
         callsUsed += callsOf(nextOut);
         if (nextOut.enough && nextOut.draft.trim()) {
           out = nextOut;
@@ -362,7 +498,8 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
 
       let reviewIssues: { stage: 2 | 3; quote: string; message: string; basis?: string }[] = [];
       if (callsUsed + REVIEW_CALL_BUDGET <= MAX_AI_CALLS_PER_STUDENT) {
-        callsUsed += await runReviewInner(kind, w, row, me);
+        setPhase(w, row, 'review');
+        callsUsed += await runReviewInner(kind, w, row, meNow());
         reviewIssues = (student(w, row).review ?? []).filter((r) => r.status !== 'dismissed' && r.status !== 'applied');
       }
 
@@ -384,6 +521,7 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
       };
 
       if (needsPolish && polishRunner) {
+        setPhase(w, row, 'polish');
         if (callsUsed + POLISH_CALL_BUDGET > MAX_AI_CALLS_PER_STUDENT) {
           meta = { ...meta, capped: true };
         } else {
@@ -396,18 +534,15 @@ export async function runDraft(kind: Tab, w: Work, row: number, sent?: Map<numbe
             const pOut = await polishRunner({
               kind,
               recordKind: recordKind(kind, w),
-              title: w.survey?.title ?? '',
-              questions,
-              student: me,
+              title: aiTitle(w),
+              questions: aiQuestions(w),
+              student: meNow(),
               draft: maskedDraft.texts[0] ?? beforePolish,
               limitBytes: limitBytes(kind, w),
               codeIssues: allCodeIssues,
               reviewIssues,
               samples: maskedSamples,
-              customBanned: [
-                { words: s.schoolNames, category: '학교명' },
-                { words: s.festivalNames, category: '학교 축제명' },
-              ],
+              customBanned: [{ words: s.avoidWords, category: AVOID_CATEGORY }],
             });
             callsUsed += callsOf(pOut) - POLISH_CALL_BUDGET;
             const candidate = unmaskText(pOut.polished, maskedDraft.table).trim();
@@ -498,7 +633,7 @@ async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): P
   const draft = student(w, row).draft;
   // 선생님이 고친 초안에 이름이 들어 있을 수 있으므로 응답과 같은 규칙으로 가려 보냄
   const sent = maskTexts(w, [draft]);
-  const issues = await ai().review({ kind, questions: aiQuestions(w), student: me, draft: sent.texts[0] ?? draft });
+  const issues = await ai().review({ kind, questions: aiQuestions(w), student: aiStudentFor(w, row)?.me ?? me, draft: sent.texts[0] ?? draft });
   update(() => {
     const st = student(w, row);
     // 지적한 문구 속 가린 말은 화면에서 원래 말로 + 현재 초안 기준 quoteFound·status(4-37·4-40)
@@ -513,7 +648,7 @@ async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): P
 export async function runReview(kind: Tab, w: Work, row: number): Promise<void> {
   const me = aiStudents(w).get(row);
   if (!me || isLoading(w, row) || !student(w, row).draft || clubNameMissing(kind, w)) return;
-  setLoading(w, row, true);
+  setLoading(w, row, true, 'review');
   listener(w, row);
   try {
     await runReviewInner(kind, w, row, me);
@@ -565,17 +700,17 @@ export async function runBatch(kind: Tab, w: Work): Promise<void> {
     }
   });
   const targets = batchTargets(w);
-  const b: Batch = { running: true, done: 0, total: targets.length };
+  const b: Batch = { running: true, done: 0, total: targets.length, since: Date.now() };
   batches.set(w, b);
   listener(w, null);
   if (targets.length) {
-    const sent = aiStudents(w);
+    // 학생 자료는 runDraft가 보내기 바로 앞에 그때의 가림 상태로 만듦(미리 한 번 만들어 두면 도중에 켠 가림이 안 먹음)
     let next = 0;
     let stop = false;
     const worker = async (): Promise<void> => {
       while (!stop && next < targets.length) {
         const row = targets[next++]!;
-        const ok = await runDraft(kind, w, row, sent);
+        const ok = await runDraft(kind, w, row);
         if (!ok) stop = true;
         b.done++;
         listener(w, null);

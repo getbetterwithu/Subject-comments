@@ -1,6 +1,6 @@
 /** 공통 레이아웃(위 막대·탭·단계)과 화면 이동. 사용법은 docs/UI.md */
 import type { ScreenId, Tab } from '../types';
-import { state, update, hasSurvey, onSaved, tab, saveBlock, work } from './store';
+import { state, update, hasSurvey, hasAnyWork, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
 import { lockNotes, lockReason, stepState, todoLine } from './steps.logic';
 import { mountManage } from './screens/manage';
 import { html, on, raw, ICON, type Safe } from './ui';
@@ -301,7 +301,9 @@ export function show(id: ScreenId): void {
   // 안내는 그 안내를 띄운 화면(같은 탭)에서만: 다른 단계로 옮기면 버림
   if (notice && (notice.screen !== id || notice.tab !== tab())) dropNotice();
   if (from !== id) {
-    update((_w, s) => void (s.screen = id));
+    // 작업이 하나도 없으면 화면만 옮기고 저장하지 않음(위 막대가 「저장됨」으로 바뀌지 않게)
+    if (hasAnyWork()) update((_w, s) => void (s.screen = id));
+    else setScreenQuiet(id);
     if (!fromHistory && host) history.pushState({ screen: id }, '');
   }
   refresh();
@@ -332,6 +334,7 @@ export function refreshNav(n: StepNext): void {
 export function setTab(t: Tab): void {
   if (state().tab === t) return;
   dropNotice();
-  update((_w, s) => void (s.tab = t));
+  if (hasAnyWork()) update((_w, s) => void (s.tab = t));
+  else state().tab = t;
   show(state().screen);
 }

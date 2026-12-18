@@ -208,10 +208,10 @@ describe('설정 화면', () => {
     $('[data-act="addWord"]')!.click();
     type('#wvalue', '한빛제, 한빛고');
     $('[data-act="addWord"]')!.click();
-    expect(settings().schoolNames).toEqual(['한빛고', '한빛고등학교', '한빛제']);
+    expect(settings().avoidWords).toEqual(['한빛고', '한빛고등학교', '한빛제']);
     expect($$('.word').map((x) => x.textContent)).toEqual(['한빛고', '한빛고등학교', '한빛제']);
     $('[data-word="한빛고등학교"]')!.click();
-    expect(settings().schoolNames).toEqual(['한빛고', '한빛제']);
+    expect(settings().avoidWords).toEqual(['한빛고', '한빛제']);
     const before = settings().maskDefault;
     expect($('.well')?.textContent).toContain(before ? '학생 A' : '홍길동');
     $('[data-act="maskDefault"]')!.click();
@@ -224,7 +224,8 @@ describe('설정 화면', () => {
     await flush();
     expect(state().works.subj.styleGuide).toBe('지울 것');
     $('[data-act="clearWork"]')!.click();
-    await flush();
+    // 브라우저 저장소에서 먼저 지운 뒤에 화면의 작업을 비우므로 저장소 일이 끝나기를 기다림
+    for (let i = 0; i < 200 && state().works.subj.styleGuide; i++) await flush();
     expect(state().works.subj.styleGuide).toBe('');
   });
 });

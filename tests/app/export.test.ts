@@ -123,10 +123,12 @@ describe('내보내기', () => {
       expect(host.querySelectorAll('dialog')).toHaveLength(1);
       expect(host.textContent).toContain('가림 꺼짐');
       expect(host.textContent).toContain('과목 세특 6명');
-      expect(host.textContent).toContain('드라이브 사본은 남습니다.');
-      host.querySelector<HTMLButtonElement>('[data-act=clearWork]')!.click();
-      expect(host.textContent).toContain('작업 삭제 확인');
-      expect(work().survey).not.toBeNull();
+      // 설정 정리 1안: 작업 시트에는 저장·불러오기·되돌리기만(지우기·설정 열기는 설정 화면으로)
+      expect(host.querySelector('[data-act=clearWork]')).toBeNull();
+      expect(host.querySelector('[data-act=clearKeys]')).toBeNull();
+      expect(host.querySelector('[data-act=settings]')).toBeNull();
+      expect(host.textContent).not.toContain('설정 열기');
+      expect(host.textContent).toContain('되돌리기');
       host.querySelector<HTMLButtonElement>('[data-act=restore]')!.click();
       expect(work().students['0']?.draft).toBe('앞선 초안');
       expect(host.querySelector('dialog')).toBeNull();

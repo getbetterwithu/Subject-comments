@@ -114,7 +114,7 @@ registerScreen({
           ${pasteMsg ? html`<p class="up-note tone-paste-note" role="status">${pasteMsg}${beforePaste ? html` <button type="button" class="btn sm" data-act="undoPaste">붙여넣기 되돌리기</button>` : ''}</p>` : ''}
           <div class="tone-tools"><button type="button" class="btn sm" data-act="add" ${busy ? 'disabled' : ''}>예전 ${kind} 추가</button><span class="grow"></span><button type="button" class="btn" data-act="skip" ${busy || nextLock ? 'disabled' : ''} title="${nextLock ?? ''}">건너뛰기</button><button type="button" class="btn primary" data-act="analyze" ${busy || !n ? 'disabled' : ''}>말투 분석</button></div>
           <p class="tone-paste-help">엑셀·구글 시트에서 여러 칸을 끌어 복사해 붙여 넣으면 칸마다 예전 세특 하나로 나뉘어 들어갑니다.</p>
-          ${busy ? aiLoad('AI가 말투를 분석하고 있어요', { inline: true }) : ''}
+          ${busy ? aiLoad('AI가 말투를 분석하고 있어요', { inline: true, key: BUSY }) : ''}
           ${errMsg ? html`<p class="err">${errMsg}</p>` : ''}
         </div>
         <div>${ready

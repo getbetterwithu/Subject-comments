@@ -86,18 +86,18 @@ describe('지금 작업을 덮어쓰기 전에', () => {
     importJson(good);
     expect(work().students['0']?.draft).toBe('초안임.');
   });
-  it('초안이 있으면 「다른 파일」은 한 번 더 눌러야 하고, 백업 단추가 함께 보인다', () => {
+  it('초안이 있으면 「다른 파일」은 한 번 더 눌러야 함(파일 저장은 작업 관리 시트에서)', () => {
     seed();
     update((w) => void (student(w, 0).draft = '초안임.'));
     show('upload');
-    expect($('[data-act="backup"]')?.textContent).toBe('파일로 저장');
+    expect($('[data-act="backup"]')).toBeNull();
     const b = $('[data-act="other"]')!;
     b.click();
     expect(b.textContent).toBe('초안 지우고 다른 파일');
     expect(work().students['0']?.draft).toBe('초안임.');
     expect(work().survey?.fileName).toBe('a.xlsx');
   });
-  it('초안이 없으면 「다른 파일」에 백업 단추가 없다', () => {
+  it('초안이 없어도 설문 화면에 백업 단추가 없다', () => {
     seed();
     show('upload');
     expect($('[data-act="backup"]')).toBeNull();

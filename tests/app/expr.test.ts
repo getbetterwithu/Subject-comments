@@ -13,6 +13,7 @@ import { mountShell, show, setTab } from '../../src/app/router';
 import { state, replaceState, emptyState, clearAll, work, update } from '../../src/app/store';
 import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
+import { isBusy } from '../../src/app/ui';
 import { takeFile } from '../../src/app/screens/upload';
 import type { VirtualStudent } from '../../src/types';
 import {
@@ -160,6 +161,8 @@ const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
 const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
 
 async function setup(t: 'subj' | 'club' = 'subj') {
+  // 앞 시험이 띄운 표현 월드컵 AI 일(뒤에서 도는 중)이 끝나기를 기다림: 남아 있으면 새 화면이 예시 학생을 부르지 않음
+  for (let i = 0; i < 400 && ['expr.students', 'expr.pair', 'expr.guide'].some(isBusy); i++) await new Promise((r) => setTimeout(r, 5));
   setMock(true);
   setMockDelay(0);
   await clearAll();

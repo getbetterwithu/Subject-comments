@@ -5,7 +5,7 @@ import { registerScreen, refresh } from '../router';
 import { html, on, raw, pressTwice, isBusy, setBusy, ICON, type Safe } from '../ui';
 import { settings, saveSettings } from '../settings';
 import { listKeys, addKey, removeKey, moveKey, clearKeys, setRemember, last4, needsReload, type KeyEntry } from '../keyStore';
-import { clearAll, state, work } from '../store';
+import { clearAll, setMaskAll, state, work } from '../store';
 import { testKey } from '../ai';
 import { buildGateway, guessKey, kindName, words } from './settings.logic';
 
@@ -58,6 +58,10 @@ function section(title: string, sum: string, inner: Safe): Safe {
 
 /** 클라이언트 ID 형식 오류 안내(다시 그려도 남게) */
 let driveIdErr = '';
+/** 작업 모두 지우기가 브라우저 저장소에서 실패했을 때 안내 */
+let clearErr = '';
+let clearing = false;
+export const CLEAR_FAILED = '이 브라우저 저장소에서 작업을 지우지 못했습니다. 「작업 모두 지우기」를 다시 눌러 주세요.';
 
 registerScreen({
   id: 'settings',
@@ -65,13 +69,14 @@ registerScreen({
     root.classList.add('body');
     const s = settings();
     const keys = listKeys();
-    const banned = [...s.schoolNames, ...s.festivalNames];
+    const banned = s.avoidWords;
     const count = (t: Tab): number => state().works[t].survey?.detected.students.length ?? 0;
     const sample = work().survey?.detected.students.find((x) => x.name && x.studentId);
     const shown = sample ? `${sample.name} ${sample.studentId}` : '홍길동 10101';
 
     // 키 입력칸은 value를 그리지 않음 → 다시 그리면 비워짐(키 값이 화면 글에 남지 않음)
-    const ai = html`<div id="keys">${keys.map((k, i) => keyRow(k, i))}</div>
+    // 키가 없으면 목록 칸을 그리지 않음(빈 칸 아래 구분선만 남지 않게)
+    const ai = html`${keys.length ? html`<div id="keys">${keys.map((k, i) => keyRow(k, i))}</div>` : ''}
       ${needsReload() ? html`<div class="line"><span class="err grow">새 접속 주소는 새로 고친 뒤부터 쓸 수 있습니다</span><button type="button" class="btn primary" data-act="reload">새로 고침</button></div>` : ''}
       <div class="line col"><label class="field-lab" for="kvalue">API 키 붙여 넣기 <b data-role="kind"></b></label>
         <div class="addrow"><input class="input" id="kvalue" type="password" autocomplete="off" spellcheck="false"><button type="button" class="btn primary" data-act="add">추가</button></div>
@@ -84,15 +89,16 @@ registerScreen({
         ${gwErr ? html`<p class="err" style="margin-top:8px">${gwErr}</p>` : ''}
       </details></div>`;
 
-    const priv = html`<div class="line">${toggle('maskDefault', s.maskDefault, '새 작업에서 학번과 이름 가리기')}</div>
+    const priv = html`<div class="line">${toggle('maskDefault', s.maskDefault, 'AI에 보낼 때 학번·이름 가리기')}</div>
       <div class="line"><dl class="well"><dt>작업 표에서</dt><dd>${shown}</dd><dt>AI가 받는 글</dt><dd>${s.maskDefault ? '학생 A' : shown}</dd></dl></div>`;
 
     const ban = html`${banned.length ? html`<div class="line"><div class="words">${banned.map((w) => html`<span class="word">${w}<button type="button" data-word="${w}" aria-label="${w} 지우기">${raw(ICON.x)}</button></span>`)}</div></div>` : ''}
-      <div class="line col"><label class="field-lab" for="wvalue">학교 이름, 축제·행사 이름</label>
-        <div class="addrow"><input class="input" id="wvalue" placeholder="예: 한빛고, 한빛제" autocomplete="off"><button type="button" class="btn primary" data-act="addWord">추가</button></div></div>`;
+      <div class="line col"><label class="field-lab" for="wvalue">초안에 쓰지 않을 말</label>
+        <div class="addrow"><input class="input" id="wvalue" placeholder="예: 까닭, 거듭 보며, 학교 이름" autocomplete="off"><button type="button" class="btn primary" data-act="addWord">추가</button></div></div>`;
 
     const wipe = html`<div class="line"><div class="grow">등록한 API 키 ${keys.length}개</div><div class="acts"><button type="button" class="btn danger" data-act="clearKeys" ${keys.length ? '' : raw('disabled')}>키 모두 지우기</button></div></div>
-      <div class="line"><div class="grow">${TAB_NAME.subj} ${count('subj')}명 · ${TAB_NAME.club} ${count('club')}명</div><div class="acts"><button type="button" class="btn danger" data-act="clearWork">작업 모두 지우기</button></div></div>`;
+      <div class="line"><div class="grow">${TAB_NAME.subj} ${count('subj')}명 · ${TAB_NAME.club} ${count('club')}명</div><div class="acts"><button type="button" class="btn danger" data-act="clearWork" ${clearing ? raw('disabled') : ''}>작업 모두 지우기</button></div></div>
+      ${clearErr ? html`<p class="err clear-err" role="alert">${clearErr}</p>` : ''}`;
 
     const here = `${location.origin}${location.pathname}`;
     const drive = html`<p class="drive-help">구글 클라우드 콘솔에서 만든 「웹 애플리케이션」 OAuth 클라이언트 ID를 넣으면 드라이브(스프레드시트)에 저장하고 불러올 수 있습니다. 비밀값이 아니며 이 브라우저에만 저장됩니다. 콘솔의 「승인된 리디렉션 URI」에 지금 주소(${here})를 등록해야 합니다.</p>
@@ -102,7 +108,7 @@ registerScreen({
       <h2 class="h2">설정</h2>
       ${section('AI 연결', `${keys.length}개 등록됨`, ai)}
       ${section('개인정보', s.maskDefault ? '학번·이름 가림' : '학번과 이름을 그대로 전송합니다', priv)}
-      ${section('초안에서 제외할 표현', `${banned.length}개`, ban)}
+      ${section('쓰지 않을 말', banned.length ? `${banned.length}개 · 작업이 바뀌어도 남습니다` : '작업이 바뀌어도 남습니다', ban)}
       ${section('구글 드라이브 연결', s.driveClientId ? '클라이언트 ID 입력됨' : driveConfig().clientId ? '배포 기본값 사용' : '연결 설정 없음', drive)}
       ${section('이 브라우저 정리', '드라이브 사본은 남습니다.', wipe)}
     </div>`.s;
@@ -188,13 +194,14 @@ registerScreen({
         });
     });
     on(root, 'click', '[data-act="remember"]', () => (setRemember(!settings().remember), refresh()));
-    on(root, 'click', '[data-act="maskDefault"]', () => (saveSettings({ maskDefault: !settings().maskDefault }), refresh()));
+    // 가림 스위치 하나가 모든 작업의 가림을 정함
+    on(root, 'click', '[data-act="maskDefault"]', () => (setMaskAll(!settings().maskDefault), refresh()));
     const addWords = (): void => {
       const now = settings();
-      const have = new Set([...now.schoolNames, ...now.festivalNames]);
+      const have = new Set(now.avoidWords);
       const more = words(val(root, 'wvalue')).filter((w) => !have.has(w));
       if (!more.length) return;
-      saveSettings({ schoolNames: [...now.schoolNames, ...new Set(more)] });
+      saveSettings({ avoidWords: [...now.avoidWords, ...new Set(more)] });
       refresh();
     };
     on(root, 'click', '[data-act="addWord"]', addWords);
@@ -204,7 +211,7 @@ registerScreen({
     on(root, 'click', '[data-word]', (b) => {
       const w = b.dataset.word;
       const now = settings();
-      saveSettings({ schoolNames: now.schoolNames.filter((x) => x !== w), festivalNames: now.festivalNames.filter((x) => x !== w) });
+      saveSettings({ avoidWords: now.avoidWords.filter((x) => x !== w) });
       refresh();
     });
     on(root, 'click', '[data-act="clearKeys"]', (b) => {
@@ -214,8 +221,20 @@ registerScreen({
       refresh();
     });
     on(root, 'click', '[data-act="clearWork"]', (b) => {
-      if (!pressTwice(b, '작업 삭제 확인')) return;
-      void clearAll(settings().maskDefault).then(() => refresh());
+      if (clearing || !pressTwice(b, '작업 삭제 확인')) return;
+      clearing = true;
+      clearErr = '';
+      void clearAll(settings().maskDefault).then(
+        () => {
+          clearing = false;
+          refresh();
+        },
+        () => {
+          clearing = false;
+          clearErr = CLEAR_FAILED;
+          refresh();
+        },
+      );
     });
     on(root, 'click', '[data-act="reload"]', () => location.reload());
     on(root, 'click', '[data-act="driveIdSave"]', () => {

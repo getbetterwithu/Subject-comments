@@ -3,7 +3,8 @@ import type { Work, Tab, StudentWork, ReviewIssue } from '../../types';
 import type { StudentResponse } from '../../survey/types';
 import type { CheckIssue } from '../../rules/check';
 import { findOverlaps, type Overlap } from '../../rules/overlap';
-import { ruleCheck, limitBytes, noRoom, runDraft, aiStudents, BATCH_PARALLEL } from '../workLogic';
+import { ruleCheck, limitBytes, noRoom, runDraft, BATCH_PARALLEL, studentActivities, toggleActivityCheck, fidelityOf } from '../workLogic';
+import { shouldSkipDraft } from '../../survey/fidelity';
 import { student, update } from '../store';
 
 /** 1단계 규칙 지적의 이름 */
@@ -46,8 +47,10 @@ export interface StudentInfo {
   over: boolean;
   /** 1단계 규칙 */
   issues: CheckIssue[];
-  /** 2·3단계(초안을 고친 뒤 낡았으면 빈 목록) */
+  /** 2·3단계(초안을 고친 뒤 낡았으면 빈 목록). 이미 반영·넘긴 지적도 들어 있음(화면에 흐리게 보임) */
   review: ReviewIssue[];
+  /** 2·3단계 가운데 아직 남은 지적(반영·넘김 제외). 확인할 곳 수와 지적 이름은 이것만 셈 */
+  openReview: ReviewIssue[];
   /** 다른 학생과 겹치는 구절 */
   overlaps: Overlap[];
   /** 지적 이름(겹치지 않게) */
@@ -57,6 +60,9 @@ export interface StudentInfo {
   thin: boolean;
   seen: boolean;
 }
+
+/** 아직 남은 검수 지적인가(상태가 없으면 남은 것으로 봄). 이미 반영됨·넘김은 확인할 곳이 아님 */
+export const isOpenReview = (r: ReviewIssue): boolean => !r.status || r.status === 'open';
 
 /** 학생 전체의 검토 정보(설문 순서) */
 export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
@@ -74,22 +80,26 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
     const issues = res?.issues ?? [];
     const stale = !!st && st.review !== null && st.reviewedDraft !== draft;
     const review = draft && st?.review && !stale ? st.review : [];
+    const openReview = review.filter(isOpenReview);
     const mine = draft ? overlaps.filter((o) => o.ids.includes(String(s.row))) : [];
     const kinds: string[] = [];
     const add = (k: string): void => void (kinds.includes(k) || kinds.push(k));
     issues.forEach((i) => add(ISSUE_NAME[i.kind]));
-    review.forEach((r) => add(STAGE_NAME[r.stage]));
+    openReview.forEach((r) => add(STAGE_NAME[r.stage]));
     if (mine.length) add(OVERLAP_NAME);
-    const status = !draft && !room ? '한도 없음' : (st?.status ?? '대기');
+    // 초안을 만들기 전이라도 응답이 모자라 만들지 않을 학생은 처음부터 「근거 부족」으로 보임
+    // (위쪽 「제외: 근거 부족 n명」·걸러 보기·타일·상세 칩이 같은 기준을 씀)
+    const saved = st?.status ?? '대기';
+    const status = !draft && !room ? '한도 없음' : !draft && saved === '대기' && shouldSkipDraft(fidelityOf(w, s)) ? '근거 부족' : saved;
     return {
       s, st, status, draft,
       bytes: res?.bytes ?? 0,
       limit,
       over: !!res && res.bytes > limit,
-      issues, review,
+      issues, review, openReview,
       overlaps: mine,
       kinds,
-      todo: issues.length + review.length + mine.length,
+      todo: issues.length + openReview.length + mine.length,
       thin: status === '근거 부족',
       seen: st?.seen === true,
     };
@@ -127,27 +137,16 @@ export function workActivities(w: Work): string[] {
   return out;
 }
 
-/** 학생이 참여한 활동 목록(수업 전체 활동 목록에 있는 것만 유지) */
-export function studentActivityChecks(st: StudentWork | undefined, activities: readonly string[]): string[] {
-  const raw = (st as StudentWithActivities | undefined)?.activityChecks;
-  if (!Array.isArray(raw) || !activities.length) return [];
-  const allow = new Set(activities);
-  return [...new Set(raw.filter((x): x is string => typeof x === 'string' && allow.has(x)))];
+/** 학생이 참여한 활동 목록(목록 순서). 「모든 학생 공통」 활동은 이 학생만 끈 것을 빼고 모두 */
+export function studentActivityChecks(w: Work, st: StudentWork | undefined): string[] {
+  return studentActivities(w, st);
 }
 
-/** 학생의 특정 수업 활동 참여 여부를 토글해 저장 */
+/** 학생의 특정 수업 활동 참여 여부를 토글해 저장(공통 활동은 이 학생만 빼거나 되돌림) */
 export function toggleStudentActivity(w: Work, row: number, activity: string): string[] {
-  const allowed = workActivities(w);
-  if (!allowed.includes(activity)) return [];
-  let next: string[] = [];
-  update(() => {
-    const st = student(w, row) as StudentWithActivities;
-    const cur = studentActivityChecks(st, allowed);
-    next = cur.includes(activity) ? cur.filter((x) => x !== activity) : [...cur, activity];
-    if (next.length) st.activityChecks = next;
-    else delete st.activityChecks;
-  });
-  return next;
+  if (!workActivities(w).includes(activity)) return [];
+  toggleActivityCheck(w, row, activity);
+  return studentActivities(w, w.students[String(row)]);
 }
 
 export type SortId = 'no' | 'todo';
@@ -186,6 +185,8 @@ export interface Bulk {
   running: boolean;
   done: number;
   total: number;
+  /** 시작 시각(ms) */
+  since?: number;
 }
 const bulks = new WeakMap<Work, Bulk>();
 export const bulkOf = (w: Work): Bulk => bulks.get(w) ?? { running: false, done: 0, total: 0 };
@@ -193,18 +194,17 @@ export const bulkOf = (w: Work): Bulk => bulks.get(w) ?? { running: false, done:
 /** 같은 지적이 난 학생들을 그 지적을 고치라는 지시와 함께 다시 만듦(동시에 3명씩) */
 export async function runBulk(kind: Tab, w: Work, rows: number[], name: string, tick: () => void): Promise<void> {
   if (bulkOf(w).running || !rows.length) return;
-  const b: Bulk = { running: true, done: 0, total: rows.length };
+  const b: Bulk = { running: true, done: 0, total: rows.length, since: Date.now() };
   bulks.set(w, b);
   tick();
   const inst = FIX_INSTRUCTION[name] ?? '';
-  const sent = aiStudents(w);
   let next = 0;
   let stop = false;
   const worker = async (): Promise<void> => {
     while (!stop && next < rows.length) {
       const row = rows[next++]!;
       if (inst) update(() => void (student(w, row).instruction = inst));
-      const p = runDraft(kind, w, row, sent);
+      const p = runDraft(kind, w, row);
       update(() => clearCommitted(student(w, row)));
       if (!(await p)) stop = true;
       b.done++;

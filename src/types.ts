@@ -131,6 +131,8 @@ export interface StudentWork {
   typoFixes?: TypoFix[];
   /** 이 학생이 참여한 수업 활동(Work.activities 가운데 체크한 것, 글자 그대로). 예전 작업 파일에는 없음 */
   activityChecks?: string[];
+  /** 「모든 학생 공통」 활동 가운데 이 학생만 뺀 것(결석 등). 예전 작업 파일에는 없음 */
+  activityOff?: string[];
 }
 
 /** 교정 단계 기록(원문·교정본·바뀐 곳·남은 위반) */
@@ -165,6 +167,8 @@ export interface Work {
   selected: number | null;
   /** 수업 전체 활동 목록(발표·보고서 등, 선생님이 한 번 입력). 예전 작업 파일에는 없음 */
   activities?: string[];
+  /** 「모든 학생 공통」으로 켠 활동(activities 가운데). 없으면 기본 목록 데이터의 공통 여부를 따름. 예전 작업 파일에는 없음 */
+  commonActivities?: string[];
 }
 
 export interface AppState {
@@ -190,12 +194,10 @@ export interface Settings {
   /** Gemini 키를 쓸 때의 모델(기본값 없음, 설정에서 직접 넣음) */
   geminiWrite: string;
   geminiLight: string;
-  /** AI 전송 시 학번·이름 제외 기본값 */
+  /** AI에 보낼 때 학번·이름 가리기. 모든 작업의 가림을 이 스위치 하나가 정함(Work.mask는 이 값을 따름) */
   maskDefault: boolean;
   /** 구글 드라이브 연결용 OAuth 클라이언트 ID(비밀값 아님, 이 브라우저에만). 비면 배포 기본값 */
   driveClientId?: string;
-  /** 금지어용 학교명 */
-  schoolNames: string[];
-  /** 금지어용 학교 축제명 */
-  festivalNames: string[];
+  /** 쓰지 않을 말(학교·행사 이름, 피하고 싶은 표현). 작업이 바뀌어도 남음. 예전 학교명·축제명 목록을 옮겨 받음 */
+  avoidWords: string[];
 }

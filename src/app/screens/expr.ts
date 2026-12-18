@@ -2,14 +2,14 @@
 import { registerScreen, refresh, show, nextStep, advance, stepLabel, setStepNext } from '../router';
 import { stepState } from '../steps.logic';
 import { work, update, tab } from '../store';
-import { html, on, raw, aiLoad, isBusy, setBusy, sizeText, type Safe } from '../ui';
+import { html, on, raw, aiLoad, isBusy, setBusy, sizeText, ICON, type Safe } from '../ui';
 import { ai, isMock, warningsOf } from '../ai';
-import { toneSamplesForAi } from '../workLogic';
+import { maskTexts, maskQuestions, toneSamplesForAi } from '../workLogic';
 import type { Tab, VirtualStudent } from '../../types';
 import { aiInputs } from './cup.logic';
 import {
-  type ExprPlay, acceptPair, allPicks, asPlay, carriedPicks, choose, compOrder, current, globalRequests, newPlay, ownPicks,
-  refine, studentComps, undo,
+  type ExprPlay, acceptPair, allPicks, asPlay, carriedPicks, choose, compOrder, current, globalRequests, keepPairAfterFail, newPlay,
+  ownPicks, refine, removeRequest, studentComps, undo,
 } from './expr.logic';
 
 const BUSY_STUDENTS = 'expr.students';
@@ -35,8 +35,18 @@ let errMsg = '';
 let loadMsg = '';
 /** 실패한 다듬기를 다시 시도할 때 쓰는 값(요청은 진행 상태에 저장돼 있음) */
 let lastRefine: { base: string } | null = null;
+/** 다듬기가 실패하면 보이는 한 줄(표현 쌍은 다듬기 전 것으로 남음) */
+export const REFINE_FAILED = '요청대로 다듬지 못했습니다. 요청을 줄이거나 바꿔 다시 다듬어 주세요.';
+let refineFailed = false;
 
 const busy = () => isBusy(BUSY_STUDENTS) || isBusy(BUSY_PAIR) || isBusy(BUSY_GUIDE);
+
+/** 다듬기 실패 한 줄을 걷음(다음 동작을 하면 사라짐) */
+function clearRefineFail(): void {
+  if (!refineFailed) return;
+  refineFailed = false;
+  errMsg = '';
+}
 
 function resetLocal(): void {
   sel = null;
@@ -70,7 +80,7 @@ async function loadStudents(): Promise<void> {
   loadMsg = 'AI가 예시 학생을 만들고 있어요';
   refresh();
   try {
-    const vs = await ai().virtualStudents({ questions, students, order });
+    const vs = await ai().virtualStudents({ questions: maskQuestions(w, questions), students, order });
     update((_w, s) => {
       s.works[t].expr = { students: vs, play: newPlay(order, vs), chosen: [], requests: [] };
     });
@@ -91,7 +101,7 @@ async function loadStudents(): Promise<void> {
 /** 표현을 받는 동안 생긴 경고(되읽기 실패·호출 한도 등). 표현은 그대로 보이고 이 한 줄만 덧붙임 */
 let pairWarn = '';
 
-async function loadPair(base?: string): Promise<void> {
+async function loadPair(base?: string, before?: ExprPlay): Promise<void> {
   if (busy()) return;
   const t = tab();
   const w = work();
@@ -104,6 +114,7 @@ async function loadPair(base?: string): Promise<void> {
   const { questions } = aiInputs(w);
   setBusy(BUSY_PAIR, true);
   errMsg = '';
+  refineFailed = false;
   pairWarn = '';
   loadMsg = base ? 'AI가 다듬고 있어요' : 'AI가 문장을 쓰고 있어요';
   refresh();
@@ -113,16 +124,21 @@ async function loadPair(base?: string): Promise<void> {
     const attempts = isMock() ? 3 : 1;
     for (let i = 0; i < attempts && !got; i++) {
       const pair = await ai().sentencePair({
-        questions,
+        questions: maskQuestions(w, questions),
         student: cur.student,
         comp: cur.comp,
         chosen: ownPicks(play),
         carried: carriedPicks(play),
         rejected: play.rejected,
         base,
-        requests: [...play.sentReqs],
-        globalRequests: globalRequests(play),
-        trail: play.trail.map((s) => ({ ...s, notChosen: [...s.notChosen] })),
+        // 가림을 켜면 선생님 요청 글(이 문장 요청·앞 요청·고른 이력의 요청)도 이 반 이름을 가려 보냄
+        requests: maskTexts(w, [...play.sentReqs]).texts,
+        globalRequests: maskTexts(w, globalRequests(play)).texts,
+        trail: play.trail.map((s) => ({
+          ...s,
+          notChosen: [...s.notChosen],
+          ...(s.request ? { request: maskTexts(w, [s.request]).texts[0] ?? '' } : {}),
+        })),
         toneSamples: toneSamplesForAi(w),
       });
       got = acceptPair(play, pair);
@@ -132,7 +148,15 @@ async function loadPair(base?: string): Promise<void> {
     savePlay(t, got);
     lastRefine = null;
   } catch (e) {
-    errMsg = (e as Error).message;
+    if (base && before?.pair) {
+      // 다듬기 실패: 다듬기 전 두 표현을 되살려 그대로 고를 수 있게 하고, 알림은 한 줄만
+      savePlay(t, keepPairAfterFail(before, readPlay(vs, order) ?? play));
+      lastRefine = null;
+      refineFailed = true;
+      errMsg = REFINE_FAILED;
+    } else {
+      errMsg = (e as Error).message;
+    }
   } finally {
     setBusy(BUSY_PAIR, false);
     refresh();
@@ -154,7 +178,7 @@ async function decideGuide(): Promise<void> {
     const guide = await ai().styleGuide({
       chosen: e.chosen,
       toneSamples: toneSamplesForAi(w),
-      requests: e.requests,
+      requests: maskTexts(w, [...e.requests]).texts,
     });
     update((_w, s) => {
       s.works[t].styleGuide = guide;
@@ -225,7 +249,7 @@ registerScreen({
     if (!play) {
       if (!busy() && !errMsg) queueMicrotask(() => void loadStudents());
       root.innerHTML = html`${head}
-        ${isBusy(BUSY_STUDENTS) ? aiLoad(loadMsg) : ''}
+        ${isBusy(BUSY_STUDENTS) ? aiLoad(loadMsg, { key: BUSY_STUDENTS }) : ''}
         ${errMsg ? html`<p class="err">${errMsg}</p><div class="btns"><button type="button" class="btn primary" data-act="retry-students">다시 시도</button></div>` : ''}`.s;
       setStepNext({ why: '예시 학생을 받은 뒤 표현을 골라 주세요' });
       on(root, 'click', '[data-act="retry-students"]', () => {
@@ -255,9 +279,11 @@ registerScreen({
       const c = [...r];
       return `${c.slice(0, 12).join('')}${c.length > 12 ? '…' : ''}`;
     };
+    const delBtn = (which: 'g' | 's', n: number, r: string): Safe =>
+      html`<button type="button" class="req-del" data-req-del="${which}:${n}" aria-label="「${short(r)}」 요청 지우기" ${busy() ? raw('disabled') : ''}>${raw(ICON.x)}</button>`;
     const reqChips = [
-      ...globalRequests(play).map((r) => html`<span class="chip keep" title="${r}">앞 요청: ${short(r)}</span>`),
-      ...play.sentReqs.map((r) => html`<span class="chip acc" title="${r}">요청: ${short(r)}</span>`),
+      ...globalRequests(play).map((r, n) => html`<span class="chip keep req-chip" title="${r}">앞 요청: ${short(r)}${delBtn('g', n, r)}</span>`),
+      ...play.sentReqs.map((r, n) => html`<span class="chip acc req-chip" title="${r}">요청: ${short(r)}${delBtn('s', n, r)}</span>`),
     ];
     const canUndo = !busy() && (fineOpen || play.hist.length > 0);
     const vbar = html`<div class="round" id="vbar">
@@ -272,7 +298,9 @@ registerScreen({
       ${play.done ? '' : html`<button type="button" class="btn sm" data-act="undo" ${canUndo ? '' : raw('disabled')}>이전 문장</button>`}
     </div>`;
 
-    const err = errMsg
+    const err = errMsg && refineFailed && play.pair
+      ? html`<p class="err one-line" role="alert" style="margin-top:12px">${errMsg}</p>`
+      : errMsg
       ? html`<p class="err" style="margin-top:12px">${errMsg}</p><div class="btns"><button type="button" class="btn" data-act="retry">다시 시도</button></div>`
       : pairWarn
         ? html`<p class="pair-warn" role="status">${pairWarn}</p>`
@@ -289,13 +317,13 @@ registerScreen({
         ${err}
         <div class="btns">${
           isBusy(BUSY_GUIDE)
-            ? aiLoad(loadMsg, { inline: true })
+            ? aiLoad(loadMsg, { inline: true, key: BUSY_GUIDE })
             : html`<button type="button" class="btn primary" data-act="decide">이 말투로 확정</button>`
         }</div>
       </div>`;
     } else {
       let cards: Safe | '' = '';
-      if (isBusy(BUSY_PAIR)) cards = html`<div class="vers loading">${aiLoad(loadMsg)}</div>`;
+      if (isBusy(BUSY_PAIR)) cards = html`<div class="vers loading">${aiLoad(loadMsg, { key: BUSY_PAIR })}</div>`;
       else if (play.pair) {
         cards = html`<div class="vers">${play.pair.map((t, k) => {
           const isOn = sel === k;
@@ -360,6 +388,7 @@ registerScreen({
     on(root, 'click', '[data-act="choose"]', () => {
       if (busy() || sel === null) return;
       const next = choose(play, vs, order, sel);
+      clearRefineFail();
       resetLocal();
       savePlay(tab(), next);
       refresh();
@@ -384,7 +413,15 @@ registerScreen({
       const r = refine(play, sel, fineDraft);
       resetLocal();
       savePlay(tab(), r.play);
-      void loadPair(r.base);
+      void loadPair(r.base, play);
+    });
+    on(root, 'click', '[data-req-del]', (el) => {
+      if (busy()) return;
+      const [which, n] = (el.dataset.reqDel ?? '').split(':');
+      const next = removeRequest(play, which === 'g' ? 'global' : 'sent', Number(n));
+      if (next === play) return;
+      savePlay(tab(), next);
+      refresh();
     });
     on(root, 'click', '[data-act="undo"]', () => {
       if (busy()) return;
@@ -394,6 +431,7 @@ registerScreen({
         refresh();
         return;
       }
+      clearRefineFail();
       resetLocal();
       savePlay(tab(), undo(play));
       refresh();

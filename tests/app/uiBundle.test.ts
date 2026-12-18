@@ -123,11 +123,12 @@ describe('4-29 수업 활동 기본 프리셋', () => {
     await takeFile(xlsxFile('새.xlsx'), 'subj');
     expect(state().works.subj.activities).toEqual(['모둠 실험']);
   });
-  it('프리셋이 있어도 체크하지 않은 학생에게는 활동 이름이 초안 요청에 가지 않음', async () => {
+  it('프리셋 가운데 공통이 아닌 활동은 체크한 학생에게만, 공통 활동은 끈 학생을 빼고 모두에게 감', async () => {
     await takeFile(xlsxFile('새.xlsx'), 'subj');
     setMock(false);
     const w = state().works.subj;
     const [r0, r1] = w.survey!.detected.students.map((x) => x.row);
+    toggleActivityCheck(w, r0!, '인터뷰');
     toggleActivityCheck(w, r0!, '발표');
     const seen: DraftInput[] = [];
     setRealAi({
@@ -142,8 +143,8 @@ describe('4-29 수업 활동 기본 프리셋', () => {
     await runDraft('subj', w, r1!);
     await runDraft('subj', w, r0!);
     expect(seen).toHaveLength(2);
-    expect(seen[0]!.classActivities).toEqual([]);
-    expect(seen[1]!.classActivities).toEqual(['발표']);
+    expect(seen[0]!.classActivities).toEqual(['발표', '보고서 제출']);
+    expect(seen[1]!.classActivities).toEqual(['보고서 제출', '인터뷰']);
   });
 });
 

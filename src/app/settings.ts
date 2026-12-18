@@ -12,8 +12,7 @@ export const DEFAULT_SETTINGS: Settings = {
   geminiWrite: '',
   geminiLight: '',
   maskDefault: true,
-  schoolNames: [],
-  festivalNames: [],
+  avoidWords: [],
 };
 
 let cache: Settings | null = null;
@@ -34,8 +33,10 @@ export function settings(): Settings {
     geminiWrite: typeof saved.geminiWrite === 'string' ? saved.geminiWrite.trim() : '',
     geminiLight: typeof saved.geminiLight === 'string' ? saved.geminiLight.trim() : '',
     maskDefault: saved.maskDefault !== false,
-    schoolNames: list(saved.schoolNames),
-    festivalNames: list(saved.festivalNames),
+    // 예전 설정의 학교명·축제명 두 목록은 「쓰지 않을 말」 한 목록으로 옮김
+    avoidWords: [...new Set(Array.isArray(saved.avoidWords)
+      ? list(saved.avoidWords).map((x) => x.trim())
+      : [...list((saved as { schoolNames?: unknown }).schoolNames), ...list((saved as { festivalNames?: unknown }).festivalNames)].map((x) => x.trim()))],
     driveClientId: typeof saved.driveClientId === 'string' ? saved.driveClientId.trim() : '',
   };
   return cache;
