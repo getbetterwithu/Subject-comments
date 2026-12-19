@@ -32,7 +32,7 @@ const ROLE_GUIDE = `- id: 학번(학년·반·번호를 붙인 숫자, 예: 1020
 - meta: 설문 도구가 붙인 칸(응답 시각, 이메일, 점수, 참여자, 제출 번호 등)
 - question: 학생이 생각을 글로 쓴 서술형 문항
 - choice: 정해진 보기 중에서 고르는 객관식 문항(값 종류가 적고 같은 값이 되풀이됨)
-- exclude: 세특 근거로 쓰지 않는 칸(개인정보 동의, 비어 있는 칸, 선생님 메모 등)`;
+- exclude: 기록 근거로 쓰지 않는 칸(개인정보 동의, 비어 있는 칸, 선생님 메모 등)`;
 
 export const columnRolesTask: TaskDef<ColumnRolesInput, ColumnRolesOutput> = {
   name: 'columnRoles',

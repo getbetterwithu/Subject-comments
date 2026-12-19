@@ -1,4 +1,5 @@
 import type { ScreenId, Tab, Work } from '../../types';
+import { copyOf } from '../copy';
 import { driveBlockReason } from '../../drive';
 import { continueFromDrive, saveToDrive } from '../driveFlow';
 import { STEPS, show } from '../router';
@@ -84,7 +85,7 @@ export function bindArchive(root: HTMLElement, close = () => {}): void {
     const data = work().survey && ['start', 'settings'].includes(snapshot.screen) && lastSteps.has(work())
       ? JSON.stringify({ ...snapshot, screen: resumeStep(tab()), exportedAt: new Date().toISOString() }, null, 2)
       : exportJson();
-    download('세특_작업.json', new Blob([data], { type: 'application/json' }));
+    download(copyOf(tab()).saveFileName, new Blob([data], { type: 'application/json' }));
   });
   on(root, 'click', '[data-act="load"]', async (b) => {
     if (hasDrafts() && !pressTwice(b, '지금 작업 바꾸기')) return;

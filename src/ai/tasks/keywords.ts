@@ -4,7 +4,7 @@ import { wordSimilarity } from '../../rules/overlap';
 import { checkQuality } from '../../rules/qualityRules';
 import {
   CORE_COMPETENCIES, type Question, type StudentResponses, type TaskDef, type WritingMode,
-  int, modeFocus, modeName, normalize, obj, renderQuestions, renderStudents, str,
+  int, modeFocus, modeName, modeTerms, normalize, obj, renderQuestions, renderStudents, str,
 } from './common';
 
 export interface KeywordsInput {
@@ -51,7 +51,9 @@ export const keywordsSchema = obj({
 export const keywordsTask: TaskDef<KeywordsInput, KeywordsOutput> = {
   name: 'keywords',
   retryOnCheck: 0,
-  build: (input) => ({
+  build: (input) => {
+    const mt = modeTerms(input.mode);
+    return {
     effort: 'low',
     maxTokens: 16000,
     schema: keywordsSchema,
@@ -60,8 +62,8 @@ export const keywordsTask: TaskDef<KeywordsInput, KeywordsOutput> = {
 ${modeName(input.mode, input.subjectName)}를 쓰기 위해, 아래 설문의 모든 학생 응답을 빠짐없이 읽고 실제 근거가 있는 서로 다른 역량만 고른다. 후보 수를 채우려고 만들지 않는다.
 
 - id: 첫 응답은 1부터 후보 수까지 빠짐없이 차례로 쓴다. 보충할 때는 지정된 빈 번호만 쓴다.
-- name: 세특 문장에 쓸 수 있는 짧은 역량 이름(예: 「자료 해석력」, 「협업 조율」).
-- description: 이 역량이 이 수업(활동)에서 어떤 행동으로 드러났는지 한 문장.
+- name: ${mt.record} 문장에 쓸 수 있는 짧은 역량 이름(예: ${mt.exampleComp}).
+- description: 이 역량이 이 ${mt.unit}에서 어떤 행동으로 드러났는지 한 문장.
 - action: 소재를 뺀 대표 행동. 예: 여러 자료의 변화 비교.
 - criterion: 그 행동을 구분하는 판단 기준. 예: 수치의 증감과 관계를 근거로 해석.
 - coreCompetency: 2022 개정 교육과정 6가지 핵심역량 중 가장 가까운 하나.
@@ -70,7 +72,8 @@ ${modeName(input.mode, input.subjectName)}를 쓰기 위해, 아래 설문의 �
 - 대표 행동과 판단 기준이 같으면 소재가 달라도 같은 역량이다. 소재는 examples에만 남긴다. 6대 핵심역량 분류가 같다는 이유만으로 서로 다른 행동을 합치지 않는다.
 - 응답에 근거가 없는 역량은 만들지 않는다.${modeFocus(input.mode, 'keywords', input.questions)}`,
     user: `## 문항\n${renderQuestions(input.questions)}\n\n## 응답(${input.students.length}명)\n${renderStudents(input.students)}`,
-  }),
+    };
+  },
   check: (out, input) => {
     const problems: string[] = [];
     const accepted: KeywordCandidate[] = [];

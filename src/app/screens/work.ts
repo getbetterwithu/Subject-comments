@@ -1,5 +1,6 @@
 /** 작업 표 화면 (확정 안 1: 왼쪽 학생 목록 + 오른쪽 학생 상세, 조건부 버튼 자리 고정, 활동 체크 칩). */
 import type { Work, Tab } from '../../types';
+import { copyOf } from '../copy';
 import { SHOW_BATCH_DRAFT } from '../features';
 import { registerScreen, show } from '../router';
 import { bindArchive, driveSave, message } from './archive';
@@ -215,7 +216,7 @@ function activityStripHtml(w: Work, st: StudentInfo['st']): Safe | '' {
   if (!activities.length) return '';
   const checked = new Set(studentActivityChecks(w, st));
   const common = new Set(commonActivities(w));
-  return html`<div class="act-strip" role="group" aria-label="참여한 수업 활동">
+  return html`<div class="act-strip" role="group" aria-label="${copyOf(shownTab).activityGroupLabel}">
     <span class="act-lab">참여한 활동</span>
     ${activities.map((act) => {
       const on_ = checked.has(act);
@@ -429,7 +430,7 @@ registerScreen({
     el.innerHTML = html`<div class="work">
       <div class="rv">
         <div class="title-row">
-          <div><h2 class="h1">${w.survey?.title || (shownTab === 'club' ? '동아리 특기사항' : '과목 세특')}</h2><p class="sub" id="meta"></p></div>
+          <div><h2 class="h1">${w.survey?.title || copyOf(shownTab).tabName}</h2><p class="sub" id="meta"></p></div>
           <div class="prog" id="prog"></div>
           <div class="title-btns work-save">${driveSave()}${message()}</div>
           <div class="title-btns batch-col${SHOW_BATCH_DRAFT ? '' : ' hide'}" ${SHOW_BATCH_DRAFT ? '' : raw('hidden')}>

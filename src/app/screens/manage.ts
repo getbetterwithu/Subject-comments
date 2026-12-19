@@ -1,3 +1,4 @@
+import { copyOf } from '../copy';
 import { isDirty, onSaved, saveBlock, state, tab, work } from '../store';
 import { html } from '../ui';
 import { icon, rememberStep } from './archive';
@@ -5,7 +6,7 @@ import { icon, rememberStep } from './archive';
 /** 지금 작업 이름(설문 제목 → 파일 이름 → 기록 종류) */
 export function workTitle(): string {
   const survey = work().survey;
-  return survey?.title.trim() || survey?.fileName || (tab() === 'club' ? '동아리 특기사항' : '과목 세특');
+  return survey?.title.trim() || survey?.fileName || copyOf(tab()).tabName;
 }
 
 function savedLabel(): string {

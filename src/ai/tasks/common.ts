@@ -88,6 +88,45 @@ export const requestFailMessage = (problems: string[]): string =>
 export const modeName = (mode: WritingMode, subjectName: string): string =>
   mode === 'club' ? `동아리활동 특기사항(동아리: ${subjectName})` : `과목별 세부능력 및 특기사항(과목: ${subjectName})`;
 
+export interface ModeTerms {
+  record: string;
+  scene: string;
+  activity: string;
+  outside: string;
+  checkedActivity: string;
+  unit: string;
+  exampleComp: string;
+  exampleQuestion: string;
+  exampleAnswer: string;
+}
+
+export const MODE_TERMS: Record<WritingMode, ModeTerms> = {
+  subject: {
+    record: '세특',
+    scene: '수업 장면',
+    activity: '교실 활동',
+    outside: '교실 밖',
+    checkedActivity: '체크된 수업 활동',
+    unit: '수업(활동)',
+    exampleComp: '「자료 해석력」, 「협업 조율」',
+    exampleQuestion: '기억에 남는 단원',
+    exampleAnswer: '단원·개념명',
+  },
+  club: {
+    record: '동아리 특기사항',
+    scene: '동아리 활동 장면',
+    activity: '동아리 활동',
+    outside: '동아리 밖',
+    checkedActivity: '체크된 동아리 활동',
+    unit: '동아리 활동',
+    exampleComp: '「역할 수행」, 「협업 조율」',
+    exampleQuestion: '기억에 남는 활동',
+    exampleAnswer: '활동·역할명',
+  },
+};
+
+export const modeTerms = (mode: WritingMode): ModeTerms => MODE_TERMS[mode];
+
 /** 동아리 모드 역량 후보(이 순서로 먼저 살핌). */
 export const CLUB_COMPETENCIES = ['역할 수행', '책임감', '협력', '리더십', '문제 해결', '성장', '진로 탐색'] as const;
 

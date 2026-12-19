@@ -18,6 +18,7 @@ import {
   type SheetsClient,
   type SpreadsheetRef,
 } from '../drive';
+import { copyOf } from './copy';
 import { listKeys } from './keyStore';
 import { state, importJson, FormatError } from './store';
 import { settings } from './settings';
@@ -69,8 +70,14 @@ function plain(e: unknown, fallback: string): Error {
 
 function sheetTitle(): string {
   const s = state();
-  const names = (['subj', 'club'] as const).map((t) => s.works[t].survey?.title.trim()).filter(Boolean);
-  return `${names.join('·') || '세특'} 세특 작업`;
+  const subjName = s.works.subj.survey?.title.trim();
+  const clubName = s.works.club.survey?.title.trim();
+  if (!s.works.subj.survey && (s.works.club.survey || s.tab === 'club')) {
+    const c = copyOf('club');
+    return `${clubName || c.defaultTitle} ${c.driveTitleSuffix}`;
+  }
+  const names = [subjName, clubName].filter(Boolean);
+  return `${names.join('·') || copyOf('subj').recordShort} ${copyOf('subj').driveTitleSuffix}`;
 }
 
 /**

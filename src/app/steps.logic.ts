@@ -2,7 +2,8 @@
  * 단계 막대의 순수 계산: 단계마다 실제로 끝냈는지, 열 수 있는지(못 열면 까닭), 화면별 「지금 할 일」.
  * 화면 그리기는 router.ts가 함.
  */
-import type { ScreenId, Work } from '../types';
+import type { ScreenId, Tab, Work } from '../types';
+import { copyOf } from './copy';
 import { SHOW_BATCH_DRAFT } from './features';
 import { validOrder } from './screens/cup.logic';
 
@@ -59,18 +60,19 @@ export function lockReason(w: Work, id: ScreenId): string | null {
 }
 
 /** 화면별 「지금 할 일」 한 줄(시안 문구 기준) */
-export function todoLine(w: Work, id: ScreenId): string {
+export function todoLine(w: Work, id: ScreenId, kind: Tab = 'subj'): string {
+  const c = copyOf(kind);
   switch (id) {
     case 'upload':
-      return w.survey ? '사용할 문항을 선택하고 수업 활동을 입력해 주세요' : '설문 파일을 올려 주세요';
+      return w.survey ? c.todoUploadLoaded : '설문 파일을 올려 주세요';
     case 'cup':
       return playDone(w.cup?.play) && !cupDone(w)
         ? '완성된 역량 순서를 확인한 뒤 「이 순서로 확정」을 누르세요'
         : cupDone(w)
           ? '확정한 역량 순서를 확인하세요'
-          : '두 역량 가운데 세특에 먼저 담고 싶은 쪽을 누르세요';
+          : c.todoCupPick;
     case 'tone':
-      return '예전 세특을 붙여 넣으면 같은 말투로 초안을 씁니다';
+      return c.todoTone;
     case 'expr':
       return playDone(w.expr?.play)
         ? '선택한 문장을 확인한 뒤 「이 말투로 확정」을 누르세요'
@@ -78,7 +80,7 @@ export function todoLine(w: Work, id: ScreenId): string {
     case 'work':
       return SHOW_BATCH_DRAFT ? '전체 초안 만들기' : '학생별 초안 확인';
     case 'export':
-      return '세특 초안을 엑셀로 내려받으세요';
+      return c.todoExport;
     default:
       return '';
   }

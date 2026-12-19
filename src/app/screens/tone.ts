@@ -1,4 +1,6 @@
 /** 말투 화면 (Opus B 담당). 규칙은 docs/UI.md */
+import type { Tab } from '../../types';
+import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, stepLock, setStepNext, type StepNext } from '../router';
 import { work, update, tab } from '../store';
 import { html, on, aiLoad, isBusy, setBusy, sizeText, raw, ICON } from '../ui';
@@ -79,47 +81,49 @@ async function analyze(): Promise<void> {
 }
 
 /** 말투 지침 글 → 「이름: 내용」 줄은 표로, 나머지는 그대로 */
-function guideCard(guide: string, n: number) {
+function guideCard(guide: string, n: number, t: Tab) {
+  const c = copyOf(t);
   const lines = guide.split('\n').map((l) => l.trim()).filter(Boolean);
   const kv = lines.map((l) => {
     const i = l.indexOf(':');
     return i > 0 && i < 16 ? html`<dt>${l.slice(0, i).trim()}</dt><dd>${l.slice(i + 1).trim()}</dd>` : html`<dt></dt><dd>${l}</dd>`;
   });
-  return html`<div class="tone-result"><div class="h3">분석한 말투 <span class="chip">예전 세특 ${n}편 분석</span></div><dl class="kv">${kv}</dl><p class="up-hint">말투가 다르면 예전 세특을 고친 뒤 다시 분석해 주세요.</p></div>`;
+  return html`<div class="tone-result"><div class="h3">분석한 말투 <span class="chip">${c.toneAnalyzedChip(n)}</span></div><dl class="kv">${kv}</dl><p class="up-hint">${c.toneRetryHint}</p></div>`;
 }
 
 registerScreen({
   id: 'tone',
   render(root) {
     root.classList.add('body');
+    const t = tab();
+    const c = copyOf(t);
     const w = work();
     const list = boxes(w.tone.samples);
     const busy = isBusy(BUSY);
     const n = filled(list).length;
     const showGuide = w.tone.used && !!w.styleGuide.trim() && n > 0;
-    const kind = tab() === 'club' ? '특기사항' : '세특';
 
     const ready = showGuide;
     const nextLock = stepLock(nextStep('tone') ?? 'expr');
     root.innerHTML = html`<h2 class="h2">말투</h2>
       <div class="tone1">
         <div>
-          <div class="label">예전 ${kind} <span class="opt-tag">선택</span></div>
+          <div class="label">${c.pastRecord} <span class="opt-tag">선택</span></div>
           <div>${list.map(
-            (t, i) => html`<div class="tone"><textarea class="big" data-i="${i}" aria-label="예전 ${kind} ${i + 1}" placeholder="예전에 쓴 ${kind}을 붙여 넣어 주세요" ${busy ? 'disabled' : ''}>${t}</textarea>
-              <div class="tone-h"><span data-size="${i}">${sizeText(t)}</span>${
-                i > 0 ? html`<button type="button" class="btn sm" data-join="${i}" aria-label="예전 ${kind} ${i + 1}을 위 칸과 합치기" ${busy ? 'disabled' : ''}>위 칸과 합치기</button>` : ''
-              }<button type="button" class="btn sm danger" data-x="${i}" aria-label="예전 ${kind} ${i + 1} 삭제" ${busy ? 'disabled' : ''}>삭제</button></div></div>`,
+            (text, i) => html`<div class="tone"><textarea class="big" data-i="${i}" aria-label="${c.pastRecord} ${i + 1}" placeholder="${c.pastRecordPlaceholder}" ${busy ? 'disabled' : ''}>${text}</textarea>
+              <div class="tone-h"><span data-size="${i}">${sizeText(text)}</span>${
+                i > 0 ? html`<button type="button" class="btn sm" data-join="${i}" aria-label="${c.pastRecord} ${i + 1}을 위 칸과 합치기" ${busy ? 'disabled' : ''}>위 칸과 합치기</button>` : ''
+              }<button type="button" class="btn sm danger" data-x="${i}" aria-label="${c.pastRecord} ${i + 1} 삭제" ${busy ? 'disabled' : ''}>삭제</button></div></div>`,
           )}</div>
           ${pasteMsg ? html`<p class="up-note tone-paste-note" role="status">${pasteMsg}${beforePaste ? html` <button type="button" class="btn sm" data-act="undoPaste">붙여넣기 되돌리기</button>` : ''}</p>` : ''}
-          <div class="tone-tools"><button type="button" class="btn sm" data-act="add" ${busy ? 'disabled' : ''}>예전 ${kind} 추가</button><span class="grow"></span><button type="button" class="btn" data-act="skip" ${busy || nextLock ? 'disabled' : ''} title="${nextLock ?? ''}">건너뛰기</button><button type="button" class="btn primary" data-act="analyze" ${busy || !n ? 'disabled' : ''}>말투 분석</button></div>
-          <p class="tone-paste-help">엑셀·구글 시트에서 여러 칸을 끌어 복사해 붙여 넣으면 칸마다 예전 세특 하나로 나뉘어 들어갑니다.</p>
+          <div class="tone-tools"><button type="button" class="btn sm" data-act="add" ${busy ? 'disabled' : ''}>${c.pastRecord} 추가</button><span class="grow"></span><button type="button" class="btn" data-act="skip" ${busy || nextLock ? 'disabled' : ''} title="${nextLock ?? ''}">건너뛰기</button><button type="button" class="btn primary" data-act="analyze" ${busy || !n ? 'disabled' : ''}>말투 분석</button></div>
+          <p class="tone-paste-help">${c.tonePasteHelp}</p>
           ${busy ? aiLoad('AI가 말투를 분석하고 있어요', { inline: true, key: BUSY }) : ''}
           ${errMsg ? html`<p class="err">${errMsg}</p>` : ''}
         </div>
         <div>${ready
-          ? guideCard(w.styleGuide, n)
-          : html`<div class="tone-result empty"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 17c0-4 1.5-7 5-9M13 17c0-4 1.5-7 5-9"/></svg><span>예전 ${kind}을 넣고 「말투 분석」을 누르면<br>문장 끝·길이·짜임이 여기에 보입니다.</span></div>`}</div>
+          ? guideCard(w.styleGuide, n, t)
+          : html`<div class="tone-result empty"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 17c0-4 1.5-7 5-9M13 17c0-4 1.5-7 5-9"/></svg><span>${c.toneEmptyGuide}<br>문장 끝·길이·짜임이 여기에 보입니다.</span></div>`}</div>
       </div>
 `.s;
     setStepNext(toneNext());
@@ -159,7 +163,7 @@ registerScreen({
       const res = mergeIntoSamples(before, i, kept);
       beforePaste = res.added ? [...before] : null;
       setSamples(() => res.samples);
-      pasteMsg = res.added ? pasteNote(res.added, skipped, res.dropped) : `나눠 넣을 글이 없습니다(건너뛴 칸 ${skipped}개${res.dropped ? ` · 상한을 넘은 ${res.dropped}개` : ''})`;
+      pasteMsg = res.added ? pasteNote(res.added, skipped, res.dropped, undefined, copyOf(tab()).pastRecord) : `나눠 넣을 글이 없습니다(건너뛴 칸 ${skipped}개${res.dropped ? ` · 상한을 넘은 ${res.dropped}개` : ''})`;
       refresh();
     });
     on(root, 'click', '[data-act="undoPaste"]', () => {

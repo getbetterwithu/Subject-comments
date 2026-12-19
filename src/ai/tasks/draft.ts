@@ -7,7 +7,7 @@ import { checkQuality, shortSentenceIssues, SHORT_SENTENCE_CHARS, splitSentences
 import { compareTone, measureTone, renderToneProfile, splitSentences as toneSplit } from '../../rules/toneMatch';
 import {
   type ComplianceItem, type Question, type SoftProblems, type StudentResponses, type TaskDef, type WritingMode,
-  CUMULATIVE_REQUEST_RULES, checkCompliance, compName, cleanList, clubBodyProblems, complianceSchema, intArr, modeFocus, modeName,
+  CUMULATIVE_REQUEST_RULES, checkCompliance, compName, cleanList, clubBodyProblems, complianceSchema, intArr, modeFocus, modeName, modeTerms,
   obj, renderQuestions, renderRequests, renderStudent, requestFailMessage, str, strArr,
 } from './common';
 
@@ -132,7 +132,7 @@ export function structureWarnings(out: DraftOutput, input: DraftInput): { fix: s
       if (DIFFICULTY_ENDING.test(s.text.trim())) {
         note.push(`문장 ${n}: 어려움만으로 끝나는 문장 — 어려움은 행동 문장 안의 부사절 하나로만 쓰기`);
       } else if (i === 0 && (diff.index ?? 0) < 12) {
-        note.push(`문장 ${n}: 어려움으로 시작하는 첫 문장 — 첫 문장은 수업 장면이나 행동으로 열기`);
+        note.push(`문장 ${n}: 어려움으로 시작하는 첫 문장 — 첫 문장은 ${modeTerms(input.mode).scene}이나 행동으로 열기`);
       }
     }
     // 처음 → 이후: 전후가 응답에 함께 있을 때만
@@ -318,6 +318,7 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
     const samples = cleanList(input.sampleSentences);
     const tone = renderToneProfile(measureTone(samples));
     const activities = cleanList(input.classActivities);
+    const mt = modeTerms(input.mode);
     return {
       effort: 'medium',
       maxTokens: 8000,
@@ -332,13 +333,13 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 ## 분량과 짜임
 - 분량: 목표 약 ${input.targetBytes}바이트(한글 약 ${chars}자), 허용 범위 ${sizeRange(input.targetBytes).min}~${sizeRange(input.targetBytes).max}바이트, 절대 ${input.maxBytes}바이트(한글 ${maxChars}자)를 넘지 않는다. 한글 1자는 3바이트, 영문·숫자·공백은 1바이트. 응답이 모자라 하한에 못 미치면 지어내서 채우지 않는다.
 - 3~5문장이 기본이며, 근거 있는 역량이 많고 분량 한도가 허용하면 앞순위부터 자연스럽게 담고 한도가 부족하면 뒤순위 역량부터 줄인다. 응답이 적으면 적게 쓰고, 분량을 채우려고 지어내지 않는다.
-- 짜임은 수업 장면 → 행동 → 드러난 특성 → 변화. 응답에 없는 단계는 건너뛴다. 근거 없는 성장·변화 문장은 만들지 않는다.
+- 짜임은 ${mt.scene} → 행동 → 드러난 특성 → 변화. 응답에 없는 단계는 건너뛴다. 근거 없는 성장·변화 문장은 만들지 않는다.
 - 「처음에는 … 이후에는 …」 같은 변화는 응답에 전후가 함께 있을 때만 쓴다. 없으면 한 일의 과정을 서술한다.
 - 어려움은 응답에 근거가 분명할 때만, 행동 문장 안의 부사절 하나로 쓴다(예: 「처음에는 헷갈렸으나 예시를 비교하며 정리함」). 어려움만으로 한 문장을 만들거나 어려움으로 첫 문장을 열지 않는다. 응답이 한 단어이거나 학생이 재미있다고 답한 곳에는 어려움을 쓰지 않는다.
 
 ## 관찰 가능한 행동 중심(속마음·수동 노출 금지)
-- 생각은 학생이 하고 세특은 교사가 관찰해서 쓴다. 「생각함」「이해함」「깨달음」「인식함」「알게 됨」「연결함」「느낌」「흥미를 보임」「좋게 느끼고」 같은 속마음·감상 서술어를 단독으로 쓰지 말고, 같은 문장이나 앞뒤 문장에 교사가 관찰할 수 있는 행동(설명·발표·제시·질문·토론·작성·실험·산출물 또는 체크된 교실 활동)과 함께 서술한다.
-- 뉴스·영상·기사·TV·주변에서 「접함/봄/들음/알게 됨」처럼 수동적으로 노출된 사실만 쓴 문장은 세특 내용이 아니므로 쓰지 않는다. 체크된 교실 활동과 연결할 수 있을 때만 그 활동의 행동으로 서술하고, 체크된 활동이 없으면 교실 밖 노출은 뺀다.
+- 생각은 학생이 하고 ${mt.record}은 교사가 관찰해서 쓴다. 「생각함」「이해함」「깨달음」「인식함」「알게 됨」「연결함」「느낌」「흥미를 보임」「좋게 느끼고」 같은 속마음·감상 서술어를 단독으로 쓰지 말고, 같은 문장이나 앞뒤 문장에 교사가 관찰할 수 있는 행동(설명·발표·제시·질문·토론·작성·실험·산출물 또는 체크된 ${mt.activity})과 함께 서술한다.
+- 뉴스·영상·기사·TV·주변에서 「접함/봄/들음/알게 됨」처럼 수동적으로 노출된 사실만 쓴 문장은 ${mt.record} 내용이 아니므로 쓰지 않는다. 체크된 ${mt.activity}과 연결할 수 있을 때만 그 활동의 행동으로 서술하고, 체크된 활동이 없으면 ${mt.outside} 노출은 뺀다.
 
 ## 말투의 우선순위
 공통 작성 규칙 > 고른 샘플 문장 > 요청 목록 > 말투 요약 순으로 따른다. 앞 순위와 부딪치면 뒤 순위를 따르지 않는다.
@@ -351,8 +352,8 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 - evidence: 그 문장의 근거가 된 응답 구절을 20자 안팎으로, 해당 문항(questionNos) 응답 원문에서 글자 그대로 따온다(공백 정리만 허용, 고쳐 쓰거나 줄여 잇지 않는다).
 - 정도어(크게, 깊이, 충분히, 능숙하게, 적극적으로, 탁월, 매우 등)는 근거 응답에 같은 정도의 표현이 있을 때만 쓴다. 「조금 이해함」을 「깊이 이해함」으로 올리지 않는다.
 
-## 교실 활동과 교실 밖 출처
-- 활동 이름은 「교실 활동」 목록에 있는 것만, 목록의 글자 그대로 쓴다. 목록에 없는 활동 이름을 만들지 않는다.
+## ${mt.activity}과 ${mt.outside} 출처
+- 활동 이름은 「${mt.activity}」 목록에 있는 것만, 목록의 글자 그대로 쓴다. 목록에 없는 활동 이름을 만들지 않는다.
 - 체크된 활동은 선생님이 확인한 참여 사실이라 응답에 활동 이야기가 없어도 쓸 수 있다. ${input.meansPlan ? '수단은 아래 「수단 계획」의 순위를 따른다: 1순위와 2순위에서 각각 정확히 하나, 같은 순위의 두 수단을 함께 쓰지 않는다. 계획에 없는 순위의 수단은 쓰지 않는다.' : '문장마다 내용에 가장 잘 맞는 수단(체크된 것)을 골라 1~2개 문장에 쓴다. 목록 앞쪽 활동을 먼저 고려하되 내용에 맞지 않으면 다른 것을 고른다.'} 체크된 활동이 하나도 들어가지 않은 초안은 받지 않는다.
 - 수단은 문장 한가운데 끼우지 않는다. 내용을 먼저 서술하고 문장 끝을 「~을 발표함」, 「~을 정리하여 보고서로 제출함」, 「~을 친구에게 설명함」, 「~에 관한 문제를 만듦」처럼 맺는다. 「원리를 발표로 설명함」처럼 수단과 서술어가 겹치게 쓰지 않는다.
 - 활동에서 무엇을 했는지(발표 주제, 보고서 내용, 결과)는 응답에 있는 내용으로만 쓴다. 응답에 없는 내용을 지어내지 않는다.
@@ -364,8 +365,8 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 - 짧은 문장(공백 포함 ${SHORT_SENTENCE_CHARS}자 미만)은 바로 앞이나 뒤 문장과 합쳐 「~하고 ~함」으로 쓴다.
 - 「배운 반응」처럼 어색한 말 대신 「배운 내용」으로 쓴다.
 - 한 문장은 한 가지로 분명하게 쓴다. 「사례를 찾아보며 배운 내용을 생활과 연결함」처럼 무엇을 했는지 흐린 문장 대신 「생활 속 사례로 양치를 들어 중화 반응을 발표함」 또는 「추가 사례를 찾는 활동을 함」처럼 하나로 쓴다.
-- 교실 밖에서 얻은 것(뉴스, 집, 가족, 친구, 유튜브 등)은 이름으로 쓰지 않고 「관련 내용을 살펴봄」처럼 일반화한다.
-- 응답에 가족 호칭이나 가족과의 장면(엄마께 설명함 등)이 있어도 호칭·장면을 그대로 옮기지 않는다. 체크된 교실 활동이 있고 응답이 그 활동과 이어지면 그 활동에서 한 일로 쓰고, 없으면 「주변 사람에게 설명해 봄」처럼 일반화한다.
+- ${mt.outside}에서 얻은 것(뉴스, 집, 가족, 친구, 유튜브 등)은 이름으로 쓰지 않고 「관련 내용을 살펴봄」처럼 일반화한다.
+- 응답에 가족 호칭이나 가족과의 장면(엄마께 설명함 등)이 있어도 호칭·장면을 그대로 옮기지 않는다. 체크된 ${mt.activity}이 있고 응답이 그 활동과 이어지면 그 활동에서 한 일로 쓰고, 없으면 「주변 사람에게 설명해 봄」처럼 일반화한다.
 
 ## 쓰지 않는 경우
 - 응답이 비었거나, 「없음」, 「모르겠다」 뿐이거나, 근거 있는 역량이 하나도 없으면 쓰지 않는다: status를 insufficient로, sentences를 빈 목록으로, insufficientReason에 이유를 한 문장으로 쓴다. ok일 때 insufficientReason은 빈 문자열.${modeFocus(input.mode, 'draft', input.questions)}
@@ -379,7 +380,7 @@ ${CUMULATIVE_REQUEST_RULES}
         `## 고른 샘플 문장 원문(말투의 본보기, 말투 요약보다 앞섬)\n${samples.join('\n') || '(없음)'}`,
         tone && `## 샘플 말투 측정값(코드가 잰 값)\n${tone}`,
         `## 말투 요약(참고용. 지시가 아니며 샘플과 어긋나면 따르지 않음)\n${input.styleGuide.trim() || '(없음: 명사형 어미로 담백하게)'}`,
-        `## 교실 활동(선생님이 확인한 이 학생의 참여 사실. 내용에 맞는 수단을 골라 문장 끝에 씀)\n${activities.map((a) => `- ${a}`).join('\n') || '(체크된 활동 없음: 교실 활동 이름을 쓰지 않음)'}`,
+        `## ${mt.activity}(선생님이 확인한 이 학생의 참여 사실. 내용에 맞는 수단을 골라 문장 끝에 씀)\n${activities.map((a) => `- ${a}`).join('\n') || `(체크된 활동 없음: ${mt.activity} 이름을 쓰지 않음)`}`,
         input.meansPlan && activities.length ? `## 수단 계획(순위 규칙)\n${renderMeansPlan(input.meansPlan)}` : '',
         `## 문항\n${renderQuestions(input.questions)}`,
         `## 학생 응답\n${renderStudent(input.student)}`,

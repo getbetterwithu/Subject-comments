@@ -1,5 +1,6 @@
 /** 역량 월드컵 화면 (확정 안 1: 왼쪽 두 후보 대결 · 오른쪽 대진 흐름, 부전승 표시). */
 import type { Competency, Tab, Work } from '../../types';
+import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, advance, stepLabel, setStepNext } from '../router';
 import { stepState } from '../steps.logic';
 import { html, on, raw, aiLoad, isBusy, setBusy, pressTwice, type Safe } from '../ui';
@@ -46,7 +47,7 @@ const ARROW_CIRCLE_SVG =
   '<path d="M7.5 6L10.8 9L7.5 12" stroke="#0071E3" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function lead(done: boolean): Safe {
-  const kindLabel = tab() === 'club' ? '특기사항' : '세특';
+  const kindLabel = copyOf(tab()).recordShort;
   if (done) {
     return html`<p class="lead">완성된 역량 순서를 확인한 뒤 <span class="em-ask">「이 순서로 확정」</span>을 누르세요.</p>`;
   }
@@ -190,10 +191,9 @@ function applyExamples(cands: Competency[], order: number[]): Safe {
 }
 
 function doneView(cands: Competency[], order: number[]): Safe {
-  const kindLabel = tab() === 'club' ? '특기사항' : '세특';
   return html`<div class="grid2 cupd">
       <div class="card">
-        <div class="label"><span>${kindLabel}에 쓰는 역량 순서</span><span class="opt-tag">${order.length}개 완료</span></div>
+        <div class="label"><span>${copyOf(tab()).cupOrderLabel}</span><span class="opt-tag">${order.length}개 완료</span></div>
         <ol class="final">${order.map(
           (i, k) => html`<li class="${k < 3 ? 'top' : ''}"><span class="no">${k + 1}</span><span class="nm">${cands[i]!.name}</span><span class="chip">${cands[i]!.core}</span></li>`,
         )}</ol>

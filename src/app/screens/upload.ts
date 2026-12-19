@@ -1,5 +1,6 @@
 /** 설문 올리기 화면 (Opus A 담당). 규칙은 docs/UI.md */
 import type { SurveySlice, Tab } from '../../types';
+import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, setStepNext, refreshNav, type StepNext } from '../router';
 import { html, on, raw, pickFile, flash, isBusy, setBusy, pressTwice, aiLoad, ICON, type Safe } from '../ui';
 import { state, update, work, tab, hasDrafts } from '../store';
@@ -254,17 +255,18 @@ function dupPanel(sv: SurveySlice): Safe {
   </aside>`;
 }
 
-/** 수업 활동 칸(목록 한 번 입력, 학생별 참여는 작업 표에서 체크) */
-function activityCard(acts: string[], common: readonly string[]): Safe {
+/** 활동 칸(목록 한 번 입력, 학생별 참여는 작업 표에서 체크) */
+function activityCard(acts: string[], common: readonly string[], t: Tab): Safe {
+  const c = copyOf(t);
   return html`<div class="up-card soft" id="actCard">
-    <div class="label">수업 활동 <span class="new-tag">새 기능</span></div>
+    <div class="label">${c.activityLabel} <span class="new-tag">새 기능</span></div>
     ${acts.length
       ? html`<div class="act-chips">${acts.map((a) => {
           const on_ = common.includes(a);
           return html`<span class="act-chip">${a}<button type="button" class="act-common ${on_ ? 'on' : ''}" data-act-common="${a}" aria-pressed="${on_ ? 'true' : 'false'}" aria-label="${a} 모든 학생 공통">${on_ ? raw(ICON.check) : ''}모든 학생 공통</button><button type="button" data-act-del="${a}" aria-label="${a} 삭제">${raw(ICON.x)}</button></span>`;
         })}</div>`
-      : html`<p class="up-hint" style="margin:0">발표·보고서·구술·인터뷰처럼 수업에서 한 활동을 입력해 주세요.</p>`}
-    <div class="act-add"><input class="input" id="actIn" aria-label="수업 활동" placeholder="예: 모둠 발표" autocomplete="off"><button type="button" class="btn" data-act="actAdd">추가</button></div>
+      : html`<p class="up-hint" style="margin:0">${c.activityEmptyHint}</p>`}
+    <div class="act-add"><input class="input" id="actIn" aria-label="${c.activityLabel}" placeholder="${c.activityPlaceholder}" autocomplete="off"><button type="button" class="btn" data-act="actAdd">추가</button></div>
     <p class="up-hint">학생별 참여는 작업 표에서 체크하며, 입력한 활동 이름만 초안에 쓰입니다. 「모든 학생 공통」을 켠 활동은 모든 학생이 체크된 채로 시작하고, 학생별로 끌 수 있습니다.</p>
   </div>`;
 }
@@ -272,7 +274,7 @@ function activityCard(acts: string[], common: readonly string[]): Safe {
 /** 머리 줄 「다음 단계: 역량 월드컵」의 켜짐·까닭·설명 */
 function uploadNext(t: Tab): StepNext {
   const sv = work().survey;
-  const name = t === 'club' ? '동아리명' : '과목명';
+  const name = copyOf(t).titleLabel;
   if (isBusy(`upload:${t}`)) return { why: '설문을 읽고 있습니다' };
   if (!sv) return { why: '설문 파일을 올려 주세요' };
   if (!sv.useQuestions.length) return { why: '사용할 문항을 하나 이상 선택해 주세요' };
@@ -289,7 +291,7 @@ function loadedView(sv: SurveySlice, t: Tab, acts: string[]): Safe {
   const main = hasDup
     ? html`<div class="grid2 cupl dup-layout">${roleTable(sv, t)}${dupPanel(sv)}</div>`
     : roleTable(sv, t);
-  const name = t === 'club' ? '동아리명' : '과목명';
+  const name = copyOf(t).titleLabel;
   return html`${dropMessages(t)}<div class="up2">
       <div class="up-card">
         <div class="drop" style="margin-bottom:16px">
@@ -315,7 +317,7 @@ function loadedView(sv: SurveySlice, t: Tab, acts: string[]): Safe {
               : ''}
           </div>
         </div>
-        ${activityCard(acts, commonActivities(work()))}
+        ${activityCard(acts, commonActivities(work()), t)}
       </aside>
     </div>`;
 }

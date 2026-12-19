@@ -12,6 +12,7 @@ import { DriveError } from './errors';
 export const HUMAN_SHEET = '세특';
 export const LOG_SHEET = '기록';
 export const HUMAN_HEAD = ['학번', '이름', '최종 세특', '상태'] as const;
+export const CLUB_HUMAN_HEAD = ['학번', '이름', '최종 특기사항', '상태'] as const;
 /** 한 칸에 넣는 JSON 글자 수(구글 한도 50,000보다 작게) */
 export const CHUNK = 45000;
 
@@ -94,7 +95,8 @@ function workRows(w: Work): string[][] {
  */
 export function humanRows(state: AppState): string[][] {
   const tabs = (['subj', 'club'] as Tab[]).filter((t) => state.works[t].survey);
-  const out: string[][] = [[...HUMAN_HEAD]];
+  const head = tabs.length === 1 && tabs[0] === 'club' ? CLUB_HUMAN_HEAD : HUMAN_HEAD;
+  const out: string[][] = [[...head]];
   for (const t of tabs) {
     const w = state.works[t];
     if (tabs.length > 1) {

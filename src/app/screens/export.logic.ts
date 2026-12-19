@@ -1,5 +1,6 @@
 /** 내보내기의 순수 계산: 받을 줄, 숫자 요약, 다시 볼 학생 */
 import type { Tab, Work } from '../../types';
+import { copyOf } from '../copy';
 import type { ExportInput } from '../../export/xlsx';
 import { ruleCheck, limitBytes, fidelityOf, noRoom } from '../workLogic';
 import { shouldSkipDraft } from '../../survey/fidelity';
@@ -35,7 +36,7 @@ export interface ExportSummary {
 
 export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSummary {
   const list = w.survey?.detected.students ?? [];
-  const title = w.survey?.title.trim() || (kind === 'club' ? '동아리' : '과목');
+  const title = w.survey?.title.trim() || copyOf(kind).defaultTitle;
   const limit = limitBytes(kind, w);
   let notEnough = 0;
   let noDraft = 0;

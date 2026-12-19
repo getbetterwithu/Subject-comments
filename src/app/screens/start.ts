@@ -1,5 +1,6 @@
 /** 시작 화면 (메인 담당). 규칙은 docs/UI.md */
 import type { Tab } from '../../types';
+import { copyOf } from '../copy';
 import { registerScreen, show, setTab, STEPS, openSettings } from '../router';
 import { html, on, pressTwice, type Safe } from '../ui';
 import { state, update, emptyWork, tab, hasDrafts, saveBlock, unblockSave } from '../store';
@@ -7,8 +8,6 @@ import { settings } from '../settings';
 import { listKeys } from '../keyStore';
 import { isMock } from '../ai';
 import { art, bindArchive, driveLoad, fileLoad, fileSave, icon, message, resumeStep } from './archive';
-
-const TAB_NAME: Record<Tab, string> = { subj: '과목 세특', club: '동아리 특기사항' };
 
 function savedRow(t: Tab): Safe | '' {
   const w = state().works[t];
@@ -19,7 +18,7 @@ function savedRow(t: Tab): Safe | '' {
   return html`<div class="sc-recent">
     <span class="sc-tag">마지막 단계 · ${stage}</span>
     <h3>${w.survey.title || w.survey.fileName}</h3>
-    <p>${TAB_NAME[t]} · ${n}명 중 ${drafts}명 작성 완료</p>
+    <p>${copyOf(t).tabName} · ${n}명 중 ${drafts}명 작성 완료</p>
     <div class="sc-actions"><button type="button" class="btn primary" data-act="resume" data-t="${t}">이어 하기</button></div>
   </div>`;
 }

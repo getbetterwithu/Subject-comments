@@ -97,7 +97,7 @@ export const mockAi: AiTasks = {
       '문장 끝: 명사형 어미(~함, ~음)',
       `한 문장 길이: 평균 ${avg}자 안팎`,
       '문장 짜임: 상황 → 학생의 행동 → 결과',
-      toneSamples.filter((t) => t.trim()).length ? '예전 세특의 연결 표현을 따름' : '',
+      toneSamples.filter((t) => t.trim()).length ? '예전 글의 연결 표현을 따름' : '',
       ...requests.map((r) => `요청: ${r}`),
     ]
       .filter(Boolean)

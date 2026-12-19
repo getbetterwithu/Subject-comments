@@ -3,7 +3,7 @@
 
 import {
   type Question, type StudentResponses, type TaskDef, type WritingMode,
-  cleanList, clubBodyProblems, modeName, obj, renderQuestions, renderStudent, str, strArr,
+  cleanList, clubBodyProblems, modeName, modeTerms, obj, renderQuestions, renderStudent, str, strArr,
 } from './common';
 import { checkText, niceBytes, sentenceSpans, type CustomBanned, type RecordKind } from '../../rules/check';
 import { wordSimilarity } from '../../rules/overlap';
@@ -140,7 +140,7 @@ export const polishTask: TaskDef<PolishInput, PolishOutput> = {
         `## 현재 초안\n${input.draft}`,
         `## 전달된 지적\n${renderPolishIssues(input)}`,
         samples.length ? `## 말투 참고 샘플(내용 차용 금지)\n${samples.join('\n')}` : '',
-        cleanList(input.classActivities).length ? `## 체크된 수업 활동(이 이름만 씀)\n${cleanList(input.classActivities).map((a) => `- ${a}`).join('\n')}` : '',
+        cleanList(input.classActivities).length ? `## ${modeTerms(input.mode).checkedActivity}(이 이름만 씀)\n${cleanList(input.classActivities).map((a) => `- ${a}`).join('\n')}` : '',
         input.meansPlan && cleanList(input.classActivities).length ? `## 수단 계획(순위 규칙)\n${renderMeansPlan(input.meansPlan)}` : '',
       ]
         .filter(Boolean)

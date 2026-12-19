@@ -281,7 +281,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
         try {
           const r = await runWithKeysFull(
             sentencePairReviewTask,
-            { competency: comp, studentAnswers: answerSummary, options: [out.options[0]!.text, out.options[1]!.text] },
+            { mode: pairInput.mode, competency: comp, studentAnswers: answerSummary, options: [out.options[0]!.text, out.options[1]!.text] },
             'light',
             deps,
             { maxAttempts: Math.min(maxAttempts(sentencePairReviewTask), left()) },

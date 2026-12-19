@@ -1,6 +1,7 @@
 /** 설정 화면 (메인 담당). 규칙은 docs/UI.md */
 import { driveConfig, validClientId } from '../../drive';
 import type { Tab } from '../../types';
+import { copyOf } from '../copy';
 import { registerScreen, refresh, settingsPane, setSettingsPane, type SettingsPane } from '../router';
 import { html, on, raw, pressTwice, isBusy, setBusy, ICON, type Safe } from '../ui';
 import { settings, saveSettings } from '../settings';
@@ -25,7 +26,6 @@ const STATUS_TEXT: Record<KeyEntry['status'], string> = {
   invalid: '쓸 수 없는 키',
   temporary: '일시적인 오류',
 };
-const TAB_NAME: Record<Tab, string> = { subj: '과목 세특', club: '동아리 특기사항' };
 
 /** 방금 한 일의 결과 한 줄(다시 그려도 남도록 화면 파일 안에 둠). 키 값은 넣지 않음 */
 let keyErr = '';
@@ -119,22 +119,27 @@ registerScreen({
       <div class="line col"><label class="field-lab" for="wvalue">초안에 쓰지 않을 말</label>
         <div class="addrow"><input class="input" id="wvalue" placeholder="예: 까닭, 거듭 보며, 학교 이름" autocomplete="off"><button type="button" class="btn primary" data-act="addWord">추가</button></div></div>`;
 
+    const t = tab();
+    const clubOnly = t === 'club' && count('subj') === 0;
+    const wipeSummary = clubOnly
+      ? `${copyOf('club').tabName} ${count('club')}명`
+      : `${copyOf('subj').tabName} ${count('subj')}명 · ${copyOf('club').tabName} ${count('club')}명`;
     const wipe = html`<div class="line"><div class="grow">등록한 API 키 ${keys.length}개</div><div class="acts"><button type="button" class="btn danger" data-act="clearKeys" ${keys.length ? '' : raw('disabled')}>키 모두 지우기</button></div></div>
-      <div class="line"><div class="grow">${TAB_NAME.subj} ${count('subj')}명 · ${TAB_NAME.club} ${count('club')}명</div><div class="acts"><button type="button" class="btn danger" data-act="clearWork" ${clearing ? raw('disabled') : ''}>작업 모두 지우기</button></div></div>
+      <div class="line"><div class="grow">${wipeSummary}</div><div class="acts"><button type="button" class="btn danger" data-act="clearWork" ${clearing ? raw('disabled') : ''}>작업 모두 지우기</button></div></div>
       ${clearErr ? html`<p class="err clear-err" role="alert">${clearErr}</p>` : ''}`;
 
     // 이 작업: 저장·불러오기·직전 초안 되돌리기(예전 위 막대 「작업 관리」 시트에 있던 것)
-    const t = tab();
     const w = work();
     const students = w.survey?.detected.students ?? [];
     const selected = students.find((x) => x.row === w.selected) ?? students[0];
     const canRestore = !!selected && w.students[String(selected.row)]?.prevDraft !== undefined && !isLoading(w, selected.row);
     // 가림이 켜져 있으면 이름 대신 학번만 보임(학번이 없으면 괄호를 붙이지 않음)
     const who = !selected ? '' : w.mask ? selected.studentId : selected.name || selected.studentId;
-    const workSum = w.survey ? `${workTitle()} · ${TAB_NAME[t]} ${count(t)}명` : `${TAB_NAME[t]} · 설문을 올리기 전입니다`;
+    const workSum = w.survey ? `${workTitle()} · ${copyOf(t).tabName} ${count(t)}명` : `${copyOf(t).tabName} · 설문을 올리기 전입니다`;
     const note = workNote;
     workNote = '';
-    const thisWork = html`<div class="line col"><h4 class="set-h4">${icon('file')}작업 저장</h4><p class="set-note">과목과 동아리 작업을 함께 보관합니다.</p>
+    const saveNote = clubOnly ? copyOf('club').saveWorkNoteSolo : copyOf('subj').saveWorkNoteSolo;
+    const thisWork = html`<div class="line col"><h4 class="set-h4">${icon('file')}작업 저장</h4><p class="set-note">${saveNote}</p>
         <div class="sc-actions">${fileSave()}${driveSave(true, false)}</div>${driveNote(true)}</div>
       <div class="line col"><h4 class="set-h4">${icon('cloud')}작업 불러오기</h4><p class="set-note">저장한 작업 파일이나 드라이브 스프레드시트를 엽니다.</p>
         ${driveLoad(true, false)}<div class="sc-actions">${fileLoad()}</div></div>

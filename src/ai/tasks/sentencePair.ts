@@ -7,7 +7,7 @@ import { wordSimilarity, words } from '../../rules/overlap';
 import { checkQuality } from '../../rules/qualityRules';
 import {
   type ComplianceItem, type Question, type TaskDef, type WritingMode,
-  CUMULATIVE_REQUEST_RULES, checkCompliance, cleanList, clubBodyProblems, complianceSchema, intArr, modeFocus, modeName, normalize, obj,
+  CUMULATIVE_REQUEST_RULES, checkCompliance, cleanList, clubBodyProblems, complianceSchema, intArr, modeFocus, modeName, modeTerms, normalize, obj,
   renderRequests, requestFailMessage, str, strArr,
 } from './common';
 import type { VirtualStudent } from './virtualStudents';
@@ -348,6 +348,7 @@ export function sentenceStructureProblems(
 // ───────── 경량 모델 되읽기 검토 작업(4-33 라) ─────────
 
 export interface SentencePairReviewInput {
+  mode?: WritingMode;
   competency: string;
   studentAnswers: string;
   options: [string, string];
@@ -373,7 +374,7 @@ export const sentencePairReviewTask: TaskDef<SentencePairReviewInput, SentencePa
     schema: sentencePairReviewSchema,
     system: `# 작업: 표현 월드컵 후보 문장 되읽기 검토
 
-두 후보 문장이 실제 교사가 쓴 자연스러운 세특 문장인지 빠르게 검토한다.
+두 후보 문장이 실제 교사가 쓴 자연스러운 ${modeTerms(input.mode ?? 'subject').record} 문장인지 빠르게 검토한다.
 다음 중 하나라도 해당하면 natural을 false로 두고 issues에 구체 사유를 한 줄씩 적는다. 문제가 없으면 natural을 true, issues를 빈 목록으로 둔다.
 1. 문법 호응이 어긋나거나 수식절이 길게 꼬여 읽기 부자연스러움.
 2. 서로 다른 소재를 한 문장에 억지로 이어 붙여 연결어미가 늘어진 기형 문장임.

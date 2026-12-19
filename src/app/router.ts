@@ -1,5 +1,6 @@
 /** 공통 레이아웃(위 막대·탭·단계)과 화면 이동. 사용법은 docs/UI.md */
 import type { ScreenId, Tab } from '../types';
+import { copyOf } from './copy';
 import { state, update, hasSurvey, hasAnyWork, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
 import { lockNotes, lockReason, stepState, todoLine } from './steps.logic';
 import { mountManage } from './screens/manage';
@@ -154,8 +155,8 @@ function drawChrome(): void {
   if (!host) return;
   const s = state();
   const tabs: [Tab, string][] = [
-    ['subj', '과목 세특'],
-    ['club', '동아리 특기사항'],
+    ['subj', copyOf('subj').tabName],
+    ['club', copyOf('club').tabName],
   ];
   host.querySelector('#tabs')!.innerHTML = tabs
     .map(([t, label]) => html`<button type="button" data-tab="${t}" class="${s.tab === t ? 'on' : ''}">${label}</button>`.s)
@@ -186,7 +187,7 @@ function drawChrome(): void {
     .join('');
   // 「지금 할 일」 한 줄과 「n / 6」(단계 화면일 때만)
   const todo = host.querySelector('#todo') as HTMLElement;
-  const line = here >= 0 ? todoLine(w, s.screen) : '';
+  const line = here >= 0 ? todoLine(w, s.screen, s.tab) : '';
   // 잠긴 단계 까닭은 한 화면에 한 번만: 머리 줄의 이전·다음 단추가 이미 잠김 까닭을 보이면 막대 아래 줄은 생략
   const navLocked = here >= 0 && [prevStep(s.screen), nextStep(s.screen)].some((x) => !!x && !!stepLock(x));
   const notes = (here >= 0 || idx >= 0) && !navLocked ? lockNotes(w, hasSurvey()) : [];
