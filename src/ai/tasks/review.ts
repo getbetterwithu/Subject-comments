@@ -12,6 +12,8 @@ export interface ReviewInput {
   questions: Question[];
   student: StudentResponses;
   draft: string;
+  /** 선생님이 확인한 이 학생의 참여 활동(체크된 것). 활동 이름 자체는 근거 있음으로 봄 */
+  classActivities?: string[];
 }
 
 export interface ReviewOutput {
@@ -46,16 +48,21 @@ export const reviewTask: TaskDef<ReviewInput, ReviewOutput> = {
 ## 2단계: 기재요령 위반(violations)
 - 위 기재요령 발췌에 어긋나는 부분만 표시한다(기재 금지 사항, 학교명, 세특 입력 불가 항목, 단순 나열 등).
 - quote: 초안에서 문제 부분을 그대로 옮긴 구절. clause: 근거 조항 번호(예: 「1-3 나」, 「4-3 3)」). reason: 한 문장. suggestion: 고친 문구 또는 빼라는 말.
+- 성적, 점수, 등급과 그 변화(「30점대에서 40점대로」, 「성적이 향상됨」)를 쓴 곳은 기재요령 위반으로 표시한다.
+- 선생님 기준도 여기서 함께 본다(clause는 「선생님 기준」): 학생 속마음을 옮겨 적은 서술(「흥미를 보이며」, 「알게 되었다고 정리함」, 「느꼈다고 밝힘」 등), 교사를 높인 말(「선생님께」, 「말씀드림」, 「여쭈어」 등), 교사가 관찰할 수 없는 감상만으로 된 문장. suggestion에는 교사가 본 행동으로 바꾼 문구를 쓴다.
 
 ## 3단계: 응답 근거 대조(evidenceIssues)
 - 초안의 각 문장을 학생 응답과 맞대어 본다.
 - 응답 내용을 「정리함」, 「해석함」, 「설명함」처럼 행동 동사로 옮긴 것은 문제가 아니다.
 - 설문 문항 질문 자체에 전제된 내용(예: 문항이 「처음에 어렵게 느낀 내용」이나 「기억에 남는 단원」을 묻고 학생이 단원·개념명을 답한 경우)은 문항 맥락상 근거가 있는 것으로 인정하며 not_in_response로 잡지 않는다. 단, 같은 학생이 다른 문항에서 정반대로 답한 모순이나 질문 전제를 넘어선 구체 활동·과정 창작은 지적한다.
-- 응답에 없는 사실(활동, 결과물, 수치, 역할)을 더한 곳은 type을 not_in_response로 표시한다.
+- 「선생님이 확인한 참여 활동」 목록에 있는 활동(발표함, 보고서로 제출함, 친구에게 설명함, 문제를 만듦 등)은 응답에 없어도 근거가 있다. 활동 이름이나 수단만으로 not_in_response를 내지 않는다. 그 활동에서 한 내용(발표 주제, 보고서 내용, 결과)만 응답과 대조한다.
+- 응답에 없는 사실(목록에 없는 활동, 결과물, 수치, 역할)을 더한 곳은 type을 not_in_response로 표시한다.
 - 응답보다 정도를 부풀린 곳(「조금」을 「깊이」로, 한 번을 「꾸준히」로, 근거 없는 「탁월함」 등)은 type을 exaggerated로 표시한다.
 - quote는 초안 원문 그대로 적는다.
-- suggestion은 단순 문자열 치환용이 아니라 교정 단계 참고용으로, 응답 근거에 맞추어 쓰되 상대 시간어(올해·올겨울·요즘·최근·이번·현재·1~12월), 강한 구어체(오락가락·헷갈려·생각보다 등), 어색한 종결(「~하게 됨」 등)을 넣지 않는다.${modeFocus(input.mode, 'review', input.questions)}`,
-    user: `## 문항\n${renderQuestions(input.questions)}\n\n## 학생 응답\n${renderStudent(input.student)}\n\n## 초안\n${input.draft}`,
+- suggestion은 단순 문자열 치환용이 아니라 교정 단계 참고용으로, 응답 근거에 맞추어 쓰되 상대 시간어(올해·올겨울·요즘·최근·이번·현재·1~12월), 강한 구어체(오락가락·헷갈려·생각보다 등), 어색한 종결(「~하게 됨」 등)을 넣지 않는다.
+- suggestion도 선생님 기준을 지킨다: 「이해함」, 「알게 됨」, 「알게 된 내용」, 「생각함」, 「느낌」, 「관심을 보임」, 「생각을 정리함」 같은 속마음 서술로 바꾸라고 제안하지 않고, 교사가 본 행동이나 체크된 수단(「~을 발표함」, 「~을 보고서로 제출함」)으로 제안한다. 「까닭」은 쓰지 않고 「이유」, 「원인」으로 쓴다. 체크된 활동을 빼라고 제안하지 않는다.
+- reason은 쌍점이나 기호로 시작하지 않는다.${modeFocus(input.mode, 'review', input.questions)}`,
+    user: `## 문항\n${renderQuestions(input.questions)}\n\n## 학생 응답\n${renderStudent(input.student)}\n\n## 선생님이 확인한 참여 활동\n${(input.classActivities ?? []).map((a) => a.trim()).filter(Boolean).map((a) => `- ${a}`).join('\n') || '(없음)'}\n\n## 초안\n${input.draft}`,
   }),
   check: (out, input) => {
     const problems: string[] = [];

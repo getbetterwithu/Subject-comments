@@ -12,6 +12,9 @@ import { isLoading, loadInfo } from '../../src/app/workLogic';
 import { inlineIcons } from '../../vite.config';
 import type { Work } from '../../src/types';
 
+// 일괄 작성이 다시 켜진 경우의 기존 동작도 검증한다.
+vi.mock('../../src/app/features', () => ({ SHOW_BATCH_DRAFT: true }));
+
 const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
 const CSS = fs.readFileSync('src/app/styles.claude.css', 'utf8');
 const LONG = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 정리함';

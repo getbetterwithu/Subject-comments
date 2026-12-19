@@ -1,12 +1,13 @@
 /** 작업 표가 쓰는 계산과 AI 실행(화면과 떨어져 있어 시험하기 쉬움) */
-import type { Work, Tab, StudentWork, PolishMeta } from '../types';
+import type { Work, Tab, StudentWork, PolishMeta, FixStep } from '../types';
 import type { Question, StudentResponse } from '../survey/types';
 import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
-import { checkText, byteLimit, type CheckResult, type RecordKind } from '../rules/check';
-import { checkQuality, type QualityIssue } from '../rules/qualityRules';
+import { checkText, byteLimit, niceBytes, type CheckResult, type RecordKind } from '../rules/check';
+import { checkQuality, shortSentenceIssues, splitSentences as qualitySplit, type QualityIssue } from '../rules/qualityRules';
+import { activityMissingReason, oversizeReason, rotateActivities } from '../rules/activityUse';
 import { fixResponseTypos } from '../rules/typo';
-import { polishTask, type PolishChange, type PolishFactSuspect, type PolishOutput } from '../ai/tasks/polish';
+import { polishTask, type PolishOutput } from '../ai/tasks/polish';
 import { draftTask, maxAttempts, reconcileReviewIssues, reviewTask } from '../ai/tasks';
 import { ai, AiUnavailable, callsOf, isMock, type AiQuestion, type AiStudent } from './ai';
 import { settings } from './settings';
@@ -343,8 +344,13 @@ export function checkedActivities(w: Work, row: number): string[] {
 export const DRAFT_CALL_BUDGET = maxAttempts(draftTask);
 export const REVIEW_CALL_BUDGET = maxAttempts(reviewTask);
 export const POLISH_CALL_BUDGET = maxAttempts(polishTask);
-/** 학생당 AI 호출 수 상한(초안·재시도·검수·교정 합산, 실제 프로바이더 호출 수). 상한에 닿으면 추가 호출 없이 경고만 기록 */
-export const MAX_AI_CALLS_PER_STUDENT = DRAFT_CALL_BUDGET + REVIEW_CALL_BUDGET + POLISH_CALL_BUDGET;
+/** 검수에 걸리면 자동 수정 → 재검수를 되풀이하는 최대 횟수(7-6). 넘으면 남은 것은 선생님 확인으로 남김 */
+export const MAX_FIX_ROUNDS = 2;
+/**
+ * 학생당 AI 호출 수 상한(초안·재시도·검수·자동 수정·재검수 합산, 실제 프로바이더 호출 수).
+ * = 초안 + 첫 검수 + 자동 수정 횟수 × (교정 + 재검수). 상한에 닿으면 추가 호출 없이 남은 것을 선생님 확인으로 남김
+ */
+export const MAX_AI_CALLS_PER_STUDENT = DRAFT_CALL_BUDGET + REVIEW_CALL_BUDGET + MAX_FIX_ROUNDS * (POLISH_CALL_BUDGET + REVIEW_CALL_BUDGET);
 const MAX_DRAFT_CODE_RETRIES = 2;
 
 export interface PolishRunArgs {
@@ -356,10 +362,15 @@ export interface PolishRunArgs {
   draft: string;
   limitBytes: number;
   codeIssues: string[];
-  reviewIssues: { stage: 2 | 3; quote: string; message: string; basis?: string }[];
+  reviewIssues: ReviewNote[];
   samples: string[];
   customBanned: { words: string[]; category: string }[];
+  /** 이 학생에게 체크된 수업 활동(가림을 거친 것). 활동 반영 지적을 고칠 때와 교정 검사에 씀 */
+  classActivities?: string[];
 }
+
+/** 교정에 넘기는 검수 지적 한 줄 */
+type ReviewNote = { stage: 2 | 3; quote: string; message: string; basis?: string };
 
 export type PolishRunner = (args: PolishRunArgs) => Promise<PolishOutput>;
 
@@ -391,13 +402,16 @@ function formatCodeBlocks(
   const blocks = [
     ...res.issues.map((i) => `코드 검사(${i.kind}): 「${i.text}」 ${i.rule}`),
     ...q.filter((x) => x.level === 'block').map((x) => `${x.sentenceNo}번 문장(${x.id}): ${x.reason}`),
+    // 7-9(라): 짧은 문장도 자동 수정 대상
+    ...shortSentenceIssues(text).map((x) => `${x.sentenceNo}번 문장(${x.id}): ${x.reason}`),
   ];
   const warns = q.filter((x) => x.level === 'warn');
   return { blocks, warns, ruleBlocks: res.issues.length };
 }
 
 /**
- * 학생 한 명 초안(재시도) → 1차 코드 검사 → 2·3단계 검수 → 조건부 교정(1회) → 2차 코드 검사.
+ * 학생 한 명 초안(재시도) → 1차 코드 검사 → 2·3단계 검수 → 걸린 것이 있으면 자동 수정 → 코드 검사·재검수를
+ * 통과할 때까지 되풀이(MAX_FIX_ROUNDS·호출 상한 안). 못 고친 것은 reviewSummary가 선생님 확인으로 보임.
  * 돌려주는 값: AI를 더 부를 수 없으면(키 없음·모두 막힘) false
  */
 export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean> {
@@ -447,7 +461,8 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       requests: maskTexts(w, [...(w.expr?.requests ?? [])]).texts,
       instructions: maskTexts(w, instructions0).texts,
       // 활동 이름도 요청 글과 같이 가림을 거침(이름에 학생 이름이 들어 있어도 나가지 않게)
-      classActivities: maskTexts(w, checkedActs).texts,
+      // 7-9(다): 학생마다 수단이 섞이도록 목록 순서를 줄 번호만큼 돌려 보냄
+      classActivities: maskTexts(w, rotateActivities(checkedActs, row)).texts,
     });
 
     let callsUsed = 0;
@@ -496,122 +511,164 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       });
       listener(w, row);
 
-      let reviewIssues: { stage: 2 | 3; quote: string; message: string; basis?: string }[] = [];
+      // 7-6: 검수 → 자동 수정 → 재검수를 통과할 때까지(MAX_FIX_ROUNDS 안에서) 되풀이. 못 고친 것만 선생님 확인으로 남김
+      const openOf = (): ReviewNote[] =>
+        (student(w, row).review ?? []).filter((r) => r.status !== 'dismissed' && r.status !== 'applied');
+      let reviewIssues: ReviewNote[] = [];
       if (callsUsed + REVIEW_CALL_BUDGET <= MAX_AI_CALLS_PER_STUDENT) {
         setPhase(w, row, 'review');
         callsUsed += await runReviewInner(kind, w, row, meNow());
-        reviewIssues = (student(w, row).review ?? []).filter((r) => r.status !== 'dismissed' && r.status !== 'applied');
+        reviewIssues = openOf();
       }
 
-      const beforePolish = student(w, row).draft;
-      const allCodeIssues = [
-        ...check1.blocks,
-        ...check1.warns.map((x) => `${x.sentenceNo}번 문장 경고(${x.id}): ${x.reason}`),
-      ];
-      const needsPolish = allCodeIssues.length > 0 || reviewIssues.length > 0;
-      let meta: PolishMeta = {
-        applied: false,
-        changes: [],
-        factSuspects: [],
-        qualityWarnings: check1.warns,
-        remainingBlocks: check1.blocks,
-        unresolved: [],
-        callsUsed,
-        capped: false,
-      };
+      let current = student(w, row).draft;
+      let check = check1;
+      const firstWarns = check1.warns;
+      const changesAll: PolishMeta['changes'] = [];
+      const factSuspects: PolishMeta['factSuspects'] = [];
+      const unresolved: string[] = [];
+      const fixLog: FixStep[] = [];
+      let rejectedBlocks: string[] = [];
+      let rounds = 0;
+      let capped = false;
+      /** 자동 수정으로 없앤 경고(규칙 이름 + 짚은 말). 다음 회차에 되살아나면 그 수정본을 받지 않음 */
+      const clearedWarns = new Set<string>();
+      const warnKey = (x: QualityIssue): string => `${x.id}\u0000${x.reason}`;
+      const actMissing = (t: string): string | null => activityMissingReason(t, checkedActs);
 
-      if (needsPolish && polishRunner) {
-        setPhase(w, row, 'polish');
+      while (polishRunner) {
+        const act = actMissing(current);
+        const blocking = check.blocks.length > 0 || reviewIssues.length > 0 || !!act;
+        // 문장 품질 경고는 첫 교정에서만 함께 다듬게 함(통과를 막지는 않음)
+        const warnsNow = rounds === 0 ? check.warns : [];
+        if (!blocking && !warnsNow.length) break;
+        if (rounds >= MAX_FIX_ROUNDS) break;
         if (callsUsed + POLISH_CALL_BUDGET > MAX_AI_CALLS_PER_STUDENT) {
-          meta = { ...meta, capped: true };
-        } else {
-          const maskedDraft = maskTexts(w, [beforePolish]);
-          const maskedSamples = maskTexts(w, samples).texts;
-          const s = settings();
-          try {
-            // 교정이 실패해 몇 번 불렀는지 모르면 예산 전부를 쓴 것으로 셈
-            callsUsed += POLISH_CALL_BUDGET;
-            const pOut = await polishRunner({
-              kind,
-              recordKind: recordKind(kind, w),
-              title: aiTitle(w),
-              questions: aiQuestions(w),
-              student: meNow(),
-              draft: maskedDraft.texts[0] ?? beforePolish,
-              limitBytes: limitBytes(kind, w),
-              codeIssues: allCodeIssues,
-              reviewIssues,
-              samples: maskedSamples,
-              customBanned: [{ words: s.avoidWords, category: AVOID_CATEGORY }],
-            });
-            callsUsed += callsOf(pOut) - POLISH_CALL_BUDGET;
-            const candidate = unmaskText(pOut.polished, maskedDraft.table).trim();
-            const changes = pOut.changes.map((c) => ({
-              before: unmaskText(c.before, maskedDraft.table),
-              after: unmaskText(c.after, maskedDraft.table),
-              reason: c.reason,
-            }));
-            const factSuspects = pOut.factSuspects.map((f) => ({
-              quote: unmaskText(f.quote, maskedDraft.table),
-              reason: f.reason,
-            }));
-            const check2 = candidate
-              ? formatCodeBlocks(kind, w, candidate, samples, checkedActs, questionTexts)
-              : { blocks: ['교정 결과가 비어 있음'], warns: [] };
-            if (check2.blocks.length === 0) {
-              const changed = candidate !== beforePolish;
-              if (changed) {
-                update(() => {
-                  const st = student(w, row);
-                  st.prevDraft = beforePolish;
-                  st.draft = candidate;
-                  st.reviewedDraft = candidate;
-                  // 4-37: 교정으로 바뀐 초안 기준으로 기존 검수 항목의 quoteFound·status('applied'|'open'|'dismissed')를 갱신
-                  if (st.review) {
-                    // 인용을 못 찾는 지적 가운데 교정이 실제로 그 구절을 바꾼 기록(changes.before)이 있는 것만 「반영됨」, 나머지는 open 유지
-                    const flat = (x: string) => x.replace(/\s+/g, '');
-                    const changedBefore = changes.map((c) => flat(c.before)).filter(Boolean);
-                    st.review = reconcileReviewIssues(st.review, candidate).map((r) =>
-                      r.quoteFound === false && r.status === 'open' && changedBefore.some((b) => b.includes(flat(r.quote)) || flat(r.quote).includes(b))
-                        ? { ...r, status: 'applied' as const }
-                        : r,
-                    );
-                  }
-                });
-              }
-              meta = {
-                applied: changed,
-                changes,
-                factSuspects,
-                qualityWarnings: check2.warns,
-                remainingBlocks: [],
-                unresolved: pOut.unresolved,
-                callsUsed,
-                capped: false,
-              };
-            } else {
-              // 2차 코드 검사에 위반이 남으면 원문 유지 + 교사 표시용 데이터 기록
-              meta = {
-                applied: false,
-                changes: [],
-                factSuspects,
-                qualityWarnings: check1.warns,
-                remainingBlocks: check2.blocks,
-                unresolved: [...pOut.unresolved, ...check2.blocks],
-                callsUsed,
-                capped: false,
-              };
-            }
-          } catch (err) {
-            if (err instanceof AiUnavailable) throw err;
-            meta = {
-              ...meta,
-              callsUsed,
-              unresolved: [safeError((err as Error).message || '교정 실패')],
-            };
-          }
+          capped = true;
+          break;
         }
+        rounds++;
+        setPhase(w, row, 'polish');
+        const codeIssues = [
+          ...check.blocks,
+          ...(act ? [`활동 반영: ${act} — 응답과 이어지는 문장 하나를 체크된 활동에서 한 일로 바꿔 쓸 것(활동 이름만 더하고 새 사실은 넣지 않음)`] : []),
+          ...warnsNow.map((x) => `${x.sentenceNo}번 문장 경고(${x.id}): ${x.reason}`),
+          ...rejectedBlocks.map((b) => `앞 교정을 받지 않은 까닭(이번에는 생기지 않게): ${b}`),
+        ];
+        const maskedDraft = maskTexts(w, [current]);
+        const s = settings();
+        // 교정이 실패해 몇 번 불렀는지 모르면 예산 전부를 쓴 것으로 셈
+        callsUsed += POLISH_CALL_BUDGET;
+        let pOut: PolishOutput;
+        try {
+          pOut = await polishRunner({
+            kind,
+            recordKind: recordKind(kind, w),
+            title: aiTitle(w),
+            questions: aiQuestions(w),
+            student: meNow(),
+            draft: maskedDraft.texts[0] ?? current,
+            limitBytes: limitBytes(kind, w),
+            codeIssues,
+            reviewIssues,
+            samples: maskTexts(w, samples).texts,
+            customBanned: [{ words: s.avoidWords, category: AVOID_CATEGORY }],
+            classActivities: maskTexts(w, checkedActs).texts,
+          });
+        } catch (err) {
+          if (err instanceof AiUnavailable) throw err;
+          unresolved.push(safeError((err as Error).message || '교정 실패'));
+          break;
+        }
+        callsUsed += callsOf(pOut) - POLISH_CALL_BUDGET;
+        const candidate = unmaskText(pOut.polished, maskedDraft.table).trim();
+        const changes = pOut.changes.map((c) => ({
+          before: unmaskText(c.before, maskedDraft.table),
+          after: unmaskText(c.after, maskedDraft.table),
+          reason: c.reason,
+        }));
+        for (const f of pOut.factSuspects) {
+          const quote = unmaskText(f.quote, maskedDraft.table);
+          if (!factSuspects.some((x) => x.quote === quote)) factSuspects.push({ quote, reason: f.reason });
+        }
+        for (const u of pOut.unresolved) if (!unresolved.includes(u)) unresolved.push(u);
+        const check2 = candidate
+          ? formatCodeBlocks(kind, w, candidate, samples, checkedActs, questionTexts)
+          : { blocks: ['교정 결과가 비어 있음'], warns: [] as QualityIssue[], ruleBlocks: 1 };
+        // 받는 조건: 바뀌었고, 코드 검사 위반이 늘지 않았고(처음에 없던 위반을 만들면 안 받음), 쓰던 활동이 빠지지 않음
+        const lostActivity = !!candidate && !act && !!actMissing(candidate);
+        const worse = check.blocks.length === 0 ? check2.blocks.length > 0 : check2.blocks.length > check.blocks.length;
+        // 7-9(결함 2): 앞 회차에서 없앤 경고가 되살아나면 받지 않음
+        const revived = check2.warns.filter((x) => clearedWarns.has(warnKey(x)));
+        if (!candidate || candidate === current || worse || lostActivity || revived.length) {
+          rejectedBlocks = lostActivity
+            ? ['체크된 활동이 문장에서 빠짐']
+            : revived.length && !worse
+              ? revived.map((x) => `앞에서 고친 경고가 되살아남(${x.id}): ${x.reason}`)
+              : check2.blocks;
+          if (candidate === current) rejectedBlocks = [];
+          continue;
+        }
+        rejectedBlocks = [];
+        const before = current;
+        for (const x of check.warns) if (!check2.warns.some((y) => warnKey(y) === warnKey(x))) clearedWarns.add(warnKey(x));
+        current = candidate;
+        check = check2;
+        changesAll.push(...changes);
+        fixLog.push({
+          before,
+          after: candidate,
+          changes,
+          reasons: [...codeIssues.filter((c) => !c.startsWith('앞 교정을')), ...reviewIssues.map((r) => `「${r.quote}」 ${r.message}`)],
+        });
+        update(() => {
+          const st = student(w, row);
+          st.prevDraft = before;
+          st.draft = candidate;
+          st.reviewedDraft = candidate;
+          // 4-37: 교정으로 바뀐 초안 기준으로 기존 검수 항목의 quoteFound·status를 갱신
+          if (st.review) {
+            const flat = (x: string) => x.replace(/\s+/g, '');
+            const changedBefore = changes.map((c) => flat(c.before)).filter(Boolean);
+            st.review = reconcileReviewIssues(st.review, candidate).map((r) =>
+              r.quoteFound === false && r.status === 'open' && changedBefore.some((b) => b.includes(flat(r.quote)) || flat(r.quote).includes(b))
+                ? { ...r, status: 'applied' as const }
+                : r,
+            );
+          }
+        });
+        listener(w, row);
+        // 재검수: 예산이 있으면 고친 초안을 다시 검수(예산이 없으면 위에서 갱신한 지적 상태를 그대로 씀)
+        if (callsUsed + REVIEW_CALL_BUDGET <= MAX_AI_CALLS_PER_STUDENT) {
+          setPhase(w, row, 'review');
+          const done = (student(w, row).review ?? []).filter((r) => r.status === 'applied');
+          callsUsed += await runReviewInner(kind, w, row, meNow());
+          update(() => {
+            const st = student(w, row);
+            // 재검수 결과 가운데 지금 초안에 없는 구절을 짚은 것은 버리고(검수 형식 검사와 같은 기준), 앞서 반영된 지적은 「이미 반영됨」으로 남김
+            const fresh = (st.review ?? []).filter((r) => r.quoteFound !== false);
+            const key = (r: { quote: string; message: string }): string => `${r.quote}\u0000${r.message}`;
+            const freshKeys = new Set(fresh.map(key));
+            st.review = [...done.filter((r) => !freshKeys.has(key(r))), ...fresh];
+          });
+        }
+        reviewIssues = openOf();
       }
+
+      const meta: PolishMeta = {
+        applied: fixLog.length > 0,
+        changes: changesAll,
+        factSuspects,
+        qualityWarnings: fixLog.length ? check.warns : firstWarns,
+        remainingBlocks: [...check.blocks, ...rejectedBlocks.filter((b) => !check.blocks.includes(b))],
+        unresolved: [...unresolved, ...rejectedBlocks.filter((b) => !unresolved.includes(b))],
+        callsUsed,
+        capped,
+        rounds,
+        fixLog,
+        // 7-9(결함 3): 처음 초안과 마지막 초안을 문장 단위로 비교해 바뀐 문장 수로 셈(되돌린 수정은 세지 않음)
+        autoFixed: fixLog.length ? changedSentenceCount(fixLog[0]!.before, current) : 0,
+      };
       setPolishMeta(w, row, meta);
     }
   } catch (e) {
@@ -633,7 +690,9 @@ async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): P
   const draft = student(w, row).draft;
   // 선생님이 고친 초안에 이름이 들어 있을 수 있으므로 응답과 같은 규칙으로 가려 보냄
   const sent = maskTexts(w, [draft]);
-  const issues = await ai().review({ kind, questions: aiQuestions(w), student: aiStudentFor(w, row)?.me ?? me, draft: sent.texts[0] ?? draft });
+  // 7-9(다): 체크된 활동은 선생님이 확인한 참여 사실로 넘김(활동 이름만으로 「응답에 없음」을 내지 않게)
+  const classActivities = maskTexts(w, checkedActivities(w, row)).texts;
+  const issues = await ai().review({ kind, questions: aiQuestions(w), student: aiStudentFor(w, row)?.me ?? me, draft: sent.texts[0] ?? draft, classActivities });
   update(() => {
     const st = student(w, row);
     // 지적한 문구 속 가린 말은 화면에서 원래 말로 + 현재 초안 기준 quoteFound·status(4-37·4-40)
@@ -642,6 +701,77 @@ async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): P
     st.reviewedDraft = draft;
   });
   return callsOf(issues);
+}
+
+/** 검수 한 줄 요약에 보일 「선생님 확인」 한 건(어느 문장의 무엇인지) */
+export interface TeacherCheck {
+  /** 걸린 문장 또는 구절(전체에 걸린 것이면 빈 문자열) */
+  quote: string;
+  reason: string;
+}
+
+/** 경고 단계지만 선생님 확인으로 올리는 규칙(7-9 결정) */
+const TEACHER_CHECK_WARNS = new Set(['fact-suspect-cue', 'activity-outside-list']);
+
+/** 두 글을 문장 단위로 비교해 바뀌거나 빠지거나 새로 생긴 문장 수 */
+export function changedSentenceCount(before: string, after: string): number {
+  const norm = (x: string): string => x.replace(/\s+/g, '');
+  const a = qualitySplit(before).map(norm);
+  const b = qualitySplit(after).map(norm);
+  const left = [...a];
+  let same = 0;
+  for (const x of b) {
+    const i = left.indexOf(x);
+    if (i >= 0) {
+      left.splice(i, 1);
+      same++;
+    }
+  }
+  return Math.max(a.length, b.length) - same;
+}
+
+/** 검수 칸 맨 위 한 줄(7-6): 기다림 / 통과 / 선생님 확인 N건, 그리고 자동 수정 건수 */
+export interface ReviewSummary {
+  state: 'wait' | 'pass' | 'check';
+  /** 자동으로 고친 곳 수 */
+  autoFixed: number;
+  items: TeacherCheck[];
+}
+
+/**
+ * 지금 초안 기준으로 남은 것: 1단계 규칙(분량 포함)·문장 품질 막음·활동 미반영·남은 2·3단계 지적.
+ * 자동 수정이 끝난 뒤에도 남은 것만 「선생님 확인」이 됨. 선생님이 고쳐 쓰면 바로 다시 셈(AI 검수는 「다시 검수」 뒤에)
+ */
+export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(w, row)): ReviewSummary {
+  const st = w.students[String(row)];
+  const draft = st?.draft ?? '';
+  const meta0 = st?.polishMeta;
+  const autoFixed = meta0?.autoFixed ?? (meta0?.changes.length || meta0?.fixLog?.length || 0);
+  if (!st || !draft.trim()) return { state: 'wait', autoFixed, items: [] };
+  const stale = st.review === null || st.reviewedDraft !== draft;
+  if (busy || stale) return { state: 'wait', autoFixed, items: [] };
+  const sentences = qualitySplit(draft);
+  const head = (n: number): string => sentences[n - 1]?.trim() ?? '';
+  const items: TeacherCheck[] = [];
+  for (const i of ruleCheck(kind, w, draft).issues) items.push({ quote: i.kind === 'bytes' ? '' : i.text, reason: i.rule });
+  const acts = checkedActivities(w, row);
+  const questionTexts = usedQuestions(w).map((q) => q.title);
+  for (const q of [...checkQuality(draft, { samples: [...(w.expr?.chosen ?? [])], activities: acts, questionTexts }), ...shortSentenceIssues(draft)]) {
+    // 7-9 결정: 교과 사실 의심·목록 밖 활동(경고)도 선생님 확인으로 올림
+    if (q.level === 'block' || TEACHER_CHECK_WARNS.has(q.id)) items.push({ quote: head(q.sentenceNo), reason: q.reason });
+  }
+  for (const f of meta0?.factSuspects ?? []) {
+    if (f.quote && draft.replace(/\s+/g, '').includes(f.quote.replace(/\s+/g, ''))) items.push({ quote: f.quote, reason: `교과 사실 확인: ${f.reason}` });
+  }
+  const over = oversizeReason(niceBytes(draft), targetBytes(kind, w));
+  if (over) items.push({ quote: '', reason: over });
+  const act = activityMissingReason(draft, acts);
+  if (act) items.push({ quote: '', reason: act });
+  for (const r of st.review ?? []) {
+    if (r.status === 'dismissed' || r.status === 'applied') continue;
+    items.push({ quote: r.quote, reason: r.message });
+  }
+  return { state: items.length ? 'check' : 'pass', autoFixed, items };
 }
 
 /** 고친 초안을 다시 2·3단계 검수 */

@@ -488,8 +488,8 @@ describe('실제 AI 연결', () => {
     const all = ['앞 요청', '더 짧게', '끝을 바꿔'];
     const f = mockFetch([
       ok({ options: [
-        { text: '녹이 스는 과정을 집에서 관찰하고 까닭을 밝힘.', evidenceQuestionNos: [2], compliance: kept(all) },
-        { text: '녹이 스는 과정을 집에서 관찰하고 까닭을 짚음.', evidenceQuestionNos: [2], compliance: kept(all) },
+        { text: '녹이 스는 과정을 집에서 관찰하고 이유을 밝힘.', evidenceQuestionNos: [2], compliance: kept(all) },
+        { text: '녹이 스는 과정을 집에서 관찰하고 이유을 짚음.', evidenceQuestionNos: [2], compliance: kept(all) },
       ] }),
       ok({ natural: true, issues: [] }),
       ok({ ...DRAFT_OUT, compliance: kept(['샘플 요청', '첫 지시', '둘째 지시']) }),
@@ -498,7 +498,7 @@ describe('실제 AI 연결', () => {
     const v = { name: '가상 학생 2', comps: ['역량1'], answers: { 2: '녹이 스는 과정을 집에서 관찰함' } };
     await real.sentencePair({
       questions: Q, student: v, comp: '역량1', chosen: ['이 학생 앞 문장임.'], carried: ['앞 학생 문장임.'], rejected: ['떨어진 표현임.'],
-      base: '녹이 스는 과정을 집에서 관찰하고 까닭을 설명함.', requests: ['더 짧게', '끝을 바꿔'], globalRequests: ['앞 요청'],
+      base: '녹이 스는 과정을 집에서 관찰하고 이유을 설명함.', requests: ['더 짧게', '끝을 바꿔'], globalRequests: ['앞 요청'],
       trail: [{ chosen: '처음 고른 표현임.', notChosen: ['처음 안 고른 표현임.'] }], toneSamples: [],
     });
     const sent1 = JSON.stringify(f.calls[0]!.body);

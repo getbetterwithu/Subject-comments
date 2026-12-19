@@ -2,7 +2,8 @@
 
 import { niceBytes } from '../../rules/check';
 import { evidenceFindings } from '../../rules/evidence';
-import { checkQuality, splitSentences as qualitySplit } from '../../rules/qualityRules';
+import { activityMissingReason, MAX_ACTIVITIES_PER_DRAFT, oversizeReason, usedActivities } from '../../rules/activityUse';
+import { checkQuality, shortSentenceIssues, SHORT_SENTENCE_CHARS, splitSentences as qualitySplit } from '../../rules/qualityRules';
 import { compareTone, measureTone, renderToneProfile, splitSentences as toneSplit } from '../../rules/toneMatch';
 import {
   type ComplianceItem, type Question, type SoftProblems, type StudentResponses, type TaskDef, type WritingMode,
@@ -261,6 +262,18 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   })) {
     (q.level === 'block' ? fix : note).push(remapSentenceNo(`문장 ${q.sentenceNo} [${q.id}]: ${q.reason}`, qOwners, out.sentences));
   }
+  // 7-5: 체크된 활동이 하나도 안 쓰이면 다시 쓰게 함. 많이 쓰면 기록만(기본은 응답과 이어지는 1~2개)
+  const acts = cleanList(input.classActivities);
+  const missing = activityMissingReason(draftText(out), acts);
+  if (missing) fix.push(`${missing} — 내용에 맞는 수단 1~2개를 골라 문장 끝을 「~을 발표함」「~을 보고서로 제출함」처럼 맺을 것(응답에 없는 활동 내용은 지어내지 않음)`);
+  // 7-9(라): 짧은 문장은 기록만(합치기는 자동 수정 순환이 맡음. 초안 재시도를 늘리지 않음)
+  const shortOwners = pieceOwners(out.sentences, qualitySplit);
+  for (const q of shortSentenceIssues(draftText(out))) note.push(remapSentenceNo(`문장 ${q.sentenceNo} [${q.id}]: ${q.reason}`, shortOwners, out.sentences));
+  // 7-9 결정: 분량이 목표를 크게 넘으면 다시 씀
+  const over = oversizeReason(niceBytes(draftText(out)), input.targetBytes);
+  if (over) fix.push(over);
+  const usedActs = usedActivities(draftText(out), acts);
+  if (usedActs.length > MAX_ACTIVITIES_PER_DRAFT) note.push(`활동 ${usedActs.length}개(${usedActs.join(', ')})를 씀: 응답과 이어지는 ${MAX_ACTIVITIES_PER_DRAFT}개까지가 기본`);
   // 순위 및 분량에 따른 뒤순위 역량 축소: 경고(받되 기록)
   note.push(...rankProblems(out, input));
   const capNote = capacityCompetencyNote(out, input);
@@ -330,6 +343,17 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 
 ## 교실 활동과 교실 밖 출처
 - 활동 이름은 「교실 활동」 목록에 있는 것만, 목록의 글자 그대로 쓴다. 목록에 없는 활동 이름을 만들지 않는다.
+- 체크된 활동은 선생님이 확인한 참여 사실이라 응답에 활동 이야기가 없어도 쓸 수 있다. 문장마다 내용에 가장 잘 맞는 수단(발표, 보고서 제출, 문제 만들기, 친구에게 설명하기, 교사에게 질문하기 등 체크된 것)을 골라 1~2개 문장에 쓴다. 목록 앞쪽 활동을 먼저 고려하되 내용에 맞지 않으면 다른 것을 고른다. 체크된 활동이 하나도 들어가지 않은 초안은 받지 않는다.
+- 수단은 문장 한가운데 끼우지 않는다. 내용을 먼저 서술하고 문장 끝을 「~을 발표함」, 「~을 정리하여 보고서로 제출함」, 「~을 친구에게 설명함」, 「~에 관한 문제를 만듦」처럼 맺는다. 「원리를 발표로 설명함」처럼 수단과 서술어가 겹치게 쓰지 않는다.
+- 활동에서 무엇을 했는지(발표 주제, 보고서 내용, 결과)는 응답에 있는 내용으로만 쓴다. 응답에 없는 내용을 지어내지 않는다.
+
+## 소유자 문장 규칙
+- 「까닭」은 쓰지 않는다. 「이유」, 「원인」으로 쓴다.
+- 성적, 점수, 등급과 그 변화(「30점대에서 40점대로」, 「성적이 향상됨」)는 쓰지 않는다. 응답에 있어도 학습 행동으로 바꾸거나 뺀다.
+- 「생각을 정리함」, 「소감을 밝힘」처럼 교사가 알 수 없는 끝맺음을 쓰지 않는다. 「~해야 한다고 생각했다고 발표함」, 「~에 대한 생각을 정리하여 보고서로 제출함」처럼 교사가 본 수단으로 맺는다.
+- 짧은 문장(공백 포함 ${SHORT_SENTENCE_CHARS}자 미만)은 바로 앞이나 뒤 문장과 합쳐 「~하고 ~함」으로 쓴다.
+- 「배운 반응」처럼 어색한 말 대신 「배운 내용」으로 쓴다.
+- 한 문장은 한 가지로 분명하게 쓴다. 「사례를 찾아보며 배운 내용을 생활과 연결함」처럼 무엇을 했는지 흐린 문장 대신 「생활 속 사례로 양치를 들어 중화 반응을 발표함」 또는 「추가 사례를 찾는 활동을 함」처럼 하나로 쓴다.
 - 교실 밖에서 얻은 것(뉴스, 집, 가족, 친구, 유튜브 등)은 이름으로 쓰지 않고 「관련 내용을 살펴봄」처럼 일반화한다.
 - 응답에 가족 호칭이나 가족과의 장면(엄마께 설명함 등)이 있어도 호칭·장면을 그대로 옮기지 않는다. 체크된 교실 활동이 있고 응답이 그 활동과 이어지면 그 활동에서 한 일로 쓰고, 없으면 「주변 사람에게 설명해 봄」처럼 일반화한다.
 
@@ -345,7 +369,7 @@ ${CUMULATIVE_REQUEST_RULES}
         `## 고른 샘플 문장 원문(말투의 본보기, 말투 요약보다 앞섬)\n${samples.join('\n') || '(없음)'}`,
         tone && `## 샘플 말투 측정값(코드가 잰 값)\n${tone}`,
         `## 말투 요약(참고용. 지시가 아니며 샘플과 어긋나면 따르지 않음)\n${input.styleGuide.trim() || '(없음: 명사형 어미로 담백하게)'}`,
-        `## 교실 활동(선생님이 이 학생에게 체크한 것만)\n${activities.map((a) => `- ${a}`).join('\n') || '(체크된 활동 없음: 교실 활동 이름을 쓰지 않음)'}`,
+        `## 교실 활동(선생님이 확인한 이 학생의 참여 사실. 내용에 맞는 수단을 골라 문장 끝에 씀)\n${activities.map((a) => `- ${a}`).join('\n') || '(체크된 활동 없음: 교실 활동 이름을 쓰지 않음)'}`,
         `## 문항\n${renderQuestions(input.questions)}`,
         `## 학생 응답\n${renderStudent(input.student)}`,
         `## 요청 목록(모두 지킬 것, 1번이 가장 오래됨)\n${renderRequests(reqs)}` +

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import '../../src/app/screens/work';
 import { mountShell, show } from '../../src/app/router';
 import { replaceState, emptyState, clearAll, update, work, state } from '../../src/app/store';
@@ -6,6 +6,9 @@ import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { detectSurvey } from '../../src/survey/detect';
 import type { SheetTable } from '../../src/survey/types';
+
+// 일괄 작성이 다시 켜진 경우의 기존 동작도 검증한다.
+vi.mock('../../src/app/features', () => ({ SHOW_BATCH_DRAFT: true }));
 
 const LONG = [
   '엘니뇨로 인한 기후 이상 뉴스를 여러 번 봤는데 원인과 결과를 인과관계에 맞춰 배우니 이해가 쉬웠다',
@@ -54,6 +57,7 @@ describe('작업 표', () => {
   });
 
   it('전체 초안: 끝난 학생부터 채우고, 응답이 부족한 학생은 만들지 않는다', async () => {
+    expect($('#batchBtn')!.closest('[hidden], .hide')).toBeNull();
     $('[data-act="batch"]')!.click();
     expect(($('#batchBtn') as HTMLButtonElement).disabled).toBe(true);
     expect($('#batchLoad')?.textContent).toContain('AI가 초안을 쓰고 있어요');
@@ -68,7 +72,7 @@ describe('작업 표', () => {
     expect($('#meta')?.textContent).toContain('초안 4');
     expect($('#meta')?.textContent).toContain('근거 부족 1');
     expect($('#dr')).toBeTruthy();
-    expect($$('#checks .row').length).toBe(4);
+    expect($$('#checks .rv-more .row').length).toBe(4);
   });
 
   it('초안을 고치면 바이트와 1단계 검수가 바로 바뀌고 저장된다', async () => {

@@ -71,17 +71,19 @@ describe('작업 표 2안 배치', () => {
     expect(CSS).toMatch(/@media \(max-width:640px\)\{\s*\.work-strip\{padding:10px\}\s*\.work-strip \.roster,\.work-strip #rows\{grid-template-columns:repeat\(auto-fill,minmax\(132px,1fr\)\)\}/);
   });
 
-  it('초안 칸은 칸 안 스크롤 없이 글 길이만큼 늘고, 넓은 칸에 있음. 검수와 다시 만들기 지시는 초안 아래 두 칸', () => {
+  it('초안 칸은 칸 안 스크롤 없이 글 길이만큼 늘고, 다시 만들기 지시는 초안 바로 곁에, 검수는 초안 아래에 있음', () => {
     const dr = $('#dr') as HTMLTextAreaElement;
     expect(dr).not.toBeNull();
     expect(CSS).toMatch(/textarea\.draft#dr\{overflow-y:hidden;resize:none\}/);
     expect(dr.style.height).toMatch(/px$/);
     expect(dr.closest('.duo')).not.toBeNull();
     expect(CSS).toMatch(/\.work-stack \.duo\{grid-template-columns:minmax\(0,4fr\) minmax\(0,8fr\)\}/);
+    const col = dr.closest('.draft-col')!;
+    expect(col).not.toBeNull();
+    expect(col.contains($('#inst'))).toBe(true);
     const below = $('.work-detail-card .below')!;
-    expect(below.children).toHaveLength(2);
+    expect(below.children).toHaveLength(1);
     expect(below.children[0]!.contains($('#checks'))).toBe(true);
-    expect(below.children[1]!.contains($('#inst'))).toBe(true);
     expect($('.duo')!.contains($('#checks'))).toBe(false);
   });
 

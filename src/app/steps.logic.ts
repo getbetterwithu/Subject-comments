@@ -3,6 +3,7 @@
  * 화면 그리기는 router.ts가 함.
  */
 import type { ScreenId, Work } from '../types';
+import { SHOW_BATCH_DRAFT } from './features';
 import { validOrder } from './screens/cup.logic';
 
 export type StepState = 'done' | 'skip' | 'todo';
@@ -75,7 +76,7 @@ export function todoLine(w: Work, id: ScreenId): string {
         ? '선택한 문장을 확인한 뒤 「이 말투로 확정」을 누르세요'
         : '학생 응답을 보고 두 표현 가운데 더 마음에 드는 쪽을 누르세요';
     case 'work':
-      return '전체 초안을 만든 뒤 학생별로 읽고 확인 완료를 눌러 주세요';
+      return SHOW_BATCH_DRAFT ? '전체 초안 만들기' : '학생별 초안 확인';
     case 'export':
       return '세특 초안을 엑셀로 내려받으세요';
     default:

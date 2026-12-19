@@ -132,7 +132,8 @@ describe('교정 단계 연결(workLogic + realAi)', () => {
     const meta = polishMetaOf(w, 0);
     expect(meta?.applied).toBe(true);
     expect(meta?.changes).toHaveLength(1);
-    expect(meta?.callsUsed).toBe(3);
+    // 초안 1 + 검수 1 + 교정 1 + 고친 초안 재검수 1(7-6)
+    expect(meta?.callsUsed).toBe(4);
   });
 
   it('2차 코드 검사 위반이 남으면 원문을 유지하고 교사 표시용 경고 데이터를 남김', async () => {
@@ -165,7 +166,7 @@ describe('교정 단계 연결(workLogic + realAi)', () => {
     const badDraft = '올겨울 철이 녹스는 현상을 처음에는 어렵게 느꼈다.';
     const draftSpy = vi.fn(async () => ({ enough: true, comps: [], picked: [], draft: badDraft }));
     // 검수가 형식 오류로 예산(REVIEW_CALL_BUDGET)을 넘겨 부른 경우를 흉내: 남은 예산이 교정 한 번에 모자람
-    const reviewSpy = vi.fn(async () => noteCalls([{ stage: 3 as const, quote: '올겨울', message: '응답에 없음: 시점 근거 없음' }], REVIEW_CALL_BUDGET + 1));
+    const reviewSpy = vi.fn(async () => noteCalls([{ stage: 3 as const, quote: '올겨울', message: '응답에 없음: 시점 근거 없음' }], MAX_AI_CALLS_PER_STUDENT - DRAFT_CALL_BUDGET - 1));
     const polishSpy = vi.fn<PolishRunner>();
 
     setRealAi(stubAi(draftSpy, reviewSpy));
@@ -177,7 +178,7 @@ describe('교정 단계 연결(workLogic + realAi)', () => {
     expect(reviewSpy).toHaveBeenCalledTimes(1);
     expect(polishSpy).not.toHaveBeenCalled();
     const meta = polishMetaOf(w, 0);
-    expect(meta?.callsUsed).toBe(DRAFT_CALL_BUDGET + REVIEW_CALL_BUDGET + 1);
+    expect(meta?.callsUsed).toBe(MAX_AI_CALLS_PER_STUDENT - 1);
     expect(meta!.callsUsed + POLISH_CALL_BUDGET).toBeGreaterThan(MAX_AI_CALLS_PER_STUDENT);
     expect(meta?.capped).toBe(true);
     expect(meta?.remainingBlocks.length).toBeGreaterThan(0);

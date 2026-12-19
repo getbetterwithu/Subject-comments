@@ -370,7 +370,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
       return noteCalls(result, calls);
     },
 
-    async review({ kind, questions, student, draft }) {
+    async review({ kind, questions, student, draft, classActivities }) {
       const { data: out, calls } = await runWithKeysFull(
         reviewTask,
         {
@@ -379,19 +379,22 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
           questions: toQuestions(questions),
           student: toStudent(student, questions),
           draft,
+          classActivities,
         },
         'light',
         deps,
       );
       const clean = sanitizeReviewOutput(out);
-      const withFix = (reason: string, fix: string): string => (fix.trim() ? `${reason} → ${fix.trim()}` : reason);
+      // 7-9: AI 이유가 쌍점·기호로 시작해도 「부풀림: :…」처럼 겹치지 않게 앞 기호를 지움
+      const tidy = (x: string): string => x.trim().replace(/^[:：;,.·\-–—\s]+/, '');
+      const withFix = (reason: string, fix: string): string => (fix.trim() ? `${tidy(reason)} → ${fix.trim()}` : tidy(reason));
       const rawIssues: ReviewIssue[] = [
         ...clean.violations.map((v): ReviewIssue => ({ stage: 2, quote: v.quote, message: withFix(v.reason, v.suggestion), basis: v.clause })),
         ...clean.evidenceIssues.map(
           (e): ReviewIssue => ({
             stage: 3,
             quote: e.quote,
-            message: withFix(`${e.type === 'exaggerated' ? '부풀림' : '응답에 없음'}: ${e.reason}`, e.suggestion),
+            message: withFix(`${e.type === 'exaggerated' ? '부풀림' : '응답에 없음'}: ${tidy(e.reason)}`, e.suggestion),
           }),
         ),
       ];
@@ -429,6 +432,7 @@ export function makePolishRunner(deps: RealAiDeps = {}): PolishRunner {
         codeIssues: a.codeIssues,
         reviewIssues: a.reviewIssues,
         styleSamples: a.samples,
+        classActivities: a.classActivities,
         customBanned: a.customBanned,
       },
       'light',

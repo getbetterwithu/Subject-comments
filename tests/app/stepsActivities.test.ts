@@ -83,7 +83,7 @@ describe('잠금 까닭과 지금 할 일', () => {
     const w = withSurvey();
     expect(todoLine(w, 'upload')).toBe('사용할 문항을 선택하고 수업 활동을 입력해 주세요');
     expect(todoLine(w, 'tone')).toBe('예전 세특을 붙여 넣으면 같은 말투로 초안을 씁니다');
-    expect(todoLine(w, 'work')).toBe('전체 초안을 만든 뒤 학생별로 읽고 확인 완료를 눌러 주세요');
+    expect(todoLine(w, 'work')).toBe('학생별 초안 확인');
     expect(todoLine(emptyWork(), 'upload')).toBe('설문 파일을 올려 주세요');
   });
 });

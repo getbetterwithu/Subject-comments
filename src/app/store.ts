@@ -1,5 +1,5 @@
 /** 작업 상태 한 객체, 자동 저장, JSON 내려받기·올리기. 사용법은 docs/UI.md */
-import type { AppState, Tab, Work, StudentWork, ScreenId } from '../types';
+import type { AppState, Tab, Work, StudentWork, ScreenId, DraftHistoryEntry } from '../types';
 import { idbGet, idbSet, idbDel } from './storage';
 import { settings, saveSettings } from './settings';
 
@@ -340,12 +340,31 @@ function isPolishMeta(v: unknown): v is NonNullable<StudentWork['polishMeta']> {
     && ['changes', 'factSuspects', 'qualityWarnings', 'remainingBlocks', 'unresolved'].every((k) => Array.isArray(m[k]));
 }
 
+const HISTORY_KINDS = new Set<DraftHistoryEntry['kind']>(['initial', 'redo', 'auto', 'manual', 'restore']);
+
+function fixHistory(v: unknown): DraftHistoryEntry[] {
+  if (!Array.isArray(v)) return [];
+  const out: DraftHistoryEntry[] = [];
+  for (const x of v) {
+    if (!x || typeof x !== 'object') continue;
+    const o = x as Record<string, unknown>;
+    if (
+      typeof o.kind === 'string' && HISTORY_KINDS.has(o.kind as DraftHistoryEntry['kind'])
+      && typeof o.request === 'string' && typeof o.draft === 'string' && typeof o.at === 'string'
+    ) {
+      out.push({ kind: o.kind as DraftHistoryEntry['kind'], request: o.request, draft: o.draft, at: o.at });
+    }
+  }
+  return out;
+}
+
 function fixStudents(v: unknown): Record<string, StudentWork> {
   const out: Record<string, StudentWork> = {};
   if (!v || typeof v !== 'object') return out;
   for (const [k, raw] of Object.entries(v as Record<string, Partial<StudentWork>>)) {
     if (!raw || typeof raw !== 'object') continue;
     const e = emptyStudent();
+    const history = fixHistory(raw.history);
     out[k] = {
       draft: typeof raw.draft === 'string' ? raw.draft : '',
       status: raw.status === '초안' || raw.status === '근거 부족' || raw.status === '오류' ? raw.status : '대기',
@@ -360,6 +379,7 @@ function fixStudents(v: unknown): Record<string, StudentWork> {
         : typeof raw.instruction === 'string' && raw.instruction.trim() ? [raw.instruction.trim()] : [],
       error: typeof raw.error === 'string' ? raw.error : '',
       ...(typeof raw.prevDraft === 'string' && raw.prevDraft ? { prevDraft: raw.prevDraft } : {}),
+      ...(history.length ? { history } : {}),
       ...(raw.seen === true ? { seen: true } : {}),
       ...(Array.isArray(raw.draftWarnings) && raw.draftWarnings.some((x) => typeof x === 'string')
         ? { draftWarnings: raw.draftWarnings.filter((x): x is string => typeof x === 'string') }

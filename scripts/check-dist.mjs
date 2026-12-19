@@ -35,10 +35,12 @@ const steps = d.querySelectorAll('#steps button').length;
 const connect = [...d.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map((m) => m.content).find((c) => c.startsWith('connect-src')) ?? '';
 console.log('#demo: 단계', steps, '· 작업 표 학생 칸', rows, '· 상세 응답 칸', d.querySelectorAll('#detail .qa > div').length);
 console.log('접속 허용:', connect);
-// 전체 초안 눌러 보기(가짜 응답)
-d.querySelector('[data-act="batch"]')?.click();
+// 일괄 작성이 꺼져 있을 때는 첫 학생만 작성(가짜 응답)
+const batch = d.querySelector('[data-act="batch"]');
+const all = batch && !batch.closest('[hidden]') && !batch.disabled;
+(all ? batch : d.querySelector('[data-act="draft"]'))?.click();
 await new Promise((r) => setTimeout(r, 6000));
-console.log('전체 초안 뒤:', d.querySelector('#meta')?.textContent.trim(), '· 확인할 곳 있는 학생 칸', d.querySelectorAll('#rows .has').length);
+console.log(all ? '전체 초안 뒤:' : '개별 초안 뒤:', d.querySelector('#meta')?.textContent.trim(), '· 확인할 곳 있는 학생 칸', d.querySelectorAll('#rows .has').length);
 // 모든 화면을 차례로 열어 봄
 const seen = [];
 for (const b of [...d.querySelectorAll('#steps button')].map((x) => x.dataset.go).concat(['settings', 'start'])) {

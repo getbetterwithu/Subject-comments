@@ -1,5 +1,5 @@
 /** 작업 표(한 명씩 검토)의 순수 계산: 학생별 확인할 곳, 걸러 보기, 순서, 같은 지적 묶음, 한 번에 다시 만들기 */
-import type { Work, Tab, StudentWork, ReviewIssue } from '../../types';
+import type { Work, Tab, StudentWork, ReviewIssue, DraftHistoryEntry, DraftHistoryKind } from '../../types';
 import type { StudentResponse } from '../../survey/types';
 import type { CheckIssue } from '../../rules/check';
 import { findOverlaps, type Overlap } from '../../rules/overlap';
@@ -180,6 +180,118 @@ export function clearCommitted(st: StudentWork): void {
   if (t && st.instructions[st.instructions.length - 1] === t) st.instruction = '';
 }
 
+/* ───── 초안 수정 이력(7-3: 오래된 것 → 최신 저장, 화면에는 최신이 위) ───── */
+export const HISTORY_KIND_LABEL: Record<DraftHistoryKind, string> = {
+  initial: '처음 초안',
+  redo: '다시 만들기',
+  auto: '자동 수정',
+  manual: '직접 수정',
+  restore: '되돌리기',
+};
+
+/** 학생 수정 이력 끝에 한 건 추가(바로 앞 항목과 종류·요청·초안이 모두 같으면 중복 추가하지 않음) */
+export function appendDraftHistory(st: StudentWork, entry: DraftHistoryEntry): boolean {
+  if (!entry.draft.trim()) return false;
+  if (!Array.isArray(st.history)) st.history = [];
+  const last = st.history[st.history.length - 1];
+  if (last && last.kind === entry.kind && last.request === entry.request && last.draft === entry.draft) return false;
+  st.history.push(entry);
+  return true;
+}
+
+export interface RunHistoryBefore {
+  beforeDraft: string;
+  beforeLen: number;
+  hadDraft: boolean;
+  request: string;
+}
+
+/**
+ * 초안 작성·다시 만들기 완료 뒤 수정 이력을 맞춤.
+ * workLogic.ts(7-6 자동 수정 순환 등)가 이미 이력을 기록해 두었으면 중복 추가하지 않음.
+ */
+export function syncHistoryAfterRun(st: StudentWork, before: RunHistoryBefore, now: string = new Date().toISOString()): boolean {
+  if (st.status !== '초안' || !!st.error || !st.draft.trim()) return false;
+  const curLen = st.history?.length ?? 0;
+  if (curLen > before.beforeLen && st.history![curLen - 1]!.draft === st.draft) return false;
+
+  let changed = false;
+  if (before.hadDraft && before.beforeDraft.trim()) {
+    if (!st.history?.length) {
+      changed = appendDraftHistory(st, { kind: 'initial', request: '', draft: before.beforeDraft, at: now }) || changed;
+    } else if (st.history[st.history.length - 1]!.draft !== before.beforeDraft) {
+      changed = appendDraftHistory(st, { kind: 'manual', request: '', draft: before.beforeDraft, at: now }) || changed;
+    }
+  }
+
+  const req = before.request.trim();
+  // 7-6: 이번 실행의 자동 수정 기록(fixLog)이 있으면 처음 초안 → 자동 수정 한 번 한 번을 그대로 쌓음
+  const log = st.polishMeta?.fixLog ?? [];
+  if (log.length && log[log.length - 1]!.after === st.draft) {
+    changed = appendDraftHistory(st, { kind: before.hadDraft ? 'redo' : 'initial', request: req, draft: log[0]!.before, at: now }) || changed;
+    for (const step of log) {
+      const why = [...new Set((step.changes ?? []).map((c) => c.reason.trim()).filter(Boolean))].join(', ');
+      const n = step.changes?.length ?? 0;
+      changed = appendDraftHistory(st, { kind: 'auto', request: why || (n ? `자동 수정 ${n}건` : '자동 수정'), draft: step.after, at: now }) || changed;
+    }
+    return changed;
+  }
+  const autoApplied = !!st.polishMeta?.applied && !!st.prevDraft?.trim() && st.prevDraft !== before.beforeDraft && st.prevDraft !== st.draft;
+  if (autoApplied) {
+    changed = appendDraftHistory(st, {
+      kind: before.hadDraft ? 'redo' : 'initial',
+      request: req,
+      draft: st.prevDraft!,
+      at: now,
+    }) || changed;
+    const n = st.polishMeta?.changes.length ?? 0;
+    changed = appendDraftHistory(st, {
+      kind: 'auto',
+      request: n > 0 ? `자동 수정 ${n}건` : '자동 수정',
+      draft: st.draft,
+      at: now,
+    }) || changed;
+    return changed;
+  }
+
+  if (!before.hadDraft || st.draft !== before.beforeDraft || !!req) {
+    changed = appendDraftHistory(st, {
+      kind: before.hadDraft ? 'redo' : 'initial',
+      request: req,
+      draft: st.draft,
+      at: now,
+    }) || changed;
+  }
+  return changed;
+}
+
+/** 「되돌리기」 뒤 수정 이력에 기록(직접 수정해 둔 초안이 있으면 먼저 보존) */
+export function recordRestoreHistory(st: StudentWork, beforeDraft: string, now: string = new Date().toISOString()): boolean {
+  if (!st.draft.trim() || st.draft === beforeDraft) return false;
+  let changed = false;
+  if (beforeDraft.trim()) {
+    if (!st.history?.length) {
+      changed = appendDraftHistory(st, { kind: 'initial', request: '', draft: beforeDraft, at: now }) || changed;
+    } else if (st.history[st.history.length - 1]!.draft !== beforeDraft) {
+      changed = appendDraftHistory(st, { kind: 'manual', request: '', draft: beforeDraft, at: now }) || changed;
+    }
+  }
+  return appendDraftHistory(st, { kind: 'restore', request: '', draft: st.draft, at: now }) || changed;
+}
+
+/** 화면 표시용 수정 이력(오래된 것 → 최신). 예전 저장본(history 없음)은 prevDraft·draft로 복원 */
+export function draftHistoryOf(st: StudentWork | undefined): DraftHistoryEntry[] {
+  if (!st) return [];
+  if (Array.isArray(st.history) && st.history.length > 0) return st.history;
+  if (st.prevDraft?.trim() && st.draft.trim() && st.prevDraft !== st.draft) {
+    return [
+      { kind: 'initial', request: '', draft: st.prevDraft, at: '' },
+      { kind: 'redo', request: st.instructions[st.instructions.length - 1] ?? '', draft: st.draft, at: '' },
+    ];
+  }
+  return [];
+}
+
 /* ───── 한 번에 다시 만들기(저장하지 않는 실행 상태) ───── */
 export interface Bulk {
   running: boolean;
@@ -203,10 +315,14 @@ export async function runBulk(kind: Tab, w: Work, rows: number[], name: string, 
   const worker = async (): Promise<void> => {
     while (!stop && next < rows.length) {
       const row = rows[next++]!;
+      const st = student(w, row);
+      const before = { beforeDraft: st.draft, beforeLen: st.history?.length ?? 0, hadDraft: !!st.draft.trim(), request: inst };
       if (inst) update(() => void (student(w, row).instruction = inst));
       const p = runDraft(kind, w, row);
       update(() => clearCommitted(student(w, row)));
-      if (!(await p)) stop = true;
+      const ok = await p;
+      if (syncHistoryAfterRun(student(w, row), before)) update(() => {});
+      if (!ok) stop = true;
       b.done++;
       tick();
     }

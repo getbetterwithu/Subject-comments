@@ -184,6 +184,8 @@
 .rv-done s{text-decoration:line-through}
 .rv-quote{display:inline-block;margin-right:4px;padding:0 6px;border-radius:4px;background:var(--warn-soft);color:var(--ink)}
 .typo-fix{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--primary)}
+.rv-more{margin-top:4px}
+.rv-more>summary{cursor:pointer;font-size:13px;color:var(--muted);padding:4px 0}
 
 /* 설문 올리기 서식: 바이트 칩은 내용 크기 한 줄(좁으면 줄바꿈), 문항 표의 표시 칩은 글 옆 작은 인라인, 표는 가로 스크롤 없이 */
 .up2 .chip{height:auto;min-height:0;white-space:normal;align-self:center;flex:0 1 auto}
@@ -314,9 +316,9 @@ textarea.draft#dr{overflow-y:hidden;resize:none}
 .student-bar .who{font-weight:800;font-size:16px;margin-right:6px;max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .student-bar .seen-why{font-size:13px;font-weight:600;color:var(--muted)}
 .student-bar .btn:active:not(:disabled){transform:scale(.97)}
-/* 상세: 응답 | 넓은 초안, 그 아래 검수 | 다시 만들기 지시 */
+/* 상세: 왼쪽(응답 연결·접은 학생 응답) | 오른쪽(초안·다시 만들기 지시·수정 이력), 그 아래 검수 */
 .work-stack .duo{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
-.work-detail-card .below{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
+.work-detail-card .below{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
 .work-detail-card .below>.sec{margin:0}
 @media (max-width:1120px){
   .work-stack .duo,.work-detail-card .below{grid-template-columns:minmax(0,1fr)}
@@ -370,3 +372,28 @@ html{overflow-y:scroll}
   .up2 .qtable .select{width:100%;max-width:none;min-width:0}
   .up2 .qtable [data-act=applyRole]{display:block;width:100%;margin-top:6px;white-space:normal;height:auto;min-height:var(--ctl)}
 }
+
+/* ── 접수7: 작업 표 개편 (7-1 수정 창 곁에 · 7-2 학생 응답 접힘 · 7-3 수정 이력 누적) ── */
+.draft-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.draft-col>.sec{margin-top:0}
+.redo-sec{padding:14px 16px;border:1px solid var(--line);border-radius:var(--r-in);background:var(--surface-soft)}
+.redo-sec .label{margin-bottom:8px}
+.qa-fold{border:1px solid var(--line);border-radius:var(--r-in);background:var(--surface-soft);overflow:hidden}
+.qa-fold-sum{list-style:none;cursor:pointer;padding:10px 14px;font-size:14px;font-weight:700;color:var(--ink);display:flex;align-items:center;justify-content:space-between;gap:8px;user-select:none}
+.qa-fold-sum::-webkit-details-marker{display:none}
+.qa-fold-meta{display:inline-flex;align-items:center;gap:8px}
+.qa-fold-chev{width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .16s ease;margin-top:-3px}
+.qa-fold[open]>.qa-fold-sum{border-bottom:1px solid var(--line);background:var(--surface)}
+.qa-fold[open] .qa-fold-chev{transform:rotate(-135deg);margin-top:3px}
+.qa-fold-body{padding:12px}
+.hist-sec .label{margin-bottom:10px}
+.draft-history{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.hist-item{padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-in);background:var(--surface-soft);display:flex;flex-direction:column;gap:8px}
+.hist-item.is-latest{border-color:var(--ok-line);background:var(--surface)}
+.hist-head{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;font-size:13px}
+.hist-no{font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.hist-req{display:flex;align-items:baseline;gap:6px;padding:6px 10px;border-radius:6px;background:var(--primary-soft);color:var(--ink);font-size:13px;line-height:1.5}
+.hist-req-lab{font-weight:700;color:var(--primary);flex:none}
+.hist-draft{margin:0;font-size:14px;line-height:1.65;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.hist-item:not(.is-latest) .hist-draft{color:var(--text-2)}
+@media (prefers-reduced-motion:reduce){.qa-fold-chev{transition:none}}

@@ -88,7 +88,7 @@ describe('검토 화면', () => {
     expect(tiles.map((t) => t.querySelector('.stu-nm')?.textContent)).toEqual(['가나다', '라마바', '사아자', '차카타']);
     expect(tiles.map((t) => t.classList.contains('has'))).toEqual([true, true, false, false]);
     expect(tiles[3]!.classList.contains('thin')).toBe(true);
-    expect($$('#checks .row')[3]!.textContent).toContain('2명에게 같은 문장');
+    expect($$('#checks .rv-more .row')[3]!.textContent).toContain('2명에게 같은 문장');
     expect($('#pills')?.textContent).toContain('확인할 곳 1');
     // 조건부 버튼(다시 검수·되돌리기)은 자리에 두고 필요 없으면 비활성
     expect(($('[data-act="review"]') as HTMLButtonElement).disabled).toBe(true);

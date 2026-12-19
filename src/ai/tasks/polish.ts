@@ -8,6 +8,7 @@ import {
 import { checkText, niceBytes, sentenceSpans, type CustomBanned, type RecordKind } from '../../rules/check';
 import { wordSimilarity } from '../../rules/overlap';
 import { checkQuality } from '../../rules/qualityRules';
+import { activityMissingReason } from '../../rules/activityUse';
 
 export interface PolishReviewNote {
   stage: 2 | 3;
@@ -120,13 +121,21 @@ export const polishTask: TaskDef<PolishInput, PolishOutput> = {
 4. **어려움·빈 연결·반복 정리**: 어려움 단독 문장은 극복 행동·변화 문장 안의 부사절로 합치거나 근거가 부족하면 덜어낸다. 「이후 학습을 이어 가며」류 빈 연결과 인접 문장 2어절 반복을 해소한다.
 5. **사실 의심 처리(자동 수정 금지)**: 학생 응답 자체가 교과 사실과 어긋나거나 모호한 구절(예: 과학 오개념)은 본문을 임의로 교과 지식으로 고쳐 쓰지 말고 factSuspects에 원문 구절(quote)과 이유(reason)만 적는다.
 6. **분량 한도**: 절대 ${input.maxBytes}바이트(한글 약 ${maxChars}자)를 넘지 않는다.
-7. **변경 기록**: 고친 곳마다 changes에 고치기 전(before), 고친 뒤(after), 이유(reason)를 적는다. 근거 부족으로 못 고친 지적은 unresolved에 적는다.`,
+7. **활동 반영 지적(1번의 좁은 예외)**: 「활동 반영」 지적이 있으면 응답과 이어지는 문장 하나를 골라 그 장면을 체크된 활동에서 한 일로 바꿔 쓴다(예: 「…을 정리함」 → 「…을 보고서로 정리해 제출함」). 활동 이름과 그에 붙는 말만 더하고, 응답에 없는 발표 주제·보고서 내용·결과는 넣지 않는다. 이미 쓴 활동은 빼지 않는다.
+8. **선생님 기준**: 속마음을 옮겨 적은 서술(「흥미를 보이며」, 「알게 되었다고 정리함」, 「알게 된 내용」, 「이해함」)은 교사가 본 행동으로 바꾸고, 교사를 높인 말(「선생님께」, 「말씀드림」)은 「교사에게」처럼 높이지 않는다.
+   - 수단(발표·보고서)은 문장 한가운데 끼우지 않고 문장 끝을 「~을 발표함」, 「~을 정리하여 보고서로 제출함」으로 맺는다. 「생각을 정리함」은 「~라고 생각했다고 발표함」, 「생각을 정리하여 보고서를 제출함」으로 고친다.
+   - 「까닭」은 「이유」, 「원인」으로 바꾼다. 「배운 반응」은 「배운 내용」으로 바꾼다.
+   - 성적, 점수, 등급과 그 변화를 쓴 구절은 학습 행동으로 바꾸거나 뺀다(이때는 내용 삭제를 허용함).
+   - 「짧은 문장」 지적이 있으면 그 문장을 바로 앞이나 뒤 문장과 합쳐 「~하고 ~함」으로 쓴다.
+   - 체크된 활동은 선생님이 확인한 참여 사실이므로, 검수가 「응답에 없음」이라 해도 활동 이름을 빼지 않는다.
+9. **변경 기록**: 고친 곳마다 changes에 고치기 전(before), 고친 뒤(after), 이유(reason)를 적는다. 근거 부족으로 못 고친 지적은 unresolved에 적는다.`,
       user: [
         `## 문항\n${renderQuestions(input.questions)}`,
         `## 학생 응답\n${renderStudent(input.student)}`,
         `## 현재 초안\n${input.draft}`,
         `## 전달된 지적\n${renderPolishIssues(input)}`,
         samples.length ? `## 말투 참고 샘플(내용 차용 금지)\n${samples.join('\n')}` : '',
+        cleanList(input.classActivities).length ? `## 체크된 수업 활동(이 이름만 씀)\n${cleanList(input.classActivities).map((a) => `- ${a}`).join('\n')}` : '',
       ]
         .filter(Boolean)
         .join('\n\n'),
@@ -152,6 +161,13 @@ export const polishTask: TaskDef<PolishInput, PolishOutput> = {
     const qIssues = checkQuality(text, { activities: input.classActivities }).filter((q) => q.level === 'block');
     for (const q of qIssues) {
       problems.push(`문장 품질 위반(${q.id}, ${q.sentenceNo}번 문장): ${q.reason}`);
+    }
+    // 쓰던 활동을 빼거나, 활동을 넣으라는 지적을 받고도 넣지 않으면 다시 받음
+    const acts = cleanList(input.classActivities);
+    const askedActivity = input.codeIssues.some((c) => c.startsWith('활동 반영'));
+    if (acts.length && (askedActivity || !activityMissingReason(input.draft, acts))) {
+      const miss = activityMissingReason(text, acts);
+      if (miss) problems.push(miss);
     }
     const minSim = minPolishSimilarity(input);
     const sim = wordSimilarity(input.draft, text);

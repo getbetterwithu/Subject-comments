@@ -29,7 +29,7 @@ const student = {
   answers: [{ questionNo: 1, text: '실험 결과를 그래프로 그려 조원들에게 설명했다', sourceStudents: ['학생 A', '학생 B'] }],
 };
 const questions = [{ no: 1, text: '가장 기억에 남는 활동은?' }];
-const base = '실험 결과를 그래프로 나타내고 조원들에게 변화의 까닭을 설명함.';
+const base = '실험 결과를 그래프로 나타내고 조원들에게 변화의 이유을 설명함.';
 
 const opt = (text: string, reqs: string[], keptAll = true) => ({
   text,
@@ -54,9 +54,9 @@ describe('문장 다듬기: 요청 누적', () => {
   it('요청 세 번 누적: 세 번째 호출에 앞 두 요청이 순서대로 들어감', async () => {
     const r = ['더 짧게', '「설명함」 대신 「풀어 말함」으로', '그래프 장면을 살려'];
     const p = seqProvider([
-      pair('실험 결과를 그래프로 나타내고 변화의 까닭을 설명함.', '실험 결과를 그래프로 나타내고 그 변화의 까닭을 설명함.', r.slice(0, 1)),
-      pair('실험 결과를 그래프로 나타내고 변화의 까닭을 풀어 말함.', '실험 결과를 그래프로 나타내고 그 변화의 까닭을 풀어 말함.', r.slice(0, 2)),
-      pair('실험 결과를 그래프로 그려 나타내고 변화의 까닭을 풀어 말함.', '실험 결과를 그래프로 그려 보이고 그 변화의 까닭을 풀어 말함.', r),
+      pair('실험 결과를 그래프로 나타내고 변화의 이유을 설명함.', '실험 결과를 그래프로 나타내고 그 변화의 이유을 설명함.', r.slice(0, 1)),
+      pair('실험 결과를 그래프로 나타내고 변화의 이유을 풀어 말함.', '실험 결과를 그래프로 나타내고 그 변화의 이유을 풀어 말함.', r.slice(0, 2)),
+      pair('실험 결과를 그래프로 그려 나타내고 변화의 이유을 풀어 말함.', '실험 결과를 그래프로 그려 보이고 그 변화의 이유을 풀어 말함.', r),
     ]);
     for (let i = 1; i <= 3; i++) {
       await runTask(p, sentencePairTask, input({ requests: r.slice(0, i) }));
@@ -96,7 +96,7 @@ describe('문장 다듬기: 요청 누적', () => {
 describe('문장 다듬기: 받지 않고 다시 요청', () => {
   it('반영표에 false가 있으면 받지 않고 한 번 더 요청, 까닭을 붙여 보냄', async () => {
     const r = ['더 짧게', '끝을 「드러남」으로'];
-    const good = pair('실험 결과를 그래프로 나타내고 변화의 까닭을 설명하는 모습이 드러남.', '실험 결과를 그래프로 나타내고 그 변화의 까닭을 설명하는 힘이 드러남.', r);
+    const good = pair('실험 결과를 그래프로 나타내고 변화의 이유을 설명하는 모습이 드러남.', '실험 결과를 그래프로 나타내고 그 변화의 이유을 설명하는 힘이 드러남.', r);
     const p = seqProvider([pair(base, `${base} 또`, r, false), good]);
     const res = await runTask(p, sentencePairTask, input({ requests: r }));
     expect(p.calls).toHaveLength(2);
@@ -147,7 +147,7 @@ describe('문장 다듬기: 받지 않고 다시 요청', () => {
 describe('다음 학생으로 이어짐', () => {
   it('앞 학생의 요청·고른 문장이 다음 학생 호출에 들어가고, 반영표도 그 요청을 요구함', async () => {
     const first = ['더 짧게', '끝을 「보임」으로'];
-    const p1 = seqProvider([pair('실험 결과를 그래프로 나타내고 까닭을 설명하는 모습을 보임.', '실험 결과를 그래프로 나타내고 까닭을 설명함을 보임.', first)]);
+    const p1 = seqProvider([pair('실험 결과를 그래프로 나타내고 이유을 설명하는 모습을 보임.', '실험 결과를 그래프로 나타내고 이유을 설명함을 보임.', first)]);
     const s1 = await runTask(p1, sentencePairTask, input({ requests: first }));
     const chosen1 = s1.data.options[0]!.text;
 
@@ -161,7 +161,7 @@ describe('다음 학생으로 이어짐', () => {
     });
     const all = [...first, '협업 장면을 넣어'];
     const missing = pair('조원과 그래프를 함께 그림.', '조원과 그래프를 나누어 그림.', ['협업 장면을 넣어']);
-    const ok = pair('조원과 그래프를 함께 그리며 까닭을 설명하는 모습을 보임.', '조원과 그래프를 나누어 그리고 까닭을 설명함을 보임.', all);
+    const ok = pair('조원과 그래프를 함께 그리며 이유을 설명하는 모습을 보임.', '조원과 그래프를 나누어 그리고 이유을 설명함을 보임.', all);
     const p2 = seqProvider([missing, ok]);
     const res = await runTask(p2, sentencePairTask, next);
     const u = p2.calls[0]!.user;

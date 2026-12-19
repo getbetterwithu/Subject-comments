@@ -338,6 +338,107 @@ function detectInnerStateOnly(sentences: readonly string[], ctx?: QualityContext
   return out;
 }
 
+/** 속마음을 남의 말처럼 옮겨 적음(「알게 되었다고 정리함」) 또는 흥미를 이음말로 끼움(「흥미를 보이며」) — 접수 7-6 선생님 기준 */
+const INNER_REPORT_RE =
+  /(?:알게\s*(?:되었|됐)다고|깨달았다고|느꼈다고|생각했다고|이해했다고|배웠다고|재미있었다고|흥미로웠다고|좋았다고|신기했다고)\s*(?:정리|밝|적|말|답|언급|서술|표현|소감|덧붙)/;
+const INTEREST_LINK_RE = /(?:흥미|관심|호기심)(?:를|을)\s*(?:보이며|보이고|보여|느끼며|느끼고|가지며|가지고|갖고|가져)/;
+
+function detectInnerStateReport(sentences: readonly string[]): QualityRuleMatch[] {
+  const out: QualityRuleMatch[] = [];
+  sentences.forEach((s, idx) => {
+    const m = s.match(INNER_REPORT_RE) ?? s.match(INTEREST_LINK_RE);
+    if (m) out.push({ sentenceNo: idx + 1, reason: `속마음 서술(「${m[0].trim()}」) — 교사가 본 행동으로 쓸 것.` });
+  });
+  return out;
+}
+
+/** 교사를 높여 씀(세특은 교사가 쓰는 기록이므로 교사 자신을 높이지 않음) — 접수 7-6 선생님 기준 */
+const TEACHER_HONOR_RE = /(?:선생님|교사|담임)\s*(?:께서|께)|선생님의?\s*말씀|말씀(?:을\s*)?(?:드리|드림|드렸|하신|해\s*주신)|여쭈|여쭤|여쭘/;
+
+function detectTeacherHonorific(sentences: readonly string[]): QualityRuleMatch[] {
+  const out: QualityRuleMatch[] = [];
+  sentences.forEach((s, idx) => {
+    const m = stripQuoted(s).match(TEACHER_HONOR_RE);
+    if (m) out.push({ sentenceNo: idx + 1, reason: `교사 높임(「${m[0].trim()}」) — 「교사에게」처럼 높이지 않고 쓸 것.` });
+  });
+  return out;
+}
+
+/* ───── 접수 7-9 소유자 규칙(1회차 코멘트) ───── */
+
+/** (나) 「까닭」은 쓰지 않음(이유·원인으로) */
+const KKADAK_RE = /까닭/;
+
+/**
+ * (가) 수단(발표·보고서)이 문장 한가운데 끼어듦: 「원리를 발표로 설명함」「보고서로 정리해 제출함」.
+ * 내용을 서술한 뒤 문장 끝을 「~을 발표함」「~을 보고서로 제출함」으로 맺어야 함. 「보고서로 제출함」은 허용
+ */
+const MEANS_WEDGE_RE = /(발표|보고서)(?:로|에서|에|를\s*통해|를\s*통하여)\s*(?!\s|제출|작성|정리(?:해|하여)\s*제출|[.?!]|$)/;
+
+/** (가) 교사가 알 수 없는 「생각을 정리함」류 끝맺음 */
+const THOUGHT_ONLY_END_RE = /(?:생각|느낀\s*점|소감|다짐)(?:을|를)?\s*(?:정리함|밝힘|표현함|가짐|정리하였음)[.?!]?\s*$/;
+
+/** (마) 「배운 반응」은 「배운 내용」으로 */
+const LEARNED_REACTION_RE = /배운\s*반응/;
+
+/** (라) 짧은 문장: 앞이나 뒤 문장과 합쳐 「~하고 ~함」으로(글자 수, 공백·마침표 포함) */
+export const SHORT_SENTENCE_CHARS = 48;
+
+function detectOwnerRules(sentences: readonly string[]): QualityRuleMatch[] {
+  const out: QualityRuleMatch[] = [];
+  sentences.forEach((s, idx) => {
+    if (KKADAK_RE.test(s)) out.push({ sentenceNo: idx + 1, reason: '「까닭」은 쓰지 않음 — 「이유」나 「원인」으로 쓸 것.' });
+  });
+  return out;
+}
+
+function detectMeansWedge(sentences: readonly string[]): QualityRuleMatch[] {
+  const out: QualityRuleMatch[] = [];
+  sentences.forEach((s, idx) => {
+    const m = s.match(MEANS_WEDGE_RE);
+    if (m) out.push({ sentenceNo: idx + 1, reason: `수단(「${m[0].trim()}」)이 문장 가운데 끼어듦 — 내용을 쓴 뒤 문장 끝을 「~을 발표함」「~을 보고서로 제출함」으로 맺을 것.` });
+    const t = s.match(THOUGHT_ONLY_END_RE);
+    if (t) out.push({ sentenceNo: idx + 1, reason: `「${t[0].trim().replace(/[.?!]$/, '')}」는 교사가 알 수 없음 — 「~라고 생각했다고 발표함」「생각을 정리하여 보고서를 제출함」처럼 맺을 것.` });
+    const r = s.match(LEARNED_REACTION_RE);
+    if (r) out.push({ sentenceNo: idx + 1, reason: '「배운 반응」 — 「배운 내용」으로 쓸 것.' });
+  });
+  return out;
+}
+
+/**
+ * (라) 짧은 문장 검사. 규칙표(QUALITY_RULES)의 다른 규칙 예문에는 짧은 문장이 섞여 있어 규칙표 밖에 두고,
+ * 초안 다시 쓰기(draft softCheck)와 자동 수정 순환(workLogic)이 따로 부름
+ */
+export function shortSentenceIssues(text: string): QualityIssue[] {
+  return detectShortSentence(splitSentences(text)).map((m) => ({ id: 'short-sentence', level: 'block' as const, sentenceNo: m.sentenceNo, reason: m.reason }));
+}
+
+function detectShortSentence(sentences: readonly string[]): QualityRuleMatch[] {
+  if (sentences.length < 2) return [];
+  const out: QualityRuleMatch[] = [];
+  sentences.forEach((s, idx) => {
+    const n = [...s.trim()].length;
+    if (n > 0 && n < SHORT_SENTENCE_CHARS) out.push({ sentenceNo: idx + 1, reason: `짧은 문장(${n}자) — 바로 앞이나 뒤 문장과 합쳐 「~하고 ~함」으로 쓸 것.` });
+  });
+  return out;
+}
+
+/**
+ * 성적·점수 언급(접수 7-9 배포 전 보강): 「30점대에서 40점대」「점수가 올랐다」「성적이 향상」「시험 성적이 오르는 변화」.
+ * 기존 GRADE_RANK_MENTION_RE(석차·등급·백분위 등)에 없는 점수대·점수 변화 꼴. 「1등급 제품」「30도에서 40도」「세 점을 이음」은 막지 않음
+ */
+const SCORE_NUMBER_RE = /\d+\s*점\s*대|\d+\s*점에서\s*\d+\s*점|\d+\s*점(?:을|이)\s*(?:받|맞)/;
+const SCORE_WORD_RE = /(?:성적|점수|내신)(?:이|가|을|를|은|는|도|의)?\s*(?:[가-힣]+\s+){0,2}?(?:오르|올랐|올라|올림|향상|상승|높아|높였|높임|떨어|하락|변화|변함|받음|받았|받아)/;
+
+function detectScoreMention(sentences: readonly string[]): QualityRuleMatch[] {
+  const out: QualityRuleMatch[] = [];
+  sentences.forEach((s, idx) => {
+    const m = s.match(SCORE_NUMBER_RE) ?? s.match(SCORE_WORD_RE);
+    if (m) out.push({ sentenceNo: idx + 1, reason: `성적·점수 언급(「${m[0].trim()}」) — 세특에 성적·점수·등급을 쓰지 않음. 학습 행동으로 바꾸거나 뺄 것.` });
+  });
+  return out;
+}
+
 /** 상투적 「모습」 끝맺음(AI 티 장부) */
 const CLICHE_ENDING_RE =
   /(?:(?:한|하는|된|되는|보이는)\s*모습을\s*보임|(?:할\s*수\s*)?있게\s*된\s*모습(?:임|을\s*보임)?|태도를\s*보이는\s*모습임)[.?!]?\s*$/;
@@ -804,6 +905,76 @@ export const QUALITY_RULES: readonly QualityRule[] = [
     ],
     exampleContext: { activities: ['모둠 발표'] },
     detect: (sentences, _text, ctx) => detectInnerStateOnly(sentences, ctx),
+  },
+  {
+    id: 'inner-state-report',
+    category: '관찰 근거·속마음',
+    method: 'pattern',
+    level: 'block',
+    basis: '접수 7-6 선생님 기준: 세특은 교사가 관찰한 기록이므로 학생의 속마음을 「알게 되었다고 정리함」처럼 옮겨 적거나 「흥미를 보이며」처럼 이음말로 끼우지 않고, 교사가 본 행동으로 쓴다.',
+    badExample: '산화 환원 반응에 흥미를 보이며 철의 부식 과정을 관찰하고 전자 이동을 알게 되었다고 정리함.',
+    goodExamples: [
+      '철의 부식 과정을 관찰하고 산화 환원 반응에서 전자가 이동하는 과정을 표로 정리함.',
+      '코일 실험에서 전류 변화를 측정해 전자기 유도 원리를 모둠원에게 설명함.',
+      '화석 자료를 비교해 지질시대 생물 변화를 시기별로 정리함.',
+    ],
+    detect: (sentences) => detectInnerStateReport(sentences),
+  },
+  {
+    id: 'teacher-honorific',
+    category: '문체·교사 높임',
+    method: 'dictionary',
+    level: 'block',
+    basis: '접수 7-6 선생님 기준: 세특은 교사가 쓰는 기록이므로 「선생님께」「말씀드림」처럼 교사를 높이지 않는다.',
+    badExample: '실험 결과에서 궁금한 점을 선생님께 질문해 원인을 확인함.',
+    goodExamples: [
+      '실험 결과에서 궁금한 점을 교사에게 질문해 원인을 확인함.',
+      '풀이 과정을 교사에게 설명하며 잘못 세운 식을 스스로 고침.',
+      '모둠원에게 측정 방법을 설명하고 결과를 함께 정리함.',
+    ],
+    detect: (sentences) => detectTeacherHonorific(sentences),
+  },
+  {
+    id: 'no-kkadak',
+    category: '낱말·소유자 규칙',
+    method: 'dictionary',
+    level: 'block',
+    basis: '접수 7-9(나) 소유자 규칙: 「까닭」은 절대 쓰지 않고 「이유」「원인」으로 쓴다.',
+    badExample: '멸종위기종을 보호하는 까닭을 정리해 보고서로 제출함.',
+    goodExamples: [
+      '멸종위기종이 사라지면 생태계가 무너지는 이유를 정리해 보고서로 제출함.',
+      '엘니뇨가 생기는 원인을 바람과 해류의 변화로 설명함.',
+      '코일 속 자석의 움직임과 검류계 바늘의 변화를 관찰해 표로 정리함.',
+    ],
+    detect: (sentences) => detectOwnerRules(sentences),
+  },
+  {
+    id: 'means-wedge',
+    category: '짜임·수단 위치',
+    method: 'pattern',
+    level: 'block',
+    basis: '접수 7-9(가) 소유자 규칙: 발표·보고서 같은 수단을 문장 가운데 끼우지 않고(「원리를 발표로 설명함」), 내용을 서술한 뒤 문장 끝을 「~을 발표함」「~을 보고서로 제출함」으로 맺는다. 교사가 알 수 없는 「생각을 정리함」은 「생각했다고 발표함」「생각을 정리하여 보고서를 제출함」으로 맺는다. 「배운 반응」은 「배운 내용」으로 쓴다.',
+    badExample: '생태피라미드의 한 단계가 줄면 다른 단계도 변해야 생태계가 안정된다는 원리를 발표로 설명함.',
+    goodExamples: [
+      '생태피라미드의 한 단계가 줄면 다른 단계도 변해야 생태계가 안정된다는 원리를 발표함.',
+      '에너지를 낭비하지 않아야 한다는 생각을 정리하여 보고서를 제출함.',
+      '모기약이 중화 반응으로 가려움을 줄인다는 사례를 찾아 친구에게 설명함.',
+    ],
+    detect: (sentences) => detectMeansWedge(sentences),
+  },
+  {
+    id: 'score-mention',
+    category: '기재 금지·성적',
+    method: 'pattern',
+    level: 'block',
+    basis: '기재요령: 세특에는 성적·점수·등급이나 그 변화를 쓰지 않는다(석차·등급은 grade-rank-mention이 맡고, 이 규칙은 점수대·점수 변화 꼴을 막음).',
+    badExample: '에너지별 특징을 정리하여 보고서로 제출하고 시험 성적이 30점대에서 40점대로 오르는 변화를 보임.',
+    goodExamples: [
+      '에너지별 특징을 정리하여 보고서로 제출하고 틀린 문제의 풀이를 다시 정리해 친구에게 설명함.',
+      '사용하지 않는 조명을 끄고 에너지 소비효율 1등급 제품을 우선 선택하는 실천 방안을 발표함.',
+      '물을 가열하며 온도가 30도에서 40도로 오르는 변화를 측정해 그래프로 정리함.',
+    ],
+    detect: (sentences) => detectScoreMention(sentences),
   },
   {
     id: 'cliche-ending',

@@ -17,7 +17,7 @@ import { emptyWork } from '../../src/app/store';
 import { setRealAi, setMock } from '../../src/app/ai';
 import {
   runDraft, setPolishRunner, polishMetaOf,
-  MAX_AI_CALLS_PER_STUDENT, DRAFT_CALL_BUDGET, REVIEW_CALL_BUDGET, POLISH_CALL_BUDGET,
+  MAX_AI_CALLS_PER_STUDENT, MAX_FIX_ROUNDS, DRAFT_CALL_BUDGET, REVIEW_CALL_BUDGET, POLISH_CALL_BUDGET,
 } from '../../src/app/workLogic';
 import { makePolishRunner, makeRealAi } from '../../src/app/realAi';
 import { addKey, clearKeys } from '../../src/app/keyStore';
@@ -63,11 +63,12 @@ describe('학생당 AI 호출 예산', () => {
     setRealAi(null);
   });
 
-  it('상한은 단계별 최대 호출 수의 합(작업 재시도 설정에서 계산)', () => {
+  it('상한은 초안 + 첫 검수 + 자동 수정 횟수 × (교정 + 재검수)(작업 재시도 설정에서 계산)', () => {
     expect(DRAFT_CALL_BUDGET).toBe(maxAttempts(draftTask));
     expect(REVIEW_CALL_BUDGET).toBe(maxAttempts(reviewTask));
     expect(POLISH_CALL_BUDGET).toBe(maxAttempts(polishTask));
-    expect(MAX_AI_CALLS_PER_STUDENT).toBe(DRAFT_CALL_BUDGET + REVIEW_CALL_BUDGET + POLISH_CALL_BUDGET);
+    expect(MAX_FIX_ROUNDS).toBeGreaterThanOrEqual(1);
+    expect(MAX_AI_CALLS_PER_STUDENT).toBe(DRAFT_CALL_BUDGET + REVIEW_CALL_BUDGET + MAX_FIX_ROUNDS * (POLISH_CALL_BUDGET + REVIEW_CALL_BUDGET));
   });
 
   it('최악 경로(초안이 매번 걸림·코드 검사 위반 남음·교정이 매번 형식 오류)에서도 실제 호출 수가 상한 이하', async () => {

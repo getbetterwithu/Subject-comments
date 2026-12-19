@@ -93,7 +93,7 @@ export interface AiTasks {
   /** 학생 한 명 초안 */
   draft(a: DraftInput): Promise<DraftOutput>;
   /** 2·3단계 검수 */
-  review(a: { kind: Tab; questions: AiQuestion[]; student: AiStudent; draft: string }): Promise<ReviewIssue[]>;
+  review(a: { kind: Tab; questions: AiQuestion[]; student: AiStudent; draft: string; classActivities?: string[] }): Promise<ReviewIssue[]>;
   /**
    * 코드가 확신하지 못한 칸(「확인 필요」)만 AI에 칸 제목과 가린 값 몇 개를 보내 역할을 받음.
    * 확신 높은 답만 반영한 판별 결과를 돌려줌. 물을 칸이 없거나 AI를 못 쓰면 받은 그대로.

@@ -143,8 +143,9 @@ describe('4-29 수업 활동 기본 프리셋', () => {
     await runDraft('subj', w, r1!);
     await runDraft('subj', w, r0!);
     expect(seen).toHaveLength(2);
-    expect(seen[0]!.classActivities).toEqual(['발표', '보고서 제출']);
-    expect(seen[1]!.classActivities).toEqual(['보고서 제출', '인터뷰']);
+    // 7-9(다): 학생마다 순서만 돌려 보냄(어떤 활동이 가는지는 같음)
+    expect([...seen[0]!.classActivities!].sort()).toEqual(['발표', '보고서 제출'].sort());
+    expect([...seen[1]!.classActivities!].sort()).toEqual(['보고서 제출', '인터뷰'].sort());
   });
 });
 
@@ -183,9 +184,9 @@ describe('4-28·4-34 작업 표', () => {
     expect(bar.textContent).toContain('확인 완료');
     expect(bar.textContent).not.toContain('다음 단계');
   });
-  it('다시 만들기 지시 칸에 이름과 설명', () => {
+  it('다시 만들기 지시 칸은 라벨만 두고 설명 문장은 없음', () => {
     expect($('label[for="inst"]')?.textContent).toBe('다시 만들기 지시');
-    expect($('.redo-help')?.textContent).toContain('「다시 만들기」를 누르면 이 학생 초안만 AI가 이 지시대로 다시 씁니다');
+    expect($('.redo-help')).toBeNull();
   });
 });
 

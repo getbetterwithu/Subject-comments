@@ -102,6 +102,18 @@ export interface ReviewIssue {
   /** 인용을 지금 초안에서 찾았는지. false면 인용구를 따로 보임 */
   quoteFound?: boolean;
 }
+/** 초안 수정 이력 종류: 처음 초안 · 다시 만들기 · 자동 수정 · 직접 수정 · 되돌리기 */
+export type DraftHistoryKind = 'initial' | 'redo' | 'auto' | 'manual' | 'restore';
+/** 초안 수정 이력 한 건(오래된 것 → 최신 순 저장, 화면에는 최신이 위) */
+export interface DraftHistoryEntry {
+  kind: DraftHistoryKind;
+  /** 이 수정을 만든 요청·사유(없으면 빈 문자열) */
+  request: string;
+  /** 그 시점의 초안 전문 */
+  draft: string;
+  /** 기록 시각(ISO) */
+  at: string;
+}
 export interface StudentWork {
   draft: string;
   status: StudentStatus;
@@ -121,6 +133,8 @@ export interface StudentWork {
   error: string;
   /** 「다시 만들기」 직전의 초안 하나(「되돌리기」용) */
   prevDraft?: string;
+  /** 초안 수정 이력(오래된 것 → 최신). 예전 작업 파일에는 없음 */
+  history?: DraftHistoryEntry[];
   /** 선생님이 「봤음」으로 표시함 */
   seen?: boolean;
   /** 초안 단계에서 다시 써도 남은 품질 사유·경고(근거 인용·말투·문장 품질·순위). 예전 작업 파일에는 없음 */
@@ -149,6 +163,22 @@ export interface PolishMeta {
   unresolved: string[];
   callsUsed: number;
   capped: boolean;
+  /** 자동 수정 → 재검수를 돈 횟수(7-6). 예전 저장본에는 없음 */
+  rounds?: number;
+  /** 받아들인 자동 수정 하나하나(고치기 전·뒤 초안과 까닭). 수정 이력에 함께 보임. 예전 저장본에는 없음 */
+  fixLog?: FixStep[];
+  /** 자동으로 고친 문장 수(처음 초안과 마지막 초안 비교, 7-9). 예전 저장본에는 없음 */
+  autoFixed?: number;
+}
+
+/** 자동 수정 한 번(7-6) */
+export interface FixStep {
+  before: string;
+  after: string;
+  /** 이 수정으로 고치려던 지적 */
+  reasons: string[];
+  /** 이 수정에서 바뀐 곳(고치기 전·뒤 구절과 까닭). 수정 이력의 사유로 보임 */
+  changes?: PolishChange[];
 }
 
 /** 한 탭(과목 세특 또는 동아리 특기사항)의 작업 전체 */
