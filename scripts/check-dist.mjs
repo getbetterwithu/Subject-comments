@@ -7,7 +7,10 @@ import 'fake-indexeddb/auto';
 const file = new URL('../dist/index.html', import.meta.url);
 const html = fs.readFileSync(file, 'utf8');
 const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1] ?? '';
-const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+// 브라우저 HTML 파서는 스크립트 속 NUL을 U+FFFD로 바꿔 읽으므로 해시도 그 글로 계산(그래야 실제 브라우저와 같음)
+const nul = (html.match(/\u0000/g) ?? []).length;
+console.log('NUL 문자:', nul);
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1].replace(/\u0000/g, '\uFFFD'));
 const hashes = scripts.map((s) => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`);
 const external = [...html.matchAll(/(?:src|href)="(https?:)?\/\/[^"]+"/g)].length;
 console.log('파일 크기', (html.length / 1024).toFixed(0) + 'KB', '· 인라인 스크립트', scripts.length, '· 외부 주소로 불러오는 태그', external);
@@ -62,4 +65,4 @@ const refused = noBoot.window.document.getElementById('app').textContent;
 noBoot.window.close();
 console.log('정적 정책에 connect-src·default-src 없음:', staticOk, '· 접속 정책 없이 열면:', JSON.stringify(refused));
 if (!staticOk || !connect.startsWith('connect-src https://api.anthropic.com') || !refused.includes('시작하지 않습니다')) process.exit(1);
-if (!okHash || !rows || errors.length) process.exit(1);
+if (nul || !okHash || !rows || errors.length) process.exit(1);

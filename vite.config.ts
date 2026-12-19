@@ -61,6 +61,10 @@ function singleFile(): Plugin {
         }
       }
       js = js.replace(/<\/script/gi, '<\\/script');
+      // NUL(U+0000)이 스크립트에 그대로 있으면 HTML 파서가 U+FFFD로 바꿔 해시가 어긋나고 브라우저가 실행하지 않음:
+      // 문자열·정규식 안에서 뜻이 같은 이스케이프로 바꾸고, 그래도 남으면 빌드를 멈춤
+      js = js.replace(/\u0000/g, '\\x00');
+      if (js.includes('\u0000') || css.includes('\u0000')) throw new Error('묶은 스크립트·스타일에 NUL 문자가 남아 있음');
       html = html
         .replace(/<script type="module"[^>]*><\/script>\s*/g, '')
         .replace(/<link rel="stylesheet"[^>]*>\s*/g, '')

@@ -533,7 +533,8 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       let capped = false;
       /** 자동 수정으로 없앤 경고(규칙 이름 + 짚은 말). 다음 회차에 되살아나면 그 수정본을 받지 않음 */
       const clearedWarns = new Set<string>();
-      const warnKey = (x: QualityIssue): string => `${x.id}\u0000${x.reason}`;
+      // 구분자로 NUL 같은 제어문자를 쓰지 않음(묶은 스크립트에 그대로 들어가면 브라우저가 실행하지 않음)
+      const warnKey = (x: QualityIssue): string => JSON.stringify([x.id, x.reason]);
       const actMissing = (t: string): string | null => activityMissingReason(t, checkedActs);
 
       while (polishRunner) {
@@ -647,7 +648,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
             const st = student(w, row);
             // 재검수 결과 가운데 지금 초안에 없는 구절을 짚은 것은 버리고(검수 형식 검사와 같은 기준), 앞서 반영된 지적은 「이미 반영됨」으로 남김
             const fresh = (st.review ?? []).filter((r) => r.quoteFound !== false);
-            const key = (r: { quote: string; message: string }): string => `${r.quote}\u0000${r.message}`;
+            const key = (r: { quote: string; message: string }): string => JSON.stringify([r.quote, r.message]);
             const freshKeys = new Set(fresh.map(key));
             st.review = [...done.filter((r) => !freshKeys.has(key(r))), ...fresh];
           });
