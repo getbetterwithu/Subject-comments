@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "commit": "d9b00634908e105cb7df71b606d9741eacd2258e",
+  "shortCommit": "d9b0063",
+  "sourceHash": "0d8f8b6fb816b91e4ca55aa515e558c501a06424c000ffe6e247675fe561f7e7",
+  "generatedAt": "2026-12-19T08:49:07.646Z",
+  "generator": "node scripts/export-skill-data.mjs",
+  "files": [
+    "rules.json",
+    "prompts.json"
+  ]
+}
