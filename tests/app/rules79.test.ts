@@ -18,7 +18,7 @@ import { setRealAi, setMock, type AiTasks } from '../../src/app/ai';
 import { runDraft, setPolishRunner, polishMetaOf, reviewSummary, changedSentenceCount, type PolishRunner } from '../../src/app/workLogic';
 import { resetSettingsCache } from '../../src/app/settings';
 import { checkQuality, shortSentenceIssues, SHORT_SENTENCE_CHARS } from '../../src/rules/qualityRules';
-import { oversizeReason, rotateActivities } from '../../src/rules/activityUse';
+import { sizeReason, rotateActivities } from '../../src/rules/activityUse';
 import { reviewTask } from '../../src/ai';
 import type { ReviewIssue, Work } from '../../src/types';
 
@@ -62,9 +62,11 @@ describe('7-9 소유자 문장 규칙(코드 검사)', () => {
       '좌표평면 위의 세 점을 이어 삼각형의 넓이를 구하는 문제를 만듦.',
     ]) expect(blocks(ok)).not.toContain('score-mention');
   });
-  it('결정: 분량이 목표의 1.3배를 넘으면 다시 쓰기 사유', () => {
-    expect(oversizeReason(975, 750)).toBeNull();
-    expect(oversizeReason(1215, 750)).toContain('크게 넘음');
+  it('결정(4회차로 바뀜): 분량이 목표 ±10%(675~825)를 벗어나면 다시 쓰기 사유', () => {
+    expect(sizeReason(825, 750)).toBeNull();
+    expect(sizeReason(675, 750)).toBeNull();
+    expect(sizeReason(826, 750)).toContain('분량 초과');
+    expect(sizeReason(674, 750)).toContain('분량 부족');
   });
   it('(다) 학생마다 활동 목록 순서를 돌려 보냄(같은 활동, 다른 앞자리)', () => {
     const a = ['발표', '보고서 제출', '문제 만들기', '친구에게 설명하기'];
@@ -143,6 +145,6 @@ describe('7-9 자동 수정 순환·선생님 확인', () => {
     const sum = reviewSummary('subj', w, 0, false);
     expect(sum.state).toBe('check');
     expect(sum.items.some((x) => x.reason.includes('체크된 활동 목록에 없는 활동 이름(포스터)'))).toBe(true);
-    expect(sum.items.some((x) => x.reason.includes('크게 넘음'))).toBe(true);
+    expect(sum.items.some((x) => x.reason.includes('분량 초과'))).toBe(true);
   });
 });

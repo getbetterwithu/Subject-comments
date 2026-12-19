@@ -8,7 +8,7 @@ import {
 import { checkText, niceBytes, sentenceSpans, type CustomBanned, type RecordKind } from '../../rules/check';
 import { wordSimilarity } from '../../rules/overlap';
 import { checkQuality } from '../../rules/qualityRules';
-import { activityMissingReason } from '../../rules/activityUse';
+import { activityMissingReason, renderMeansPlan, sizeRange, type MeansPlan } from '../../rules/activityUse';
 
 export interface PolishReviewNote {
   stage: 2 | 3;
@@ -36,6 +36,10 @@ export interface PolishInput {
   classActivities?: string[];
   /** 사용자 추가 금지어(학교명·축제명 등) */
   customBanned?: CustomBanned[];
+  /** 4회차: 목표 분량(허용 ±10%). 없으면 분량 지시를 넣지 않음 */
+  targetBytes?: number;
+  /** 4회차: 수단 순위 계획 */
+  meansPlan?: MeansPlan;
 }
 
 export interface PolishChange {
@@ -120,7 +124,7 @@ export const polishTask: TaskDef<PolishInput, PolishOutput> = {
 3. **검수 제안 단순 치환 금지**: 검수 지적의 제안 문구를 그대로 복사해 끼워 넣지 말고, 문맥과 공통 규칙(명사형 어미, 특수문자·비율 쌍점 금지, 상대 시간어 금지, 강한 구어체 금지)에 맞게 자연스럽게 고친다.
 4. **어려움·빈 연결·반복 정리**: 어려움 단독 문장은 극복 행동·변화 문장 안의 부사절로 합치거나 근거가 부족하면 덜어낸다. 「이후 학습을 이어 가며」류 빈 연결과 인접 문장 2어절 반복을 해소한다.
 5. **사실 의심 처리(자동 수정 금지)**: 학생 응답 자체가 교과 사실과 어긋나거나 모호한 구절(예: 과학 오개념)은 본문을 임의로 교과 지식으로 고쳐 쓰지 말고 factSuspects에 원문 구절(quote)과 이유(reason)만 적는다.
-6. **분량 한도**: 절대 ${input.maxBytes}바이트(한글 약 ${maxChars}자)를 넘지 않는다.
+6. **분량 한도**: 절대 ${input.maxBytes}바이트(한글 약 ${maxChars}자)를 넘지 않는다.${input.targetBytes ? ` 목표는 ${input.targetBytes}바이트, 허용 범위는 ${sizeRange(input.targetBytes).min}~${sizeRange(input.targetBytes).max}바이트다. 「분량」 지적이 있으면 길 때는 겹치는 말을 줄이고, 짧을 때는 학생 응답에 있는 내용(아직 쓰지 않은 응답 장면)으로만 늘린다(1번의 좁은 예외). 응답이 모자라 늘릴 내용이 없으면 지어내지 말고 unresolved에 「분량을 채울 응답이 없음」이라고 적는다.` : ''}
 7. **활동 반영 지적(1번의 좁은 예외)**: 「활동 반영」 지적이 있으면 응답과 이어지는 문장 하나를 골라 그 장면을 체크된 활동에서 한 일로 바꿔 쓴다(예: 「…을 정리함」 → 「…을 보고서로 정리해 제출함」). 활동 이름과 그에 붙는 말만 더하고, 응답에 없는 발표 주제·보고서 내용·결과는 넣지 않는다. 이미 쓴 활동은 빼지 않는다.
 8. **선생님 기준**: 속마음을 옮겨 적은 서술(「흥미를 보이며」, 「알게 되었다고 정리함」, 「알게 된 내용」, 「이해함」)은 교사가 본 행동으로 바꾸고, 교사를 높인 말(「선생님께」, 「말씀드림」)은 「교사에게」처럼 높이지 않는다.
    - 수단(발표·보고서)은 문장 한가운데 끼우지 않고 문장 끝을 「~을 발표함」, 「~을 정리하여 보고서로 제출함」으로 맺는다. 「생각을 정리함」은 「~라고 생각했다고 발표함」, 「생각을 정리하여 보고서를 제출함」으로 고친다.
@@ -128,6 +132,7 @@ export const polishTask: TaskDef<PolishInput, PolishOutput> = {
    - 성적, 점수, 등급과 그 변화를 쓴 구절은 학습 행동으로 바꾸거나 뺀다(이때는 내용 삭제를 허용함).
    - 「짧은 문장」 지적이 있으면 그 문장을 바로 앞이나 뒤 문장과 합쳐 「~하고 ~함」으로 쓴다.
    - 체크된 활동은 선생님이 확인한 참여 사실이므로, 검수가 「응답에 없음」이라 해도 활동 이름을 빼지 않는다.
+   - 「수단 순위」 지적이 있으면 아래 수단 계획을 따른다: 같은 순위의 두 수단 중 하나만 남기고, 계획에 없는 3순위(문제 만들기)는 뺀다.
 9. **변경 기록**: 고친 곳마다 changes에 고치기 전(before), 고친 뒤(after), 이유(reason)를 적는다. 근거 부족으로 못 고친 지적은 unresolved에 적는다.`,
       user: [
         `## 문항\n${renderQuestions(input.questions)}`,
@@ -136,6 +141,7 @@ export const polishTask: TaskDef<PolishInput, PolishOutput> = {
         `## 전달된 지적\n${renderPolishIssues(input)}`,
         samples.length ? `## 말투 참고 샘플(내용 차용 금지)\n${samples.join('\n')}` : '',
         cleanList(input.classActivities).length ? `## 체크된 수업 활동(이 이름만 씀)\n${cleanList(input.classActivities).map((a) => `- ${a}`).join('\n')}` : '',
+        input.meansPlan && cleanList(input.classActivities).length ? `## 수단 계획(순위 규칙)\n${renderMeansPlan(input.meansPlan)}` : '',
       ]
         .filter(Boolean)
         .join('\n\n'),

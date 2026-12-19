@@ -42,6 +42,8 @@ export interface DraftInput {
   maxCalls?: number;
   /** 이 학생이 참여했다고 선생님이 체크한 수업 활동(글자 그대로). 없으면 활동 이름을 쓰지 않음 */
   classActivities?: string[];
+  /** 4회차: 수단 순위 계획 */
+  meansPlan?: import('../rules/activityUse').MeansPlan;
 }
 
 /** 한 문장에서 고른 표현 이력 한 칸 */

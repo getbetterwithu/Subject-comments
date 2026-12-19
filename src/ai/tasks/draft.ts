@@ -2,7 +2,7 @@
 
 import { niceBytes } from '../../rules/check';
 import { evidenceFindings } from '../../rules/evidence';
-import { activityMissingReason, MAX_ACTIVITIES_PER_DRAFT, oversizeReason, usedActivities } from '../../rules/activityUse';
+import { activityMissingReason, MAX_ACTIVITIES_PER_DRAFT, meansProblems, renderMeansPlan, sizeFixable, sizeRange, sizeReason, usedActivities, type MeansPlan } from '../../rules/activityUse';
 import { checkQuality, shortSentenceIssues, SHORT_SENTENCE_CHARS, splitSentences as qualitySplit } from '../../rules/qualityRules';
 import { compareTone, measureTone, renderToneProfile, splitSentences as toneSplit } from '../../rules/toneMatch';
 import {
@@ -27,6 +27,8 @@ export interface DraftInput {
   sampleSentences?: string[];
   /** 선생님이 이 학생에게 체크한 교실 활동(체크된 것만, 목록의 글자 그대로). 없으면 교실 활동 이름을 쓰지 않음. */
   classActivities?: string[];
+  /** 4회차: 수단 순위 계획(1순위·2순위 후보, 3순위 허용). 없으면 순위 규칙 없이 씀 */
+  meansPlan?: MeansPlan;
   /** 표현 월드컵에서 받은 요청 전부(오래된 것 → 최신). */
   requests?: string[];
   /** 이 학생의 「다시 만들기」 지시 전부(오래된 것 → 최신, 누적). */
@@ -270,10 +272,18 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   const shortOwners = pieceOwners(out.sentences, qualitySplit);
   for (const q of shortSentenceIssues(draftText(out))) note.push(remapSentenceNo(`문장 ${q.sentenceNo} [${q.id}]: ${q.reason}`, shortOwners, out.sentences));
   // 7-9 결정: 분량이 목표를 크게 넘으면 다시 씀
-  const over = oversizeReason(niceBytes(draftText(out)), input.targetBytes);
-  if (over) fix.push(over);
+  // 4회차: 분량이 목표 ±10%를 벗어나면 다시 씀(모자랄 때 지어내지 않음)
+  const size = sizeReason(niceBytes(draftText(out)), input.targetBytes);
+  const material = niceBytes(input.student.answers.map((x) => x.text).join(' '));
+  if (size) (sizeFixable(niceBytes(draftText(out)), input.targetBytes, material) ? fix : note).push(size);
+  // 4회차: 수단 순위(같은 순위 중복·상위권 밖 문제 만들기는 다시 씀, 누락·선택 확인은 기록)
+  if (input.meansPlan) {
+    const mp = meansProblems(draftText(out), acts, input.meansPlan.top);
+    fix.push(...mp.block);
+    note.push(...mp.warn);
+  }
   const usedActs = usedActivities(draftText(out), acts);
-  if (usedActs.length > MAX_ACTIVITIES_PER_DRAFT) note.push(`활동 ${usedActs.length}개(${usedActs.join(', ')})를 씀: 응답과 이어지는 ${MAX_ACTIVITIES_PER_DRAFT}개까지가 기본`);
+  if (!input.meansPlan && usedActs.length > MAX_ACTIVITIES_PER_DRAFT) note.push(`활동 ${usedActs.length}개(${usedActs.join(', ')})를 씀: 응답과 이어지는 ${MAX_ACTIVITIES_PER_DRAFT}개까지가 기본`);
   // 순위 및 분량에 따른 뒤순위 역량 축소: 경고(받되 기록)
   note.push(...rankProblems(out, input));
   const capNote = capacityCompetencyNote(out, input);
@@ -320,7 +330,7 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 3. 고른 역량이 응답 속 실제 장면으로 드러나게 초안을 쓴다(sentences). 문장마다 근거 문항 번호(questionNos)와 근거 인용(evidence)을 적는다.
 
 ## 분량과 짜임
-- 분량: 목표 약 ${input.targetBytes}바이트(한글 약 ${chars}자), 절대 ${input.maxBytes}바이트(한글 ${maxChars}자)를 넘지 않는다. 한글 1자는 3바이트, 영문·숫자·공백은 1바이트.
+- 분량: 목표 약 ${input.targetBytes}바이트(한글 약 ${chars}자), 허용 범위 ${sizeRange(input.targetBytes).min}~${sizeRange(input.targetBytes).max}바이트, 절대 ${input.maxBytes}바이트(한글 ${maxChars}자)를 넘지 않는다. 한글 1자는 3바이트, 영문·숫자·공백은 1바이트. 응답이 모자라 하한에 못 미치면 지어내서 채우지 않는다.
 - 3~5문장이 기본이며, 근거 있는 역량이 많고 분량 한도가 허용하면 앞순위부터 자연스럽게 담고 한도가 부족하면 뒤순위 역량부터 줄인다. 응답이 적으면 적게 쓰고, 분량을 채우려고 지어내지 않는다.
 - 짜임은 수업 장면 → 행동 → 드러난 특성 → 변화. 응답에 없는 단계는 건너뛴다. 근거 없는 성장·변화 문장은 만들지 않는다.
 - 「처음에는 … 이후에는 …」 같은 변화는 응답에 전후가 함께 있을 때만 쓴다. 없으면 한 일의 과정을 서술한다.
@@ -343,7 +353,7 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 
 ## 교실 활동과 교실 밖 출처
 - 활동 이름은 「교실 활동」 목록에 있는 것만, 목록의 글자 그대로 쓴다. 목록에 없는 활동 이름을 만들지 않는다.
-- 체크된 활동은 선생님이 확인한 참여 사실이라 응답에 활동 이야기가 없어도 쓸 수 있다. 문장마다 내용에 가장 잘 맞는 수단(발표, 보고서 제출, 문제 만들기, 친구에게 설명하기, 교사에게 질문하기 등 체크된 것)을 골라 1~2개 문장에 쓴다. 목록 앞쪽 활동을 먼저 고려하되 내용에 맞지 않으면 다른 것을 고른다. 체크된 활동이 하나도 들어가지 않은 초안은 받지 않는다.
+- 체크된 활동은 선생님이 확인한 참여 사실이라 응답에 활동 이야기가 없어도 쓸 수 있다. ${input.meansPlan ? '수단은 아래 「수단 계획」의 순위를 따른다: 1순위와 2순위에서 각각 정확히 하나, 같은 순위의 두 수단을 함께 쓰지 않는다. 계획에 없는 순위의 수단은 쓰지 않는다.' : '문장마다 내용에 가장 잘 맞는 수단(체크된 것)을 골라 1~2개 문장에 쓴다. 목록 앞쪽 활동을 먼저 고려하되 내용에 맞지 않으면 다른 것을 고른다.'} 체크된 활동이 하나도 들어가지 않은 초안은 받지 않는다.
 - 수단은 문장 한가운데 끼우지 않는다. 내용을 먼저 서술하고 문장 끝을 「~을 발표함」, 「~을 정리하여 보고서로 제출함」, 「~을 친구에게 설명함」, 「~에 관한 문제를 만듦」처럼 맺는다. 「원리를 발표로 설명함」처럼 수단과 서술어가 겹치게 쓰지 않는다.
 - 활동에서 무엇을 했는지(발표 주제, 보고서 내용, 결과)는 응답에 있는 내용으로만 쓴다. 응답에 없는 내용을 지어내지 않는다.
 
@@ -370,6 +380,7 @@ ${CUMULATIVE_REQUEST_RULES}
         tone && `## 샘플 말투 측정값(코드가 잰 값)\n${tone}`,
         `## 말투 요약(참고용. 지시가 아니며 샘플과 어긋나면 따르지 않음)\n${input.styleGuide.trim() || '(없음: 명사형 어미로 담백하게)'}`,
         `## 교실 활동(선생님이 확인한 이 학생의 참여 사실. 내용에 맞는 수단을 골라 문장 끝에 씀)\n${activities.map((a) => `- ${a}`).join('\n') || '(체크된 활동 없음: 교실 활동 이름을 쓰지 않음)'}`,
+        input.meansPlan && activities.length ? `## 수단 계획(순위 규칙)\n${renderMeansPlan(input.meansPlan)}` : '',
         `## 문항\n${renderQuestions(input.questions)}`,
         `## 학생 응답\n${renderStudent(input.student)}`,
         `## 요청 목록(모두 지킬 것, 1번이 가장 오래됨)\n${renderRequests(reqs)}` +

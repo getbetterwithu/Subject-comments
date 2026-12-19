@@ -121,7 +121,7 @@ describe('재시도(A6): 2회, 걸린 문장만 고치게, 품질 사유는 남�
     expect(retry).toContain('저항을 바꿔 전류 변화를 깊이 분석함.');
     expect(res.data.sentences[1]!.evidence).toBe('점을 찍어 보며 이해했다');
     // 7-9(라): 짧은 문장은 기록만(합성 예문이 짧음)
-    expect(res.warnings.filter((x) => !x.includes('[short-sentence]'))).toEqual([]);
+    expect(res.warnings.filter((x) => !x.includes('[short-sentence]') && !x.startsWith('분량 부족'))).toEqual([]);
   });
   it('2회 다시 요청해도 남으면 던지지 않고 받으며 사유를 warnings에 담음(총 3번 호출)', async () => {
     const p = seqProvider([badQuote]);
@@ -143,7 +143,7 @@ describe('재시도(A6): 2회, 걸린 문장만 고치게, 품질 사유는 남�
     const p = seqProvider([polite, out(GOOD)]);
     const res = await runTask(p, draftTask, input);
     expect(p.calls[1]!.user).toMatch(/문장 2\(「[^」]*」\): 샘플에 없는 끝맺음/);
-    expect(res.warnings.filter((x) => !x.includes('[short-sentence]'))).toEqual([]);
+    expect(res.warnings.filter((x) => !x.includes('[short-sentence]') && !x.startsWith('분량 부족'))).toEqual([]);
   });
   it('어느 한 번이라도 형식 오류 없이 품질 사유만 남았다면, 뒤 시도가 형식 오류로 끝나도 그 응답을 받음', async () => {
     const hardBad = out([sent('저항을 바꿔 봄.', '저항을 바꿔 보며', [9])]);

@@ -20,6 +20,14 @@ import {
 } from '../../src/app/workLogic';
 import { resetSettingsCache } from '../../src/app/settings';
 import { syncHistoryAfterRun } from '../../src/app/screens/work.logic';
+import { reviewSummary as fullSummary } from '../../src/app/workLogic';
+
+/** 4회차: 합성 초안은 짧아 늘 「분량 부족」이 붙으므로(응답도 짧아 다시 쓰지는 않음) 이 파일의 비교에서는 분량 항목을 뺌 */
+function reviewSummaryNoSize(...a: Parameters<typeof fullSummary>) {
+  const s = fullSummary(...a);
+  const items = s.items.filter((x) => !x.reason.startsWith('분량'));
+  return { ...s, items, state: s.state === 'check' && !items.length ? ('pass' as const) : s.state };
+}
 import { activityUsed, activityMissingReason, usedActivities } from '../../src/rules/activityUse';
 import { checkQuality } from '../../src/rules/qualityRules';
 import { draftTask, reviewTask, type DraftInput, type DraftOutput } from '../../src/ai';
@@ -170,7 +178,7 @@ describe('7-6 자동 수정 → 재검수 순환(workLogic)', () => {
     expect(meta.rounds).toBe(1);
     expect(meta.fixLog).toHaveLength(1);
     expect(meta.fixLog![0]).toMatchObject({ before: NO_ACT, after: WITH_ACT });
-    expect(reviewSummary('subj', w, 0, false)).toEqual({ state: 'pass', autoFixed: 1, items: [] });
+    expect(reviewSummaryNoSize('subj', w, 0, false)).toEqual({ state: 'pass', autoFixed: 1, items: [] });
   });
 
   it('활동을 이미 쓴 깨끗한 초안은 교정을 부르지 않고 「검수 통과」', async () => {
@@ -180,7 +188,7 @@ describe('7-6 자동 수정 → 재검수 순환(workLogic)', () => {
     setPolishRunner(polish);
     await runDraft('subj', w, 0);
     expect(polish).not.toHaveBeenCalled();
-    expect(reviewSummary('subj', w, 0, false)).toEqual({ state: 'pass', autoFixed: 0, items: [] });
+    expect(reviewSummaryNoSize('subj', w, 0, false)).toEqual({ state: 'pass', autoFixed: 0, items: [] });
   });
 
   it('재검수에서 새 지적이 나오면 한 번 더 고쳐 통과할 때까지 되풀이(상한 안)', async () => {
@@ -210,7 +218,7 @@ describe('7-6 자동 수정 → 재검수 순환(workLogic)', () => {
     // 앞서 반영된 지적은 「이미 반영됨」으로 남고, 남은 것이 없어 통과
     expect(student(w, 0).review!.some((r) => r.quote === '완벽하게' && r.status === 'applied')).toBe(true);
     // 7-9: 자동 수정 수는 처음과 마지막 초안을 비교해 바뀐 문장 수(한 문장 초안이라 1)
-    expect(reviewSummary('subj', w, 0, false)).toMatchObject({ state: 'pass', autoFixed: 1 });
+    expect(reviewSummaryNoSize('subj', w, 0, false)).toMatchObject({ state: 'pass', autoFixed: 1 });
     // 7-3 수정 이력: 처음 초안 → 자동 수정 → 자동 수정(사유는 교정이 적은 까닭)
     syncHistoryAfterRun(student(w, 0), { beforeDraft: '', beforeLen: 0, hadDraft: false, request: '' }, 't');
     expect(student(w, 0).history!.map((h) => [h.kind, h.draft, h.request])).toEqual([
@@ -230,7 +238,7 @@ describe('7-6 자동 수정 → 재검수 순환(workLogic)', () => {
     await runDraft('subj', w, 0);
     expect(polish).toHaveBeenCalledTimes(MAX_FIX_ROUNDS);
     expect(student(w, 0).draft).toBe(bad);
-    const sum = reviewSummary('subj', w, 0, false);
+    const sum = reviewSummaryNoSize('subj', w, 0, false);
     expect(sum.state).toBe('check');
     expect(sum.autoFixed).toBe(0);
     expect(sum.items).toHaveLength(1);
@@ -255,15 +263,15 @@ describe('7-6 자동 수정 → 재검수 순환(workLogic)', () => {
     expect(polish.mock.calls[1]![0].codeIssues.join()).toContain('relative-time');
     expect(student(w, 0).draft).toBe(NO_ACT);
     expect(polishMetaOf(w, 0)!.fixLog).toHaveLength(1);
-    expect(reviewSummary('subj', w, 0, false).state).toBe('pass');
+    expect(reviewSummaryNoSize('subj', w, 0, false).state).toBe('pass');
   });
 
   it('선생님이 초안을 고치면 다시 검수할 때까지 한 줄 요약은 기다림', async () => {
     const w = makeWork();
     setRealAi(stubAi(NO_ACT, () => []));
     await runDraft('subj', w, 0);
-    expect(reviewSummary('subj', w, 0, false).state).toBe('pass');
+    expect(reviewSummaryNoSize('subj', w, 0, false).state).toBe('pass');
     student(w, 0).draft = `${NO_ACT} 결과를 모둠원에게 설명함.`;
-    expect(reviewSummary('subj', w, 0, false).state).toBe('wait');
+    expect(reviewSummaryNoSize('subj', w, 0, false).state).toBe('wait');
   });
 });

@@ -5,7 +5,7 @@ import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
 import { checkText, byteLimit, niceBytes, type CheckResult, type RecordKind } from '../rules/check';
 import { checkQuality, shortSentenceIssues, splitSentences as qualitySplit, type QualityIssue } from '../rules/qualityRules';
-import { activityMissingReason, oversizeReason, rotateActivities } from '../rules/activityUse';
+import { activityMissingReason, isTopRich, meansProblems, planMeans, richnessScore, rotateActivities, sizeFixable, sizeReason, type MeansPlan } from '../rules/activityUse';
 import { fixResponseTypos } from '../rules/typo';
 import { polishTask, type PolishOutput } from '../ai/tasks/polish';
 import { draftTask, maxAttempts, reconcileReviewIssues, reviewTask } from '../ai/tasks';
@@ -367,6 +367,9 @@ export interface PolishRunArgs {
   customBanned: { words: string[]; category: string }[];
   /** 이 학생에게 체크된 수업 활동(가림을 거친 것). 활동 반영 지적을 고칠 때와 교정 검사에 씀 */
   classActivities?: string[];
+  /** 4회차: 목표 분량(허용 ±10%)과 수단 계획 */
+  targetBytes?: number;
+  meansPlan?: MeansPlan;
 }
 
 /** 교정에 넘기는 검수 지적 한 줄 */
@@ -396,6 +399,8 @@ function formatCodeBlocks(
   samples: string[],
   activities?: string[],
   questionTexts?: string[],
+  /** 4회차: 분량 ±10%·수단 순위 막음까지 볼 때 */
+  owner?: { top: boolean; target: number; material: number },
 ): { blocks: string[]; warns: QualityIssue[]; ruleBlocks: number } {
   const res = ruleCheck(kind, w, text);
   const q = checkQuality(text, { samples, activities, questionTexts });
@@ -404,9 +409,31 @@ function formatCodeBlocks(
     ...q.filter((x) => x.level === 'block').map((x) => `${x.sentenceNo}번 문장(${x.id}): ${x.reason}`),
     // 7-9(라): 짧은 문장도 자동 수정 대상
     ...shortSentenceIssues(text).map((x) => `${x.sentenceNo}번 문장(${x.id}): ${x.reason}`),
+    ...(owner ? ownerBlocks(text, activities ?? [], owner) : []),
   ];
   const warns = q.filter((x) => x.level === 'warn');
   return { blocks, warns, ruleBlocks: res.issues.length };
+}
+
+/** 4회차 소유자 결정의 막음: 분량 ±10%, 같은 순위 수단 중복, 상위권 밖 문제 만들기 */
+function ownerBlocks(text: string, acts: string[], o: { top: boolean; target: number; material: number }): string[] {
+  const size = sizeFixable(niceBytes(text), o.target, o.material) ? sizeReason(niceBytes(text), o.target) : null;
+  return [...(size ? [`분량: ${size}`] : []), ...(acts.length ? meansProblems(text, acts, o.top).block.map((b) => `수단 순위: ${b}`) : [])];
+}
+
+/** 4회차: 응답이 아주 알찬 학생(반 상위권)인가. 짧은 답 문항을 뺀 쓰는 문항 응답으로 셈 */
+export function isTopStudent(w: Work, row: number): boolean {
+  const det = w.survey?.detected;
+  if (!det) return false;
+  const nos = usedQuestions(w).filter((q) => !q.short).map((q) => q.no);
+  const score = (s: StudentResponse): number => richnessScore(nos.map((n) => s.answers[n] ?? ''));
+  const me = det.students.find((s) => s.row === row);
+  return !!me && isTopRich(score(me), det.students.map(score));
+}
+
+/** 4회차: 이 학생의 수단 계획(체크된 활동 기준) */
+export function meansPlanOf(w: Work, row: number): MeansPlan {
+  return planMeans(checkedActivities(w, row), row, isTopStudent(w, row));
 }
 
 /**
@@ -440,6 +467,10 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
     // 코드 검사(문항 문구를 베꼈는지)는 원래 제목으로, AI에 보내는 문항은 보낼 때 가림
     const questionTexts = usedQuestions(w).map((q) => q.title);
     const checkedActs = checkedActivities(w, row);
+    const plan = meansPlanOf(w, row);
+    // 분량 부족은 학생 응답(바이트)이 목표 이상일 때만 다시 씀(모자라면 선생님 확인으로 남김)
+    const material = niceBytes(Object.values(first.me.answers).join(' '));
+    const owner = { top: plan.top, target: targetBytes(kind, w), material };
     // 입력칸의 지시를 이 학생 지시 목록 끝에 쌓음(같은 지시를 잇달아 다시 쌓지는 않음)
     update(() => commitInstruction(student(w, row)));
     const st0 = student(w, row);
@@ -463,6 +494,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       // 활동 이름도 요청 글과 같이 가림을 거침(이름에 학생 이름이 들어 있어도 나가지 않게)
       // 7-9(다): 학생마다 수단이 섞이도록 목록 순서를 줄 번호만큼 돌려 보냄
       classActivities: maskTexts(w, rotateActivities(checkedActs, row)).texts,
+      meansPlan: plan,
     });
 
     let callsUsed = 0;
@@ -476,7 +508,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
         st.error = '';
       });
     } else {
-      let check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts);
+      let check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts, owner);
       for (
         let retry = 0;
         // 바깥 재시도는 초안 예산이 남았을 때만(안쪽 재시도로 예산을 다 썼으면 중복해서 다시 부르지 않음)
@@ -489,7 +521,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
         callsUsed += callsOf(nextOut);
         if (nextOut.enough && nextOut.draft.trim()) {
           out = nextOut;
-          check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts);
+          check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts, owner);
         } else {
           break;
         }
@@ -570,6 +602,8 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
             student: meNow(),
             draft: maskedDraft.texts[0] ?? current,
             limitBytes: limitBytes(kind, w),
+            targetBytes: targetBytes(kind, w),
+            meansPlan: plan,
             codeIssues,
             reviewIssues,
             samples: maskTexts(w, samples).texts,
@@ -594,7 +628,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
         }
         for (const u of pOut.unresolved) if (!unresolved.includes(u)) unresolved.push(u);
         const check2 = candidate
-          ? formatCodeBlocks(kind, w, candidate, samples, checkedActs, questionTexts)
+          ? formatCodeBlocks(kind, w, candidate, samples, checkedActs, questionTexts, owner)
           : { blocks: ['교정 결과가 비어 있음'], warns: [] as QualityIssue[], ruleBlocks: 1 };
         // 받는 조건: 바뀌었고, 코드 검사 위반이 늘지 않았고(처음에 없던 위반을 만들면 안 받음), 쓰던 활동이 빠지지 않음
         const lostActivity = !!candidate && !act && !!actMissing(candidate);
@@ -764,8 +798,13 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   for (const f of meta0?.factSuspects ?? []) {
     if (f.quote && draft.replace(/\s+/g, '').includes(f.quote.replace(/\s+/g, ''))) items.push({ quote: f.quote, reason: `교과 사실 확인: ${f.reason}` });
   }
-  const over = oversizeReason(niceBytes(draft), targetBytes(kind, w));
-  if (over) items.push({ quote: '', reason: over });
+  // 4회차: 분량 ±10%(선생님 확인(분량))와 수단 순위(막음·경고)
+  const size = sizeReason(niceBytes(draft), targetBytes(kind, w));
+  if (size) items.push({ quote: '', reason: `분량: ${size}` });
+  if (acts.length) {
+    const mp = meansProblems(draft, acts, isTopStudent(w, row));
+    for (const x of [...mp.block, ...mp.warn]) items.push({ quote: '', reason: `수단 순위: ${x}` });
+  }
   const act = activityMissingReason(draft, acts);
   if (act) items.push({ quote: '', reason: act });
   for (const r of st.review ?? []) {
