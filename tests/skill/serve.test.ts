@@ -156,6 +156,10 @@ describe('빌드본 바꿔 끼우기', () => {
       expect(hidden).toEqual([bridgeTail, paste]);
       expect(document.querySelector('[data-key="local-bridge"] .kname')?.textContent).toBe('내 컴퓨터');
       expect(document.querySelector('[data-key="local-bridge"] .chip')?.textContent).toBe('연결됨');
+      // 공유받은 키 칸은 앱에서 없어졌고, 「내 컴퓨터」(gateway 구조)는 그대로 목록 맨 위
+      expect(document.querySelector('#gw, #gjson, #gkey, [data-act="addGw"]')).toBeNull();
+      expect(document.body.textContent).not.toContain('공유받은');
+      expect(document.querySelector('.keyrow')?.getAttribute('data-key')).toBe('local-bridge');
     } finally {
       vi.useRealTimers();
       window.fetch = orig;
