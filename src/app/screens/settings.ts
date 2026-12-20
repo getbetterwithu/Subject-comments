@@ -5,7 +5,7 @@ import { copyOf } from '../copy';
 import { registerScreen, refresh, settingsPane, setSettingsPane, type SettingsPane } from '../router';
 import { html, on, raw, pressTwice, isBusy, setBusy, ICON, type Safe } from '../ui';
 import { settings, saveSettings } from '../settings';
-import { listKeys, addKey, removeKey, moveKey, clearKeys, setRemember, last4, needsReload, type KeyEntry } from '../keyStore';
+import { listKeys, addKey, removeKey, moveKey, clearKeys, setRemember, last4, needsReload, LOCAL_BRIDGE_ID, type KeyEntry } from '../keyStore';
 import { clearAll, setMaskAll, state, tab, work } from '../store';
 import { testKey } from '../ai';
 import { isLoading, restoreDraft } from '../workLogic';
@@ -114,7 +114,9 @@ registerScreen({
     const wipeSummary = clubOnly
       ? `${copyOf('club').tabName} ${count('club')}명`
       : `${copyOf('subj').tabName} ${count('subj')}명 · ${copyOf('club').tabName} ${count('club')}명`;
-    const wipe = html`<div class="line"><div class="grow">등록한 API 키 ${keys.length}개</div><div class="acts"><button type="button" class="btn danger" data-act="clearKeys" ${keys.length ? '' : raw('disabled')}>키 모두 지우기</button></div></div>
+    // 「내 컴퓨터」 연결(로컬 서버)은 키가 아니므로 세지 않고, 셀 키가 없으면 이 줄을 두지 않음
+    const keyCount = keys.filter((k) => k.id !== LOCAL_BRIDGE_ID).length;
+    const wipe = html`${keyCount ? html`<div class="line"><div class="grow">등록한 API 키 ${keyCount}개</div><div class="acts"><button type="button" class="btn danger" data-act="clearKeys">키 모두 지우기</button></div></div>` : ''}
       <div class="line"><div class="grow">${wipeSummary}</div><div class="acts"><button type="button" class="btn danger" data-act="clearWork" ${clearing ? raw('disabled') : ''}>작업 모두 지우기</button></div></div>
       ${clearErr ? html`<p class="err clear-err" role="alert">${clearErr}</p>` : ''}`;
 

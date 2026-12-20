@@ -61,6 +61,9 @@ export function onKeysChange(fn: () => void): void {
   listeners.add(fn);
 }
 
+/** 로컬 서버(skills/seteuk-studio/scripts/serve.ts)가 맨 위에 넣는 「내 컴퓨터」 연결의 id. 키가 아니므로 등록한 키 수에 세지 않음 */
+export const LOCAL_BRIDGE_ID = 'local-bridge';
+
 /** 넣은 순서(= 쓰는 순서)대로 */
 export function listKeys(): KeyEntry[] {
   return read(box());

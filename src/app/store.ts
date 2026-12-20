@@ -2,6 +2,7 @@
 import type { AppState, Tab, Work, StudentWork, ScreenId, DraftHistoryEntry } from '../types';
 import { idbGet, idbSet, idbDel } from './storage';
 import { settings, saveSettings } from './settings';
+import { ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA } from './activityPresets';
 
 const KEY = 'state';
 export const FORMAT = 'seteuk-studio' as const;
@@ -316,9 +317,31 @@ function normalize(v: unknown, maskDefault: boolean): AppState {
     version: FORMAT_VERSION,
     tab: o.tab === 'club' ? 'club' : 'subj',
     screen: SCREENS.includes(o.screen as ScreenId) ? (o.screen as ScreenId) : base.screen,
-    works: { subj: fix(works.subj), club: fix(works.club) },
+    works: { subj: fix(works.subj), club: clubPresetSwap(fix(works.club)) },
     savedAt: typeof o.savedAt === 'string' ? o.savedAt : null,
   };
+}
+
+/**
+ * 동아리 작업의 활동 목록이 과목 기본 목록과 이름·순서까지 똑같으면(동아리 기본 목록이 생기기 전 저장본) 동아리 기본 목록으로 바꿈.
+ * 하나라도 고치거나 더한 목록은 그대로 둠. 옛 이름에 걸려 있던 학생 체크·공통 표시는 새 목록에 없으므로 뺌
+ */
+function clubPresetSwap(w: Work): Work {
+  const old = ACTIVITY_PRESET_DATA.map((p) => p.name);
+  const cur = w.activities ?? [];
+  if (cur.length !== old.length || cur.some((a, i) => a !== old[i])) return w;
+  const list = CLUB_ACTIVITY_PRESET_DATA.map((p) => p.name);
+  w.activities = list;
+  if (w.commonActivities) w.commonActivities = w.commonActivities.filter((a) => list.includes(a));
+  for (const st of Object.values(w.students)) {
+    for (const key of ['activityChecks', 'activityOff'] as const) {
+      const kept = st[key]?.filter((a) => list.includes(a));
+      if (!st[key]) continue;
+      if (kept?.length) st[key] = kept;
+      else delete st[key];
+    }
+  }
+  return w;
 }
 
 /** 활동 이름 목록: 글만, 앞뒤 공백 없이, 빈 것·겹치는 것 빼고 */
