@@ -193,10 +193,10 @@ describe('자리 정리', () => {
     expect($('[data-p="wipe"] [data-act="clearWork"]')).not.toBeNull();
   });
 
-  it('설정 한 곳에 이 작업·AI 연결·개인정보·쓰지 않을 말·구글 연결·이 브라우저 정리(두 번 누르기 그대로)', async () => {
+  it('설정 한 곳에 이 작업·AI 연결·개인정보·쓰지 않을 말·이 브라우저 정리(두 번 누르기 그대로)', async () => {
     show('settings');
     const titles = [...document.querySelectorAll('.sc-settings .set-lab h3')].map((h) => h.textContent);
-    expect(titles).toEqual(['이 작업', 'AI 연결', '개인정보', '쓰지 않을 말', '구글 연결', '이 브라우저 정리']);
+    expect(titles).toEqual(['이 작업', 'AI 연결', '개인정보', '쓰지 않을 말', '이 브라우저 정리']);
     const nav = [...document.querySelectorAll('.sc-settings .set-nav [data-pane]')].map((h) => h.textContent);
     expect(nav).toEqual(titles);
     $('[data-act="clearWork"]')!.click();

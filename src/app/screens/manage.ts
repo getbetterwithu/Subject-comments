@@ -2,11 +2,12 @@ import { copyOf } from '../copy';
 import { isDirty, onSaved, saveBlock, state, tab, work } from '../store';
 import { html } from '../ui';
 import { icon, rememberStep } from './archive';
+import { shownFileName } from './upload.logic';
 
 /** 지금 작업 이름(설문 제목 → 파일 이름 → 기록 종류) */
 export function workTitle(): string {
   const survey = work().survey;
-  return survey?.title.trim() || survey?.fileName || copyOf(tab()).tabName;
+  return survey?.title.trim() || (survey ? shownFileName(survey.fileName) : '') || copyOf(tab()).tabName;
 }
 
 function savedLabel(): string {

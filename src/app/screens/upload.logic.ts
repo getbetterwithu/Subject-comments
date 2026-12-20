@@ -4,6 +4,14 @@ import type { SurveySlice } from '../../types';
 import { buildSurvey } from '../../survey/detect';
 import { applyColumnRoles, type RoleChange } from '../../survey/roles';
 
+/**
+ * 화면에 보여 줄 설문 파일 이름: 끝에 확장자가 겹쳐 붙어 있으면(「….xlsx.xlsx」, 받은 파일 이름 자체가 그런 경우) 마지막 하나만 남김.
+ * 확장자가 하나면 그대로. 저장본의 파일 이름은 바꾸지 않음
+ */
+export function shownFileName(fileName: string): string {
+  return fileName.replace(/(?:\.(?:xlsx|xls|csv))+(\.(?:xlsx|xls|csv))$/i, '$1');
+}
+
 /** 파일 이름에서 과목명·동아리명 짐작: 「TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx」 → 「통합과학」 */
 export function guessTitle(fileName: string): string {
   const base = fileName

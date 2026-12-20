@@ -1,11 +1,11 @@
 import type { ScreenId, Tab, Work } from '../../types';
 import { copyOf } from '../copy';
-import { driveBlockReason } from '../../drive';
+import { driveAvailable } from '../../drive';
 import { continueFromDrive, saveToDrive } from '../driveFlow';
 import { STEPS, show } from '../router';
 import { settings } from '../settings';
 import { exportJson, hasDrafts, importJson, state, tab, work } from '../store';
-import { download, flash, html, on, pickFile, pressTwice, raw } from '../ui';
+import { download, flash, html, on, pickFile, pressTwice } from '../ui';
 
 const lastSteps = new WeakMap<Work, ScreenId>();
 
@@ -47,27 +47,16 @@ export const art = (done: boolean) => html`<svg class="sc-art" viewBox="0 0 160 
 
 export const fileSave = () => html`<button type="button" class="btn" data-act="save">파일로 저장</button>`;
 export const fileLoad = () => html`<button type="button" class="btn" data-act="load">작업 불러오기</button>`;
-/**
- * 드라이브 단추를 못 쓸 때 까닭 한 줄과 설정의 「구글 연결」로 가는 링크(숨기지 않음).
- * 설정 안(「이 작업」 칸)에서는 같은 화면의 칸만 바꾸므로 링크 이름을 「구글 연결 열기」로 둠(inSettings=true)
- */
-const driveWhy = (why: string | null, inSettings = false) =>
-  why
-    ? html`<p class="drive-why" role="note">${inSettings ? why.replace(/\s*설정에서 입력하세요\.?$/, '') : why} <button type="button" class="linkbtn" data-go="settings" data-pane="google">${inSettings ? '구글 연결 열기' : '설정 열기'}</button></p>`
+/** 드라이브 저장·불러오기를 쓸 수 있는지(구글 연결 ID가 있고 구글이 돌아올 수 있는 주소일 때). 못 쓰면 드라이브 줄·단추를 아예 그리지 않음 */
+export const driveOn = (): boolean => driveAvailable();
+export const driveSave = () =>
+  driveOn() ? html`<button type="button" class="btn" data-act="drive">드라이브(스프레드시트)에 저장</button>` : '';
+export const driveLoad = () =>
+  driveOn()
+    ? html`<div class="sc-drive">
+  <input class="input" type="url" aria-label="드라이브 스프레드시트 주소" placeholder="스프레드시트 주소" autocomplete="off">
+  <button type="button" class="btn" data-act="driveLoad">드라이브에서 불러오기</button></div>`
     : '';
-/** 칸 안에 안내문을 한 번만 둘 때(설정 「이 작업」): 단추만 그리고 안내문은 driveNote로 따로 */
-export const driveNote = (inSettings = false) => driveWhy(driveBlockReason(), inSettings);
-export const driveSave = (inSettings = false, withWhy = true) => {
-  const why = driveBlockReason();
-  if (!withWhy) return html`<button type="button" class="btn" data-act="drive" ${why ? raw('disabled') : ''}>드라이브(스프레드시트)에 저장</button>`;
-  return html`<span class="drive-act"><button type="button" class="btn" data-act="drive" ${why ? raw('disabled') : ''}>드라이브(스프레드시트)에 저장</button>${driveWhy(why, inSettings)}</span>`;
-};
-export const driveLoad = (inSettings = false, withWhy = true) => {
-  const why = driveBlockReason();
-  return html`<div class="sc-drive">
-  <input class="input" type="url" aria-label="드라이브 스프레드시트 주소" placeholder="스프레드시트 주소" autocomplete="off" ${why ? raw('disabled') : ''}>
-  <button type="button" class="btn" data-act="driveLoad" ${why ? raw('disabled') : ''}>드라이브에서 불러오기</button></div>${withWhy ? driveWhy(why, inSettings) : ''}`;
-};
 export const message = () => html`<p class="sc-message" role="status"></p>`;
 
 export function bindArchive(root: HTMLElement, close = () => {}): void {

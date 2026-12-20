@@ -26,6 +26,8 @@ export interface ModeCopy {
   cupOrderLabel: string;
   saveFileName: string;
   saveWorkNoteSolo: string;
+  /** 드라이브를 쓸 수 없을 때(구글 연결 ID 없음)의 saveWorkNoteSolo */
+  saveWorkNoteFileOnly: string;
   driveTitleSuffix: string;
 }
 
@@ -55,6 +57,7 @@ export const MODE_COPY: Record<Tab, ModeCopy> = {
     cupOrderLabel: '세특에 쓰는 역량 순서',
     saveFileName: '세특_작업.json',
     saveWorkNoteSolo: '과목과 동아리 작업을 함께 보관합니다.',
+    saveWorkNoteFileOnly: '과목과 동아리 작업을 함께 보관합니다.',
     driveTitleSuffix: '세특 작업',
   },
   club: {
@@ -82,6 +85,7 @@ export const MODE_COPY: Record<Tab, ModeCopy> = {
     cupOrderLabel: '특기사항에 쓰는 활동 역량 순서',
     saveFileName: '동아리_특기사항_작업.json',
     saveWorkNoteSolo: '현재 동아리 작업을 파일이나 드라이브에 보관합니다.',
+    saveWorkNoteFileOnly: '현재 동아리 작업을 파일로 보관합니다.',
     driveTitleSuffix: '동아리 특기사항 작업',
   },
 };

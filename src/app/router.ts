@@ -59,7 +59,7 @@ let lastStep: ScreenId | null = null;
 /** 설정을 열기 전에 있던 화면(설정의 「닫기」가 돌아갈 곳) */
 let beforeSettings: ScreenId = 'upload';
 /** 설정 왼쪽 목록에서 고른 칸(설정을 다시 그려도 남음). 처음은 「이 작업」 */
-export type SettingsPane = 'work' | 'ai' | 'priv' | 'ban' | 'google' | 'wipe';
+export type SettingsPane = 'work' | 'ai' | 'priv' | 'ban' | 'wipe';
 let pane: SettingsPane = 'work';
 export const settingsPane = (): SettingsPane => pane;
 export function setSettingsPane(p: SettingsPane): void {
@@ -108,7 +108,7 @@ export function mountShell(el: HTMLElement): void {
   });
   on(el, 'click', '[data-go]', (b) => {
     if ((b as HTMLButtonElement).disabled) return;
-    // data-pane이 있으면 설정의 그 칸을 엶(위 막대 작업 이름 → 「이 작업」, 드라이브 까닭 링크 → 「구글 연결」)
+    // data-pane이 있으면 설정의 그 칸을 엶(위 막대 작업 이름 → 「이 작업」)
     if (b.dataset.pane) pane = b.dataset.pane as SettingsPane;
     show(b.dataset.go as ScreenId);
   });

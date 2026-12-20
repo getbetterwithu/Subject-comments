@@ -226,8 +226,6 @@ export interface Settings {
   geminiLight: string;
   /** AI에 보낼 때 학번·이름 가리기. 모든 작업의 가림을 이 스위치 하나가 정함(Work.mask는 이 값을 따름) */
   maskDefault: boolean;
-  /** 구글 드라이브 연결용 OAuth 클라이언트 ID(비밀값 아님, 이 브라우저에만). 비면 배포 기본값 */
-  driveClientId?: string;
   /** 쓰지 않을 말(학교·행사 이름, 피하고 싶은 표현). 작업이 바뀌어도 남음. 예전 학교명·축제명 목록을 옮겨 받음 */
   avoidWords: string[];
 }

@@ -169,7 +169,7 @@ describe('스프레드시트 저장·이어 하기', () => {
     expect(colName(26)).toBe('AA');
   });
 
-  it('만들기 → 저장 두 번 → 기록이 쌓이고 사람용 표는 최신 → 마지막 기록으로 이어 하기', async () => {
+  it('만들기 → 저장 두 번 → 기록은 최신 한 줄만 남고 사람용 표도 최신 → 그 기록으로 이어 하기', async () => {
     const fake = fakeSheets();
     const c = client(fake.fetch);
     const ref = await createSpreadsheet(c, '통합과학2 세특');
@@ -186,8 +186,9 @@ describe('스프레드시트 저장·이어 하기', () => {
     expect(r2.savedAt).toBe('2026-12-16T02:00:00.000Z');
 
     const f = fake.files.get(ref.spreadsheetId)!;
-    expect(f.log).toHaveLength(2);
-    expect(f.log.map((r) => r[0])).toEqual(['2026-12-16T01:00:00.000Z', '2026-12-16T02:00:00.000Z']);
+    expect(f.log).toHaveLength(1);
+    expect(f.log.map((r) => r[0])).toEqual(['2026-12-16T02:00:00.000Z']);
+    expect(f.log.flat().join('')).not.toContain('첫 저장 초안');
     expect(f.human[0]).toEqual(['학번', '이름', '최종 세특', '상태']);
     // 두 탭 모두 설문이 있으면 탭 머리 줄
     expect(f.human[1][0]).toMatch(/^과목: /);
@@ -197,13 +198,13 @@ describe('스프레드시트 저장·이어 하기', () => {
 
     const latest = await loadLatest(c, ref.spreadsheetId);
     expect(latest.savedAt).toBe('2026-12-16T02:00:00.000Z');
-    expect(latest.count).toBe(2);
+    expect(latest.count).toBe(1);
     const back = JSON.parse(latest.json);
     expect(back.works.subj.students[String(first.row)].draft).toBe('두 번째 저장 초안');
     expect(back.app).toBe('seteuk-studio');
   });
 
-  it('과목 작업: 첫 시트 「세특」에 지우기·쓰기·기록 더하기 순서 그대로(요청 3번)', async () => {
+  it('과목 작업: 첫 시트 「세특」에 지우기·쓰기, 기록 시트 비우기·한 줄 쓰기 순서', async () => {
     const fake = fakeSheets();
     const c = client(fake.fetch);
     const st = demoState();
@@ -214,7 +215,8 @@ describe('스프레드시트 저장·이어 하기', () => {
     expect(fake.calls.map((x) => `${x.method} ${decodeURIComponent(x.url.slice(SHEETS_API.length).split('?')[0]!).replace(ref.spreadsheetId, 'ID')}`)).toEqual([
       "POST /ID/values/'세특'!A:Z:clear",
       "PUT /ID/values/'세특'!A1",
-      "POST /ID/values/'기록'!A1:append",
+      "POST /ID/values/'기록':clear",
+      "PUT /ID/values/'기록'!A1",
     ]);
   });
 
@@ -241,7 +243,30 @@ describe('스프레드시트 저장·이어 하기', () => {
     await saveToSpreadsheet(c, club.spreadsheetId, demoState());
     expect(fake.files.get(club.spreadsheetId)!.human.some((r) => /^과목: /.test(r[0]!))).toBe(true);
     const latest = await loadLatest(c, club.spreadsheetId);
-    expect(latest.count).toBe(2);
+    expect(latest.count).toBe(1);
+  });
+
+  it('예전 방식으로 기록이 여러 줄 쌓인 파일: 마지막 줄을 읽고, 다음 저장에서 최신 한 줄만 남김', async () => {
+    const fake = fakeSheets();
+    const c = client(fake.fetch);
+    const ref = await createSpreadsheet(c, '예전 파일');
+    const row = (at: string, draft: string) => {
+      const st = demoState();
+      st.works.subj.styleGuide = draft;
+      return [at, '1', JSON.stringify(st)];
+    };
+    const f = fake.files.get(ref.spreadsheetId)!;
+    f.log = [row('2026-12-01T00:00:00.000Z', '첫째'), row('2026-12-02T00:00:00.000Z', '둘째'), row('2026-12-03T00:00:00.000Z', '셋째')];
+    const latest = await loadLatest(c, ref.spreadsheetId);
+    expect(latest.savedAt).toBe('2026-12-03T00:00:00.000Z');
+    expect(latest.count).toBe(3);
+    expect(JSON.parse(latest.json).works.subj.styleGuide).toBe('셋째');
+
+    await saveToSpreadsheet(c, ref.spreadsheetId, demoState(), { now: new Date('2026-12-20T00:00:00Z') });
+    expect(f.log).toHaveLength(1);
+    expect(f.log[0]![0]).toBe('2026-12-20T00:00:00.000Z');
+    expect(f.log.flat().join('')).not.toMatch(/첫째|둘째|셋째/);
+    expect((await loadLatest(c, ref.spreadsheetId)).savedAt).toBe('2026-12-20T00:00:00.000Z');
   });
 
   it('큰 작업은 5만 자 한도 아래로 조각 내어 저장하고 그대로 되살림', async () => {

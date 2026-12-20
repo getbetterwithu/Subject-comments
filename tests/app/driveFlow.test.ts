@@ -25,7 +25,7 @@ describe('드라이브 흐름', () => {
     replaceState(demoState());
   });
 
-  it('처음 저장: 새 스프레드시트를 만들고 기억, 두 번째는 같은 파일에 기록을 더함', async () => {
+  it('처음 저장: 새 스프레드시트를 만들고 기억, 두 번째는 같은 파일에 저장하고 기록은 최신 한 줄', async () => {
     const fake = fakeSheets();
     const tok = login(['tok-1']);
     const a = await saveToDrive({ fetch: fake.fetch, requestToken: tok });
@@ -35,7 +35,7 @@ describe('드라이브 흐름', () => {
     const b = await saveToDrive({ fetch: fake.fetch, requestToken: tok });
     expect(b.created).toBe(false);
     expect(fake.files.size).toBe(1);
-    expect(fake.files.get(ref.spreadsheetId)!.log).toHaveLength(2);
+    expect(fake.files.get(ref.spreadsheetId)!.log).toHaveLength(1);
     const create = JSON.parse(fake.calls[0]!.body!) as { properties: { title: string } };
     expect(create.properties.title).toBe('통합과학2·방송반 세특 작업');
   });

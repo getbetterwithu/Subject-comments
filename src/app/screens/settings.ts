@@ -1,5 +1,4 @@
 /** 설정 화면 (메인 담당). 규칙은 docs/UI.md */
-import { driveConfig, validClientId } from '../../drive';
 import type { Tab } from '../../types';
 import { copyOf } from '../copy';
 import { registerScreen, refresh, settingsPane, setSettingsPane, type SettingsPane } from '../router';
@@ -10,7 +9,7 @@ import { clearAll, setMaskAll, state, tab, work } from '../store';
 import { testKey } from '../ai';
 import { isLoading, restoreDraft } from '../workLogic';
 import { guessKey, kindName, words } from './settings.logic';
-import { bindArchive, driveLoad, driveNote, driveSave, fileLoad, fileSave, icon } from './archive';
+import { bindArchive, driveLoad, driveOn, driveSave, fileLoad, fileSave, icon } from './archive';
 import { workTitle } from './manage';
 
 /* 소유자가 정한 문구(바꿀 때는 여기만) */
@@ -57,7 +56,6 @@ const PANES: { id: SettingsPane; title: string; icon: Parameters<typeof icon>[0]
   { id: 'ai', title: 'AI 연결', icon: 'key' },
   { id: 'priv', title: '개인정보', icon: 'shield' },
   { id: 'ban', title: '쓰지 않을 말', icon: 'ban' },
-  { id: 'google', title: '구글 연결', icon: 'cloud' },
   { id: 'wipe', title: '이 브라우저 정리', icon: 'trash' },
 ];
 const paneTitle = (id: SettingsPane): string => PANES.find((p) => p.id === id)!.title;
@@ -69,14 +67,12 @@ function navButton(id: SettingsPane, cur: SettingsPane): Safe {
 
 /** 오른쪽 칸 하나. 고른 칸만 보이고 나머지는 hidden(다시 그리지 않고 칸만 바꿈) */
 function section(id: SettingsPane, cur: SettingsPane, sum: string, inner: Safe): Safe {
-  return html`<section class="set-row" data-p="${id}" ${id === cur ? '' : raw('hidden')}><div class="set-lab"><h3>${paneTitle(id)}</h3><p class="sum">${sum}</p></div><div class="set-panel">${inner}</div></section>`;
+  return html`<section class="set-row" data-p="${id}" ${id === cur ? '' : raw('hidden')}><div class="set-lab"><h3>${paneTitle(id)}</h3>${sum ? html`<p class="sum">${sum}</p>` : ''}</div><div class="set-panel">${inner}</div></section>`;
 }
 
 /** 「이 작업」 칸에서 방금 한 일(되돌리기 뒤 다시 그려도 한 번 보이게) */
 let workNote = '';
 
-/** 클라이언트 ID 형식 오류 안내(다시 그려도 남게) */
-let driveIdErr = '';
 /** 작업 모두 지우기가 브라우저 저장소에서 실패했을 때 안내 */
 let clearErr = '';
 let clearing = false;
@@ -130,26 +126,23 @@ registerScreen({
     const workSum = w.survey ? `${workTitle()} · ${copyOf(t).tabName} ${count(t)}명` : `${copyOf(t).tabName} · 설문을 올리기 전입니다`;
     const note = workNote;
     workNote = '';
-    const saveNote = clubOnly ? copyOf('club').saveWorkNoteSolo : copyOf('subj').saveWorkNoteSolo;
+    const noteKey = driveOn() ? 'saveWorkNoteSolo' : 'saveWorkNoteFileOnly';
+    const saveNote = clubOnly ? copyOf('club')[noteKey] : copyOf('subj')[noteKey];
     const thisWork = html`<div class="line col"><h4 class="set-h4">${icon('file')}작업 저장</h4><p class="set-note">${saveNote}</p>
-        <div class="sc-actions">${fileSave()}${driveSave(true, false)}</div>${driveNote(true)}</div>
-      <div class="line col"><h4 class="set-h4">${icon('cloud')}작업 불러오기</h4><p class="set-note">저장한 작업 파일이나 드라이브 스프레드시트를 엽니다.</p>
-        ${driveLoad(true, false)}<div class="sc-actions">${fileLoad()}</div></div>
+        <div class="sc-actions">${fileSave()}${driveSave()}</div></div>
+      <div class="line col"><h4 class="set-h4">${icon('cloud')}작업 불러오기</h4><p class="set-note">${driveOn() ? '저장한 작업 파일이나 드라이브 스프레드시트를 엽니다.' : '저장한 작업 파일을 엽니다.'}</p>
+        ${driveLoad()}<div class="sc-actions">${fileLoad()}</div></div>
       <div class="line col"><h4 class="set-h4">${icon('undo')}되돌리기</h4><p class="set-note">다시 만들기 직전의 초안으로 돌아갑니다.</p>
         <div class="sc-actions"><button type="button" class="btn" data-act="restore" ${canRestore ? '' : raw('disabled')}>직전 초안 되돌리기${who ? ' (' + who + ')' : ''}</button></div></div>
       <p class="sc-message" role="status">${note}</p>`;
 
-    const here = `${location.origin}${location.pathname}`;
-    const drive = html`<p class="drive-help">구글 클라우드 콘솔에서 만든 「웹 애플리케이션」 OAuth 클라이언트 ID를 넣으면 드라이브(스프레드시트)에 저장하고 불러올 수 있습니다. 비밀값이 아니며 이 브라우저에만 저장됩니다. 콘솔의 「승인된 리디렉션 URI」에 지금 주소(${here})를 등록해야 합니다.</p>
-      <div class="addrow"><input class="input" id="driveId" value="${s.driveClientId ?? ''}" placeholder="예: 1234567890-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false" aria-label="구글 클라이언트 ID"><button type="button" class="btn primary" data-act="driveIdSave">저장</button><button type="button" class="btn danger" data-act="driveIdClear" ${s.driveClientId ? '' : raw('disabled')}>지우기</button></div>
-      <p class="err drive-id-err" role="alert">${driveIdErr}</p>`;
     const cur = settingsPane();
     root.innerHTML = html`<div class="set sc-settings">
       <h2 class="h2">설정</h2>
       <div class="set-wrap">
         <nav class="set-nav" aria-label="설정 차례">
           <div class="t">작업</div>${navButton('work', cur)}<hr>
-          <div class="t">이 브라우저</div>${navButton('ai', cur)}${navButton('priv', cur)}${navButton('ban', cur)}${navButton('google', cur)}<hr>
+          <div class="t">이 브라우저</div>${navButton('ai', cur)}${navButton('priv', cur)}${navButton('ban', cur)}<hr>
           ${navButton('wipe', cur)}
         </nav>
         <div class="set-main">
@@ -157,8 +150,7 @@ registerScreen({
           ${section('ai', cur, `${keys.length}개 등록됨`, ai)}
           ${section('priv', cur, s.maskDefault ? '학번·이름 가림' : '학번과 이름을 그대로 전송합니다', priv)}
           ${section('ban', cur, banned.length ? `${banned.length}개 · 작업이 바뀌어도 남습니다` : '작업이 바뀌어도 남습니다', ban)}
-          ${section('google', cur, s.driveClientId ? '클라이언트 ID 입력됨' : driveConfig().clientId ? '배포 기본값 사용' : '연결 설정 없음', drive)}
-          ${section('wipe', cur, '드라이브 사본은 남습니다.', wipe)}
+          ${section('wipe', cur, driveOn() ? '드라이브 사본은 남습니다.' : '', wipe)}
         </div>
       </div>
     </div>`.s;
@@ -269,20 +261,5 @@ registerScreen({
       );
     });
     on(root, 'click', '[data-act="reload"]', () => location.reload());
-    on(root, 'click', '[data-act="driveIdSave"]', () => {
-      const v = (root.querySelector('#driveId') as HTMLInputElement).value.trim();
-      if (!validClientId(v)) {
-        driveIdErr = '형식이 맞지 않습니다. 「숫자-영문.apps.googleusercontent.com」 꼴의 클라이언트 ID를 넣어 주세요';
-        return refresh();
-      }
-      driveIdErr = '';
-      saveSettings({ driveClientId: v });
-      refresh();
-    });
-    on(root, 'click', '[data-act="driveIdClear"]', () => {
-      driveIdErr = '';
-      saveSettings({ driveClientId: '' });
-      refresh();
-    });
   },
 });

@@ -103,7 +103,7 @@ describe('접수10: 동아리 특기사항 탭 전 화면 문구 검증(세특·
     show('upload');
     assertNoSubjectWords('upload(빈 상태)');
 
-    const panes: SettingsPane[] = ['work', 'ai', 'priv', 'ban', 'google', 'wipe'];
+    const panes: SettingsPane[] = ['work', 'ai', 'priv', 'ban', 'wipe'];
     for (const p of panes) {
       setSettingsPane(p);
       show('settings');
@@ -206,7 +206,7 @@ describe('접수10: 동아리 특기사항 탭 전 화면 문구 검증(세특·
     expect($('#todo')?.textContent).toContain('동아리 특기사항 초안을 엑셀로 내려받으세요');
 
     // settings (작업 있는 상태의 모든 칸)
-    const panes: SettingsPane[] = ['work', 'ai', 'priv', 'ban', 'google', 'wipe'];
+    const panes: SettingsPane[] = ['work', 'ai', 'priv', 'ban', 'wipe'];
     for (const p of panes) {
       setSettingsPane(p);
       show('settings');

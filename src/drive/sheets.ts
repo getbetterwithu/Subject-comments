@@ -139,7 +139,7 @@ export interface SaveResult {
 }
 
 /**
- * 저장: 사람용 표를 최신으로 바꾸고, 기록 시트에 한 줄 더함.
+ * 저장: 사람용 표를 최신으로 바꾸고, 기록 시트를 비운 뒤 최신 한 줄만 씀(예전 저장본이 구글 파일에 쌓이지 않게).
  * secrets: 혹시 섞였을 때 가릴 키 원문(부르는 쪽이 넣어 둔 키 목록을 넘김)
  */
 export async function saveToSpreadsheet(
@@ -163,7 +163,9 @@ export async function saveToSpreadsheet(
   }
   await call(c, 'PUT', `/${id}/values/${range(sheet, 'A1')}?valueInputOption=RAW`, { values: rows });
   const parts = chunks(stateJson(state, opts.secrets));
-  await call(c, 'POST', `/${id}/values/${range(LOG_SHEET, 'A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+  // 시트 이름만 쓴 범위는 그 시트 전체(예전 방식으로 여러 줄 쌓인 파일도 한 번에 비움)
+  await call(c, 'POST', `/${id}/values/${enc(`'${LOG_SHEET}'`)}:clear`, {});
+  await call(c, 'PUT', `/${id}/values/${range(LOG_SHEET, 'A1')}?valueInputOption=RAW`, {
     values: [[savedAt, String(parts.length), ...parts]],
   });
   return { savedAt, rows: rows.length - 1, parts: parts.length };
@@ -190,7 +192,8 @@ export interface LatestRecord {
 
 /**
  * 이어 하기: 기록 시트의 마지막 줄을 읽어 작업 JSON을 되살림.
- * 먼저 A열(저장 시각)만 읽어 마지막 줄을 찾고, 그 줄만 읽음(기록이 쌓여도 한 번에 다 받지 않음).
+ * 먼저 A열(저장 시각)만 읽어 마지막 줄을 찾고, 그 줄만 읽음. 지금은 저장할 때 한 줄만 남기지만,
+ * 예전 방식으로 여러 줄 쌓인 파일도 마지막 줄을 읽음.
  */
 export async function loadLatest(c: SheetsClient, spreadsheetId: string): Promise<LatestRecord> {
   const id = enc(spreadsheetId);

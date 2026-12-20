@@ -10,7 +10,7 @@ import { byteLimit, niceBytes } from '../../rules/check';
 import { ai } from '../ai';
 import {
   guessTitle, changeRole, needsCheck, roleChoiceOf, ROLE_CHOICES, ROLE_LABEL,
-  pickDuplicate, timestampOf, answerPreview, type RoleChoice,
+  pickDuplicate, timestampOf, answerPreview, shownFileName, type RoleChoice,
 } from './upload.logic';
 
 const ACCEPT = '.xlsx,.xls,.csv';
@@ -300,7 +300,7 @@ function loadedView(sv: SurveySlice, t: Tab, acts: string[]): Safe {
       <div class="up-card">
         <div class="drop" style="margin-bottom:16px">
           <div style="flex:1;min-width:200px">
-            <div class="drop-title file-name">${sv.fileName}</div>
+            <div class="drop-title file-name">${shownFileName(sv.fileName)}</div>
             <div class="drop-meta">응답 ${d.students.length}명 · 문항 ${d.questions.length}개 · ${idText}</div>
           </div>
           <button type="button" class="btn" data-act="other">다른 파일 올리기</button>

@@ -24,7 +24,7 @@ export function fakeSheets() {
     }
     const opM = /:(clear|append)$/.exec(path);
     const op = opM?.[1];
-    const m = /^\/([^/]+)\/values\/'([^']+)'!(.+)$/.exec(opM ? path.slice(0, opM.index) : path);
+    const m = /^\/([^/]+)\/values\/'([^']+)'(?:!(.+))?$/.exec(opM ? path.slice(0, opM.index) : path);
     if (!m) return fail(400);
     const f = files.get(m[1]);
     if (!f) return fail(404);
@@ -37,6 +37,15 @@ export function fakeSheets() {
     }
     if (sheet === f.humanName && method === 'PUT') {
       f.human = body.values!;
+      return ok({});
+    }
+    // 시트 이름만 쓴 범위(a1 없음) = 시트 전체
+    if (sheet === '기록' && op === 'clear' && a1 === undefined) {
+      f.log = [];
+      return ok({});
+    }
+    if (sheet === '기록' && method === 'PUT' && a1 === 'A1') {
+      f.log.splice(0, body.values!.length, ...body.values!);
       return ok({});
     }
     if (sheet === '기록' && op === 'append') {

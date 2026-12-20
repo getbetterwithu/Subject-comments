@@ -16,7 +16,8 @@ import '../../src/app/screens/export';
 import '../../src/app/screens/settings';
 import { mountShell, show } from '../../src/app/router';
 import { clearAll, emptyState, exportJson, replaceState, state, student, update, work } from '../../src/app/store';
-import { resetSettingsCache, saveSettings } from '../../src/app/settings';
+import { resetSettingsCache } from '../../src/app/settings';
+import { DRIVE_CONFIG } from '../../src/drive';
 import { continueFromDrive, saveToDrive } from '../../src/app/driveFlow';
 import type { Work } from '../../src/types';
 
@@ -47,7 +48,7 @@ const pane = (id: string) => $(`#screen [data-p="${id}"]`)!;
 beforeEach(async () => {
   localStorage.clear();
   resetSettingsCache();
-  saveSettings({ driveClientId: '' });
+  DRIVE_CONFIG.clientId = '';
   await clearAll();
   replaceState(emptyState());
   vi.mocked(saveToDrive).mockClear();
@@ -57,7 +58,7 @@ beforeEach(async () => {
   update((w) => void (w.survey = survey('가상 과학')));
 });
 afterEach(() => {
-  saveSettings({ driveClientId: '' });
+  DRIVE_CONFIG.clientId = '';
   vi.restoreAllMocks();
 });
 
@@ -117,7 +118,7 @@ describe('「이 작업」: 작업 저장', () => {
   });
 
   it('드라이브(스프레드시트)에 저장 → 드라이브 저장을 부르고 결과를 한 줄로 알림', async () => {
-    saveSettings({ driveClientId: FAKE_ID });
+    DRIVE_CONFIG.clientId = FAKE_ID;
     show('settings');
     const b = pane('work').querySelector('[data-act="drive"]') as HTMLButtonElement;
     expect(b.disabled).toBe(false);
@@ -148,7 +149,7 @@ describe('「이 작업」: 작업 불러오기', () => {
   });
 
   it('드라이브에서 불러오기 → 넣은 주소로 불러오고 작업 화면으로 감', async () => {
-    saveSettings({ driveClientId: FAKE_ID });
+    DRIVE_CONFIG.clientId = FAKE_ID;
     show('settings');
     const input = pane('work').querySelector('.sc-drive input') as HTMLInputElement;
     input.value = 'https://docs.google.com/spreadsheets/d/fake-sheet/edit';

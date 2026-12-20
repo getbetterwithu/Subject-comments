@@ -7,7 +7,8 @@ import { state, update, emptyWork, tab, hasDrafts, saveBlock, unblockSave } from
 import { settings } from '../settings';
 import { listKeys } from '../keyStore';
 import { isMock } from '../ai';
-import { art, bindArchive, driveLoad, fileLoad, fileSave, icon, message, resumeStep } from './archive';
+import { art, bindArchive, driveLoad, driveOn, fileLoad, fileSave, icon, message, resumeStep } from './archive';
+import { shownFileName } from './upload.logic';
 
 function savedRow(t: Tab): Safe | '' {
   const w = state().works[t];
@@ -17,7 +18,7 @@ function savedRow(t: Tab): Safe | '' {
   const stage = stepsFor(t).find((step) => step.id === resumeStep(t))?.label;
   return html`<div class="sc-recent">
     <span class="sc-tag">마지막 단계 · ${stage}</span>
-    <h3>${w.survey.title || w.survey.fileName}</h3>
+    <h3>${w.survey.title || shownFileName(w.survey.fileName)}</h3>
     <p>${copyOf(t).tabName} · ${n}명 중 ${drafts}명 작성 완료</p>
     <div class="sc-actions"><button type="button" class="btn primary" data-act="resume" data-t="${t}">이어 하기</button></div>
   </div>`;
@@ -39,7 +40,7 @@ registerScreen({
           <div class="sc-entry">${icon('plus')}<div><b>처음부터</b><p>새 설문을 올려 시작하세요.</p></div>
             <button type="button" class="btn ${has ? '' : 'primary'}" data-act="new">새 작업 시작</button></div>
           <div class="sc-entry">${icon('file')}<div><b>저장한 작업</b><p>컴퓨터에서 파일을 선택하세요.</p></div>${fileLoad()}</div>
-          <div class="sc-entry">${icon('cloud')}<div><b>구글 드라이브</b>${driveLoad()}</div></div>
+          ${driveOn() ? html`<div class="sc-entry">${icon('cloud')}<div><b>구글 드라이브</b>${driveLoad()}</div></div>` : ''}
           ${noKey ? html`<div class="sc-entry">${icon('key')}<div><b>인공지능 연결</b><p>등록된 API 키가 없습니다.</p></div>
             <button type="button" class="btn" data-act="keys">API 키 등록</button></div>` : ''}
           ${message()}
