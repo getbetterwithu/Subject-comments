@@ -132,6 +132,37 @@ describe('빌드본 바꿔 끼우기', () => {
     }
   });
 
+  it('맨 앞 스크립트: 설정 화면에서 「내 컴퓨터」 줄의 「끝자리」와 「API 키 붙여 넣기」 칸만 숨김', async () => {
+    await import('../../src/app/screens/settings');
+    const { mountShell, show } = await import('../../src/app/router');
+    const { addKey } = await import('../../src/app/keyStore');
+    const orig = window.fetch;
+    window.fetch = (async () => new Response('{}')) as typeof fetch;
+    const origAB = Blob.prototype.arrayBuffer;
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    try {
+      new Function(bootScript())();
+      // 선생님이 전에 넣어 둔 다른 키가 있어도 그 줄의 끝자리는 그대로 보임
+      addKey({ name: '', kind: 'anthropic', value: 'sk-ant-api03-TESTONLYzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzAB12' });
+      document.body.innerHTML = '<div id="app"></div>';
+      mountShell(document.getElementById('app')!);
+      show('settings');
+      // 앞 시험에서 넣은 같은 스타일이 남아 있을 수 있어 마지막 것만 봄
+      const css = [...document.head.querySelectorAll('style')].at(-1)!.textContent ?? '';
+      const hidden = css.split('}').filter(Boolean).flatMap((r) => [...document.querySelectorAll(r.split('{')[0]!)]);
+      const bridgeTail = document.querySelector('[data-key="local-bridge"] .ktail');
+      const paste = document.querySelector('#kvalue')!.closest('.line');
+      expect(bridgeTail?.textContent).toContain('끝자리');
+      expect(hidden).toEqual([bridgeTail, paste]);
+      expect(document.querySelector('[data-key="local-bridge"] .kname')?.textContent).toBe('내 컴퓨터');
+      expect(document.querySelector('[data-key="local-bridge"] .chip')?.textContent).toBe('연결됨');
+    } finally {
+      vi.useRealTimers();
+      window.fetch = orig;
+      Blob.prototype.arrayBuffer = origAB;
+    }
+  });
+
   it('맨 앞 스크립트: 앱이 설문 파일을 읽는 순간 그 파일도 보내고, AI 요청은 그 뒤에 보냄. 명부 보내기가 실패하면 AI 요청을 보내지 않음', async () => {
     const calls: { url: string; body: string }[] = [];
     let rosterOk = true;

@@ -79,9 +79,11 @@ export function bootScript(): string {
     },
     status: 'ok',
   };
+  // 이 서버에서는 키를 쓰지 않음: 「내 컴퓨터」 줄의 「끝자리 …」와 「API 키 붙여 넣기」 칸을 숨김(앱 정책 style-src 'unsafe-inline')
+  const css = `[data-key="${BRIDGE_ID}"] .ktail{display:none}.line.col:has(#kvalue){display:none}`;
   // main.ts는 정책이 「connect-src https://」로 시작하는지 본다. 같은 컴퓨터의 https 주소를 앞에 두고(아무 데도 나가지 않음)
   // 실제로 쓰는 곳은 'self'(이 서버) 하나뿐
-  return `(function(){var e=${JSON.stringify(entry)};e.gateway.baseUrl=location.origin+"/api/ai";function w(s){try{var v=JSON.parse(s.getItem("seteuk.keys")||"[]");if(!Array.isArray(v))v=[];v=v.filter(function(k){return k&&k.id!=="${BRIDGE_ID}"});v.unshift(e);s.setItem("seteuk.keys",JSON.stringify(v))}catch(x){}}w(sessionStorage);w(localStorage);var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="connect-src https://127.0.0.1 'self'";document.head.appendChild(m);${ROSTER_SENDER}})();`;
+  return `(function(){var e=${JSON.stringify(entry)};e.gateway.baseUrl=location.origin+"/api/ai";function w(s){try{var v=JSON.parse(s.getItem("seteuk.keys")||"[]");if(!Array.isArray(v))v=[];v=v.filter(function(k){return k&&k.id!=="${BRIDGE_ID}"});v.unshift(e);s.setItem("seteuk.keys",JSON.stringify(v))}catch(x){}}w(sessionStorage);w(localStorage);var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="connect-src https://127.0.0.1 'self'";document.head.appendChild(m);var y=document.createElement("style");y.textContent=${JSON.stringify(css)};document.head.appendChild(y);${ROSTER_SENDER}})();`;
 }
 
 const sha = (s: string): string => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`;
