@@ -4,7 +4,7 @@ import {
   buildAuthUrl, parseRedirectHash, handleOAuthRedirect, requestToken, forgetToken, currentToken,
   driveAvailable, redirectUriOf, parseSpreadsheetId, createSpreadsheet, saveToSpreadsheet, loadLatest,
   humanRows, humanSheetFor, stateJson, colName, CHUNK, DriveError, SHEETS_API, DRIVE_SCOPE,
-  rememberSpreadsheet, rememberedSpreadsheet, forgetSpreadsheet,
+  rememberSpreadsheet, rememberedSpreadsheet, forgetSpreadsheet, LOGIN_FAILED, POPUP_CLOSED_TICKS,
 } from '../../src/drive';
 import type { OAuthEnv, ChannelLike, FetchLike, SheetsClient, DriveConfig } from '../../src/drive';
 import { demoState } from '../../src/app/demo';
@@ -19,14 +19,25 @@ function fakeEnv(over: Partial<OAuthEnv> = {}) {
   const channels: ChannelLike[] = [];
   const opened: string[] = [];
   const timers: (() => void)[] = [];
+  const intervals = new Map<number, () => void>();
   let t = 1_000_000;
-  const env: OAuthEnv & { opened: string[]; fireTimers(): void; broadcast(m: unknown): void; advance(ms: number): void; closed: boolean; replaced: string[] } = {
+  const env: OAuthEnv & {
+    opened: string[]; fireTimers(): void; broadcast(m: unknown): void; advance(ms: number): void; closed: boolean; replaced: string[];
+    /** 연 로그인 창(closed를 바꿔 닫힘 흉내) */
+    popup: { closed: boolean };
+    focused: boolean;
+    /** 창 확인 간격 n번 지남 */
+    tick(n?: number): void;
+    intervalCount(): number;
+  } = {
     opened,
     closed: false,
     replaced: [],
+    popup: { closed: false },
+    focused: true,
     open: (url) => {
       opened.push(url);
-      return {};
+      return env.popup;
     },
     channel: () => {
       const ch: ChannelLike = {
@@ -47,6 +58,19 @@ function fakeEnv(over: Partial<OAuthEnv> = {}) {
       return timers.length;
     },
     clearTimeout: () => {},
+    setInterval: (fn) => {
+      const id = intervals.size + 1 + Math.floor(Math.random() * 1e6);
+      intervals.set(id, fn);
+      return id;
+    },
+    clearInterval: (id) => {
+      intervals.delete(id as number);
+    },
+    hasFocus: () => env.focused,
+    tick: (n = 1) => {
+      for (let i = 0; i < n; i++) [...intervals.values()].forEach((f) => f());
+    },
+    intervalCount: () => intervals.size,
     location: { ...LOC },
     replaceUrl: (u) => env.replaced.push(u),
     closeWindow: () => {
@@ -135,8 +159,57 @@ describe('구글 로그인(토큰 흐름)', () => {
     const env = fakeEnv();
     const p = requestToken(CFG, env);
     env.fireTimers();
-    await expect(p).rejects.toMatchObject({ kind: 'timeout' });
+    await expect(p).rejects.toMatchObject({ kind: 'timeout', message: LOGIN_FAILED });
+    expect(env.intervalCount()).toBe(0);
     await expect(requestToken({ clientId: '', redirectUri: '' }, fakeEnv())).rejects.toMatchObject({ kind: 'config' });
+  });
+
+  it('로그인 창을 닫으면(구글 오류 화면에서 닫은 경우 포함) 곧 끝남: 같은 한 줄, 창 확인도 멈춤', async () => {
+    const env = fakeEnv();
+    const p = requestToken(CFG, env);
+    let settled = false;
+    p.catch(() => {}).finally(() => (settled = true));
+    env.tick(10);
+    await Promise.resolve();
+    expect(settled).toBe(false); // 열려 있는 동안은 기다림
+    env.popup.closed = true;
+    env.tick(POPUP_CLOSED_TICKS);
+    await expect(p).rejects.toMatchObject({ kind: 'timeout', message: LOGIN_FAILED });
+    expect(env.intervalCount()).toBe(0);
+    expect(currentToken()).toBeNull();
+  });
+
+  it('닫힌 것으로 보여도 원래 창이 뒤에 있으면(아직 로그인 창에 있음) 기다림', async () => {
+    const env = fakeEnv();
+    env.focused = false;
+    env.popup.closed = true; // 구글 로그인 화면의 창 격리로 closed가 true로 보이는 경우
+    const p = requestToken(CFG, env);
+    env.tick(POPUP_CLOSED_TICKS * 4);
+    env.broadcast({ state: 'state-123', accessToken: 'ok-1', expiresIn: 3600 });
+    await expect(p).resolves.toMatchObject({ accessToken: 'ok-1' });
+    expect(env.intervalCount()).toBe(0);
+  });
+
+  it('결과를 넘기고 닫히는 정상 경우는 토큰을 받음', async () => {
+    const env = fakeEnv();
+    const p = requestToken(CFG, env);
+    env.tick(1);
+    env.popup.closed = true;
+    env.tick(1); // 닫힘을 본 직후 결과가 도착
+    env.broadcast({ state: 'state-123', accessToken: 'ok-2', expiresIn: 3600 });
+    env.tick(POPUP_CLOSED_TICKS);
+    await expect(p).resolves.toMatchObject({ accessToken: 'ok-2' });
+  });
+
+  it('구글이 오류로 돌려보내면 이유와 관계없이 같은 한 줄, 다시 로그인 창을 열지 않을 종류', async () => {
+    for (const error of ['access_denied', 'server_error', 'invalid_request']) {
+      forgetToken();
+      const env = fakeEnv();
+      const p = requestToken(CFG, env);
+      env.broadcast({ state: 'state-123', error });
+      await expect(p).rejects.toMatchObject({ kind: 'cancelled', message: LOGIN_FAILED });
+      expect(env.intervalCount()).toBe(0);
+    }
   });
 
   it('만료가 가까운 토큰은 다시 받음', async () => {

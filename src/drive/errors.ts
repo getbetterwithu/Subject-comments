@@ -5,7 +5,7 @@ export type DriveErrorKind =
   | 'popup'
   /** 로그인 창을 닫거나 시간 초과 */
   | 'timeout'
-  /** 사용자가 권한을 거절 */
+  /** 로그인 창이 거절·오류로 돌아옴 */
   | 'cancelled'
   /** 로그인 실패, 토큰 만료(401) */
   | 'auth'

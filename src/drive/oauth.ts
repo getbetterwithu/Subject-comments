@@ -12,6 +12,12 @@ import { DriveError } from './errors';
 export const OAUTH_CHANNEL = 'seteuk.drive.oauth';
 /** 로그인 창을 기다리는 시간 */
 export const OAUTH_TIMEOUT_MS = 5 * 60 * 1000;
+/** 로그인 창이 닫혔는지 보는 간격 */
+export const POPUP_POLL_MS = 500;
+/** 창이 닫힌 뒤 결과를 더 기다리는 횟수(간격 × 횟수). 결과를 넘기고 닫히는 정상 경우를 가르려고 둠 */
+export const POPUP_CLOSED_TICKS = 3;
+/** 로그인을 끝내지 못했을 때 선생님이 보는 한 줄(이유와 관계없이 같음) */
+export const LOGIN_FAILED = '구글 로그인을 마치지 못했습니다. 다시 눌러 주세요.';
 /** 만료 이 시간 전부터는 새로 받음 */
 const EXPIRY_MARGIN_MS = 60 * 1000;
 
@@ -43,6 +49,10 @@ export interface OAuthEnv {
   now(): number;
   setTimeout(fn: () => void, ms: number): unknown;
   clearTimeout(id: unknown): void;
+  setInterval(fn: () => void, ms: number): unknown;
+  clearInterval(id: unknown): void;
+  /** 원래 창이 지금 앞에 있는지(로그인 창에서 돌아왔는지) */
+  hasFocus(): boolean;
   location: { protocol: string; hostname: string; origin: string; pathname: string; hash: string };
   replaceUrl(url: string): void;
   closeWindow(): void;
@@ -62,6 +72,9 @@ export function browserEnv(): OAuthEnv {
     now: () => Date.now(),
     setTimeout: (fn, ms) => window.setTimeout(fn, ms),
     clearTimeout: (id) => window.clearTimeout(id as number),
+    setInterval: (fn, ms) => window.setInterval(fn, ms),
+    clearInterval: (id) => window.clearInterval(id as number),
+    hasFocus: () => document.hasFocus(),
     location: window.location,
     replaceUrl: (url) => history.replaceState(null, '', url),
     closeWindow: () => window.close(),
@@ -116,6 +129,15 @@ export function handleOAuthRedirect(env: OAuthEnv = browserEnv()): boolean {
   return true;
 }
 
+/** 열어 둔 로그인 창이 닫혔는지(읽을 수 없으면 열린 것으로 봄) */
+function popupClosed(win: unknown): boolean {
+  try {
+    return !!(win as { closed?: boolean }).closed;
+  } catch {
+    return false;
+  }
+}
+
 let cached: DriveToken | null = null;
 
 /** 메모리에 있는 토큰(만료가 가까우면 null) */
@@ -141,10 +163,12 @@ export function requestToken(cfg: DriveConfig = driveConfig(), env: OAuthEnv = b
   return new Promise<DriveToken>((resolve, reject) => {
     const ch = env.channel(OAUTH_CHANNEL);
     let timer: unknown = null;
+    let poll: unknown = null;
     const done = () => {
       ch.onmessage = null;
       ch.close();
       if (timer !== null) env.clearTimeout(timer);
+      if (poll !== null) env.clearInterval(poll);
     };
     ch.onmessage = (ev) => {
       const m = ev.data as OAuthMessage | null;
@@ -152,7 +176,8 @@ export function requestToken(cfg: DriveConfig = driveConfig(), env: OAuthEnv = b
       if (!m || typeof m !== 'object' || m.state !== state) return;
       done();
       if (m.error || !m.accessToken) {
-        reject(new DriveError(m.error === 'access_denied' ? 'cancelled' : 'auth', m.error === 'access_denied' ? '구글 로그인을 취소했습니다.' : '구글 로그인에 실패했습니다.'));
+        // 'auth'로 두면 부르는 쪽이 401로 보고 로그인 창을 한 번 더 열어서 'cancelled'로 끝냄
+        reject(new DriveError('cancelled', LOGIN_FAILED));
         return;
       }
       cached = { accessToken: m.accessToken, expiresAt: env.now() + (m.expiresIn ?? 3600) * 1000 };
@@ -166,7 +191,19 @@ export function requestToken(cfg: DriveConfig = driveConfig(), env: OAuthEnv = b
     }
     timer = env.setTimeout(() => {
       done();
-      reject(new DriveError('timeout', '구글 로그인을 마치지 않았습니다.'));
+      reject(new DriveError('timeout', LOGIN_FAILED));
     }, OAUTH_TIMEOUT_MS);
+    // 구글 오류 화면(테스트 사용자 아님 등)은 이 앱으로 돌아오지 않으므로, 창이 닫히고 원래 창이 앞에 오면 끝냄.
+    // 구글 로그인 화면의 창 격리 때문에 열린 채로도 closed가 true일 수 있어, 원래 창이 앞에 있을 때만 셈
+    let closedTicks = 0;
+    poll = env.setInterval(() => {
+      if (!popupClosed(win) || !env.hasFocus()) {
+        closedTicks = 0;
+        return;
+      }
+      if (++closedTicks < POPUP_CLOSED_TICKS) return;
+      done();
+      reject(new DriveError('timeout', LOGIN_FAILED));
+    }, POPUP_POLL_MS);
   });
 }
