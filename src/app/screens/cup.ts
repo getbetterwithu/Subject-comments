@@ -27,12 +27,12 @@ async function loadCandidates(t: Tab): Promise<void> {
     // 문항 제목도 가림을 거침(학생 자료는 aiInputs가 이미 가림)
     const cands = await ai().keywords({ kind: t, questions: maskQuestions(w, questions), students });
     const list = cands.filter((c) => c && c.name);
-    if (!list.length) throw new Error('설문 응답에서 근거가 확인된 역량 후보가 없습니다. 쓸 문항이나 응답을 확인해 주세요.');
+    if (!list.length) throw new Error(`설문 응답에서 근거가 확인된 ${copyOf(t).competency} 후보가 없습니다. 쓸 문항이나 응답을 확인해 주세요.`);
     update((_w, s) => {
       s.works[t].cup = { candidates: list, play: newPlay(list.length, list), order: list.length === 1 ? [0] : null };
     });
   } catch (e) {
-    cupError[t] = (e as Error)?.message || '역량 후보를 받지 못했습니다';
+    cupError[t] = (e as Error)?.message || `${copyOf(t).competency} 후보를 받지 못했습니다`;
   } finally {
     setBusy(key, false);
     if (state().tab === t && state().screen === 'cup') refresh();
@@ -47,11 +47,11 @@ const ARROW_CIRCLE_SVG =
   '<path d="M7.5 6L10.8 9L7.5 12" stroke="#0071E3" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function lead(done: boolean): Safe {
-  const kindLabel = copyOf(tab()).recordShort;
+  const c = copyOf(tab());
   if (done) {
-    return html`<p class="lead">완성된 역량 순서를 확인한 뒤 <span class="em-ask">「이 순서로 확정」</span>을 누르세요.</p>`;
+    return html`<p class="lead">완성된 ${c.competency} 순서를 확인한 뒤 <span class="em-ask">「이 순서로 확정」</span>을 누르세요.</p>`;
   }
-  return html`<p class="lead">두 역량 가운데 ${kindLabel}에 <span class="em-key">먼저 담고 싶은 쪽</span>을 누르세요.</p>`;
+  return html`<p class="lead">두 ${c.competency} 가운데 ${c.recordShort}에 <span class="em-key">먼저 담고 싶은 쪽</span>을 누르세요.</p>`;
 }
 
 function card(c: Competency): Safe {
@@ -60,7 +60,7 @@ function card(c: Competency): Safe {
       <div class="kw">${c.name}</div>
       ${c.example ? html`<div class="ex"><span class="from">설문 응답 예</span>${c.example}</div>` : ''}
     </div>
-    <div class="pick-foot"><span>이 역량 선택</span>${raw(ARROW_CIRCLE_SVG)}</div>`;
+    <div class="pick-foot"><span>이 ${copyOf(tab()).competency} 선택</span>${raw(ARROW_CIRCLE_SVG)}</div>`;
 }
 
 /** 라운드 진행 흐름 요약 SVG (후보 수 유동 대응: 7강→4강→결승 등) */
@@ -184,7 +184,7 @@ function applyExamples(cands: Competency[], order: number[]): Safe {
     .filter((set) => set.length >= 2)
     .map((set) => {
       const sorted = [...set].sort((x, y) => pos(x) - pos(y));
-      return html`<div class="ap"><div class="ap-t">역량 ${set.length}개가 보이는 학생</div><div class="chips">${sorted.map(
+      return html`<div class="ap"><div class="ap-t">${copyOf(tab()).competency} ${set.length}개가 보이는 학생</div><div class="chips">${sorted.map(
         (i, k) => html`<span class="chip ${k < 2 ? 'acc' : ''}"><b>${k + 1}</b> ${cands[i]!.name}</span>`,
       )}</div></div>`;
     })}`;
@@ -218,6 +218,7 @@ registerScreen({
   render(root) {
     root.classList.add('body');
     const t = tab();
+    const c = copyOf(t);
     const w = work();
     const cands = w.cup?.candidates ?? [];
 
@@ -225,9 +226,9 @@ registerScreen({
       if (!isBusy(`cup:${t}`) && !cupError[t]) void loadCandidates(t);
       const body = cupError[t]
         ? html`<p class="err">${cupError[t]}</p><div class="btns"><button type="button" class="btn primary" data-act="retry">다시 시도</button></div>`
-        : aiLoad('AI가 응답에서 역량을 찾고 있어요', { key: `cup:${t}` });
-      root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead(false)}${body}`.s;
-      setStepNext({ why: '역량 후보를 받은 뒤 순서를 확정해 주세요' });
+        : aiLoad(`AI가 응답에서 ${c.competency}을 찾고 있어요`, { key: `cup:${t}` });
+      root.innerHTML = html`<h2 class="h2">${c.cupTitle}</h2>${lead(false)}${body}`.s;
+      setStepNext({ why: `${c.competency} 후보를 받은 뒤 순서를 확정해 주세요` });
       on(root, 'click', '[data-act=retry]', () => {
         cupError[t] = '';
         void loadCandidates(t);
@@ -244,7 +245,7 @@ registerScreen({
     }
     const respondents = w.survey?.detected.students.length ?? 0;
     const body = p.b.done ? doneView(cands, ranking(p.b)) : playView(cands, p, respondents);
-    root.innerHTML = html`<h2 class="h2">역량 월드컵</h2>${lead(p.b.done)}${body}`.s;
+    root.innerHTML = html`<h2 class="h2">${c.cupTitle}</h2>${lead(p.b.done)}${body}`.s;
     // 순서를 확정해야 다음 단계로(확정하면 자동으로 넘어감)
     setStepNext(stepState(w, 'cup') === 'done' ? {} : { why: p.b.done ? '「이 순서로 확정」을 눌러 주세요' : '대결을 끝까지 고른 뒤 「이 순서로 확정」을 눌러 주세요' });
 
@@ -269,7 +270,7 @@ registerScreen({
         if (!cur?.b.done) return;
         const order = ranking(cur.b);
         update((x) => void (x.cup && (x.cup.order = order)));
-        advance('cup', `역량 순서를 확정했습니다. 다음은 ${stepLabel(nextStep('cup'))}입니다`);
+        advance('cup', `${c.competency} 순서를 확정했습니다. 다음은 ${stepLabel(nextStep('cup'))}입니다`);
       }
     });
   },

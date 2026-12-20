@@ -9,12 +9,14 @@ import '../../src/app/screens/expr';
 import '../../src/app/screens/work';
 import '../../src/app/screens/export';
 import '../../src/app/screens/settings';
-import { mountShell, show, setTab, setSettingsPane, type SettingsPane } from '../../src/app/router';
+import { mountShell, show, setTab, setSettingsPane, stepsFor, type SettingsPane } from '../../src/app/router';
 import { clearAll, emptyState, replaceState, update, student, state } from '../../src/app/store';
-import { setMock } from '../../src/app/ai';
+import { ai, setMock, setRealAi } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { copyOf } from '../../src/app/copy';
-import { todoLine } from '../../src/app/steps.logic';
+import { lockNotes, lockReason, todoLine } from '../../src/app/steps.logic';
+import { ACTIVITY_PRESETS, CLUB_ACTIVITY_PRESETS, takeFile } from '../../src/app/screens/upload';
+import { meansPlanOf, reviewSummary, runDraft, setPolishRunner, type PolishRunner } from '../../src/app/workLogic';
 import { pasteNote } from '../../src/app/screens/tone.logic';
 import { exportXlsx } from '../../src/export/xlsx';
 import { summarize } from '../../src/app/screens/export.logic';
@@ -74,9 +76,12 @@ function collectVisibleAndAttrs(el: Element | null): string {
 }
 
 function assertNoSubjectWords(label: string): void {
+  expect($('.brand')?.textContent?.trim(), `[${label}] 상단 앱 이름`).toBe('동아리 작업실');
+  expect(document.title, `[${label}] 문서 제목`).toBe('동아리 작업실');
   for (const selector of ['#stage', '#manage', '#screen']) {
     const text = collectVisibleAndAttrs($(selector));
     expect(text, `[${label}] ${selector}에 과목 세특 문구가 남음`).not.toMatch(FORBIDDEN_UI);
+    expect(text, `[${label}] ${selector}에 단독 「역량」 문구가 남음`).not.toMatch(/(?<!활동\s)역량/);
   }
 }
 
@@ -140,13 +145,16 @@ describe('접수10: 동아리 특기사항 탭 전 화면 문구 검증(세특·
     show('cup');
     await flush();
     assertNoSubjectWords('cup(대결 중)');
-    expect($('#todo')?.textContent).toContain('특기사항에 먼저 담고 싶은 쪽');
+    expect($('.h2')?.textContent).toBe('활동 역량 월드컵');
+    expect($('#todo')?.textContent).toContain('두 활동 역량 가운데 특기사항에 먼저 담고 싶은 쪽');
+    expect($('.pick-foot')?.textContent).toContain('이 활동 역량 선택');
     // 결승까지 자동 선택해 완료 화면 확인
     let guard = 0;
     while ($('.pick') && guard++ < 40) {
       $('.pick')!.click();
     }
     assertNoSubjectWords('cup(순위 확정 전)');
+    expect($('.card .label')?.textContent).toContain('특기사항에 쓰는 활동 역량 순서');
     $('[data-act="save"]')!.click();
     assertNoSubjectWords('cup 확정 직후 tone');
 
@@ -308,11 +316,264 @@ describe('접수10: 동아리 모드 저장·내보내기·드라이브·AI 지�
     }
   });
 
-  it('과목 세특 탭의 기존 문구는 그대로 유지됨', () => {
+  it('과목 세특 탭의 기존 문구는 한 글자도 바뀌지 않고 그대로 유지됨', async () => {
     const w = emptyState().works.subj;
+    expect(copyOf('subj')).toMatchObject({
+      appName: '세특 작업실',
+      tabName: '과목 세특',
+      recordShort: '세특',
+      competency: '역량',
+      cupTitle: '역량 월드컵',
+      titleLabel: '과목명',
+      defaultTitle: '과목',
+      activityLabel: '수업 활동',
+      activityGroupLabel: '참여한 수업 활동',
+      pastRecord: '예전 세특',
+      todoUploadLoaded: '사용할 문항을 선택하고 수업 활동을 입력해 주세요',
+      todoCupPick: '두 역량 가운데 세특에 먼저 담고 싶은 쪽을 누르세요',
+      todoTone: '예전 세특을 붙여 넣으면 같은 말투로 초안을 씁니다',
+      todoExport: '세특 초안을 엑셀로 내려받으세요',
+      cupOrderLabel: '세특에 쓰는 역량 순서',
+      saveFileName: '세특_작업.json',
+      driveTitleSuffix: '세특 작업',
+    });
+    expect(stepsFor('subj').map((s) => s.label)).toEqual([
+      '설문 올리기', '역량 월드컵', '말투', '표현 월드컵', '작업 표', '내보내기',
+    ]);
     expect(todoLine(w, 'cup', 'subj')).toBe('두 역량 가운데 세특에 먼저 담고 싶은 쪽을 누르세요');
     expect(todoLine(w, 'tone', 'subj')).toBe('예전 세특을 붙여 넣으면 같은 말투로 초안을 씁니다');
     expect(todoLine(w, 'export', 'subj')).toBe('세특 초안을 엑셀로 내려받으세요');
-    expect(copyOf('subj').saveFileName).toBe('세특_작업.json');
+
+    const table = clubTable();
+    const detected = detectSurvey(table);
+    const loadedSubj = {
+      ...w,
+      survey: { fileName: '통합과학.xlsx', table, detected, useQuestions: detected.questions.map((q) => q.no), title: '통합과학', common: false, firstSemester: '' },
+    };
+    expect(lockReason(loadedSubj, 'expr', 'subj')).toBe('역량 월드컵에서 순서를 먼저 확정해 주세요');
+    expect(lockNotes(loadedSubj, true, 'subj')).toEqual(['표현 월드컵은 역량 월드컵 순서를 확정하면 열립니다']);
+
+    setTab('subj');
+    update((cur) => {
+      cur.survey = loadedSubj.survey;
+    });
+    show('cup');
+    await flush();
+    expect($('.brand')?.textContent?.trim()).toBe('세특 작업실');
+    expect(document.title).toBe('세특 작업실');
+    expect($('.h2')?.textContent).toBe('역량 월드컵');
+    expect($('.lead')?.textContent).toBe('두 역량 가운데 세특에 먼저 담고 싶은 쪽을 누르세요.');
+    expect($('.pick-foot')?.textContent).toContain('이 역량 선택');
+  });
+});
+
+function makeXlsxFile(name: string, table: SheetTable): File {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([table.headers, ...table.rows]);
+  XLSX.utils.book_append_sheet(wb, ws, '설문');
+  const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  return new File([buf], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+describe('접수12: 동아리 탭 상단 이름·활동 역량·동아리 기본 활동 목록', () => {
+  it('동아리 탭에서는 상단 앱 이름·단계 막대·잠금 안내가 모두 동아리 용어로 바뀜', () => {
+    expect($('.brand')?.textContent?.trim()).toBe('동아리 작업실');
+    expect(document.title).toBe('동아리 작업실');
+    expect(stepsFor('club').map((s) => s.label)).toEqual([
+      '설문 올리기', '활동 역량 월드컵', '말투', '표현 월드컵', '작업 표', '내보내기',
+    ]);
+
+    const table = clubTable();
+    const detected = detectSurvey(table);
+    update((w) => {
+      w.survey = {
+        fileName: '방송반_활동.xlsx',
+        table,
+        detected,
+        useQuestions: detected.questions.map((q) => q.no),
+        title: '방송반',
+        common: false,
+        firstSemester: '',
+      };
+    });
+    show('upload');
+    expect($('#steps')?.textContent).toContain('활동 역량 월드컵');
+    expect(lockReason(state().works.club, 'expr', 'club')).toBe('활동 역량 월드컵에서 순서를 먼저 확정해 주세요');
+    expect(lockNotes(state().works.club, true, 'club')).toEqual(['표현 월드컵은 활동 역량 월드컵 순서를 확정하면 열립니다']);
+    expect($('.nav-sub')?.textContent).toContain('활동 역량 후보를 찾습니다');
+
+    // start 최근 작업 단계 이름도 활동 역량 월드컵으로 표시됨
+    show('cup');
+    show('start');
+    expect($('.sc-recent .sc-tag')?.textContent).toContain('활동 역량 월드컵');
+  });
+
+  it('설문 업로드 시 동아리 탭은 동아리 기본 활동 목록, 과목 탭은 기존 과목 기본 활동 목록이 채워짐', async () => {
+    await takeFile(makeXlsxFile('방송반.xlsx', clubTable()), 'club');
+    expect(state().works.club.activities).toEqual([...CLUB_ACTIVITY_PRESETS]);
+    expect(state().works.club.commonActivities).toEqual([]);
+    for (const subjOnly of ['구술 수행평가', '교사에게 설명하기', '친구에게 설명하기', '문제 만들기', '보고서 제출', '동료평가', '인터뷰']) {
+      expect(state().works.club.activities).not.toContain(subjOnly);
+    }
+
+    setTab('subj');
+    await takeFile(makeXlsxFile('통합과학.xlsx', clubTable()), 'subj');
+    expect(state().works.subj.activities).toEqual([...ACTIVITY_PRESETS]);
+    expect(state().works.subj.activities).toEqual([
+      '발표', '보고서 제출', '구술 수행평가', '인터뷰', '동료평가', '친구에게 설명하기', '교사에게 설명하기', '문제 만들기',
+    ]);
+    expect(state().works.subj.commonActivities).toEqual(['발표', '보고서 제출']);
+  });
+
+  it('동아리 탭에서는 수단 순위 규칙(meansPlan·meansProblems)이 적용되지 않고 과목 탭은 기존대로 동작함', async () => {
+    const table = clubTable();
+    const detected = detectSurvey(table);
+    const subjActs = ['발표', '보고서 제출', '교사에게 설명하기', '친구에게 설명하기', '문제 만들기'];
+
+    const setupWork = (t: 'club' | 'subj') => {
+      setTab(t);
+      update((w) => {
+        w.survey = {
+          fileName: t === 'club' ? '방송반.xlsx' : '통합과학.xlsx',
+          table,
+          detected,
+          useQuestions: detected.questions.map((q) => q.no),
+          title: t === 'club' ? '방송반' : '통합과학',
+          common: false,
+          firstSemester: '',
+        };
+        w.activities = [...subjActs];
+        w.commonActivities = [];
+        student(w, 0).activityChecks = [...subjActs];
+      });
+      return state().works[t];
+    };
+
+    const clubWork = setupWork('club');
+    expect(meansPlanOf(clubWork, 0, 'club')).toBeUndefined();
+
+    // 동아리 초안에서 「발표」·「보고서 제출」·「문제 만들기」가 체크·사용돼도 수단 순위 경고·막음이 뜨지 않음
+    const clubDraft = '행사 연출을 맡아 큐시트를 직접 작성해 보고서로 제출하고 발표하였으며 부원들과 리허설을 조율함.';
+    update((w) => {
+      const st = student(w, 0);
+      st.draft = clubDraft;
+      st.reviewedDraft = clubDraft;
+      st.review = [];
+      st.status = '초안';
+    });
+    const clubRev = reviewSummary('club', clubWork, 0);
+    expect(clubRev.items.some((i) => i.reason.includes('수단 순위'))).toBe(false);
+
+    // 동아리에서 「발표」만 체크하고 본문에 안 써도 과목 1순위 경고가 아니라 일반 활동 미반영만 봄
+    update((w) => {
+      student(w, 0).activityChecks = ['발표'];
+      const noActDraft = '행사 연출을 맡아 큐시트를 직접 작성하고 부원들과 리허설 동선을 조율함.';
+      student(w, 0).draft = noActDraft;
+      student(w, 0).reviewedDraft = noActDraft;
+    });
+    const clubRevNoAct = reviewSummary('club', clubWork, 0);
+    expect(clubRevNoAct.items.some((i) => i.reason.includes('수단 순위'))).toBe(false);
+    expect(clubRevNoAct.items.some((i) => i.reason.includes('1순위 수단'))).toBe(false);
+
+    // runDraft('club') 호출 시 draft·polish 모두 meansPlan이 undefined로 넘어가 과목용 「3순위(문제 만들기)」 줄이 들어가지 않음
+    update((w) => {
+      student(w, 0).activityChecks = ['기획', '발표', '보고서 제출'];
+      student(w, 0).draft = '';
+      student(w, 0).reviewedDraft = '';
+      student(w, 0).review = null;
+    });
+    const seenDraftPlans: unknown[] = [];
+    const seenPolishPlans: unknown[] = [];
+    const toStuResp = (s: { label: string; answers: Record<number, string> }) => ({
+      label: s.label,
+      answers: Object.entries(s.answers).map(([no, text]) => ({ no: Number(no), text })),
+    });
+    const baseAi = ai();
+    setRealAi({
+      ...baseAi,
+      draft: async (args) => {
+        seenDraftPlans.push(args.meansPlan);
+        // built 지시문에 수단 계획/3순위 문구가 없는지 직접 검증
+        const req = draftTask.build({
+          mode: 'club',
+          subjectName: '방송반',
+          questions: args.questions.map((q) => ({ no: q.no, text: q.title })),
+          student: toStuResp(args.student),
+          competencyOrder: args.order,
+          styleGuide: args.styleGuide,
+          targetBytes: args.targetBytes,
+          maxBytes: args.limitBytes,
+          classActivities: args.classActivities,
+          meansPlan: args.meansPlan,
+        });
+        expect(req.system).not.toContain('3순위(문제 만들기)');
+        expect(req.user).not.toContain('수단 계획(순위 규칙)');
+        expect(req.user).not.toContain('3순위(문제 만들기)');
+        return {
+          enough: true,
+          draft: '행사 연출을 기획하고 큐시트를 작성해 발표하였으며 보고서 제출까지 마쳐 팀원들과 원활히 협업함.',
+          comps: [],
+          picked: [],
+          sentences: [{ text: '행사 연출을 기획하고 큐시트를 작성해 발표하였으며 보고서 제출까지 마쳐 팀원들과 원활히 협업함.', questionNos: [1, 2], evidence: '행사 연출' }],
+          calls: 1,
+        };
+      },
+      review: async () => [],
+    });
+    setMock(false);
+    const fakePolish: PolishRunner = async (args) => {
+      seenPolishPlans.push(args.meansPlan);
+      const req = polishTask.build({
+        mode: 'club',
+        subjectName: '방송반',
+        questions: args.questions.map((q) => ({ no: q.no, text: q.title })),
+        student: toStuResp(args.student),
+        draft: args.draft,
+        maxBytes: args.limitBytes,
+        targetBytes: args.targetBytes,
+        codeIssues: args.codeIssues,
+        reviewIssues: args.reviewIssues,
+        classActivities: args.classActivities,
+        meansPlan: args.meansPlan,
+      });
+      expect(req.user).not.toContain('수단 계획(순위 규칙)');
+      expect(req.user).not.toContain('3순위(문제 만들기)');
+      return { polished: args.draft, changes: [], factSuspects: [], unresolved: [], calls: 1 };
+    };
+    setPolishRunner(fakePolish);
+    try {
+      await runDraft('club', clubWork, 0);
+      expect(seenDraftPlans).toEqual([undefined]);
+      for (const p of seenPolishPlans) expect(p).toBeUndefined();
+
+      // 과목 탭에서는 기존과 동일하게 meansPlanOf·meansProblems가 동작함
+      const subjWork = setupWork('subj');
+      expect(meansPlanOf(subjWork, 0)).toMatchObject({ first: ['보고서 제출', '발표'] });
+      expect(meansPlanOf(subjWork, 0, 'subj')).toMatchObject({ first: ['보고서 제출', '발표'] });
+      update((w) => {
+        const st = student(w, 0);
+        st.draft = clubDraft;
+        st.reviewedDraft = clubDraft;
+        st.review = [];
+        st.status = '초안';
+      });
+      const subjRev = reviewSummary('subj', subjWork, 0);
+      expect(subjRev.items.some((i) => i.reason.includes('수단 순위: 1순위 수단 중복'))).toBe(true);
+
+      const seenSubjPlans: unknown[] = [];
+      setRealAi({
+        ...baseAi,
+        draft: async (args) => {
+          seenSubjPlans.push(args.meansPlan);
+          return { enough: true, draft: '실험 원리를 분석해 보고서 제출을 마치고 친구에게 설명함.', comps: [], picked: [], sentences: [], calls: 1 };
+        },
+        review: async () => [],
+      });
+      await runDraft('subj', subjWork, 0);
+      expect(seenSubjPlans[0]).toMatchObject({ first: ['보고서 제출', '발표'] });
+    } finally {
+      setPolishRunner(null);
+      setMock(true);
+    }
   });
 });

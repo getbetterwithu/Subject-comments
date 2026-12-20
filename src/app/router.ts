@@ -30,9 +30,10 @@ export const STEPS: { id: ScreenId; label: string }[] = [
   { id: 'export', label: '내보내기' },
 ];
 
-/** 이 탭에서 쓰는 단계. 과목 세특과 동아리 특기사항이 같은 단계를 거침 */
-export function stepsFor(_t: Tab = tab()): { id: ScreenId; label: string }[] {
-  return STEPS;
+/** 이 탭에서 쓰는 단계. 단계 구성은 같고, 2단계 이름은 탭에 맞춤 */
+export function stepsFor(t: Tab = tab()): { id: ScreenId; label: string }[] {
+  const cupTitle = copyOf(t).cupTitle;
+  return STEPS.map((s) => (s.id === 'cup' ? { ...s, label: cupTitle } : s));
 }
 
 /**
@@ -78,7 +79,7 @@ export function mountShell(el: HTMLElement): void {
   // 위: 앱 막대(이름·기록 종류·저장 상태·설정) → 단계 막대(T1)와 「지금 할 일」 → 화면
   el.innerHTML = html`<div class="app app-top">
     <header class="topbar">
-      <button type="button" class="brand" data-go="start">${raw(ICON.mark)}세특 작업실</button>
+      <button type="button" class="brand" data-go="start">${raw(ICON.mark)}<span class="brand-name">${copyOf(state().tab).appName}</span></button>
       <div class="tabs" id="tabs" role="group" aria-label="기록 종류"></div>
       <span class="topbar-gap"></span>
       <span class="saved hide" id="saved" aria-hidden="true"></span>
@@ -154,6 +155,10 @@ function drawSaved(at: string | null): void {
 function drawChrome(): void {
   if (!host) return;
   const s = state();
+  const appName = copyOf(s.tab).appName;
+  const brandName = host.querySelector('.brand-name');
+  if (brandName) brandName.textContent = appName;
+  if (typeof document !== 'undefined') document.title = appName;
   const tabs: [Tab, string][] = [
     ['subj', copyOf('subj').tabName],
     ['club', copyOf('club').tabName],
@@ -174,7 +179,7 @@ function drawChrome(): void {
     .map((x, i): Safe => {
       const open = canOpen(x.id);
       const st = i === idx ? 'cur' : states[i]!;
-      const why = open ? null : (hasSurvey() ? lockReason(w, x.id) : '설문을 먼저 올려 주세요');
+      const why = open ? null : (hasSurvey() ? lockReason(w, x.id, s.tab) : '설문을 먼저 올려 주세요');
       const cls = ['step', st, i === here ? 'on' : '', open ? '' : 'lock'].filter(Boolean).join(' ');
       // 지금 서 있는 단계도 실제로 끝났으면 큰 원 안에 체크(「지금」은 원 크기·색으로 구분)
       const finished = states[i] === 'done';
@@ -190,7 +195,7 @@ function drawChrome(): void {
   const line = here >= 0 ? todoLine(w, s.screen, s.tab) : '';
   // 잠긴 단계 까닭은 한 화면에 한 번만: 머리 줄의 이전·다음 단추가 이미 잠김 까닭을 보이면 막대 아래 줄은 생략
   const navLocked = here >= 0 && [prevStep(s.screen), nextStep(s.screen)].some((x) => !!x && !!stepLock(x));
-  const notes = (here >= 0 || idx >= 0) && !navLocked ? lockNotes(w, hasSurvey()) : [];
+  const notes = (here >= 0 || idx >= 0) && !navLocked ? lockNotes(w, hasSurvey(), s.tab) : [];
   const flashNote = notice && notice.screen === s.screen && notice.tab === s.tab && Date.now() < notice.until ? notice.text : '';
   todo.innerHTML = line
     ? html`${flashNote ? html`<p class="stage-note" role="status">${raw(ICON.check)}${flashNote}</p>` : ''}<div class="task-row"><div class="task-main"><span class="task-eyebrow">지금 할 일 · ${here + 1} / ${list.length}</span><h1 class="task-headline">${line}</h1></div>${navHtml(s.screen)}</div>${
@@ -286,7 +291,7 @@ export function advance(from: ScreenId, text: string): void {
  */
 export function stepLock(target: ScreenId): string | null {
   if (canOpen(target)) return null;
-  return hasSurvey() ? lockReason(work(), target) ?? '아직 열 수 없습니다' : '설문을 먼저 올려 주세요';
+  return hasSurvey() ? lockReason(work(), target, tab()) ?? '아직 열 수 없습니다' : '설문을 먼저 올려 주세요';
 }
 
 /** 잠긴 단계로 가는 버튼 옆의 까닭 한 줄 */

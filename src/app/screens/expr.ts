@@ -1,4 +1,5 @@
 /** 표현 월드컵 화면 (확정 안 1: 왼쪽 고정 근거·접이식 선택한 문장, 오른쪽 두 표현 세로 비교). */
+import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, advance, stepLabel, setStepNext } from '../router';
 import { stepState } from '../steps.logic';
 import { work, update, tab } from '../store';
@@ -236,8 +237,9 @@ registerScreen({
     const head = html`<h2 class="h2">표현 월드컵</h2>`;
 
     if (!order.length) {
-      root.innerHTML = html`${head}<p class="lead">역량 월드컵에서 <span class="em-key">역량 순서</span>를 먼저 확정해 주세요.</p>
-        <div class="btns"><button type="button" class="btn primary" data-act="go-cup">역량 월드컵으로 이동</button></div>`.s;
+      const c = copyOf(tab());
+      root.innerHTML = html`${head}<p class="lead">${c.cupTitle}에서 <span class="em-key">${c.competency} 순서</span>를 먼저 확정해 주세요.</p>
+        <div class="btns"><button type="button" class="btn primary" data-act="go-cup">${c.cupTitle}으로 이동</button></div>`.s;
       on(root, 'click', '[data-act="go-cup"]', () => show('cup'));
       return;
     }

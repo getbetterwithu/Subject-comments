@@ -230,20 +230,40 @@ export const ACTIVITY_PRESET_DATA: readonly { name: string; common: boolean }[] 
 ];
 
 /**
+ * 동아리 활동 기본 목록(동아리 탭 전용). 동아리는 부원별 역할이 달라 기본 공통을 켜지 않고,
+ * 교사가 해당 동아리 공통 활동만 「모든 학생 공통」으로 켠다.
+ */
+export const CLUB_ACTIVITY_PRESET_DATA: readonly { name: string; common: boolean }[] = [
+  { name: '기획', common: false },
+  { name: '자료 조사', common: false },
+  { name: '토론', common: false },
+  { name: '제작', common: false },
+  { name: '행사 운영', common: false },
+  { name: '부스 운영', common: false },
+  { name: '발표회', common: false },
+  { name: '협업', common: false },
+];
+
+/** 탭별 기본 활동 목록 데이터 */
+export const activityPresetData = (kind: Tab = 'subj'): readonly { name: string; common: boolean }[] =>
+  kind === 'club' ? CLUB_ACTIVITY_PRESET_DATA : ACTIVITY_PRESET_DATA;
+
+/**
  * 「모든 학생 공통」으로 켠 활동(지금 목록에 있는 것만, 목록 순서).
  * 한 번도 정하지 않은 작업(예전 저장본 포함)은 기본 목록 데이터에서 공통인 활동마다, 그 활동을 따로 체크한 학생이
  * 한 명도 없거나 전원이면 공통으로 보고, 일부만 체크했으면 공통이 아닌 것으로 봄(개별 체크를 그대로 둠)
  */
-export function commonActivities(w: Work): string[] {
+export function commonActivities(w: Work, kind: Tab = 'subj'): string[] {
   const list = w.activities ?? [];
   if (Array.isArray(w.commonActivities)) {
     const set = new Set(w.commonActivities);
     return list.filter((a) => set.has(a));
   }
+  const presets = activityPresetData(kind);
   const rows = (w.survey?.detected.students ?? []).map((s) => String(s.row));
   const checks = rows.map((r) => w.students[r]?.activityChecks ?? []);
   return list.filter((a) => {
-    if (!ACTIVITY_PRESET_DATA.some((p) => p.common && p.name === a)) return false;
+    if (!presets.some((p) => p.common && p.name === a)) return false;
     const n = checks.filter((c) => c.includes(a)).length;
     return n === 0 || n === rows.length;
   });
@@ -409,16 +429,17 @@ function formatCodeBlocks(
     ...q.filter((x) => x.level === 'block').map((x) => `${x.sentenceNo}번 문장(${x.id}): ${x.reason}`),
     // 7-9(라): 짧은 문장도 자동 수정 대상
     ...shortSentenceIssues(text).map((x) => `${x.sentenceNo}번 문장(${x.id}): ${x.reason}`),
-    ...(owner ? ownerBlocks(text, activities ?? [], owner) : []),
+    ...(owner ? ownerBlocks(kind, text, activities ?? [], owner) : []),
   ];
   const warns = q.filter((x) => x.level === 'warn');
   return { blocks, warns, ruleBlocks: res.issues.length };
 }
 
-/** 4회차 소유자 결정의 막음: 분량 ±10%, 같은 순위 수단 중복, 상위권 밖 문제 만들기 */
-function ownerBlocks(text: string, acts: string[], o: { top: boolean; target: number; material: number }): string[] {
+/** 4회차 소유자 결정의 막음: 분량 ±10%, 과목 탭의 같은 순위 수단 중복, 상위권 밖 문제 만들기(동아리 탭은 수단 순위 미적용) */
+function ownerBlocks(kind: Tab, text: string, acts: string[], o: { top: boolean; target: number; material: number }): string[] {
   const size = sizeFixable(niceBytes(text), o.target, o.material) ? sizeReason(niceBytes(text), o.target) : null;
-  return [...(size ? [`분량: ${size}`] : []), ...(acts.length ? meansProblems(text, acts, o.top).block.map((b) => `수단 순위: ${b}`) : [])];
+  const means = kind === 'club' || !acts.length ? [] : meansProblems(text, acts, o.top).block.map((b) => `수단 순위: ${b}`);
+  return [...(size ? [`분량: ${size}`] : []), ...means];
 }
 
 /** 4회차: 응답이 아주 알찬 학생(반 상위권)인가. 짧은 답 문항을 뺀 쓰는 문항 응답으로 셈 */
@@ -431,8 +452,13 @@ export function isTopStudent(w: Work, row: number): boolean {
   return !!me && isTopRich(score(me), det.students.map(score));
 }
 
-/** 4회차: 이 학생의 수단 계획(체크된 활동 기준) */
-export function meansPlanOf(w: Work, row: number): MeansPlan {
+/** 4회차: 이 학생의 수단 계획(체크된 활동 기준, 과목 탭 전용. 동아리 탭에서는 쓰지 않음) */
+export function meansPlanOf(w: Work, row: number): MeansPlan;
+export function meansPlanOf(w: Work, row: number, kind: 'subj'): MeansPlan;
+export function meansPlanOf(w: Work, row: number, kind: 'club'): undefined;
+export function meansPlanOf(w: Work, row: number, kind: Tab): MeansPlan | undefined;
+export function meansPlanOf(w: Work, row: number, kind: Tab = 'subj'): MeansPlan | undefined {
+  if (kind === 'club') return undefined;
   return planMeans(checkedActivities(w, row), row, isTopStudent(w, row));
 }
 
@@ -467,10 +493,10 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
     // 코드 검사(문항 문구를 베꼈는지)는 원래 제목으로, AI에 보내는 문항은 보낼 때 가림
     const questionTexts = usedQuestions(w).map((q) => q.title);
     const checkedActs = checkedActivities(w, row);
-    const plan = meansPlanOf(w, row);
+    const plan = meansPlanOf(w, row, kind);
     // 분량 부족은 학생 응답(바이트)이 목표 이상일 때만 다시 씀(모자라면 선생님 확인으로 남김)
     const material = niceBytes(Object.values(first.me.answers).join(' '));
-    const owner = { top: plan.top, target: targetBytes(kind, w), material };
+    const owner = { top: plan?.top ?? false, target: targetBytes(kind, w), material };
     // 입력칸의 지시를 이 학생 지시 목록 끝에 쌓음(같은 지시를 잇달아 다시 쌓지는 않음)
     update(() => commitInstruction(student(w, row)));
     const st0 = student(w, row);
@@ -801,7 +827,7 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   // 4회차: 분량 ±10%(선생님 확인(분량))와 수단 순위(막음·경고)
   const size = sizeReason(niceBytes(draft), targetBytes(kind, w));
   if (size) items.push({ quote: '', reason: `분량: ${size}` });
-  if (acts.length) {
+  if (kind !== 'club' && acts.length) {
     const mp = meansProblems(draft, acts, isTopStudent(w, row));
     for (const x of [...mp.block, ...mp.warn]) items.push({ quote: '', reason: `수단 순위: ${x}` });
   }

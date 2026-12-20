@@ -1,7 +1,7 @@
 /** 시작 화면 (메인 담당). 규칙은 docs/UI.md */
 import type { Tab } from '../../types';
 import { copyOf } from '../copy';
-import { registerScreen, show, setTab, STEPS, openSettings } from '../router';
+import { registerScreen, show, setTab, stepsFor, openSettings } from '../router';
 import { html, on, pressTwice, type Safe } from '../ui';
 import { state, update, emptyWork, tab, hasDrafts, saveBlock, unblockSave } from '../store';
 import { settings } from '../settings';
@@ -14,7 +14,7 @@ function savedRow(t: Tab): Safe | '' {
   if (!w.survey) return '';
   const n = w.survey.detected.students.length;
   const drafts = w.survey.detected.students.filter((s) => w.students[String(s.row)]?.draft.trim()).length;
-  const stage = STEPS.find((step) => step.id === resumeStep(t))?.label;
+  const stage = stepsFor(t).find((step) => step.id === resumeStep(t))?.label;
   return html`<div class="sc-recent">
     <span class="sc-tag">마지막 단계 · ${stage}</span>
     <h3>${w.survey.title || w.survey.fileName}</h3>

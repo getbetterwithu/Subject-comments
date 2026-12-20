@@ -129,7 +129,7 @@ describe('움직임 줄이기 · 화면 배치', () => {
 
   it('AI를 부르는 화면은 모두 시작 시각을 이어 받는 key를 넘김(다시 그려도 0:00으로 돌아가지 않음)', () => {
     const src = (f: string) => fs.readFileSync(`src/app/screens/${f}`, 'utf8');
-    expect(src('cup.ts')).toMatch(/aiLoad\('AI가 응답에서 역량을 찾고 있어요', \{ key: `cup:\$\{t\}` \}\)/);
+    expect(src('cup.ts')).toMatch(/aiLoad\(`AI가 응답에서 \$\{c\.competency\}을 찾고 있어요`, \{ key: `cup:\$\{t\}` \}\)/);
     expect(src('tone.ts')).toMatch(/aiLoad\('AI가 말투를 분석하고 있어요', \{ inline: true, key: BUSY \}\)/);
     expect(src('upload.ts')).toMatch(/aiLoad\('설문을 읽고 있어요', \{ key: `upload:\$\{t\}` \}\)/);
     const expr = src('expr.ts');

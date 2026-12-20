@@ -4,7 +4,7 @@ import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, setStepNext, refreshNav, type StepNext } from '../router';
 import { html, on, raw, pickFile, flash, isBusy, setBusy, pressTwice, aiLoad, ICON, type Safe } from '../ui';
 import { state, update, work, tab, hasDrafts } from '../store';
-import { setActivities, setActivityCommon, commonActivities, ACTIVITY_PRESET_DATA } from '../workLogic';
+import { setActivities, setActivityCommon, commonActivities, ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA, activityPresetData } from '../workLogic';
 import { parseSurveyFile, detectSurvey } from '../../survey';
 import { byteLimit, niceBytes } from '../../rules/check';
 import { ai } from '../ai';
@@ -54,8 +54,9 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
       // 수업 활동 목록이 비어 있으면 기본 활동을 미리 채움(✕로 지우거나 직접 추가). 이미 있는 목록은 그대로
       // 「모든 학생 공통」 기본값도 기본 목록 데이터대로 함께 채움
       if (!s.works[t].activities?.length) {
-        s.works[t].activities = [...ACTIVITY_PRESETS];
-        s.works[t].commonActivities = ACTIVITY_PRESET_DATA.filter((p) => p.common).map((p) => p.name);
+        const presetData = activityPresetData(t);
+        s.works[t].activities = presetData.map((p) => p.name);
+        s.works[t].commonActivities = presetData.filter((p) => p.common).map((p) => p.name);
       }
     });
     upError[t] = '';
@@ -69,6 +70,9 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
 
 /** 수업 활동 기본 목록(소유자 지정, 데이터는 workLogic의 ACTIVITY_PRESET_DATA). 학생별로 체크한 활동만 초안에 쓰임 */
 export const ACTIVITY_PRESETS: readonly string[] = ACTIVITY_PRESET_DATA.map((p) => p.name);
+/** 동아리 활동 기본 목록(동아리 탭 전용, 데이터는 workLogic의 CLUB_ACTIVITY_PRESET_DATA) */
+export const CLUB_ACTIVITY_PRESETS: readonly string[] = CLUB_ACTIVITY_PRESET_DATA.map((p) => p.name);
+export const activityPresetsFor = (t: Tab): readonly string[] => (t === 'club' ? CLUB_ACTIVITY_PRESETS : ACTIVITY_PRESETS);
 
 const upError: Record<Tab, string> = { subj: '', club: '' };
 /** 끌어다 놓기 안내(여러 파일 중 첫 번째만 썼음 등) */
@@ -279,7 +283,7 @@ function uploadNext(t: Tab): StepNext {
   if (!sv) return { why: '설문 파일을 올려 주세요' };
   if (!sv.useQuestions.length) return { why: '사용할 문항을 하나 이상 선택해 주세요' };
   if (!sv.title.trim()) return { why: `${name}을 입력해 주세요` };
-  return { note: `선택한 문항 ${sv.useQuestions.length}개에서 AI가 역량 후보를 찾습니다` };
+  return { note: `선택한 문항 ${sv.useQuestions.length}개에서 AI가 ${copyOf(t).competency} 후보를 찾습니다` };
 }
 
 
@@ -317,7 +321,7 @@ function loadedView(sv: SurveySlice, t: Tab, acts: string[]): Safe {
               : ''}
           </div>
         </div>
-        ${activityCard(acts, commonActivities(work()), t)}
+        ${activityCard(acts, commonActivities(work(), t), t)}
       </aside>
     </div>`;
 }

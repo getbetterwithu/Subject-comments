@@ -215,7 +215,7 @@ function activityStripHtml(w: Work, st: StudentInfo['st']): Safe | '' {
   const activities = workActivities(w);
   if (!activities.length) return '';
   const checked = new Set(studentActivityChecks(w, st));
-  const common = new Set(commonActivities(w));
+  const common = new Set(commonActivities(w, shownTab));
   return html`<div class="act-strip" role="group" aria-label="${copyOf(shownTab).activityGroupLabel}">
     <span class="act-lab">참여한 활동</span>
     ${activities.map((act) => {

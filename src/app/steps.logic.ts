@@ -52,10 +52,10 @@ export function stepState(w: Work, id: ScreenId): StepState {
  * 이 단계를 열 수 없는 까닭(열 수 있으면 null). 열어도 할 수 있는 일이 없는 막다른 화면만 막음.
  * 설문 올리기는 늘 열림. 나머지는 설문이 있어야 하고, 표현 월드컵은 역량 순서가 있어야 함.
  */
-export function lockReason(w: Work, id: ScreenId): string | null {
+export function lockReason(w: Work, id: ScreenId, kind: Tab = 'subj'): string | null {
   if (id === 'start' || id === 'settings' || id === 'upload') return null;
   if (!w.survey) return '설문을 먼저 올려 주세요';
-  if (id === 'expr' && !cupDone(w)) return '역량 월드컵에서 순서를 먼저 확정해 주세요';
+  if (id === 'expr' && !cupDone(w)) return `${copyOf(kind).cupTitle}에서 순서를 먼저 확정해 주세요`;
   return null;
 }
 
@@ -67,9 +67,9 @@ export function todoLine(w: Work, id: ScreenId, kind: Tab = 'subj'): string {
       return w.survey ? c.todoUploadLoaded : '설문 파일을 올려 주세요';
     case 'cup':
       return playDone(w.cup?.play) && !cupDone(w)
-        ? '완성된 역량 순서를 확인한 뒤 「이 순서로 확정」을 누르세요'
+        ? `완성된 ${c.competency} 순서를 확인한 뒤 「이 순서로 확정」을 누르세요`
         : cupDone(w)
-          ? '확정한 역량 순서를 확인하세요'
+          ? `확정한 ${c.competency} 순서를 확인하세요`
           : c.todoCupPick;
     case 'tone':
       return c.todoTone;
@@ -87,9 +87,9 @@ export function todoLine(w: Work, id: ScreenId, kind: Tab = 'subj'): string {
 }
 
 /** 단계 막대 아래 한 줄: 잠긴 단계가 언제 열리는지(마우스를 올리지 않아도 보이게) */
-export function lockNotes(w: Work, hasSurvey: boolean): string[] {
+export function lockNotes(w: Work, hasSurvey: boolean, kind: Tab = 'subj'): string[] {
   if (!hasSurvey) return ['설문을 올리면 다음 단계가 열립니다'];
   const out: string[] = [];
-  if (lockReason(w, 'expr')) out.push('표현 월드컵은 역량 월드컵 순서를 확정하면 열립니다');
+  if (lockReason(w, 'expr', kind)) out.push(`표현 월드컵은 ${copyOf(kind).cupTitle} 순서를 확정하면 열립니다`);
   return out;
 }
