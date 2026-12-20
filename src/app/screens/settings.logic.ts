@@ -19,7 +19,7 @@ export function guessKey(value: string): KeyGuess {
   const d = detectProvider(value);
   if (d.provider === 'anthropic' || d.provider === 'gemini') return { kind: d.provider, label: KIND_LABEL[d.provider] };
   if (d.provider === 'openai') return { kind: 'openai', label: 'GPT 키는 아직 쓸 수 없습니다' };
-  return { kind: 'unknown', label: KIND_LABEL.gateway };
+  return { kind: 'unknown', label: '알 수 없는 키' };
 }
 
 /** 쉼표·줄바꿈으로 나눈 목록 */

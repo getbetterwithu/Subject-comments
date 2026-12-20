@@ -1,6 +1,6 @@
 /**
  * 구글 스프레드시트에 작업 저장·이어 하기(Sheets API v4, fetch만 씀).
- * - 첫 시트 「세특」: 사람이 보는 표(학번·이름·최종 세특·상태). 저장할 때마다 최신으로 바꿈
+ * - 첫 시트 「세특」(동아리만 있는 작업으로 새로 만들면 「동아리」): 사람이 보는 표(학번·이름·최종 세특·상태). 저장할 때마다 최신으로 바꿈
  * - 숨긴 시트 「기록」: 저장마다 한 줄씩 쌓음(A 저장 시각, B 조각 수, C부터 작업 JSON 조각)
  *   한 칸에 5만 자까지만 들어가므로 JSON을 조각 내어 옆 칸에 나눠 넣음
  * 키·토큰은 넣지 않음.
@@ -10,6 +10,7 @@ import { SHEETS_API } from './config';
 import { DriveError } from './errors';
 
 export const HUMAN_SHEET = '세특';
+export const CLUB_HUMAN_SHEET = '동아리';
 export const LOG_SHEET = '기록';
 export const HUMAN_HEAD = ['학번', '이름', '최종 세특', '상태'] as const;
 export const CLUB_HUMAN_HEAD = ['학번', '이름', '최종 특기사항', '상태'] as const;
@@ -67,12 +68,17 @@ export function parseSpreadsheetId(input: string): string | null {
 
 export const spreadsheetUrl = (id: string): string => `https://docs.google.com/spreadsheets/d/${id}/edit`;
 
-/** 새 스프레드시트(첫 시트 「세특」, 숨긴 시트 「기록」) */
-export async function createSpreadsheet(c: SheetsClient, title: string): Promise<SpreadsheetRef> {
+/** 과목 설문 없이 동아리 탭으로 하는 작업이면 첫 시트 이름은 「동아리」 */
+export function humanSheetFor(state: AppState): string {
+  return !state.works.subj.survey && (state.works.club.survey || state.tab === 'club') ? CLUB_HUMAN_SHEET : HUMAN_SHEET;
+}
+
+/** 새 스프레드시트(첫 시트 humanSheet, 숨긴 시트 「기록」) */
+export async function createSpreadsheet(c: SheetsClient, title: string, humanSheet: string = HUMAN_SHEET): Promise<SpreadsheetRef> {
   const r = await call<{ spreadsheetId: string; spreadsheetUrl?: string }>(c, 'POST', '', {
     properties: { title, locale: 'ko_KR' },
     sheets: [
-      { properties: { sheetId: 0, title: HUMAN_SHEET, index: 0, gridProperties: { frozenRowCount: 1 } } },
+      { properties: { sheetId: 0, title: humanSheet, index: 0, gridProperties: { frozenRowCount: 1 } } },
       { properties: { sheetId: 1, title: LOG_SHEET, index: 1, hidden: true } },
     ],
   });
@@ -145,8 +151,17 @@ export async function saveToSpreadsheet(
   const savedAt = (opts.now ?? new Date()).toISOString();
   const id = enc(spreadsheetId);
   const rows = humanRows(state);
-  await call(c, 'POST', `/${id}/values/${range(HUMAN_SHEET, 'A:Z')}:clear`, {});
-  await call(c, 'PUT', `/${id}/values/${range(HUMAN_SHEET, 'A1')}?valueInputOption=RAW`, { values: rows });
+  // 첫 시트 이름은 만들 때 정해짐(예전 파일과 과목 작업은 「세특」). 지금 작업에 맞는 이름부터 쓰고, 그 시트가 없으면(400) 다른 이름
+  const first = humanSheetFor(state);
+  let sheet = first;
+  try {
+    await call(c, 'POST', `/${id}/values/${range(sheet, 'A:Z')}:clear`, {});
+  } catch (e) {
+    if (!(e instanceof DriveError && e.status === 400)) throw e;
+    sheet = first === HUMAN_SHEET ? CLUB_HUMAN_SHEET : HUMAN_SHEET;
+    await call(c, 'POST', `/${id}/values/${range(sheet, 'A:Z')}:clear`, {});
+  }
+  await call(c, 'PUT', `/${id}/values/${range(sheet, 'A1')}?valueInputOption=RAW`, { values: rows });
   const parts = chunks(stateJson(state, opts.secrets));
   await call(c, 'POST', `/${id}/values/${range(LOG_SHEET, 'A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
     values: [[savedAt, String(parts.length), ...parts]],

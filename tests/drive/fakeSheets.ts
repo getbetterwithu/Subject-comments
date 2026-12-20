@@ -4,7 +4,8 @@ import { SHEETS_API } from '../../src/drive';
 import type { FetchLike } from '../../src/drive';
 
 export function fakeSheets() {
-  const files = new Map<string, { human: string[][]; log: string[][]; hasLog: boolean }>();
+  // humanName: 만들 때 정한 첫 시트 이름(없는 시트 이름으로 읽고 쓰면 구글처럼 400)
+  const files = new Map<string, { human: string[][]; log: string[][]; hasLog: boolean; humanName: string }>();
   const calls: { method: string; url: string; auth?: string; body?: string }[] = [];
   let seq = 0;
   const ok = (v: unknown) => ({ ok: true, status: 200, json: async () => v, text: async () => JSON.stringify(v) });
@@ -17,7 +18,8 @@ export function fakeSheets() {
     const path = decodeURIComponent(url.slice(SHEETS_API.length).split('?')[0]);
     if (method === 'POST' && path === '') {
       const id = `sheet${++seq}`.padEnd(30, 'x');
-      files.set(id, { human: [], log: [], hasLog: true });
+      const made = init.body ? (JSON.parse(init.body) as { sheets?: { properties: { title: string } }[] }) : {};
+      files.set(id, { human: [], log: [], hasLog: true, humanName: made.sheets?.[0]?.properties.title ?? '세특' });
       return ok({ spreadsheetId: id, spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${id}/edit` });
     }
     const opM = /:(clear|append)$/.exec(path);
@@ -29,11 +31,11 @@ export function fakeSheets() {
     const [, , sheet, a1] = m;
     const body = init.body ? (JSON.parse(init.body) as { values?: string[][] }) : {};
     if (sheet === '기록' && !f.hasLog) return fail(400);
-    if (sheet === '세특' && op === 'clear') {
+    if (sheet === f.humanName && op === 'clear') {
       f.human = [];
       return ok({});
     }
-    if (sheet === '세특' && method === 'PUT') {
+    if (sheet === f.humanName && method === 'PUT') {
       f.human = body.values!;
       return ok({});
     }

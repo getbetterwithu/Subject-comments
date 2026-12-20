@@ -25,7 +25,7 @@ import '../../src/app/screens/settings';
 import { mountShell, show } from '../../src/app/router';
 import { replaceState, emptyState, exportJson, update, state } from '../../src/app/store';
 import { settings, resetSettingsCache } from '../../src/app/settings';
-import { listKeys, clearKeys } from '../../src/app/keyStore';
+import { listKeys, clearKeys, addKey } from '../../src/app/keyStore';
 import { setKeyTester, setMock } from '../../src/app/ai';
 import { buildGateway, guessKey, words } from '../../src/app/screens/settings.logic';
 
@@ -52,7 +52,7 @@ describe('설정 계산', () => {
     expect(guessKey(ANT)).toEqual({ kind: 'anthropic', label: 'Claude' });
     expect(guessKey(GEM)).toEqual({ kind: 'gemini', label: 'Gemini' });
     expect(guessKey('sk-proj-x').kind).toBe('openai');
-    expect(guessKey(GWK)).toEqual({ kind: 'unknown', label: '공유받은 키' });
+    expect(guessKey(GWK)).toEqual({ kind: 'unknown', label: '알 수 없는 키' });
     expect(guessKey('  ').kind).toBe('empty');
   });
   it('게이트웨이: JSON 또는 칸 입력', () => {
@@ -125,43 +125,29 @@ describe('설정 화면', () => {
     expect(sessionStorage.getItem('seteuk.keys')).toContain('AB12');
   });
 
-  it('판별 안 되는 키는 공유받은 키 묶음을 열고, 받은 설정으로 추가하면 새로 고침 단추', () => {
-    expect($('#gw summary')?.textContent).toBe('공유받은 키가 있으면 입력해주세요. 재공유는 금지');
-    expect(($('#gw') as HTMLDetailsElement).open).toBe(false);
+  it('공유받은 키 칸은 없음: 판별 안 되는 키는 알리고 추가하지 않음', () => {
+    expect($('#gw')).toBeNull();
+    expect($('#gjson')).toBeNull();
+    expect($('#gkey')).toBeNull();
+    expect($('[data-act="addGw"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('공유받은');
     type('#kvalue', GWK);
-    expect($('[data-role="kind"]')?.textContent).toBe('공유받은 키');
-    expect(($('#gw') as HTMLDetailsElement).open).toBe(true);
+    expect($('[data-role="kind"]')?.textContent).toBe('알 수 없는 키');
     $('[data-act="add"]')!.click();
-    expect($('.err')?.textContent).toContain('공유받은 키');
+    expect($('.err')?.textContent).toBe('알 수 없는 키입니다');
     expect(listKeys()).toEqual([]);
+    expect(document.body.innerHTML).not.toContain(GWK);
+  });
 
-    type('#gjson', SAMPLE);
-    type('#gkey', GWK);
-    $('[data-act="addGw"]')!.click();
+  it('직접 설정 연결(gateway) 구조는 그대로: 넣어 둔 연결은 목록에 보이고 새로 고침 단추', () => {
+    addKey({ name: 'BAZE Claude', value: GWK, kind: 'gateway', gateway: buildGateway({ json: SAMPLE, name: '', url: '', auth: 'x-api-key', models: '' }) });
+    show('settings');
     const k = listKeys()[0]!;
     expect(k.kind).toBe('gateway');
     expect(k.gateway?.baseUrl).toBe('https://api.baze.co/v1/gateway/claude');
     expect($('.keyrow')?.textContent).toContain('BAZE Claude');
     expect($('[data-act="reload"]')?.textContent).toBe('새로 고침');
     expect(document.body.innerHTML).not.toContain(GWK);
-  });
-
-  it('공유받은 키: 받은 설정이나 키가 없으면 한국어로 알리고 추가하지 않음', () => {
-    ($('#gw') as HTMLDetailsElement).open = true;
-    $('[data-act="addGw"]')!.click();
-    expect($('.err')?.textContent).toBe('받은 설정을 붙여 넣어 주세요');
-    type('#gjson', SAMPLE);
-    $('[data-act="addGw"]')!.click();
-    expect($('.err')?.textContent).toBe('키를 넣어 주세요');
-    expect(listKeys()).toEqual([]);
-    type('#gjson', '{"providers":');
-    type('#gkey', GWK);
-    $('[data-act="addGw"]')!.click();
-    expect($('.err')?.textContent).toBe('받은 설정을 읽지 못했습니다. 받은 글을 처음부터 끝까지 그대로 붙여 넣어 주세요');
-    type('#gjson', SAMPLE);
-    type('#gkey', GWK);
-    $('[data-act="addGw"]')!.click();
-    expect(listKeys()[0]?.gateway).toMatchObject({ name: 'BAZE Claude', authHeader: 'bearer' });
   });
 
   it('먼저 쓰기·지우기·연결 확인', async () => {

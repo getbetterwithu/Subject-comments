@@ -957,7 +957,6 @@ mark.hot { background: var(--todo-line); }
 .kmsg { flex: 1 1 100%; font-size: 14px; color: var(--muted); }
 .field-lab { display: block; font-size: 14px; font-weight: 700; margin-bottom: 6px; }
 .addrow { display: flex; gap: 8px; width: 100%; }
-.gwjson { min-height: 92px; font-size: 14px; }
 .well { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: baseline; width: 100%; margin: 0; font-size: 14px; }
 .well dt { color: var(--muted); }
 .well dd { margin: 0; font-weight: 700; }

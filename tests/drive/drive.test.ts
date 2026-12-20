@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   buildAuthUrl, parseRedirectHash, handleOAuthRedirect, requestToken, forgetToken, currentToken,
   driveAvailable, redirectUriOf, parseSpreadsheetId, createSpreadsheet, saveToSpreadsheet, loadLatest,
-  humanRows, stateJson, colName, CHUNK, DriveError, SHEETS_API, DRIVE_SCOPE,
+  humanRows, humanSheetFor, stateJson, colName, CHUNK, DriveError, SHEETS_API, DRIVE_SCOPE,
   rememberSpreadsheet, rememberedSpreadsheet, forgetSpreadsheet,
 } from '../../src/drive';
 import type { OAuthEnv, ChannelLike, FetchLike, SheetsClient, DriveConfig } from '../../src/drive';
@@ -201,6 +201,47 @@ describe('스프레드시트 저장·이어 하기', () => {
     const back = JSON.parse(latest.json);
     expect(back.works.subj.students[String(first.row)].draft).toBe('두 번째 저장 초안');
     expect(back.app).toBe('seteuk-studio');
+  });
+
+  it('과목 작업: 첫 시트 「세특」에 지우기·쓰기·기록 더하기 순서 그대로(요청 3번)', async () => {
+    const fake = fakeSheets();
+    const c = client(fake.fetch);
+    const st = demoState();
+    expect(humanSheetFor(st)).toBe('세특');
+    const ref = await createSpreadsheet(c, 'x', humanSheetFor(st));
+    fake.calls.length = 0;
+    await saveToSpreadsheet(c, ref.spreadsheetId, st);
+    expect(fake.calls.map((x) => `${x.method} ${decodeURIComponent(x.url.slice(SHEETS_API.length).split('?')[0]!).replace(ref.spreadsheetId, 'ID')}`)).toEqual([
+      "POST /ID/values/'세특'!A:Z:clear",
+      "PUT /ID/values/'세특'!A1",
+      "POST /ID/values/'기록'!A1:append",
+    ]);
+  });
+
+  it('동아리만 하는 작업으로 새로 만들면 첫 시트 이름은 「동아리」, 예전 「세특」 파일에는 그대로 저장', async () => {
+    const fake = fakeSheets();
+    const c = client(fake.fetch);
+    const st = demoState();
+    st.works.subj.survey = null;
+    expect(humanSheetFor(st)).toBe('동아리');
+    const club = await createSpreadsheet(c, '방송반', humanSheetFor(st));
+    const made = JSON.parse(fake.calls[0]!.body!) as { sheets: { properties: { title: string; hidden?: boolean } }[] };
+    expect(made.sheets.map((x) => [x.properties.title, !!x.properties.hidden])).toEqual([['동아리', false], ['기록', true]]);
+    await saveToSpreadsheet(c, club.spreadsheetId, st);
+    expect(fake.files.get(club.spreadsheetId)!.human[0]).toEqual(['학번', '이름', '최종 특기사항', '상태']);
+    // 설문 전 동아리 탭에서 만든 경우도 「동아리」
+    const empty = emptyState();
+    empty.tab = 'club';
+    expect(humanSheetFor(empty)).toBe('동아리');
+    // 예전에 만든 파일(첫 시트 「세특」)은 이름을 바꾸지 않고 그 시트에 씀
+    const old = await createSpreadsheet(c, '예전');
+    await saveToSpreadsheet(c, old.spreadsheetId, st);
+    expect(fake.files.get(old.spreadsheetId)!.human.length).toBeGreaterThan(1);
+    // 동아리로 만든 파일에 나중에 과목 설문이 생겨도 그 파일의 「동아리」 시트에 씀
+    await saveToSpreadsheet(c, club.spreadsheetId, demoState());
+    expect(fake.files.get(club.spreadsheetId)!.human.some((r) => /^과목: /.test(r[0]!))).toBe(true);
+    const latest = await loadLatest(c, club.spreadsheetId);
+    expect(latest.count).toBe(2);
   });
 
   it('큰 작업은 5만 자 한도 아래로 조각 내어 저장하고 그대로 되살림', async () => {

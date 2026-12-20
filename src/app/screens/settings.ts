@@ -9,14 +9,13 @@ import { listKeys, addKey, removeKey, moveKey, clearKeys, setRemember, last4, ne
 import { clearAll, setMaskAll, state, tab, work } from '../store';
 import { testKey } from '../ai';
 import { isLoading, restoreDraft } from '../workLogic';
-import { buildGateway, guessKey, kindName, words } from './settings.logic';
+import { guessKey, kindName, words } from './settings.logic';
 import { bindArchive, driveLoad, driveNote, driveSave, fileLoad, fileSave, icon } from './archive';
 import { workTitle } from './manage';
 
 /* 소유자가 정한 문구(바꿀 때는 여기만) */
 const REMEMBER_ON = '다음에 열어도 남음';
 const REMEMBER_OFF = '창을 닫으면 지워짐';
-const SHARED_KEY_LABEL = '공유받은 키가 있으면 입력해주세요. 재공유는 금지';
 
 /** 키 상태를 선생님이 읽을 말로 */
 const STATUS_TEXT: Record<KeyEntry['status'], string> = {
@@ -29,9 +28,6 @@ const STATUS_TEXT: Record<KeyEntry['status'], string> = {
 
 /** 방금 한 일의 결과 한 줄(다시 그려도 남도록 화면 파일 안에 둠). 키 값은 넣지 않음 */
 let keyErr = '';
-let gwErr = '';
-/** 판별 안 되는 키를 넣으려 할 때 공유받은 키 묶음을 열어 둠 */
-let gwOpen = false;
 const testMsg = new Map<string, string>();
 
 const toggle = (act: string, on_: boolean, label: string): Safe =>
@@ -105,12 +101,7 @@ registerScreen({
         <div class="addrow"><input class="input" id="kvalue" type="password" autocomplete="off" spellcheck="false"><button type="button" class="btn primary" data-act="add">추가</button></div>
         ${keyErr ? html`<p class="err" style="margin-top:8px">${keyErr}</p>` : ''}</div>
       <div class="line">${toggle('remember', s.remember, '이 컴퓨터에 기억')}<span class="state">${s.remember ? REMEMBER_ON : REMEMBER_OFF}</span></div>
-      <div class="line"><details id="gw" ${gwOpen ? raw('open') : ''}>
-        <summary>${SHARED_KEY_LABEL}</summary>
-        <label class="field"><span>받은 설정</span><textarea class="big gwjson" id="gjson" spellcheck="false"></textarea></label>
-        <div class="field"><label class="field-lab" for="gkey">키</label><div class="addrow"><input class="input" id="gkey" type="password" autocomplete="off" spellcheck="false"><button type="button" class="btn primary" data-act="addGw">추가</button></div></div>
-        ${gwErr ? html`<p class="err" style="margin-top:8px">${gwErr}</p>` : ''}
-      </details></div>`;
+`;
 
     const priv = html`<div class="line">${toggle('maskDefault', s.maskDefault, 'AI에 보낼 때 학번·이름 가리기')}</div>
       <div class="line"><dl class="well"><dt>작업 표에서</dt><dd>${shown}</dd><dt>AI가 받는 글</dt><dd>${s.maskDefault ? '학생 A' : shown}</dd></dl></div>`;
@@ -188,56 +179,21 @@ registerScreen({
       refresh();
     });
 
-    const gw = root.querySelector('#gw') as HTMLDetailsElement;
-    // toggle은 올라오지 않는 이벤트라 요소에 직접 검(요소는 그릴 때마다 새로 생김)
-    gw.addEventListener('toggle', () => {
-      gwOpen = gw.open;
-    });
-
-    // 키를 붙여 넣으면 종류만 표시(다시 그리지 않음). 판별 안 되면 공유받은 키 묶음을 엶
+    // 키를 붙여 넣으면 종류만 표시(다시 그리지 않음)
     on(root, 'input', '#kvalue', (el) => {
       const g = guessKey((el as HTMLInputElement).value);
       const out = root.querySelector('[data-role="kind"]');
       if (out) out.textContent = g.label;
-      if (g.kind === 'unknown' && !gw.open) {
-        gw.open = true;
-        gwOpen = true;
-      }
     });
 
     on(root, 'click', '[data-act="add"]', () => {
       const value = val(root, 'kvalue');
       keyErr = '';
-      gwErr = '';
       if (!value) return;
       const g = guessKey(value);
       if (g.kind === 'anthropic' || g.kind === 'gemini') addKey({ name: '', value, kind: g.kind });
       else if (g.kind === 'openai') keyErr = g.label;
-      else {
-        keyErr = '알 수 없는 키입니다. 공유받은 키라면 아래 칸에 넣어 주세요';
-        gwOpen = true;
-      }
-      refresh();
-    });
-    on(root, 'click', '[data-act="addGw"]', () => {
-      gwErr = '';
-      keyErr = '';
-      const value = val(root, 'gkey');
-      try {
-        if (!val(root, 'gjson')) throw new Error('받은 설정을 붙여 넣어 주세요');
-        if (!value) throw new Error('키를 넣어 주세요');
-        let cfg;
-        try {
-          cfg = buildGateway({ json: val(root, 'gjson'), name: '', url: '', auth: 'x-api-key', models: '' });
-        } catch {
-          // 설정 글의 세부 오류는 선생님이 고칠 수 없으므로 한 줄로만 알림
-          throw new Error('받은 설정을 읽지 못했습니다. 받은 글을 처음부터 끝까지 그대로 붙여 넣어 주세요');
-        }
-        addKey({ name: cfg.name, value, kind: 'gateway', gateway: cfg });
-      } catch (e) {
-        gwErr = (e as Error).message;
-      }
-      gwOpen = true;
+      else keyErr = '알 수 없는 키입니다';
       refresh();
     });
     on(root, 'click', '[data-act="del"]', (b) => {

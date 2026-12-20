@@ -6,6 +6,7 @@ import {
   requestToken as realRequestToken,
   forgetToken,
   createSpreadsheet,
+  humanSheetFor,
   saveToSpreadsheet,
   loadLatest,
   parseSpreadsheetId,
@@ -101,7 +102,7 @@ export async function saveToDrive(deps: DriveFlowDeps = {}): Promise<DriveSaved>
           ref = null;
         }
       }
-      ref = await createSpreadsheet(c, sheetTitle());
+      ref = await createSpreadsheet(c, sheetTitle(), humanSheetFor(state()));
       created = true;
       rememberSpreadsheet(ref, deps.storage);
       const r = await save(ref);

@@ -40,6 +40,18 @@ describe('드라이브 흐름', () => {
     expect(create.properties.title).toBe('통합과학2·방송반 세특 작업');
   });
 
+  it('동아리만 하는 작업의 첫 저장: 새 파일의 첫 시트 이름은 「동아리」', async () => {
+    const st = demoState();
+    st.works.subj.survey = null;
+    st.tab = 'club';
+    replaceState(st);
+    const fake = fakeSheets();
+    await saveToDrive({ fetch: fake.fetch, requestToken: login(['tok-1']) });
+    const create = JSON.parse(fake.calls[0]!.body!) as { sheets: { properties: { title: string } }[] };
+    expect(create.sheets[0]!.properties.title).toBe('동아리');
+    expect([...fake.files.values()][0]!.human[0]).toEqual(['학번', '이름', '최종 특기사항', '상태']);
+  });
+
   it('넣어 둔 키 원문은 기록에 들어가지 않음', async () => {
     addKey({ kind: 'anthropic', value: KEY, name: '' });
     const st = demoState();
