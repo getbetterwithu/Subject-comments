@@ -12,6 +12,8 @@ import { resetSettingsCache } from '../../src/app/settings';
 import { driveConfig, driveAvailable, DRIVE_CONFIG } from '../../src/drive';
 
 const FAKE_ID = '123456789012-abcdefghijk.apps.googleusercontent.com';
+/** 배포 설정에 들어 있는 값(각 시험이 바꾸기 전에 읽어 둠) */
+const SHIPPED_ID = DRIVE_CONFIG.clientId;
 const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
 const screenText = () => $('#screen')!.textContent ?? '';
 const loc = (protocol: string, hostname = 'example.org') => ({ protocol, hostname, origin: `${protocol}//${hostname}`, pathname: '/' });
@@ -40,11 +42,15 @@ beforeEach(async () => {
   });
 });
 afterEach(() => {
-  DRIVE_CONFIG.clientId = '';
+  DRIVE_CONFIG.clientId = SHIPPED_ID;
 });
 
 describe('드라이브 설정 값', () => {
-  it('배포 설정 한 줄(DRIVE_CONFIG.clientId)만 씀. 지금은 비어 있음', () => {
+  it('배포 설정에 웹 클라이언트 ID가 들어 있음(드라이브 켜짐)', () => {
+    expect(SHIPPED_ID.trim()).not.toBe('');
+    expect(SHIPPED_ID).toMatch(/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
+  });
+  it('배포 설정 한 줄(DRIVE_CONFIG.clientId)만 씀', () => {
     expect(DRIVE_CONFIG.clientId).toBe('');
     expect(driveConfig().clientId).toBe('');
     // 예전에 설정 화면에 넣어 둔 값은 더 이상 쓰지 않음

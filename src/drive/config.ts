@@ -21,7 +21,7 @@ export const DRIVE_CONNECT_ORIGINS = ['https://sheets.googleapis.com'] as const;
 
 /** 배포 설정. clientId 한 줄을 넣으면 드라이브 저장·불러오기가 켜짐(비어 있으면 드라이브 줄·단추를 모두 숨김) */
 export const DRIVE_CONFIG: DriveConfig = {
-  clientId: '',
+  clientId: '1012349860196-tjum57h2lqr641bg7e6bn71b0l6nbgln.apps.googleusercontent.com',
   redirectUri: '',
 };
 
