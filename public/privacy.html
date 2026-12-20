@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개인정보처리방침 · 세특 작업실</title>
+<style>
+:root{--bg:#f5f5f7;--surface:#fff;--ink:#1d1d1f;--muted:#63636b;--line:#e7e7ec;--primary:#0071e3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;font-size:16px;line-height:1.7;word-break:keep-all}
+header{background:var(--surface);border-bottom:1px solid var(--line)}
+nav{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:14px}
+nav .name{font-weight:700;margin-right:auto}
+nav a{color:var(--muted);text-decoration:none}
+nav a[aria-current="page"]{color:var(--ink);font-weight:600}
+nav a.open{color:var(--primary);font-weight:600}
+main{max-width:760px;margin:28px auto 56px;padding:28px 32px;background:var(--surface);border:1px solid var(--line);border-radius:16px}
+h1{font-size:26px;line-height:1.3;margin:0 0 6px}
+h2{font-size:18px;margin:32px 0 8px}
+p,ul{margin:0 0 12px}
+ul{padding-left:22px}
+a{color:var(--primary)}
+.date{color:var(--muted);font-size:14px;margin-bottom:20px}
+.en{background:var(--bg);border-radius:10px;padding:16px 20px;margin:20px 0 8px;font-size:15px}
+.en h2{margin-top:0}
+footer{max-width:760px;margin:0 auto 40px;padding:0 20px;color:var(--muted);font-size:13px}
+@media (max-width:600px){main{margin:16px 12px 40px;padding:20px}}
+</style>
+</head>
+<body>
+<header><nav aria-label="세특 작업실 안내">
+<span class="name">세특 작업실</span>
+<a href="about.html">소개</a>
+<a href="privacy.html" aria-current="page">개인정보처리방침</a>
+<a href="terms.html">서비스 약관</a>
+<a class="open" href="./">앱 열기</a>
+</nav></header>
+<main>
+<h1>개인정보처리방침</h1>
+<p class="date">시행일: 2026-12-20</p>
+
+<section class="en" lang="en">
+<h2>Summary (English)</h2>
+<ul>
+<li><strong>What we collect:</strong> Nothing. Seteuk Studio has no server. Survey files, student data and drafts are stored only in the user's own browser. They leave the browser only when the user chooses to use an AI provider with the user's own key or to save to Google Drive. The developer does not receive or store any of it.</li>
+<li><strong>Google user data:</strong> Only when the user presses the Google Drive button, the app asks for the <code>drive.file</code> scope. It is used only to create spreadsheets in the user's Google Drive and to read and update the spreadsheets this app created, so the user can save and continue their work. The access token is kept in browser memory only and is never sent to the developer.</li>
+<li><strong>Sharing:</strong> Google user data is not sold, not used for advertising, not shared with third parties, and not used to train AI models.</li>
+<li><strong>Deletion:</strong> Data in the browser can be erased in Settings &gt; 이 브라우저 정리 (Clear this browser). Spreadsheets in Google Drive are deleted by the user in Google Drive. Access can be revoked at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+<li>Seteuk Studio's use and transfer of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</li>
+<li><strong>Contact:</strong> <a href="https://github.com/getbetterwithu/Subject-comments/issues">https://github.com/getbetterwithu/Subject-comments/issues</a></li>
+</ul>
+</section>
+
+<h2>1. 처리하는 정보와 보관 위치</h2>
+<p>세특 작업실은 따로 서버가 없습니다. 선생님이 올린 설문 파일, 학생 학번·이름·응답, 만든 초안과 설정은 선생님 브라우저의 저장소에만 보관합니다. 개발자(운영자)는 이 자료를 받거나 저장하지 않으며, 방문 기록이나 이용 통계도 모으지 않습니다.</p>
+
+<h2>2. 구글 드라이브 연결</h2>
+<ul>
+<li>구글 드라이브 연결은 선생님이 「드라이브(스프레드시트)에 저장」 또는 「드라이브에서 불러오기」를 눌렀을 때만 시작합니다.</li>
+<li>요청하는 권한은 drive.file 하나입니다. 이 권한으로는 이 앱이 만든 파일이나 선생님이 이 앱으로 연 파일만 다룰 수 있고, 드라이브의 다른 파일은 볼 수 없습니다.</li>
+<li>선생님의 구글 계정에 스프레드시트를 만들고, 거기에 학번·이름·최종 세특·상태 표와 작업 기록을 저장합니다. 다시 열 때는 그 기록을 읽습니다. 등록한 AI 키는 저장하는 기록에서 뺍니다.</li>
+<li>로그인 토큰은 브라우저 메모리에만 두며, 저장소나 파일에 쓰지 않고 개발자에게 보내지 않습니다. 창을 닫으면 사라집니다.</li>
+<li>구글 사용자 데이터를 광고, 판매, 제3자 제공, AI 모델 학습에 쓰지 않습니다. 구글에서 받은 정보의 사용과 전송은 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API 서비스 사용자 데이터 정책</a>의 제한적 사용(Limited Use) 요건을 따릅니다.</li>
+</ul>
+
+<h2>3. AI 초안 기능</h2>
+<ul>
+<li>AI 초안은 선생님이 직접 등록한 API 키(Anthropic Claude, Google Gemini 등)나 선생님 컴퓨터에서 실행하는 연결로 만듭니다.</li>
+<li>AI 기능을 쓰면 초안에 필요한 설문 응답과 작성 조건이 선생님이 고른 AI 제공사로 전송됩니다. 전송된 내용은 해당 제공사의 정책에 따라 처리됩니다.</li>
+<li>설정의 「AI에 보낼 때 학번·이름 가리기」가 켜져 있으면 학번과 이름 대신 「학생 A」 같은 표시로 바꿔 보냅니다. 이 설정은 처음부터 켜져 있으며, 끌지는 선생님이 정합니다.</li>
+<li>등록한 API 키는 선생님 브라우저에만 저장합니다. 「이 컴퓨터에 기억」을 끄면 창을 닫을 때 지워집니다. 키는 작업 파일, 엑셀, 드라이브 기록에 넣지 않습니다.</li>
+</ul>
+
+<h2>4. 삭제</h2>
+<ul>
+<li>브라우저 안의 자료: 설정 &gt; 이 브라우저 정리에서 「작업 모두 지우기」와 「키 모두 지우기」로 지웁니다.</li>
+<li>구글 드라이브에 만든 스프레드시트: 선생님이 구글 드라이브에서 직접 지웁니다. 브라우저 정리로는 지워지지 않습니다.</li>
+<li>앱의 구글 접근 권한 해제: 구글 계정의 <a href="https://myaccount.google.com/permissions">서드파티 앱 및 서비스</a> 화면에서 세특 작업실의 접근을 삭제합니다.</li>
+</ul>
+
+<h2>5. 문의</h2>
+<p>문의는 <a href="https://github.com/getbetterwithu/Subject-comments/issues">https://github.com/getbetterwithu/Subject-comments/issues</a> 에 남겨 주세요. 이곳에 쓴 글은 누구나 볼 수 있으니 학생 정보를 적지 마세요.</p>
+</main>
+<footer>문의: <a href="https://github.com/getbetterwithu/Subject-comments/issues">GitHub Issues</a></footer>
+</body>
+</html>
