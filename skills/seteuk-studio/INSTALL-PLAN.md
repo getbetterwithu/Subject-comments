@@ -1,40 +1,51 @@
-# 전역 설치 계획(실행 전 안내)
+# 세특 작업실 설치와 실행
 
-이 문서는 계획만 적는다. 설치는 공격대장의 신호를 받은 뒤 실행한다. 삭제·덮어쓰기는 하지 않고, 같은 이름이 이미 있으면 멈추고 보고한다.
+## 준비
 
-## 전제
+세특 작업실 저장소 전체를 컴퓨터에 둡니다. 스킬은 같은 저장소의 앱 코드와 설치된 패키지를 사용합니다. 아래 명령은 저장소 최상위 폴더에서 실행합니다.
 
-1. 제미나이(generated 재생성)·코덱스(이 스킬) 패치를 본체 레포 `~/Workspace/00_projects-and-labs/seteuk-studio` main에 적용하고 로컬 커밋만 한다(푸시는 소유자에게 따로 묻는다). 클로드대장이 배포 중이면 끝날 때까지 기다린다.
-2. 본체에서 `npm install`이 되어 있어야 한다(실행기가 레포의 `node_modules/vite`와 `src/`를 쓴다).
+- Node.js 22.12 이상과 npm을 준비합니다. 새로 받은 저장소에 의존 패키지가 없을 때만 `npm ci`를 실행합니다.
+- 화면에서 사용할 명령줄 도구 중 하나 이상을 설치하고 본인의 구독 계정으로 로그인합니다. 로그인과 인증 정보 입력은 사용자가 직접 합니다. 이 스킬에 API 키를 입력하거나 설정하지 않습니다.
+- `node scripts/export-skill-data.mjs --check`로 앱과 규칙 생성물이 일치하는지 확인합니다. 어긋나면 저장소 관리자에게 알립니다.
 
-## 링크 대상(기존 스킬과 같은 방식: 레포 안 스킬 폴더를 심볼릭 링크)
+## 스킬 목록에 연결하기
 
-`<레포>` = 이 컴퓨터에 받아 둔 seteuk-studio 레포 폴더의 절대 경로(설치할 때 그 컴퓨터에서 확인해 넣음)
+이미 같은 저장소에 연결했다면 이 단계는 건너뜁니다. macOS에서 설치할 도구의 기존 스킬 폴더에만 심볼릭 링크를 만듭니다.
 
-| 도구 | 링크 | 2026-12-19 확인(ls만) |
-|---|---|---|
-| Claude Code | `~/.claude/skills/seteuk-studio` → `<레포>/skills/seteuk-studio` | 없음(충돌 없음). Orca 프로필 홈의 `skills`도 `~/.claude/skills`를 가리키므로 함께 보임 |
-| Codex | `~/.codex/skills/seteuk-studio` → 같은 폴더 | 없음(충돌 없음) |
-| Antigravity(Gemini) | `~/.gemini/config/skills/seteuk-studio` → 같은 폴더 | 없음(충돌 없음). 이 폴더에 `activity-design`이 같은 방식으로 링크되어 있어 Gemini 쪽 스킬 폴더로 판단 |
-| (선택) Antigravity CLI | `~/.gemini/antigravity-cli/skills/seteuk-studio` | 없음. 지금은 `ego-browser` 하나만 있어 쓰임이 불분명하므로 소유자에게 물은 뒤에만 |
+| 도구 | 링크 위치 |
+|---|---|
+| Claude Code | `~/.claude/skills/seteuk-studio` |
+| Codex | `~/.codex/skills/seteuk-studio` |
+| Antigravity | `~/.gemini/config/skills/seteuk-studio` |
 
-`~/dotfiles/ai-config/antigravity`에는 `AGENTS.md` 링크와 상태 표시줄 파일만 있고 스킬 폴더는 없다.
-
-## 실행 순서(신호 뒤)
+아래 예시는 Codex용입니다. 다른 도구는 표에 맞춰 `parent`만 바꿉니다. 대상이 이미 있거나 끊어진 링크이면 기존 항목을 그대로 둡니다.
 
 ```sh
-R=<레포>/skills/seteuk-studio
-for L in ~/.claude/skills ~/.codex/skills ~/.gemini/config/skills; do
-  [ -e "$L/seteuk-studio" ] || [ -L "$L/seteuk-studio" ] && { echo "이미 있음: $L/seteuk-studio"; exit 1; }
-done
-ln -s "$R" ~/.claude/skills/seteuk-studio
-ln -s "$R" ~/.codex/skills/seteuk-studio
-ln -s "$R" ~/.gemini/config/skills/seteuk-studio
+parent=~/.codex/skills
+target="$parent/seteuk-studio"
+source_dir="$(pwd -P)/skills/seteuk-studio"
+if [ -d "$parent" ] && [ -f "$source_dir/run.mjs" ] && [ -f "$source_dir/SKILL.md" ] &&
+   [ ! -e "$target" ] && [ ! -L "$target" ]; then
+  ln -s "$source_dir" "$target"
+fi
+readlink "$target"
 ```
 
-## 설치 뒤 확인
+표시된 경로가 이 저장소의 `skills/seteuk-studio`인지 확인하고 새 대화에서 세특 작업실을 요청합니다. 링크 설치 없이도 저장소에서 바로 실행할 수 있습니다.
 
-1. 링크가 가리키는 곳: `readlink` 세 곳, `ls <링크>/SKILL.md`.
-2. 목록에 보이는지: Claude Code 새 세션의 스킬 목록에 `seteuk-studio`, Codex는 `~/.codex/skills` 폴더 읽기(또는 새 세션의 스킬 목록).
-3. 설치 경로로 합성 시험: 레포에서 `npx vitest run tests/skill`(실행기 단위 시험), 그리고 `node ~/.claude/skills/seteuk-studio/scripts/run.mjs --agent answers ...`를 합성 설문으로 한 번 돌려 `need-answers`가 나오고 요청 파일에 이름·학번이 0건인지 확인.
-4. 되돌리기: 링크 세 개만 휴지통으로(원본 폴더는 건드리지 않음).
+## 화면으로 진행
+
+```sh
+node skills/seteuk-studio/run.mjs serve --backend 'auto' --port '4780'
+```
+
+- `auto`는 Claude Code, Codex, Gemini 순으로 로그인한 도구를 고릅니다. 특정 구독을 쓰려면 `claude`, `codex`, `gemini` 중 하나를 지정합니다.
+- 명령을 실행하면 앱을 빌드해 이 컴퓨터에서만 서버를 엽니다. 명부를 따로 넘기지 않습니다. 화면에서 설문을 올리면 연결부가 이름과 학번을 메모리에만 보관해 전송 직전에 대조합니다.
+- 터미널에 표시된 `http://127.0.0.1` 주소를 같은 컴퓨터에서 엽니다. 기본 포트 4780이 사용 중이면 `--port '0'`으로 빈 포트를 배정받습니다. 브라우저 자동 저장 자료는 포트별로 구분됩니다. 작업이 끝나면 해당 터미널에서 `Ctrl+C`로 종료합니다.
+- 브라우저는 이 컴퓨터의 서버에만 연결됩니다. 서버가 가린 요청을 구독 도구에 넘기면 해당 모델 서비스에서 처리합니다. 원본 설문은 직접 올리고 학번·이름 가림을 확인합니다. 외부 전송이 금지된 자료는 사용하지 않습니다.
+
+## 설치 확인
+
+저장소 최상위에서 `npm test -- tests/skill tests/app/skillData.test.ts`를 실행합니다. 실제 학생 자료 없이 연결부와 규칙 생성물을 검사합니다.
+
+화면 없이 과목 세특을 일괄 작성할 때는 [스킬의 일괄 작성 절차](SKILL.md#화면-없이-돌리기)를 따릅니다. 기존 `skills/seteuk-studio/scripts/run.mjs` 경로도 계속 사용할 수 있습니다.

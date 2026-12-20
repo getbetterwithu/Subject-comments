@@ -2,11 +2,14 @@
 // AI 답은 모의(claude -p를 부르지 않음). 학생 이름·학번이 요청·결과 어디에도 나가지 않는지 확인.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as XLSX from 'xlsx';
 import { main, parseArgs, identityGuard } from '../../skills/seteuk-studio/scripts/studio';
-import type { AgentRequest } from '../../skills/seteuk-studio/scripts/agent';
+import { AgentBridge, loadGuide, type AgentRequest } from '../../skills/seteuk-studio/scripts/agent';
+import { demoState } from '../../src/app/demo';
+import { LocalBridge, Roster, serve } from '../../skills/seteuk-studio/scripts/serve';
 import { buildHtml } from '../../skills/seteuk-studio/scripts/publish';
 
 const SKILL = resolve(__dirname, '../../skills/seteuk-studio');
@@ -179,6 +182,33 @@ describe('세특 작업실 스킬', () => {
     expect(g.redact('이바다와 함께').text).toBe('○○와 함께');
   });
 
+  it.each([
+    ['이름', 'system', [...NAMES[0]!].join(' ')],
+    ['학번', 'user', [...IDS[0]!].join('\u200b')],
+    ['전화번호', 'user', '010-0000-0000'],
+    ['전자우편', 'system', 'example@example.invalid'],
+  ])('화면 없이 돌리기에서도 %s 발견 시 호출·파일 저장 전에 멈춘다', async (_, field, value) => {
+    const guard = identityGuard([...NAMES, ...IDS]);
+    let calls = 0;
+    const bridge = new AgentBridge(dir, loadGuide(SKILL), guard.check.bind(guard), async () => {
+      calls++;
+      return {};
+    });
+    const request = (system: string, user: string) => bridge.fetch('/api/ai', {
+      body: JSON.stringify({
+        model: 'test', system: [{ text: system }], messages: [{ content: [{ text: user }] }],
+        output_config: { format: { schema: { type: 'object' } } },
+      }),
+    });
+    const response = await request(field === 'system' ? value : '검수', field === 'user' ? value : '학생 A');
+    expect(response.status).toBe(400);
+    expect(bridge.failure?.message).toContain('식별 정보');
+    expect((await response.text()).includes(value)).toBe(false);
+    expect((await request('검수', '학생 A')).status).toBe(400);
+    expect(calls).toBe(0);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
   it('HTML: 글은 모두 이스케이프하고 외부 연결을 막는 보안 정책을 씀', () => {
     const html = buildHtml({
       title: '<b>과학</b>', date: new Date(2026, 11, 19), limit: 1500, target: 1500, common: false, activities: [],
@@ -188,5 +218,96 @@ describe('세특 작업실 스킬', () => {
     expect(html).not.toContain('<script>alert');
     expect(html).toContain('&lt;b&gt;과학');
     expect(html).toMatch(/default-src 'none'/);
+  });
+});
+
+describe('화면 연결부의 개인정보 보호', () => {
+  it('전송 대기 중에 등록된 학번도 호출 직전에 차단한다', async () => {
+    const roster = new Roster();
+    const register = (studentId: string) => roster.add([{ detected: { students: [{ studentId }] } }]);
+    register('99001');
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let calls = 0;
+    const bridge = new LocalBridge({
+      roster, parallel: 1,
+      adapter: { name: 'claude', async run() { calls++; await gate; return '{}'; } },
+    });
+    const ask = (content: string) => bridge.handle(JSON.stringify({
+      model: 'test', messages: [{ role: 'user', content }],
+      output_config: { format: { schema: { type: 'object' } } },
+    }));
+    const first = ask('학생 A');
+    const queued = ask('99002');
+    // 두 요청이 모두 검사와 자리 신청을 마친 뒤 새 명부가 도착한다.
+    await new Promise<void>(resolve => setImmediate(resolve));
+    register('99002');
+    release();
+    await first;
+    expect((await queued)[0]).toBe(400);
+    expect(calls).toBe(1);
+    expect(bridge.stopped).toBe(true);
+  });
+
+  // 실제 로그인·모델 호출 없이 브라우저에서 서버로 가는 두 요청을 그대로 보낸다.
+  it.each(['이름', '학번', '연락처'])('%s가 있으면 도구로 보내지 않고 이후 요청도 차단한다', async kind => {
+    const { subj, club } = demoState().works;
+    const surveys = [subj.survey!, club.survey!].map(({ table, detected }) => ({ table, detected }));
+    const name = surveys[0]!.detected.students[0]!.name;
+    const id = surveys[1]!.detected.students[0]!.studentId;
+    const contact = 'example@example.invalid';
+    const logs: string[] = [];
+    const sent: string[] = [];
+    // 실제 빌드의 첫 스크립트에도 반복문 비교 연산자(<)가 있다.
+    const original = 'if (1 < 2) { const policy = "connect-src https://example.invalid"; }';
+    const hash = createHash('sha256').update(original).digest('base64');
+    const app = await serve(['--port', '0'], {
+      rosterWaitMs: 0,
+      build: async () => `<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-${hash}'"><script>${original}</script>`,
+      pick: async () => ({
+        name: 'claude',
+        async run(input) { sent.push(JSON.stringify(input)); return '{"ok":true}'; },
+      }),
+      log: line => logs.push(line),
+    });
+    try {
+      expect(app.server.address()).toMatchObject({ address: '127.0.0.1' });
+      const origin = new URL(app.url).origin;
+      expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+      const page = await (await fetch(app.url, { redirect: 'error' })).text();
+      expect(page).not.toContain('example.invalid');
+      const boot = /<script>([\s\S]*?)<\/script>/.exec(page)![1]!;
+      expect(page).toContain(`'sha256-${createHash('sha256').update(boot).digest('base64')}'`);
+      const policy = /connect-src ([^";]+)/.exec(page)?.[1]?.trim().split(/\s+/);
+      expect(policy).toContain("'self'");
+      expect(policy?.every(token => token === "'self'" || token === 'https://127.0.0.1')).toBe(true);
+      expect(page).toContain('/api/roster');
+      expect(page).toContain('/api/ai');
+      const post = (path: string, data: unknown, from = origin) => fetch(origin + path, {
+        method: 'POST', redirect: 'error', headers: { origin: from, 'content-type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const ask = (user: string, system = '검수') => post('/api/ai/v1/messages', {
+        model: 'claude-sonnet-5-5', system: [{ text: system }], messages: [{ role: 'user', content: [{ text: user }] }],
+        output_config: { format: { schema: { type: 'object' } } },
+      });
+      expect((await post('/api/roster', { surveys }, 'https://example.invalid')).status).toBe(403);
+      expect((await ask('학생 A')).ok).toBe(false);
+      expect(sent).toHaveLength(0);
+      const registered = await post('/api/roster', { surveys });
+      expect(registered.ok).toBe(true);
+      const ack = await registered.text();
+      expect((await ask('학생 A')).ok).toBe(true);
+      expect(sent).toHaveLength(1);
+      const blocked = kind === '이름' ? await ask('학생 A', [...name].join(' '))
+        : await ask(kind === '학번' ? [...id].join('\u200b') : contact);
+      expect(blocked.status).toBe(400);
+      expect((await ask('학생 B')).ok).toBe(false);
+      expect(sent).toHaveLength(1);
+      const output = [ack, await blocked.text(), ...logs, ...sent].join('\n');
+      expect([name, id, contact].some(v => output.includes(v))).toBe(false);
+    } finally {
+      await new Promise<void>(done => app.server.close(() => done()));
+    }
   });
 });

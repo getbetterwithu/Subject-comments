@@ -1,0 +1,457 @@
+/**
+ * 화면으로 진행: 앱 빌드본을 이 컴퓨터(127.0.0.1)에만 띄우고, 앱의 AI 호출을 /api/ai 연결부가 받아
+ * 구독 로그인된 도구(claude·codex·gemini CLI)로 답한다. API 키는 받지도 쓰지도 않는다.
+ *
+ * 앱 코드(src/)는 고치지 않는다. 앱에 이미 있는 「직접 설정(호환 주소)」 연결을 그대로 쓴다.
+ * - 빌드본 index.html의 맨 앞 스크립트(접속 허용 정책)만 이 서버용으로 바꿔 끼운다.
+ *   · 접속처는 이 서버('self')뿐: 앱이 바깥 주소(AI·구글)로 직접 나가지 못한다.
+ *   · 연결 목록 맨 위에 「내 컴퓨터」 연결(주소 <이 서버>/api/ai, 값은 키가 아닌 자리표시)을 넣는다.
+ *   · 앱이 이 브라우저에 자동 저장한 작업(IndexedDB)에서 올린 설문 표를 읽어 이 서버(POST /api/roster)로 보낸다.
+ *     서버는 그 표에서 이름·학번만 뽑아 메모리에 두고(파일로 남기지 않음) 표는 버린다.
+ * - 앱은 그 연결로 Anthropic Messages 형식 요청(POST /api/ai/v1/messages)을 보낸다.
+ *   연결부는 명부가 오기 전의 요청은 보내지 않는다. 명부가 오면 보내기 직전 이름·학번과 연락처 모양을 다시 찾아,
+ *   하나라도 있으면 보내지 않고 이 서버가 켜져 있는 동안 모든 AI 요청을 멈춘다.
+ */
+import { createHash, randomBytes } from 'node:crypto';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { detectSurvey, parseSurveyFile } from '../../../src/survey';
+import type { DetectedSurvey, SheetTable } from '../../../src/survey/types';
+import { StudioError } from './agent';
+import { identityGuard } from './studio';
+
+/* ───── 어댑터(backends/)와 맞춘 모양 ───── */
+
+export const BACKENDS = ['claude', 'codex', 'gemini'] as const;
+export type BackendName = (typeof BACKENDS)[number];
+type Effort = 'low' | 'medium' | 'high';
+
+export interface RunInput {
+  /** 앱이 고른 모델 이름(claude-opus-5-5 등). 도구별 실제 모델로 바꾸는 일은 어댑터(mapModel)가 함 */
+  model: string;
+  system: string;
+  user: string;
+  schema?: Record<string, unknown>;
+  effort?: Effort;
+}
+
+/** backends/의 어댑터 중 이 서버가 쓰는 부분 */
+export interface Adapter {
+  readonly name: BackendName;
+  /** 모델이 낸 JSON 문자열 그대로 */
+  run(input: RunInput): Promise<string>;
+  /** 앱 모델 → 도구 모델(없으면 도구 기본). 기록에만 씀 */
+  mapModel?(appModel?: string): string | undefined;
+}
+
+/* ───── 빌드본 고치기 ───── */
+
+const BRIDGE_ID = 'local-bridge';
+
+/** 앱의 자동 저장(바뀐 뒤 0.3초, src/app/store.ts scheduleSave)이 끝날 만큼 기다리는 시간 */
+const AUTOSAVE_WAIT_MS = 500;
+
+/**
+ * 명부 보내기: 앱이 자동 저장한 작업(IndexedDB seteuk-studio/kv의 state)에서 과목·동아리 설문 표를 읽어 이 서버로 보냄.
+ * - 1초마다 보고, 저장 시각이 바뀌었거나 10초가 지났으면 보냄(서버를 다시 켜도 곧 다시 받음)
+ * - 설문 파일(.xlsx·.xls·.csv)을 앱이 읽는 순간(File.arrayBuffer) 그 파일도 보냄: 앱은 설문을 작업에 넣기 전에
+ *   칸 역할 AI(columnRoles)를 먼저 부르므로(src/app/screens/upload.ts takeFile) 자동 저장본만으로는 늦음
+ * - AI 요청(/api/ai/) 직전: 보내던 설문 파일이 서버에 다 들어간 뒤, 자동 저장이 끝날 만큼 기다려 지금 저장본으로
+ *   명부를 다시 보내고 요청을 보냄. 그중 하나라도 실패하면 AI 요청을 보내지 않음(앱은 연결 오류로 다룸)
+ */
+const ROSTER_SENDER = `var F=window.fetch.bind(window),L="",T=0,P=[];function post(b){return F("/api/roster",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(function(r){if(!r.ok)throw new Error("roster")})}function g(f){return new Promise(function(ok,no){var bad=function(){f?no(new Error("roster")):ok()};try{var r=indexedDB.open("seteuk-studio",1);r.onupgradeneeded=function(){r.result.createObjectStore("kv")};r.onerror=bad;r.onsuccess=function(){var d=r.result;try{var q=d.transaction("kv","readonly").objectStore("kv").get("state");q.onerror=function(){d.close();bad()};q.onsuccess=function(){d.close();var v=q.result,n=Date.now();if(!v||!v.works||(!f&&v.savedAt===L&&n-T<1e4))return ok();var t=[];["subj","club"].forEach(function(k){var s=v.works[k]&&v.works[k].survey;if(s&&s.table)t.push({table:s.table,detected:s.detected||null})});if(!t.length)return ok();L=v.savedAt;T=n;post({surveys:t}).then(ok,function(){L="";bad()})}}catch(x){d.close();bad()}}}catch(x){bad()}})}setInterval(g,1e3);g();var A=Blob.prototype.arrayBuffer;Blob.prototype.arrayBuffer=function(){var me=this,p=A.call(me);if(typeof File!=="undefined"&&me instanceof File&&/\\.(xlsx|xls|csv)$/i.test(me.name)){var q=p.then(function(buf){var u=new Uint8Array(buf),c=[],i;for(i=0;i<u.length;i+=32768)c.push(String.fromCharCode.apply(null,u.subarray(i,i+32768)));return post({files:[btoa(c.join(""))]})});P.push(q);q.catch(function(){})}return p};window.fetch=function(u,o){var s=typeof u==="string"?u:u&&u.url?u.url:String(u);if(s.indexOf("/api/ai/")<0)return F(u,o);var w=P.splice(0);return Promise.all(w).then(function(){return new Promise(function(r){setTimeout(r,${AUTOSAVE_WAIT_MS})})}).then(function(){return g(1)}).then(function(){return F(u,o)})};`;
+
+/** 이 서버용 맨 앞 스크립트: 접속처를 이 서버로만 묶고, 「내 컴퓨터」 연결을 맨 위에 둔다 */
+export function bootScript(): string {
+  const entry = {
+    id: BRIDGE_ID,
+    name: '내 컴퓨터',
+    // 키가 아님(밖으로 나가지 않음). 앱의 연결 목록이 비어 있지 않게 하는 자리표시
+    value: BRIDGE_ID,
+    kind: 'gateway',
+    gateway: {
+      key: BRIDGE_ID,
+      name: '내 컴퓨터',
+      baseUrl: '',
+      api: 'anthropic-messages',
+      authHeader: 'x-api-key',
+      compat: { forceAdaptiveThinking: false },
+      models: ['claude-opus-5-5', 'claude-sonnet-5-5'],
+    },
+    status: 'ok',
+  };
+  // main.ts는 정책이 「connect-src https://」로 시작하는지 본다. 같은 컴퓨터의 https 주소를 앞에 두고(아무 데도 나가지 않음)
+  // 실제로 쓰는 곳은 'self'(이 서버) 하나뿐
+  return `(function(){var e=${JSON.stringify(entry)};e.gateway.baseUrl=location.origin+"/api/ai";function w(s){try{var v=JSON.parse(s.getItem("seteuk.keys")||"[]");if(!Array.isArray(v))v=[];v=v.filter(function(k){return k&&k.id!=="${BRIDGE_ID}"});v.unshift(e);s.setItem("seteuk.keys",JSON.stringify(v))}catch(x){}}w(sessionStorage);w(localStorage);var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="connect-src https://127.0.0.1 'self'";document.head.appendChild(m);${ROSTER_SENDER}})();`;
+}
+
+const sha = (s: string): string => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`;
+
+/** 빌드본의 맨 앞 스크립트를 bootScript()로 바꾸고 보안 정책의 해시도 바꾼다. 모양이 다르면 멈춘다 */
+export function localizeHtml(html: string): string {
+  const m = /<script>([\s\S]*?)<\/script>/.exec(html);
+  const old = m?.[1];
+  if (!m || !old || !old.includes('connect-src') || !html.includes(sha(old))) {
+    throw new StudioError('빌드본에서 접속 허용 스크립트를 찾지 못했습니다.');
+  }
+  const boot = bootScript();
+  const out = html.slice(0, m.index) + `<script>${boot}</script>` + html.slice(m.index + m[0].length);
+  return out.replace(sha(old), () => sha(boot));
+}
+
+/* ───── 명부(화면에서 올린 설문에서 받음) ───── */
+
+const isTable = (t: unknown): t is SheetTable => {
+  const x = t as SheetTable;
+  return !!x && Array.isArray(x.headers) && Array.isArray(x.rows) && x.rows.every((r) => Array.isArray(r));
+};
+
+/** 받은 설문(표, 앱이 찾은 결과)에서 이름·학번만 뽑음. 표는 남기지 않음 */
+export function rosterIds(surveys: unknown): string[] {
+  if (!Array.isArray(surveys)) return [];
+  const out: string[] = [];
+  const take = (d: Partial<DetectedSurvey> | null | undefined): void => {
+    for (const s of [...(d?.students ?? []), ...(d?.duplicates ?? []).flatMap((g) => g?.candidates ?? [])]) {
+      if (s && typeof s.name === 'string') out.push(s.name);
+      if (s && typeof s.studentId === 'string') out.push(s.studentId);
+    }
+  };
+  for (const v of surveys) {
+    const { table, detected } = (v ?? {}) as { table?: unknown; detected?: Partial<DetectedSurvey> | null };
+    if (isTable(table)) {
+      try {
+        take(detectSurvey({ ...table, sheetName: String(table.sheetName ?? ''), sheetNames: Array.isArray(table.sheetNames) ? table.sheetNames : [] }));
+      } catch {
+        /* 앱이 찾은 결과로 대신함 */
+      }
+    }
+    if (detected && typeof detected === 'object') take(detected);
+  }
+  return out;
+}
+
+/** 이 서버가 켜져 있는 동안 받은 명부(합쳐 둠, 메모리에만) */
+export class Roster {
+  private ids = new Set<string>();
+  private guard = identityGuard([]);
+  get size(): number {
+    return this.guard.size;
+  }
+  /** 마지막 명부 받기가 실패했는지. 실패한 동안은 AI 요청을 보내지 않음(다음에 받으면 풀림) */
+  failed = false;
+  /** 받은 설문(저장본의 표·찾은 결과)을 더함. 늘어난 이름·학번 수를 돌려줌 */
+  add(surveys: unknown): number {
+    return this.addIds(rosterIds(surveys));
+  }
+  /** 받은 설문 파일(base64)을 앱과 같은 방법으로 읽어 더함. 읽지 못하면 오류 */
+  addFiles(files: unknown): number {
+    if (!Array.isArray(files) || !files.length) throw new StudioError('설문 파일이 없습니다.');
+    const ids: string[] = [];
+    for (const f of files) {
+      if (typeof f !== 'string') throw new StudioError('설문 파일 모양이 맞지 않습니다.');
+      const buf = Buffer.from(f, 'base64');
+      const table = parseSurveyFile(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer);
+      const got = rosterIds([{ table, detected: null }]);
+      // 이름·학번을 하나도 찾지 못한 파일은 앱도 설문으로 받지 않음: 받지 못한 것으로 침
+      if (!got.length) throw new StudioError('설문 파일에서 이름·학번을 찾지 못했습니다.');
+      ids.push(...got);
+    }
+    return this.addIds(ids);
+  }
+  private addIds(list: string[]): number {
+    const before = this.guard.size;
+    for (const id of list) this.ids.add(id);
+    this.guard = identityGuard([...this.ids]);
+    return this.guard.size - before;
+  }
+  check(text: string): void {
+    this.guard.check(text);
+  }
+}
+
+/* ───── 연결부 ───── */
+
+type MessagesBody = {
+  model?: unknown;
+  system?: unknown;
+  messages?: unknown;
+  output_config?: { effort?: unknown; format?: { schema?: unknown } };
+};
+
+const textOf = (c: unknown): string =>
+  typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (x && typeof x === 'object' ? String((x as { text?: unknown }).text ?? '') : '')).join('\n') : '';
+
+/** 앱이 보낸 Messages 요청 → 어댑터 입력(system은 고정 지식과 작업 지시를 이어 붙임) */
+export function toRunInput(body: MessagesBody): RunInput {
+  const system = Array.isArray(body.system) ? body.system.map((b) => textOf([b])).join('\n\n') : textOf(body.system);
+  const user = Array.isArray(body.messages) ? body.messages.map((m) => textOf((m as { content?: unknown })?.content)).join('\n\n') : '';
+  const schema = body.output_config?.format?.schema;
+  const model = typeof body.model === 'string' ? body.model : '';
+  const e = body.output_config?.effort;
+  if (!model || !user || !schema || typeof schema !== 'object' || Array.isArray(schema)) throw new StudioError('앱 요청의 모양이 맞지 않습니다.');
+  return { model, system, user, schema: schema as Record<string, unknown>, ...(e === 'low' || e === 'medium' || e === 'high' ? { effort: e } : {}) };
+}
+
+type ErrType = 'invalid_request_error' | 'overloaded_error';
+
+export interface BridgeOptions {
+  adapter: Adapter;
+  roster: Roster;
+  /** 동시에 도구를 부르는 수 */
+  parallel?: number;
+  /** 명부가 아직 없을 때 기다리는 시간(밀리초). 기본 5초 */
+  rosterWaitMs?: number;
+  /** 한 줄 기록(학생 글은 넣지 않음) */
+  log?: (line: string) => void;
+}
+
+const STOP_MESSAGE = '학생 식별 정보가 감지되어 AI 연결을 멈췄습니다. 서버를 다시 켜 주세요.';
+
+/** /api/ai 연결부. 명부가 오기 전에는 보내지 않고, 식별 정보가 한 번이라도 걸리면 그 뒤 요청은 모두 막는다 */
+export class LocalBridge {
+  stopped = false;
+  calls = 0;
+  private active = 0;
+  private waiters: (() => void)[] = [];
+  constructor(private o: BridgeOptions) {}
+
+  private async slot(): Promise<void> {
+    while (this.active >= (this.o.parallel ?? 3)) await new Promise<void>((r) => this.waiters.push(r));
+    this.active++;
+  }
+  private release(): void {
+    this.active--;
+    this.waiters.shift()?.();
+  }
+  private stop(what: string): void {
+    this.stopped = true;
+    this.o.log?.(`멈춤: ${what}에서 학생 식별 정보가 감지되었습니다. 이후 AI 요청을 모두 막습니다.`);
+    // 기다리던 요청도 깨워서 막히게 함
+    this.waiters.splice(0).forEach((w) => w());
+  }
+  private async rosterReady(): Promise<boolean> {
+    const until = Date.now() + (this.o.rosterWaitMs ?? 5000);
+    while (!this.o.roster.size && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    return this.o.roster.size > 0;
+  }
+
+  /** 보내는 것 전부(지시·자료·응답 형식·모델 이름)에 명부의 이름·학번이나 연락처가 없는지 */
+  private passes(input: RunInput): boolean {
+    try {
+      for (const t of [input.system, input.user, JSON.stringify(input.schema), input.model]) this.o.roster.check(t);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Messages 요청 본문(JSON 글) → [상태 코드, 응답 본문] */
+  async handle(raw: string): Promise<[number, unknown]> {
+    const fail = (status: number, type: ErrType, message: string): [number, unknown] => [status, { type: 'error', error: { type, message } }];
+    if (this.stopped) return fail(400, 'invalid_request_error', STOP_MESSAGE);
+    let input: RunInput;
+    try {
+      input = toRunInput(JSON.parse(raw) as MessagesBody);
+    } catch {
+      return fail(400, 'invalid_request_error', '앱 요청을 읽지 못했습니다.');
+    }
+    if (!(await this.rosterReady())) return fail(400, 'invalid_request_error', '설문을 올린 뒤에 AI를 쓸 수 있습니다.');
+    if (this.o.roster.failed) return fail(400, 'invalid_request_error', '명부를 받지 못해 보내지 않았습니다. 설문을 다시 올려 주세요.');
+    if (!this.passes(input)) {
+      this.stop('보낼 글');
+      return fail(400, 'invalid_request_error', '보낼 글에서 학생 식별 정보가 감지되어 보내지 않고 멈췄습니다.');
+    }
+    const name = this.o.adapter.name;
+    const model = this.o.adapter.mapModel?.(input.model) ?? '기본 모델';
+    await this.slot();
+    // 기다리는 사이 다른 요청이 멈췄으면 보내지 않음
+    if (this.stopped) {
+      this.release();
+      return fail(400, 'invalid_request_error', STOP_MESSAGE);
+    }
+    // 기다리는 사이 새 명부가 왔을 수 있으므로 보내기 직전 최신 명부로 한 번 더 검사
+    if (!this.passes(input)) {
+      this.release();
+      this.stop('보낼 글');
+      return fail(400, 'invalid_request_error', '보낼 글에서 학생 식별 정보가 감지되어 보내지 않고 멈췄습니다.');
+    }
+    const t0 = Date.now();
+    const secs = (): number => Math.round((Date.now() - t0) / 1000);
+    let text: string;
+    try {
+      text = await this.o.adapter.run(input);
+      this.calls++;
+    } catch {
+      // 오류 원문은 학생 글이 섞일 수 있어 넘기지 않음. 앱은 이 종류를 잠시 뒤 다시 시도함
+      this.o.log?.(`실패: ${name} ${model} ${secs()}초`);
+      return fail(529, 'overloaded_error', `${name} 응답을 받지 못했습니다.`);
+    } finally {
+      this.release();
+    }
+    if (this.stopped) return fail(400, 'invalid_request_error', STOP_MESSAGE);
+    try {
+      this.o.roster.check(text);
+    } catch {
+      this.stop('받은 답');
+      return fail(400, 'invalid_request_error', '받은 답에서 학생 식별 정보가 감지되어 멈췄습니다.');
+    }
+    this.o.log?.(`응답: ${name} ${model} ${secs()}초`);
+    return [
+      200,
+      {
+        id: `msg_local_${randomBytes(6).toString('hex')}`,
+        type: 'message',
+        role: 'assistant',
+        model: input.model,
+        content: [{ type: 'text', text }],
+        stop_reason: 'end_turn',
+        stop_sequence: null,
+        usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+      },
+    ];
+  }
+}
+
+/* ───── 서버 ───── */
+
+/** 요청 본문 상한: 설문 표 전체가 오는 /api/roster 기준 */
+const MAX_BODY = 16 * 1024 * 1024;
+const HOST = '127.0.0.1';
+
+const SECURITY_HEADERS = {
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'DENY',
+};
+
+function send(res: ServerResponse, status: number, type: string, body: string): void {
+  res.writeHead(status, { ...SECURITY_HEADERS, 'content-type': type, 'content-length': Buffer.byteLength(body) });
+  res.end(body);
+}
+
+function readBody(req: IncomingMessage): Promise<string | null> {
+  return new Promise((ok) => {
+    const parts: Buffer[] = [];
+    let size = 0;
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        ok(null);
+        req.destroy();
+      } else parts.push(c);
+    });
+    req.on('end', () => ok(Buffer.concat(parts).toString('utf8')));
+    req.on('error', () => ok(null));
+  });
+}
+
+/** 127.0.0.1에만 여는 서버. html: 바꿔 끼운 빌드본 */
+export function startServer(html: string, bridge: LocalBridge, roster: Roster, port: number, log?: (line: string) => void): Promise<{ server: Server; url: string }> {
+  const server = createServer(async (req, res) => {
+    const addr = server.address();
+    const p = typeof addr === 'object' && addr ? addr.port : port;
+    const origins = [`http://${HOST}:${p}`, `http://localhost:${p}`];
+    // 다른 주소 이름으로 들어온 요청(DNS 재바인딩)은 받지 않음
+    if (!origins.some((o) => o === `http://${req.headers.host ?? ''}`)) return send(res, 421, 'text/plain; charset=utf-8', '');
+    const path = (req.url ?? '/').split('?')[0];
+    if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(res, 200, 'text/html; charset=utf-8', html);
+    if (req.method === 'POST' && (path === '/api/ai/v1/messages' || path === '/api/roster')) {
+      // 다른 사이트가 보낸 요청은 받지 않음(같은 화면에서 온 요청만)
+      if (!origins.includes(String(req.headers.origin ?? ''))) return send(res, 403, 'text/plain; charset=utf-8', '');
+      if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return send(res, 415, 'text/plain; charset=utf-8', '');
+      const raw = await readBody(req);
+      if (raw === null) return send(res, 413, 'text/plain; charset=utf-8', '');
+      if (path === '/api/roster') {
+        let added: number;
+        try {
+          const b = JSON.parse(raw) as { surveys?: unknown; files?: unknown };
+          added = b.files !== undefined ? roster.addFiles(b.files) : roster.add(b.surveys);
+          roster.failed = false;
+        } catch {
+          roster.failed = true;
+          log?.('명부를 받지 못했습니다. 다시 받을 때까지 AI 요청을 보내지 않습니다.');
+          return send(res, 400, 'application/json', '{"ok":false}');
+        }
+        if (added) log?.(`명부: 이름·학번 ${roster.size}개 대조`);
+        return send(res, 200, 'application/json', JSON.stringify({ ok: true, size: roster.size }));
+      }
+      const [status, body] = await bridge.handle(raw);
+      return send(res, status, 'application/json', JSON.stringify(body));
+    }
+    return send(res, 404, 'text/plain; charset=utf-8', '');
+  });
+  return new Promise((ok, no) => {
+    server.once('error', () => no(new StudioError(`${HOST}:${port}에 서버를 열지 못했습니다(이미 쓰는 번호일 수 있음).`)));
+    server.listen(port, HOST, () => {
+      const addr = server.address();
+      ok({ server, url: `http://${HOST}:${typeof addr === 'object' && addr ? addr.port : port}/` });
+    });
+  });
+}
+
+/* ───── 명령 ───── */
+
+export interface ServeOptions {
+  backend: BackendName | 'auto';
+  port: number;
+  parallel: number;
+}
+
+export function parseServeArgs(argv: string[]): ServeOptions {
+  const o: ServeOptions = { backend: 'auto', port: 4780, parallel: 3 };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const v = argv[i + 1];
+    const need = (): string => {
+      if (v === undefined) throw new StudioError(`${a} 뒤에 값이 필요합니다.`);
+      i++;
+      return v;
+    };
+    if (a === '--backend') {
+      const b = need();
+      if (b !== 'auto' && !(BACKENDS as readonly string[]).includes(b)) throw new StudioError('--backend는 claude, codex, gemini, auto 중 하나입니다.');
+      o.backend = b as ServeOptions['backend'];
+    } else if (a === '--port') {
+      const n = Number(need());
+      if (!Number.isInteger(n) || n < 0 || n > 65535) throw new StudioError('--port는 0~65535 사이 정수입니다.');
+      o.port = n;
+    } else if (a === '--parallel') {
+      const n = Number(need());
+      if (!Number.isInteger(n) || n < 1 || n > 8) throw new StudioError('--parallel은 1~8 사이 정수입니다.');
+      o.parallel = n;
+    } else throw new StudioError(`알 수 없는 옵션: ${a}`);
+  }
+  return o;
+}
+
+/**
+ * 바깥(run.mjs)에서 넣어 주는 것. vite 모듈 실행기는 serve.ts를 불러온 뒤 닫히므로,
+ * 빌드(vite)와 어댑터(backends/)는 serve.ts 안에서 동적으로 불러오지 않고 받아서 씀
+ */
+export interface ServeDeps {
+  /** 앱을 빌드해 index.html 글을 돌려줌 */
+  build: () => Promise<string>;
+  /** 'auto' 또는 도구 이름 → 쓸 수 있는 어댑터(설치·로그인 확인 포함). backends/index.ts의 pickBackend */
+  pick: (preference: BackendName | 'auto') => Promise<Adapter>;
+  log?: (line: string) => void;
+  /** 시험용: 명부를 기다리는 시간 */
+  rosterWaitMs?: number;
+}
+
+/** 서버를 띄우고 주소를 돌려줌(끄기 전까지 계속 돎) */
+export async function serve(argv: string[], deps: ServeDeps) {
+  const o = parseServeArgs(argv);
+  const log = deps.log ?? ((l: string) => console.error(l));
+  let adapter: Adapter;
+  try {
+    adapter = await deps.pick(o.backend);
+  } catch (e) {
+    // 어댑터 오류 문구는 도구 상태만 담음(학생 글 없음)
+    throw new StudioError(e instanceof Error && e.message ? e.message : '쓸 수 있는 도구를 찾지 못했습니다.');
+  }
+  const html = localizeHtml(await deps.build());
+  const roster = new Roster();
+  const bridge = new LocalBridge({ adapter, roster, parallel: o.parallel, log, rosterWaitMs: deps.rosterWaitMs });
+  const { server, url } = await startServer(html, bridge, roster, o.port, log);
+  return { server, url, backend: adapter.name, bridge, roster };
+}

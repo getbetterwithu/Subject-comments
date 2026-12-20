@@ -1,7 +1,6 @@
 // 접수7 7-11: 스킬 생성물(rules.json · prompts.json · version.json) 어긋남 검사 및 skill-run 진입점 시험.
 import { describe, it, expect } from 'vitest';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import {
   buildAllSkillData,
@@ -51,15 +50,24 @@ describe('스킬 생성물 어긋남 검사(7-11)', () => {
     expect(checkRes.ok, `어긋난 파일: ${checkRes.diffs.join(', ')}. ${hint}`).toBe(true);
   });
 
-  it('생성물이 코드와 어긋나면 check 모드가 불일치 파일을 잡아냄', async () => {
-    const tmp = await mkdtemp(path.join(os.tmpdir(), 'skill-drift-'));
+  it.each(['rules.json', 'prompts.json', 'version.json'])('%s가 유효한 JSON이어도 변경을 감지하고 재생성하면 통과한다', async file => {
+    const tmp = await mkdtemp(path.join(ROOT, '.skill-drift-'));
     try {
       await exportSkillData(tmp);
       expect((await exportSkillData(tmp, { check: true })).ok).toBe(true);
-      await writeFile(path.join(tmp, GENERATED_DIR, 'rules.json'), '{"drifted":true}\n', 'utf8');
-      const drifted = await exportSkillData(tmp, { check: true });
-      expect(drifted.ok).toBe(false);
-      expect(drifted.diffs).toContain('rules.json');
+      const target = path.join(tmp, GENERATED_DIR, file);
+      const data = JSON.parse(await readFile(target, 'utf8'));
+      if (file === 'rules.json') data.qualityRules[0].basis += ' 변경';
+      else if (file === 'prompts.json') data.tasks.review.systemTemplate += ' 변경';
+      else data.sourceHash = '0'.repeat(64);
+      const changed = JSON.stringify(data, null, 2) + '\n';
+      await writeFile(target, changed);
+      const result = await exportSkillData(tmp, { check: true });
+      expect(result.ok).toBe(false);
+      expect(result.diffs).toEqual([expect.stringContaining(file)]);
+      expect(await readFile(target, 'utf8')).toBe(changed);
+      await exportSkillData(tmp);
+      expect((await exportSkillData(tmp, { check: true })).diffs).toEqual([]);
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
