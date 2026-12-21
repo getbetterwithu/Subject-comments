@@ -444,12 +444,13 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
       return noteCalls(result, calls);
     },
 
-    async review({ kind, questions, student, draft, classActivities }) {
+    async review({ kind, title, questions, student, draft, classActivities }) {
       const { data: out, calls } = await runWithKeysFull(
         reviewTask,
         {
           mode: modeOf(kind),
-          subjectName: curTitle(),
+          // 쓰는 동안 다른 작업을 열 수 있으므로 지금 작업이 아니라 이 학생이 든 작업의 과목 이름을 씀
+          subjectName: title?.trim() || curTitle(),
           questions: toQuestions(questions),
           student: toStudent(student, questions),
           draft,

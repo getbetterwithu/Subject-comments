@@ -131,7 +131,7 @@ describe('한도 없음', () => {
   });
 });
 
-import { saveNow, loadSaved, saveBlock, isDirty } from '../../src/app/store';
+import { saveNow, loadSaved, saveBlock, isDirty, currentSession } from '../../src/app/store';
 import { idbSet, idbGet } from '../../src/app/storage';
 import { runReview, restoreDraft, maskTexts } from '../../src/app/workLogic';
 import { addKey, clearKeys, setKeyStatus, listKeys, safeError } from '../../src/app/keyStore';
@@ -160,13 +160,16 @@ describe('자동 저장이 남의 작업을 덮지 않게', () => {
   it('다른 창이 더 새로 저장했으면 덮어쓰지 않고 멈춘다', async () => {
     seed();
     await saveNow();
-    const mine = (await idbGet<{ savedAt: string }>('state'))!;
-    const newer = { ...mine, savedAt: new Date(Date.now() + 60_000).toISOString(), tab: 'club' };
-    await idbSet('state', newer);
+    const { id } = currentSession();
+    const mine = (await idbGet<{ savedAt: string }>(`job:${id}`))!;
+    const meta = (await idbGet<object>(`meta:${id}`))!;
+    const savedAt = new Date(Date.now() + 60_000).toISOString();
+    await idbSet(`job:${id}`, { ...mine, savedAt, tab: 'club' });
+    await idbSet(`meta:${id}`, { ...meta, saved: savedAt });
     update((w) => void (student(w, 0).draft = '이 창의 옛 초안'));
     await saveNow();
     expect(saveBlock()).toBe('newer');
-    expect((await idbGet<{ tab: string }>('state'))?.tab).toBe('club');
+    expect((await idbGet<{ tab: string }>(`job:${id}`))?.tab).toBe('club');
     expect(isDirty()).toBe(true);
   });
   it('고친 것이 없으면 고친 것 없음으로 남는다(닫을 때 저장하지 않음)', async () => {

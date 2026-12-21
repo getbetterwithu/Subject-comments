@@ -281,6 +281,7 @@ async function createNow(env: FormMakeEnv, session: Session, paint: () => void):
   if (session.creating) return;
   const job = jobOf();
   if (!job) return;
+  const home = state();
   const blocks = creationBlocks(job.template);
   const gate = createGate(env.page ?? pageFacts());
   if (!gate.canCreate || blocks.length > 0) {
@@ -301,8 +302,9 @@ async function createNow(env: FormMakeEnv, session: Session, paint: () => void):
     paint();
     const created = await createGoogleForm(job.template, token, env.fetchImpl ?? browserFetch());
     const at = (env.now ?? (() => new Date().toISOString()))();
-    update((_w, s) => {
-      const found = (s.forms ?? []).find((item) => item.id === job.id);
+    // 만드는 동안 다른 작업을 열었어도 만들기를 누른 작업에 주소를 남김
+    update(() => {
+      const found = (home.forms ?? []).find((item) => item.id === job.id);
       if (!found) return;
       found.made = { formId: created.formId, editUrl: created.editUrl, shareUrl: created.responderUrl, at };
     });
