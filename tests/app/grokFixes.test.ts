@@ -29,10 +29,10 @@ const noSleep = async () => {};
 
 describe('1. 1인칭 규칙: 「우리 반」은 허용, 저는·제가는 막음', () => {
   it('소리가 나는 관형형은 허용하고 실제 1인칭은 계속 찾음', () => {
-    for (const text of ['불 때 나는 소리의 진동을 분석함.', '용액에서 나는 냄새를 비교함.']) {
+    for (const text of ['불 때 나는 소리의 진동을 분석함.', '용액에서 나는 냄새를 비교함.', '김이 나는 시루를 그려 넣음.']) {
       expect(checkQuality(text).some(x => x.id === 'first-person-self')).toBe(false);
     }
-    for (const text of ['나는 실험을 했다.', '불 때 나는 소리를 듣고 나는 결과를 기록했다.']) {
+    for (const text of ['나는 실험을 했다.', '떡집이 가까워 나는 걸어서 감.', '불 때 나는 소리를 듣고 나는 결과를 기록했다.']) {
       expect(checkQuality(text).some(x => x.id === 'first-person-self')).toBe(true);
     }
   });

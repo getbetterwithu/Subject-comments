@@ -114,6 +114,33 @@ describe('단계를 나누어 쓰기', () => {
     };
     expect(await scenesOf([...material.scenes, empty])).toBe(2);
     expect(await scenesOf([material.scenes[0]!, empty])).toBe(2);
+    // 「한 일」로만 적혀도 왜 골랐는지, 무엇을 같게 두었는지가 있으면 남김
+    const steps = (...what: string[]): typeof empty => ({ ...empty, steps: what.map((x) => ({ kind: '한 일' as const, what: x })) });
+    for (const x of [
+      steps('아침마다 김이 나는 모습이 우리 동네 같아서 오래된 떡집을 고름', '시루 그림을 그려 넣음'),
+      steps('준비물을 사는 곳이어서 문구점을 고름'),
+      steps('바꿀 조건으로 날개 길이를 고름', '높이를 같게 맞춤'),
+    ]) expect(await scenesOf([...material.scenes, x])).toBe(3);
+    for (const x of [steps('조사할 장소를 고름'), steps('발표에 참여해서 친구와 이야기함'), steps('같은 모둠과 지도를 만듦')]) expect(await scenesOf([...material.scenes, x])).toBe(2);
+  });
+  it('무엇을 고쳤는지 빠진 답으로 만든 장면은 다른 장면이 둘 이상이면 뺌', async () => {
+    const count = async (text: string, others = material.scenes): Promise<number> => {
+      const fix: MaterialOutput['scenes'][number] = { topic: '회로', steps: [{ kind: '알맹이', what: '직렬로 잘못 이은 것을 병렬로 고침' }], questionNos: [5], competency: '해석', activity: '' };
+      const { run, calls } = runner({ material: { ...material, scenes: [...others, fix] } });
+      await runStaged(run, { ...input, questions: [...input.questions, { no: 5, text: '막힌 곳' }], student: { ...input.student, answers: [...input.student.answers, { no: 5, text }] } });
+      return (calls[1]!.input as { scenes: unknown[] }).scenes.length;
+    };
+    for (const t of ['직렬을 병렬로 해서 고쳤어요.', '순서를 바꿔서 해결했다']) expect(await count(t)).toBe(2);
+    expect(await count('직렬을 병렬로 해서 고쳤어요.', [material.scenes[0]!])).toBe(2);
+    for (const t of ['전압계를 직렬로 이어서 바늘이 안 움직였고 병렬로 고쳤어요.', '따지는 말투를 부탁하는 말투로 고침', '음을 고쳤어요. 앱으로 들어 봤어요.']) expect(await count(t)).toBe(3);
+  });
+  it('답에 없는 정도 말을 붙이면 짚고, 답에 있으면 그대로 둠', () => {
+    const flag = (s: string, text: string): string => sentenceFlags(s, { ...input, student: { ...input.student, answers: [{ no: 2, text }] } }).join();
+    expect(flag('막대를 덧대어 다리가 더 오래 버틴다는 점을 확인함.', '막대를 덧대고 다시 했더니 더 버텼어요')).toContain('학생 답에 없는 정도 「오래」');
+    expect(flag('막대를 덧대어 다리가 더 버틴다는 점을 확인함.', '막대를 덧대고 다시 했더니 더 버텼어요')).not.toContain('정도');
+    expect(flag('막대를 덧대어 다리가 더 오래 버틴다는 점을 확인함.', '덧대니 30초나 버텼어요')).not.toContain('정도');
+    expect(flag('물이 더 빨리 빠진다는 점을 찾아냄.', '모래가 물이 빠르게 빠졌어요')).not.toContain('정도');
+    expect(flag('오래된 떡집을 많이 찾는 이유를 적음.', '떡집에 사람이 많아요')).not.toContain('정도');
   });
 
   it('쓸 장면이 없으면 글을 쓰지 않음', async () => {
@@ -329,6 +356,10 @@ describe('고치지 못한 자리는 추려서 한 번 더', () => {
     // 보기와 같은 낱말이라도 학생이 직접 쓴 일이면 지우지 않음
     const wrote = { ...base, student: { ...base.student, answers: base.student.answers.map((x) => (x.no === 2 ? { ...x, text: '제목부터 보고 단위를 확인했다. 모래에 물을 부었다' } : x)) } };
     expect(onlyChosen(bare, wrote)).toBe(false);
+    // 「보였어요」와 「보인다」는 같은 말
+    const stained = { ...base, student: { ...base.student, answers: base.student.answers.map((x) => ({ ...x, text: x.no === 1 ? '염색액을 떨어뜨려 핵을 또렷하게 함' : x.no === 2 ? '염색했더니 잘 보였어요.' : '' })) } };
+    expect(onlyChosen('염색액을 떨어뜨려 염색하고, 세포가 잘 보인다는 점을 확인함.', stained)).toBe(false);
+    expect(onlyChosen('염색액을 떨어뜨려 핵을 또렷하게 나타냄.', stained)).toBe(true);
     const a = twice([S1, bare, S3], [{ issues: [] }, { issues: [] }]);
     const out = await runStaged(a.run, base);
     expect(out.sentences).toEqual([S1, S3]);

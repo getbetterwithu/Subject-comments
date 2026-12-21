@@ -549,7 +549,9 @@ function firstPersonSelf(text: string): RegExpExecArray | undefined {
     const after = text.slice(m.index! + 2);
     const attributive = /(?:때|뒤|후|에서|으로|면|면서)$/.test(before) &&
       /^\s+(?:소리|냄새|향기|빛|열|연기|기포)(?=$|[가-힣\s.,])/.test(after);
-    return !attributive;
+    // 「김이 나는 시루」, 「차이가 나는 부분」
+    const happens = /(?<![가-힣])(?:김|소리|냄새|향기?|열|빛|연기|기포|거품|차이|땀|눈물|고장|화|불|생각|싹)[이가]$/.test(before);
+    return !attributive && !happens;
   });
 }
 
