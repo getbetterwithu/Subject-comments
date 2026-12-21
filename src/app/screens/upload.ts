@@ -6,6 +6,7 @@ import { html, on, raw, pickFile, flash, isBusy, setBusy, pressTwice, aiLoad, IC
 import { state, update, work, tab, hasDrafts } from '../store';
 import { setActivities, setActivityCommon, commonActivities, ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA, activityPresetData } from '../workLogic';
 import { parseSurveyFile, detectSurvey } from '../../survey';
+import { createJob, currentJob } from '../jobs';
 import { byteLimit, niceBytes } from '../../rules/check';
 import { ai } from '../ai';
 import {
@@ -27,7 +28,8 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
   const key = `upload:${t}`;
   if (isBusy(key)) return;
   // 파일을 올린 작업. 읽는 동안 다른 작업을 열어도 여기에 넣음
-  const curState = state();
+  let curState = state();
+  const fromDemo = currentJob()?.kind === 'demo';
   setBusy(key, true);
   refresh();
   try {
@@ -44,6 +46,13 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
       detected = await ai().columnRoles({ table, detected });
     } catch {
       /* 키 없음 등 */
+    }
+    // 체험 자료에 진짜 응답을 덮어 넣지 않음. 체험은 그대로 두고 새 작업에 넣음
+    if (fromDemo) {
+      await createJob({ subject: tplMatch?.subject });
+      curState = state();
+      curState.screen = 'upload';
+      upNote[t] = '체험은 「작업 목록」에 그대로 두고, 새 작업에 응답을 올렸습니다.';
     }
     const prevWork = curState.works[t];
     const teacherKeptTitle =

@@ -4,7 +4,7 @@
  * - 모든 키가 막히면 다른 프로바이더로 넘어가지 않고 AiUnavailable(이름과 끝 4자리, 상태만. 키 값 없음).
  */
 import type { Competency, ReviewIssue, Tab, VirtualStudent } from '../types';
-import { setRealAi, setKeyTester, AiUnavailable, noteCalls, noteWarnings, type AiTasks, type ToneTasks, type AiQuestion, type AiStudent, type DraftInput, type DraftOutput } from './ai';
+import { setRealAi, setKeyTester, chooseAiNow, AiNotChosen, AiUnavailable, noteCalls, noteWarnings, type AiTasks, type ToneTasks, type AiQuestion, type AiStudent, type DraftInput, type DraftOutput } from './ai';
 import { listKeys, setKeyStatus, last4, type KeyEntry, type KeyKind } from './keyStore';
 import { work, tab } from './store';
 import {
@@ -146,9 +146,34 @@ export async function runWithKeys<In, Out>(task: TaskDef<In, Out>, input: In, we
   return (await runWithKeysFull(task, input, weight, deps)).data;
 }
 
-/** runWithKeys와 같되 품질 경고(warnings)도 함께 돌려줌 */
+/** 작업실(serve.ts)이 아직 AI를 고르지 않았다고 알리는 말 */
+const isNotChosen = (err: unknown): boolean => err instanceof Error && err.message.includes('어떤 AI로 쓸지 먼저 골라 주세요');
+
+type RunOpts = { maxAttempts?: number; /** AI를 고르는 창을 띄우지 않음(못 쓰면 코드로 대신하는 일) */ quiet?: boolean };
+
+/**
+ * runWithKeys와 같되 품질 경고(warnings)도 함께 돌려줌.
+ * 아직 AI를 고르지 않았으면 그 자리에서 고르게 하고, 고른 뒤 같은 일을 한 번 더 해서 이어 감
+ */
 export async function runWithKeysFull<In, Out>(
-  task: TaskDef<In, Out>, input: In, weight: Weight, deps: RealAiDeps = {}, opts: { maxAttempts?: number } = {},
+  task: TaskDef<In, Out>, input: In, weight: Weight, deps: RealAiDeps = {}, opts: RunOpts = {},
+): Promise<{ data: Out; warnings: string[]; calls: number; rescued?: AiError }> {
+  try {
+    return await runOnKeys(task, input, weight, deps, opts);
+  } catch (err) {
+    if (!isNotChosen(err)) throw err;
+    if (opts.quiet) throw new AiNotChosen();
+  }
+  await chooseAiNow();
+  try {
+    return await runOnKeys(task, input, weight, deps, opts);
+  } catch (err) {
+    throw isNotChosen(err) ? new AiNotChosen() : err;
+  }
+}
+
+async function runOnKeys<In, Out>(
+  task: TaskDef<In, Out>, input: In, weight: Weight, deps: RealAiDeps, opts: RunOpts,
 ): Promise<{ data: Out; warnings: string[]; calls: number; rescued?: AiError }> {
   let calls = 0;
   /** 프로바이더 호출을 세는 겉싸개(키 순환·가벼운 모델로 내려가기까지 모두 셈) */
@@ -481,7 +506,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
       const q = buildColumnRoleQuery(table, detected, { extraNames });
       if (!needsColumnRoles(q)) return detected;
       try {
-        const answer = await runWithKeys(columnRolesTask, q, 'light', deps);
+        const answer = (await runWithKeysFull(columnRolesTask, q, 'light', deps, { quiet: true })).data;
         return applyAiColumnRoles(table, detected, answer, q);
       } catch {
         // 키가 없거나 막혔거나 응답이 틀리면 코드 판별 그대로: 「확인 필요」 칸은 선생님이 정함

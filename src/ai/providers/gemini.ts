@@ -2,7 +2,7 @@
 // ai.interactions.create({ model, system_instruction, input, response_format, generation_config, store }).
 
 import { GoogleGenAI } from '@google/genai';
-import { AiError, parseRetryAfter, redactAiError } from '../errors';
+import { AiError, parseRetryAfter, redactAiError, requestErrorText } from '../errors';
 import type { Effort, GenerateJSONParams, GenerateJSONResult, Provider } from '../types';
 import { decodeStructured } from './common';
 
@@ -70,7 +70,7 @@ export function classifyGeminiError(err: unknown, secrets: readonly (string | un
     return new AiError('credit', '크레딧이 부족하거나 결제에 문제가 있습니다.', base);
   }
   if (status >= 500 || status === 408) return new AiError('overloaded', 'AI 서버가 일시적으로 바쁩니다.', base);
-  return new AiError('bad_request', `요청 오류(${status}): ${text}`, base);
+  return new AiError('bad_request', requestErrorText(text), base);
 }
 
 export function createGeminiProvider(opts: GeminiProviderOptions): Provider {

@@ -710,6 +710,13 @@ body,
   padding: 22px 24px;
 }
 
+.qr-modal .ai-gate-cards {
+  display: block;
+  min-height: 0;
+  margin-top: 14px;
+  background: none;
+}
+
 .qr-modal.subj-modal {
   width: min(560px, 100%);
 }
@@ -1050,7 +1057,7 @@ body,
   padding: 26px;
 }
 
-.app .ai-first-head h1 {
+.app .ai-first-head :is(h1, h2) {
   font-size: 23px;
   font-weight: 800;
   letter-spacing: -0.025em;
@@ -1239,8 +1246,12 @@ body,
     gap: 4px;
     font-size: 12.5px;
   }
+  /* 작업 이름은 자르지 않음. 자리가 모자라면 이 칸이 통째로 다음 줄로 내려감 */
+  .app .topbar {
+    flex-wrap: wrap;
+  }
   .app .topbar .sc-trigger .sc-name {
-    max-width: 72px;
+    max-width: min(56vw, 260px);
   }
   .app .topbar .group-tabs {
     order: 5;

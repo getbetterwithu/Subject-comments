@@ -3,9 +3,9 @@ import './subject.css';
 import type { FormJob } from '../../types';
 import type { SurveyTemplate } from '../../forms/types';
 import { TEMPLATES, templateOf } from '../../forms/templates';
-import { createJob, demoSubjects, mySubject, setMySubject } from '../jobs';
+import { createJob, currentJob, demoSubjects, mySubject, setMySubject } from '../jobs';
 import { runJobAction, runStartDemo } from '../jobAction';
-import { registerScreen, show } from '../router';
+import { registerScreen, show, showWithNote } from '../router';
 import { html, on, pressTwice, raw, type Safe } from '../ui';
 import { state, update } from '../store';
 import { blankTemplate, drafts, jobFrom, similarTemplate, untouched, waiting } from './subject.logic';
@@ -48,13 +48,15 @@ function startNew(template: SurveyTemplate, trigger?: HTMLElement | null): void 
   const job = jobFrom(template);
   const sNow = state();
   const needSeparateJob = !!sNow.works.subj.survey || (sNow.forms ?? []).some((f) => !!f.made);
+  const fromDemo = currentJob()?.kind === 'demo';
   const putAndOpen = (replaceAll: boolean) => {
     if (!mySubject()) void setMySubject(template.subject);
     update((_w, s) => {
       s.forms = replaceAll ? [job] : [job, ...(s.forms ?? [])];
       s.formId = job.id;
     });
-    show('questions');
+    if (fromDemo) showWithNote('questions', `체험은 「작업 목록」에 그대로 두고, 「${template.subject}」 새 작업을 열었습니다.`);
+    else show('questions');
   };
   if (needSeparateJob) {
     void runJobAction({

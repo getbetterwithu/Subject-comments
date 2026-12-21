@@ -1,6 +1,8 @@
 /** 공통 레이아웃(위 막대·두 묶음 전환·단계 막대·지금 할 일)과 화면 이동. */
 import type { ScreenId, Tab } from '../types';
 import { copyOf } from './copy';
+import { setAiChooser } from './ai';
+import { askAiChoice } from './aiGate';
 import { currentJob, demoSubjects, isDemo, mySubject, onJobs, setMySubject } from './jobs';
 import { exitDemoToPreviousJob, runJobAction } from './jobAction';
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
@@ -97,9 +99,10 @@ export function prevStep(from: ScreenId = state().screen): ScreenId | null {
 /** 앱 틀을 한 번 만듦(main.ts가 부름) */
 export function mountShell(el: HTMLElement): void {
   host = el;
+  setAiChooser(askAiChoice);
   el.innerHTML = html`<div class="app app-top">
     <header class="topbar">
-      <button type="button" class="brand" data-go="start">${raw(ICON.mark)}<span class="brand-name">${copyOf('subj').appName}</span></button>
+      <button type="button" class="brand" data-go="start" aria-label="${copyOf('subj').appName}: 작업 목록으로">${raw(ICON.mark)}<span class="brand-name">${copyOf('subj').appName}</span></button>
       <button type="button" class="btn sm nav-jobs-btn" id="jobsBtn" data-go="start">작업 목록</button>
       <button type="button" class="subj-pill hide" id="mySubjectBtn" data-act="pick-my-subject" title="내 과목 바꾸기"></button>
       <div class="tabs group-tabs" id="tabs" role="group" aria-label="작업 묶음"></div>
@@ -371,6 +374,11 @@ function dropNotice(): void {
 export function advance(from: ScreenId, text: string): void {
   const to = nextStep(from);
   if (!to || !canOpen(to)) return void refresh();
+  showWithNote(to, text);
+}
+
+/** 화면을 열고 위쪽에 잠깐 보이는 안내 한 줄을 붙임 */
+export function showWithNote(to: ScreenId, text: string): void {
   dropNotice();
   notice = { text, screen: to, tab: tab(), until: Date.now() + NOTICE_MS };
   noticeTimer = setTimeout(dropNotice, NOTICE_MS);
