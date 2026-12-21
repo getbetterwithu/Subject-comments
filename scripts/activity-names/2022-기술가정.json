@@ -1,0 +1,58 @@
+{
+ "subject": "기술가정",
+ "revision": "2022",
+ "units": [
+  {
+   "unitId": "2022-기술가정-01-1",
+   "activities": [
+    { "activity": "나의 특징과 강점을 살펴 생애 설계표 그리기", "competencyId": "techhome-1", "codes": ["9기가01-01", "9기가01-07"], "focus": "choice" },
+    { "activity": "며칠 동안의 식사를 기록하고 영양 점검하기", "competencyId": "techhome-4", "codes": ["9기가01-02", "9기가01-03"], "focus": "change" },
+    { "activity": "색과 무늬를 바꾸며 나에게 어울리는 옷차림 찾기", "competencyId": "techhome-5", "codes": ["9기가01-04"], "focus": "choice" },
+    { "activity": "스트레스 해소 방법을 실천하고 효과 살펴보기", "competencyId": "techhome-3", "codes": ["9기가01-05"], "focus": "change" },
+    { "activity": "스마트폰 사용 습관을 살펴 줄이는 방법 정하기", "competencyId": "techhome-1", "codes": ["9기가01-06"], "focus": "choice" },
+    { "activity": "상대의 뜻을 존중하는 대화로 역할극 하기", "competencyId": "techhome-6", "codes": ["9기가01-08"], "focus": "choice" },
+    { "activity": "다양한 가족 이야기를 읽고 새 가족문화 제안하기", "competencyId": "techhome-6", "codes": ["9기가01-10"], "focus": "change" },
+    { "activity": "친구와의 갈등 대화를 나 전달법으로 바꿔 쓰기", "competencyId": "techhome-6", "codes": ["9기가01-09", "9기가01-11"], "focus": "stuck" }
+   ]
+  },
+  {
+   "unitId": "2022-기술가정-02-1",
+   "activities": [
+    { "activity": "식사구성안에 맞추어 균형 잡힌 한 끼 식단 짜기", "competencyId": "techhome-4", "codes": ["9기가02-02"], "focus": "choice" },
+    { "activity": "제철 식품으로 한 끼 음식을 계획하고 조리하기", "competencyId": "techhome-4", "codes": ["9기가02-03", "9기가02-04"], "focus": "stuck" },
+    { "activity": "옷의 취급 표시를 보고 세탁 방법 정하기", "competencyId": "techhome-5", "codes": ["9기가02-05"], "focus": "stuck" },
+    { "activity": "안 입는 옷으로 새로운 생활용품 만들기", "competencyId": "techhome-5", "codes": ["9기가02-06"], "focus": "stuck" },
+    { "activity": "층간 소음 문제를 풀 공동주택 규칙 만들기", "competencyId": "techhome-1", "codes": ["9기가02-07"], "focus": "change" },
+    { "activity": "가구 배치를 바꾸며 쓰기 편한 방 평면도 그리기", "competencyId": "techhome-5", "codes": ["9기가02-08", "9기가02-09"], "focus": "choice" },
+    { "activity": "옷 한 벌이 만들어지고 버려지는 과정 그리기", "competencyId": "techhome-6", "codes": ["9기가02-01", "9기가02-10"], "focus": "change" },
+    { "activity": "광고와 상품 정보를 비교해 살 물건 고르기", "competencyId": "techhome-6", "codes": ["9기가02-11", "9기가02-12"], "focus": "choice" }
+   ]
+  },
+  {
+   "unitId": "2022-기술가정-03-1",
+   "activities": [
+    { "activity": "적정 기술 사례를 살펴 필요한 곳에 제안하기", "competencyId": "techhome-1", "codes": ["9기가03-02"], "focus": "change" },
+    { "activity": "불편한 물건을 찾아 발명 아이디어로 바꾸기", "competencyId": "techhome-1", "codes": ["9기가03-03", "9기가03-05"], "focus": "choice" },
+    { "activity": "비슷한 특허를 찾아보며 발명 아이디어 고치기", "competencyId": "techhome-3", "codes": ["9기가03-05", "9기가03-06"], "focus": "change" },
+    { "activity": "물체를 세 방향에서 보고 도면으로 그리기", "competencyId": "techhome-1", "codes": ["9기가03-08"], "focus": "stuck" },
+    { "activity": "나무판을 자르고 이어 생활 소품 만들기", "competencyId": "techhome-2", "codes": ["9기가03-07", "9기가03-09"], "focus": "stuck" },
+    { "activity": "시제품을 만들어 써 보고 불편한 곳 고치기", "competencyId": "techhome-3", "codes": ["9기가03-04"], "focus": "change" },
+    { "activity": "햇빛이나 바람으로 움직이는 장치 만들기", "competencyId": "techhome-3", "codes": ["9기가03-10", "9기가03-11"], "focus": "stuck" },
+    { "activity": "고무줄 자동차를 만들어 더 멀리 가게 고치기", "competencyId": "techhome-3", "codes": ["9기가03-13"], "focus": "choice" }
+   ]
+  },
+  {
+   "unitId": "2022-기술가정-04-1",
+   "activities": [
+    { "activity": "나무 막대로 다리 모형을 만들어 무게 시험하기", "competencyId": "techhome-3", "codes": ["9기가04-02", "9기가04-03"], "focus": "stuck" },
+    { "activity": "사용자의 요구에 맞춘 친환경 집 모형 설계하기", "competencyId": "techhome-1", "codes": ["9기가04-01", "9기가04-03"], "focus": "choice" },
+    { "activity": "어두워지면 켜지는 조명 회로를 꾸미고 시험하기", "competencyId": "techhome-3", "codes": ["9기가04-04"], "focus": "stuck" },
+    { "activity": "사물인터넷으로 학교의 불편을 줄일 장치 구상하기", "competencyId": "techhome-1", "codes": ["9기가04-05", "9기가04-06"], "focus": "choice" },
+    { "activity": "기어와 링크로 움직이는 장난감 만들기", "competencyId": "techhome-3", "codes": ["9기가04-07", "9기가04-08"], "focus": "stuck" },
+    { "activity": "간단한 로봇을 만들어 움직임을 시험하고 고치기", "competencyId": "techhome-3", "codes": ["9기가04-09"], "focus": "change" },
+    { "activity": "몸이 불편한 사람을 돕는 의료 기구 구상하기", "competencyId": "techhome-1", "codes": ["9기가04-10", "9기가04-11"], "focus": "choice" },
+    { "activity": "여러 기술을 합쳐 생활 문제를 풀 제품 제안하기", "competencyId": "techhome-1", "codes": ["9기가04-12", "9기가04-13"], "focus": "change" }
+   ]
+  }
+ ]
+}
