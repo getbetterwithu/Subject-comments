@@ -2,7 +2,7 @@
 section[data-screen="start"].body {
   max-width: none;
   width: 100%;
-  padding: 20px 12px 32px;
+  padding: 20px 24px 32px;
 }
 
 .door-page {
@@ -178,9 +178,9 @@ section[data-screen="start"].body {
 }
 .door-route {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   margin-top: 16px;
 }
 .door-route-pill {
@@ -195,8 +195,7 @@ section[data-screen="start"].body {
   color: #E7F6F5;
 }
 .door-route-sep {
-  color: rgba(190, 232, 228, 0.72);
-  font-size: 13px;
+  display: none;
 }
 .door-gate-foot {
   display: flex;
@@ -593,6 +592,9 @@ section[data-screen="start"].body {
 }
 
 /* ── 좁은 데스크톱 보정 ── */
+@media (max-width: 1380px) {
+  .door-step-track.col3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 1220px) {
   .door-gate-grid { grid-template-columns: 1fr; }
   .door-flow-board { grid-template-columns: 1fr; gap: 12px; }

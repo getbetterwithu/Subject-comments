@@ -367,7 +367,7 @@ html{overflow-y:scroll}
   .up2 .qtable colgroup,.up2 .qtable tr:first-child{display:none}
   .up2 .qtable tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;padding:12px 0;border-bottom:1px solid var(--rule)}
   .up2 .qtable td{display:block;padding:0;border:0;min-width:0}
-  .up2 .qtable td:nth-child(2){min-width:0;word-break:keep-all;overflow-wrap:break-word}
+  .up2 .qtable td:nth-child(2){min-width:0;word-break:keep-all;overflow-wrap:anywhere}
   .up2 .qtable td:nth-child(3){display:none}
   .up2 .qtable td:nth-child(4){grid-column:1/-1}
   .up2 .qtable .select{width:100%;max-width:none;min-width:0}

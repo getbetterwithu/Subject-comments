@@ -32,7 +32,7 @@ case "$ai" in gpt|claude|google|none) ;; *) fail 'gpt, claude, google, none 가�
 
 mkdir -p "$root"
 work=$(mktemp -d "$root/new-XXXXXX")
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "${work:?}"' EXIT
 get() { curl -fsSL "$1" -o "$2" || fail '받지 못했습니다. 인터넷이 되는지 보고 한 번 더 해 주세요.'; }
 sum() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
 field() { sed -n "s/^ *\"$1\": \"\([^\"]*\)\".*/\1/p" "$2"; }
@@ -48,12 +48,12 @@ if [ "$have" = "$version" ] && [ -f "$root/app/server.mjs" ]; then say "세특 �
 else
   get "$from/$file" "$work/$file"
   [ "$(sum "$work/$file")" = "$sha" ] || fail '받은 파일이 원본과 다릅니다.'
-  rm -rf "$work/app" && mkdir -p "$work/app"
+  rm -rf "${work:?}/app" && mkdir -p "$work/app"
   unzip -q "$work/$file" -d "$work/app"
-  rm -rf "$root/app.old"
+  rm -rf "${root:?}/app.old"
   [ -d "$root/app" ] && mv "$root/app" "$root/app.old"
   mv "$work/app" "$root/app"
-  rm -rf "$root/app.old"
+  rm -rf "${root:?}/app.old"
   say "세특 작업실: 설치했습니다($version)."
 fi
 
@@ -72,7 +72,7 @@ else
   [ "$(sum "$work/$name")" = "$want" ] || fail '받은 Node.js 파일이 원본과 다릅니다.'
   mkdir "$work/node"; tar -xzf "$work/$name" -C "$work/node" --strip-components 1
   ok_node "$work/node/bin/node" || fail '받은 Node.js가 이 컴퓨터에서 열리지 않습니다.'
-  rm -rf "$root/node"; mv "$work/node" "$root/node"
+  rm -rf "${root:?}/node"; mv "$work/node" "$root/node"
   say '실행 도구: 세특 작업실 폴더 안에 두었습니다.'
 fi
 
