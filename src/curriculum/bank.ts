@@ -34,7 +34,7 @@ export function planBank(data: SubjectUnits, competencies: readonly CompetencyIt
   const used = new Map<string, number>();
   return data.units.flatMap((unit) => bundleCodes(unit).map((codes, i) => {
     const least = Math.min(...competencies.map((c) => used.get(c.id) ?? 0));
-    const slots = planUnitSlots({ subject: data.subject, competencies, units: [{ unit, codes }], count: PER_BUNDLE }, (c) => (least - (used.get(c.id) ?? 0)) * 0.7);
+    const slots = planUnitSlots({ subject: data.subject, competencies, units: [{ unit, codes }], count: PER_BUNDLE }, (c) => Math.max(-1.5, (least - (used.get(c.id) ?? 0)) * 0.7));
     for (const s of slots) used.set(s.competency.id, (used.get(s.competency.id) ?? 0) + 1);
     return { key: `${unit.id}-${i + 1}`, unit, slots };
   }));
