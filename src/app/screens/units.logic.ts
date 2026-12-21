@@ -1,17 +1,19 @@
-/** 단원 고르기의 순수 로직(학년→개정, 담은 단원, 나올 문항, 설문틀에 넣기). 화면은 units.ts */
-import type { FormJob, FormUnits, UnitPick } from '../../types';
+/** 단원 고르기의 순수 로직(학년→개정, 고른 활동, 나올 문항, 설문틀에 넣기). 화면은 units.ts */
+import type { ActivityPick, FormJob, FormUnits, UnitPick } from '../../types';
 import type { SurveyItem } from '../../forms/types';
-import type { PickedUnit, UnitSlot } from '../../ai/tasks/unitQuestions';
+import { NONE_OPTION, planUnitSlots, type PickedUnit, type UnitSlot } from '../../ai/tasks/unitQuestions';
 import { revisionFor, unitsOf } from '../../curriculum';
-import { pickFromBank, slotsToAdapt, type BankItem, type QuestionBank } from '../../curriculum/bank';
-import type { Revision, SubjectUnits } from '../../curriculum/types';
+import type { ActivityBank, ActivityItem } from '../../curriculum/activities';
+import type { BankItem } from '../../curriculum/bank';
+import type { Revision, SubjectUnits, Unit } from '../../curriculum/types';
 import { templateOf } from '../../forms/templates';
 
 export type Grade = 1 | 2 | 3;
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
-const tidy = (s: string | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
+export const tidy = (s: string | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
+const flat = (s: string): string => s.replace(/\s+/g, '').toLowerCase();
 
 /** 학년도는 3월에 바뀜(1·2월은 앞 학년도) */
 export const schoolYearOf = (d: Date): number => d.getFullYear() - (d.getMonth() < 2 ? 1 : 0);
@@ -24,35 +26,39 @@ const basicItems = (subject: string): SurveyItem[] => templateOf(subject)?.items
 
 /** 이 설문의 단원 고르기 상태. 예전 저장본에는 없으므로 기본 문항으로 시작한 설문으로 봄 */
 export const planOf = (job: FormJob): FormUnits =>
-  job.units ?? { picked: [], used: { key: '', sel: '', source: [], items: basicItems(job.template.subject), made: {}, picked: [] } };
+  job.units ?? { picked: [], used: { key: '', source: [], items: basicItems(job.template.subject), made: {}, picked: [] } };
 
 /** 담은 단원의 개정: 단원을 담은 뒤에는 학년도가 바뀌어도 그대로 둠 */
 export function revisionOf(plan: FormUnits, grade: Grade | null, now = new Date()): Revision | null {
-  if (plan.revision && plan.picked.length) return plan.revision;
+  if (plan.revision && plan.picked.some((p) => p.acts?.length !== 0)) return plan.revision;
   return grade ? revisionNow(grade, now) : null;
 }
 
-/** 담은 단원(교육과정 순서). 다른 개정에서 담은 것은 빠짐 */
-export function picksOf(data: SubjectUnits | null, plan: FormUnits): PickedUnit[] {
-  return (data?.units ?? []).flatMap((unit) => {
+export interface Picked extends PickedUnit {
+  /** 고른 활동. 예전 방식으로 만든 설문의 단원에는 없음 */
+  acts?: ActivityPick[];
+}
+
+/** 담은 단원(교육과정 순서). 다른 개정에서 담은 것과 활동을 고르지 않은 것은 빠짐 */
+export function picksOf(data: SubjectUnits | null, plan: Pick<FormUnits, 'picked'>): Picked[] {
+  return (data?.units ?? []).flatMap((unit): Picked[] => {
     const p = plan.picked.find((x) => x.id === unit.id);
     if (!p) return [];
+    if (p.acts) return p.acts.length ? [{ unit, acts: p.acts }] : [];
     const codes = unit.standards.map((s) => s.code).filter((c) => p.codes?.includes(c));
     const activity = tidy(p.activity);
     return [{ unit, ...(codes.length && codes.length < unit.standards.length ? { codes } : {}), ...(activity ? { activity } : {}) }];
   });
 }
-export const picksOfJob = (job: FormJob): PickedUnit[] => {
+export const picksOfJob = (job: FormJob): Picked[] => {
   const plan = planOf(job);
   return picksOf(plan.revision ? unitsOf(job.template.subject, plan.revision) : null, plan);
 };
 
-/** 같은 단원·성취기준을 골랐는지 볼 때 씀(활동은 빼고) */
-export const selKey = (picks: readonly PickedUnit[]): string => picks.map((p) => [p.unit.id, ...(p.codes ?? [])].join(' ')).join('|');
-export const planKey = (picks: readonly PickedUnit[]): string =>
-  picks.length ? JSON.stringify(picks.map((p) => [p.unit.id, p.codes ?? [], p.activity ?? ''])) : '';
+export const planKey = (picks: readonly Picked[]): string =>
+  picks.length ? JSON.stringify(picks.map((p) => (p.acts ? [p.unit.id, ...p.acts.map((a) => [a.id, a.name])] : [p.unit.id, p.codes ?? [], p.activity ?? '']))) : '';
 
-/** 고른 단원이 설문에 들어가 있는지. 아니면 문항 고치기로 바로 갈 수 없음 */
+/** 고른 단원과 활동이 설문에 들어가 있는지. 아니면 문항 고치기로 바로 갈 수 없음 */
 export function settled(job: FormJob): boolean {
   const { used } = planOf(job);
   return !!used && used.key === planKey(picksOfJob(job));
@@ -61,80 +67,166 @@ export function settled(job: FormJob): boolean {
 /** 새로 시작하거나 이어 할 때 열 화면 */
 export const formScreen = (job: FormJob): 'units' | 'questions' => (settled(job) || job.made ? 'questions' : 'units');
 
-/** 은행에 이 단원의 문항이 있는지 */
-export const inBank = (bank: QuestionBank | null, unitId: string): boolean => !!bank?.items.some((x) => x.unitId === unitId);
+/* ───── 활동 고르기 ───── */
 
-/** 담은 단원에서 나올 문항. 같은 단원이면 앞에 꺼낸 것을 그대로 쓰고, 그사이 문항이 새로 생긴 단원이 있으면 다시 꺼냄 */
-export function itemsFor(plan: FormUnits, picks: readonly PickedUnit[], bank: QuestionBank | null): BankItem[] {
-  if (!picks.length) return [];
-  const sel = selKey(picks);
-  const ready = picks.filter((p) => inBank(bank, p.unit.id));
-  const kept = [plan.used, plan.shown].find((x) => x?.sel === sel && x.source.length && ready.every((p) => x.source.some((i) => i.unitId === p.unit.id)));
-  if (kept) return kept.source;
-  return bank && ready.length ? pickFromBank(bank, picks).items : [];
+/** 그 단원의 활동 목록(없으면 빈 배열) */
+export const activitiesOf = (bank: ActivityBank | null | undefined, unitId: string): ActivityItem[] => bank?.items.filter((x) => x.unitId === unitId) ?? [];
+
+/** 예전 방식으로 만든 설문의 단원은 넣어 둔 문항이 있을 때만 그대로 두고, 아니면 활동을 고를 단원으로 바꿈. 한 줄로 적은 활동은 직접 적은 활동이 됨 */
+function upgrade(list: UnitPick[], used: FormUnits['used']): UnitPick[] {
+  return list.map((p) => {
+    if (p.acts || used?.source.some((x) => x.unitId === p.id)) return p;
+    const name = tidy(p.activity);
+    return { id: p.id, acts: name ? [{ id: `${p.id}-m1`, name, own: true }] : [] };
+  });
+}
+/** 고른 것을 바꿈. 활동을 모두 뺀 단원은 담은 단원에서도 빠짐 */
+export const changePicks = (plan: FormUnits, fn: (list: UnitPick[]) => UnitPick[]): UnitPick[] => fn(upgrade(clone(plan.picked), plan.used));
+
+/** 활동 하나를 고르거나 뺌. 목록의 활동은 목록 순서대로, 직접 적은 것은 그 뒤에 둠 */
+export function toggleActivity(list: UnitPick[], unitId: string, act: ActivityPick, order: readonly ActivityItem[]): UnitPick[] {
+  const p = list.find((x) => x.id === unitId);
+  const cur = p?.acts ?? [];
+  const had = cur.some((a) => a.id === act.id && a.name === act.name);
+  const next = had ? cur.filter((a) => a.id !== act.id || a.name !== act.name) : [...cur.filter((a) => a.id !== act.id), act];
+  const at = (a: ActivityPick): number => { const i = order.findIndex((x) => x.id === a.id); return i < 0 ? order.length : i; };
+  next.sort((a, b) => Number(!!a.own) - Number(!!b.own) || at(a) - at(b));
+  if (!next.length) return list.filter((x) => x !== p);
+  const now: UnitPick = { id: unitId, acts: next };
+  return p ? list.map((x) => (x === p ? now : x)) : [...list, now];
 }
 
-const activityOf = (picks: readonly PickedUnit[], unitId: string | undefined): string => picks.find((p) => p.unit.id === unitId)?.activity ?? '';
-
-/** 이미 이 활동에 맞게 고쳐 둔 문항(없으면 null) */
-export function adaptedOf(plan: FormUnits, picks: readonly PickedUnit[], item: BankItem): SurveyItem | null {
-  const a = activityOf(picks, item.unitId);
-  if (!a || plan.used?.made[item.id] !== a) return null;
-  return plan.used.items.find((x) => x.id === item.id) ?? null;
+/** 직접 적은 활동을 더함. 비었거나 이미 고른 이름이면 그대로 두고, 목록에 있는 이름이면 그 활동을 고름 */
+export function addOwn(list: UnitPick[], unitId: string, text: string, order: readonly ActivityItem[]): UnitPick[] {
+  const name = tidy(text);
+  const acts = list.find((x) => x.id === unitId)?.acts ?? [];
+  if (!name || acts.some((a) => flat(a.name) === flat(name))) return list;
+  const listed = order.find((x) => flat(x.activity) === flat(name));
+  if (listed) return toggleActivity(list, unitId, { id: listed.id, name: listed.activity }, order);
+  const no = Math.max(0, ...acts.map((a) => (a.own ? Number(/-m(\d+)$/.exec(a.id)?.[1] ?? 0) : 0))) + 1;
+  return toggleActivity(list, unitId, { id: `${unitId}-m${no}`, name, own: true }, order);
 }
 
-/** 활동에 맞게 AI가 고쳐야 하는 문항 */
-export const slotsFor = (job: FormJob, picks: readonly PickedUnit[], source: readonly BankItem[]): UnitSlot[] => {
-  const plan = planOf(job);
-  return slotsToAdapt(source, picks, basicItems(job.template.subject)).filter((s) => !adaptedOf(plan, picks, source.find((x) => x.id === s.base!.id)!));
-};
+/* ───── 나올 문항 ───── */
 
-/** 활동을 적었지만 고치지 못해 미리 만든 문항으로 넣은 수 */
+/** 직접 적은 활동의 기본 문항. AI를 쓰지 못할 때 활동 이름을 넣어 그대로 물음 */
+export function plainItem(unit: Unit, act: ActivityPick, competency: string): BankItem {
+  const at = `「${unit.name}」 단원의 「${act.name}」 활동에서`;
+  return {
+    id: act.id,
+    competency,
+    unitId: unit.id,
+    codes: unit.standards.map((s) => s.code),
+    activity: act.name,
+    choice: {
+      question: `${at} 내가 한 일은 무엇인가요?`,
+      multiple: true,
+      options: ['맡은 부분을 끝까지 해 봄', '잘되지 않은 부분을 다른 방법으로 다시 해 봄', '친구나 선생님의 말을 듣고 고침', '활동한 내용을 내 말로 정리함', NONE_OPTION],
+    },
+    write: { question: `${at} 내가 무엇을 어떻게 했는지 쓰고, 잘되지 않았던 점이나 새로 알게 된 점도 하나 써 주세요.` },
+    teacherHint: '활동 이름만 넣은 기본 문항입니다. 보기를 실제 활동 내용에 맞게 고쳐 주세요.',
+  };
+}
+
+/** 고른 활동 하나와 그 문항. act가 없으면 예전 방식으로 넣어 둔 문항 */
+export interface Entry { unit: Unit; item: BankItem; act?: ActivityPick; needsAi: boolean }
+
+/** 설문에 들어갈 문항 전부(활동마다 하나). 이미 넣은 활동은 넣은 때의 문항을 그대로 씀 */
+export function entriesOf(subject: string, plan: FormUnits, picks: readonly Picked[], bank: ActivityBank | null | undefined): Entry[] {
+  const used = plan.used;
+  const before = (id: string): BankItem | undefined => {
+    const src = used?.source.find((x) => x.id === id);
+    const put = used?.items.find((x) => x.id === id);
+    return src && { ...src, ...put, unitId: src.unitId, codes: src.codes };
+  };
+  const first = basicItems(subject)[0]?.competency ?? '수업에서 새로 시도한 점';
+  return picks.flatMap(({ unit, acts }): Entry[] => {
+    if (!acts) return (used?.source ?? []).filter((x) => x.unitId === unit.id).map((x) => ({ unit, item: before(x.id)!, needsAi: false }));
+    return acts.map((act): Entry => {
+      const old = before(act.id);
+      const kept = old?.activity === act.name ? old : undefined;
+      const mine = activitiesOf(bank, unit.id);
+      const listed = act.own ? undefined : (mine.find((x) => x.id === act.id && x.activity === act.name) ?? mine.find((x) => x.activity === act.name));
+      if (kept && (!act.own || used!.made[act.id] === act.name)) return { unit, act, item: kept, needsAi: false };
+      if (listed) return { unit, act, item: { ...listed, id: act.id }, needsAi: false };
+      return { unit, act, item: kept ?? plainItem(unit, act, first), needsAi: true };
+    });
+  });
+}
+
+/** AI가 문항을 만들어야 하는 활동의 짝. 역량과 묻는 일은 활동에 맞게 코드가 정함 */
+export function slotsFor(subject: string, entries: readonly Entry[]): { slots: UnitSlot[]; ids: string[] } {
+  const want = entries.filter((e) => e.needsAi && e.unit.standards.length);
+  const slots: UnitSlot[] = [];
+  // 짝을 고르는 셈이 길어지지 않게 여섯씩 나눔
+  for (let i = 0; i < want.length; i += 6) {
+    const part = want.slice(i, i + 6);
+    slots.push(...planUnitSlots({ subject, competencies: basicItems(subject), units: part.map((e) => ({ unit: e.unit, activity: e.act!.name })), count: part.length }).map((s, k) => ({ ...s, no: i + k + 1 })));
+  }
+  return { slots, ids: want.map((e) => e.act!.id) };
+}
+
+/** 직접 적은 활동 가운데 AI가 문항을 만들지 못해 기본 문항으로 넣은 수 */
 export function missedOf(job: FormJob): number {
   const { used } = planOf(job);
   if (!used || !settled(job)) return 0;
-  const picks = picksOfJob(job);
-  return used.source.filter((x) => { const a = activityOf(picks, x.unitId); return !!a && used.made[x.id] !== a; }).length;
+  return picksOfJob(job).flatMap((p) => p.acts ?? []).filter((a) => a.own && used.made[a.id] !== a.name).length;
 }
 
-/** 선생님이 문항을 고쳤는지(넣은 때의 문항과 다른지) */
+/** 선생님이 문항을 고쳤는지(넣은 때의 문항과 다른지). 활동을 뺀 것은 고친 것으로 보지 않음 */
 export function edited(job: FormJob): boolean {
   const { used } = planOf(job);
-  return !!used && !same(used.items, job.template.items);
+  if (!used) return false;
+  const left = new Set(job.template.items.map((x) => x.id));
+  return !same(used.items.filter((x) => !x.activity || left.has(x.id)), job.template.items);
 }
 
 /** 되돌릴 단원 문항이 있는지 */
 export const fromUnits = (job: FormJob): boolean => !!job.units?.used?.source.length;
 
-/** 담은 단원의 문항을 설문틀에 넣음. 넣을 문항이 없으면 과목의 기본 문항으로 시작. fresh는 이번에 AI가 활동에 맞게 고친 문항 */
-export function putUnits(job: FormJob, plan: FormUnits, picks: readonly PickedUnit[], source: readonly BankItem[], fresh: readonly SurveyItem[] = []): void {
+/* ───── 설문틀에 넣고 빼기 ───── */
+
+/** 고른 활동의 문항을 설문틀에 넣음. 넣을 문항이 없으면 과목의 기본 문항으로 시작. fresh는 이번에 AI가 만든 문항(id는 활동의 id) */
+export function putUnits(job: FormJob, plan: FormUnits, picks: readonly Picked[], entries: readonly Entry[], fresh: readonly SurveyItem[] = []): void {
   const made: Record<string, string> = {};
-  const items = source.map((x): SurveyItem => {
-    const own = fresh.find((f) => f.id === x.id) ?? adaptedOf(plan, picks, x);
-    if (own) {
-      made[x.id] = activityOf(picks, x.unitId);
-      return clone(own);
-    }
-    const { focus: _, ...rest } = clone(x);
-    return rest;
+  const items = entries.map(({ item, act }): SurveyItem => {
+    const own = fresh.find((f) => f.id === item.id);
+    const before = plan.used?.made[item.id];
+    if (act?.own && (own || before === act.name)) made[item.id] = act.name;
+    else if (!act && before) made[item.id] = before;
+    const { focus: _, ...rest } = clone({ ...item, ...own }) as BankItem;
+    return { ...rest, ...(act ? { activity: act.name } : {}) };
   });
+  const picked = clone(plan.picked.filter((p) => p.acts?.length !== 0));
   job.template.items = items.length ? items : clone(basicItems(job.template.subject));
   job.units = {
-    ...plan,
+    ...(plan.grade ? { grade: plan.grade } : {}), ...(plan.revision ? { revision: plan.revision } : {}),
+    picked,
     used: {
-      key: planKey(picks), sel: selKey(picks), source: clone([...source]), items: clone(job.template.items), made,
-      picked: clone(plan.picked), ...(plan.grade ? { grade: plan.grade } : {}), ...(plan.revision ? { revision: plan.revision } : {}),
+      key: planKey(picks), source: clone(entries.map((e) => e.item)), items: clone(job.template.items), made,
+      picked: clone(picked), ...(plan.grade ? { grade: plan.grade } : {}), ...(plan.revision ? { revision: plan.revision } : {}),
     },
   };
-  delete job.units.shown;
 }
 
-/** 단원을 바꾸기 전(설문에 넣은 때)으로 돌림. 고친 문항은 그대로 */
-export function undoPicks(job: FormJob): void {
+/** 넣은 때 고른 것 가운데 keep인 활동만 남겨 지금 고른 것으로 삼음 */
+function takeUsed(job: FormJob, keep: (act: ActivityPick) => boolean): void {
   const used = job.units?.used;
   if (!used) return;
-  job.units = { picked: clone(used.picked), ...(used.grade ? { grade: used.grade } : {}), ...(used.revision ? { revision: used.revision } : {}), used };
+  const picked = clone(used.picked).flatMap((p): UnitPick[] => {
+    if (!p.acts) return [p];
+    const acts = p.acts.filter(keep);
+    return acts.length ? [{ ...p, acts }] : [];
+  });
+  job.units = { picked, ...(used.grade ? { grade: used.grade } : {}), ...(used.revision ? { revision: used.revision } : {}), used };
+  used.key = planKey(picksOfJob(job));
 }
+
+/** 설문에 들어 있는 문항에 고른 활동을 맞춤: 문항을 뺐거나, 바꾸던 활동을 그만두었을 때. 고친 문항은 그대로 */
+export const matchPicks = (job: FormJob): void => takeUsed(job, (a) => job.template.items.some((x) => x.id === a.id));
+
+/** 문항을 넣은 때로 되돌리면 뺐던 활동도 다시 고른 것이 됨 */
+export const restorePicks = (job: FormJob): void => takeUsed(job, () => true);
 
 /* ───── 저장본 읽기 ───── */
 
@@ -145,9 +237,12 @@ const items = (v: unknown): BankItem[] => (Array.isArray(v) ? clone(v.filter(isI
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const gradeIn = (v: unknown): { grade?: Grade } => (v === 1 || v === 2 || v === 3 ? { grade: v } : {});
 const revisionIn = (v: unknown): { revision?: Revision } => (v === '2022' || v === '2015' ? { revision: v } : {});
+const acts = (v: unknown[]): ActivityPick[] =>
+  v.flatMap((x) => (isObj(x) && typeof x.id === 'string' && typeof x.name === 'string' ? [{ id: x.id, name: x.name, ...(x.own === true ? { own: true as const } : {}) }] : []));
 const picked = (v: unknown): UnitPick[] =>
   (Array.isArray(v) ? v : []).filter((x) => isObj(x) && typeof x.id === 'string').map((x) => ({
     id: x.id as string,
+    ...(Array.isArray(x.acts) ? { acts: acts(x.acts) } : {}),
     ...(Array.isArray(x.codes) ? { codes: x.codes.filter((c: unknown): c is string => typeof c === 'string') } : {}),
     ...(typeof x.activity === 'string' ? { activity: x.activity } : {}),
   }));
@@ -157,9 +252,12 @@ export function fixUnits(v: unknown): FormUnits | undefined {
   if (!isObj(v) || !Array.isArray(v.picked)) return undefined;
   const u = v.used;
   const made = isObj(u) && isObj(u.made) ? Object.fromEntries(Object.entries(u.made).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
+  const used = isObj(u) ? { key: str(u.key), source: items(u.source), items: items(u.items), made, picked: picked(u.picked), ...gradeIn(u.grade), ...revisionIn(u.revision) } : undefined;
+  const now = picked(v.picked);
   return {
-    ...gradeIn(v.grade), ...revisionIn(v.revision), picked: picked(v.picked),
-    ...(isObj(v.shown) ? { shown: { sel: str(v.shown.sel), source: items(v.shown.source) } } : {}),
-    ...(isObj(u) ? { used: { key: str(u.key), sel: str(u.sel), source: items(u.source), items: items(u.items), made, picked: picked(u.picked), ...gradeIn(u.grade), ...revisionIn(u.revision) } } : {}),
+    ...gradeIn(v.grade), ...revisionIn(v.revision),
+    // 설문에 넣은 그대로면 예전 방식이어도 손대지 않음
+    picked: same(now, used?.picked) ? now : upgrade(now, used),
+    ...(used ? { used } : {}),
   };
 }

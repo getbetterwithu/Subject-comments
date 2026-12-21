@@ -7,7 +7,7 @@ import { registerScreen, show, setStepNext, refreshNav } from '../router';
 import { html, on, pressTwice, raw, type Safe } from '../ui';
 import { unitName } from '../../curriculum';
 import { jobFrom } from './subject.logic';
-import { fromUnits, missedOf } from './units.logic';
+import { fromUnits, matchPicks, missedOf, restorePicks } from './units.logic';
 import { state, update } from '../store';
 import { addOption, issuesOf, moveItem, newItem, nextWhy, type FormIssue } from './questions.logic';
 
@@ -17,10 +17,10 @@ function job(): FormJob | null {
 }
 
 /** 지금 설문틀을 고침(저장은 update가 예약) */
-function edit(fn: (t: SurveyTemplate) => void): void {
+function edit(fn: (t: SurveyTemplate, f: FormJob) => void): void {
   update((_w, s) => {
     const f = (s.forms ?? []).find((x) => x.id === s.formId);
-    if (f && !f.made) fn(f.template);
+    if (f && !f.made) fn(f.template, f);
   });
 }
 
@@ -51,6 +51,7 @@ registerScreen({
             <button type="button" class="btn sm" data-rm="${i}" ${n <= 1 ? raw('disabled') : ''} aria-label="문항 ${i + 1} 빼기">빼기</button>
           </div>
         </header>
+        ${it.activity ? html`<p class="qe-act"><span class="qe-label">수업 활동</span> ${it.activity}</p>` : ''}
         ${it.teacherHint ? html`<div class="qe-hint"><b>선생님이 바꿀 곳</b> ${it.teacherHint}</div>` : ''}
         ${field(`${i}.pick`, '고르기 질문', html`<textarea class="input qe-ta" id="qe-${i}.pick" data-f="${i}.pick" rows="2" aria-describedby="qe-e-${i}.pick">${it.choice.question}</textarea>`, issues)}
         <div class="qe-seg" role="group" aria-label="문항 ${i + 1} 고르는 방식">
@@ -125,7 +126,7 @@ registerScreen({
           <section class="qe-editor" aria-labelledby="qe-h">
             <h2 class="qe-title" id="qe-h">${t.subject} 설문 문항 고치기</h2>
             <p class="qe-lead">질문과 보기를 내 수업에 맞게 고치세요. 고친 내용은 오른쪽 모습에 바로 나타납니다.</p>
-            ${missed ? html`<p class="qe-hint qe-missed">적은 활동에 맞게 고치지 못한 문항 ${missed}개는 미리 만든 문항입니다. 「단원 고르기」에서 다시 고칠 수 있습니다.</p>` : ''}
+            ${missed ? html`<p class="qe-hint qe-missed">직접 적은 활동의 문항 ${missed}개는 활동 이름만 넣은 기본 문항입니다. 「단원 고르기」에서 AI로 다시 만들 수 있습니다.</p>` : ''}
             <label class="qe-label" for="qe-title">설문 제목</label><input class="input" id="qe-title" data-meta="title" value="${t.title}">
             <label class="qe-label" for="qe-intro">학생 안내문</label><textarea class="input" id="qe-intro" data-meta="intro" rows="3">${t.intro}</textarea>
             ${t.items.length ? '' : html`<div class="qe-err" role="alert">문항이 없습니다. 문항을 더해 주세요.</div>`}
@@ -189,8 +190,10 @@ registerScreen({
     on(root, 'click', '[data-rm]', (b) => {
       if (!pressTwice(b, '한 번 더 누르면 뺍니다')) return;
       const i = Number(b.dataset.rm);
-      edit((t) => {
-        if (t.items.length > 1) t.items.splice(i, 1);
+      edit((t, f) => {
+        if (t.items.length <= 1) return;
+        const [gone] = t.items.splice(i, 1);
+        if (gone?.activity) matchPicks(f);
       });
       focusKey = `${Math.max(0, i - 1)}.pick`;
       draw();
@@ -223,14 +226,15 @@ registerScreen({
       if (!pressTwice(b, '한 번 더 누르면 처음 문항으로 돌립니다')) return;
       const f = job();
       const base = templateOf(f?.template.subject ?? '');
-      // 단원으로 만든 설문이면 넣은 때의 단원 문항(활동에 맞게 고친 것 포함)으로 돌림
+      // 단원으로 만든 설문이면 넣은 때의 문항(AI가 만든 것 포함)으로 돌리고, 뺐던 활동도 다시 고른 것으로 둠
       const own = f && fromUnits(f) ? f.units!.used!.items : null;
       if (!base && !own) return;
-      edit((t) => {
+      edit((t, f) => {
         const c = copyTemplate({ ...(base ?? t), items: own ?? base!.items });
         t.title = c.title;
         t.intro = c.intro;
         t.items = c.items;
+        if (own) restorePicks(f);
       });
       draw();
     });
