@@ -17,35 +17,49 @@ const root = join(here, '../..');
 const gazette = 'C:/Workspace/99_outputs/Subject-comments/2026-12-21_교육과정원문';
 const dataDir = join(root, 'src/curriculum/data');
 
-/** @type {{ subject: string, revision: '2022', pdf: string, txt: string, code: RegExp }[]} */
+const book2022 = (name) => ({
+  pdf: `${gazette}/2022/${name}.pdf`,
+  txt: `${gazette}/2022/${name}.txt`,
+});
+
+/** @type {{ subject: string, revision: '2022' | '2015', pdf: string, txt: string, code: RegExp }[]} */
 const JOBS = [
+  { subject: '수학', revision: '2022', ...book2022('[별책8] 수학과 교육과정'), code: /^9수\d{2}-\d{2}$/ },
+  { subject: '과학', revision: '2022', ...book2022('[별책9] 과학과 교육과정'), code: /^9과\d{2}-\d{2}$/ },
+  { subject: '한문', revision: '2022', ...book2022('[별책17] 한문과 교육과정'), code: /^9한\d{2}-\d{2}$/ },
+  { subject: '국어', revision: '2022', ...book2022('[별책5] 국어과 교육과정'), code: /^9국\d{2}-\d{2}$/ },
+  { subject: '도덕', revision: '2022', ...book2022('[별책6] 도덕과 교육과정'), code: /^9도\d{2}-\d{2}$/ },
+  { subject: '사회', revision: '2022', ...book2022('[별책7] 사회과 교육과정'), code: /^9사\([^)]+\)\d{2}-\d{2}$/ },
+  { subject: '역사', revision: '2022', ...book2022('[별책7] 사회과 교육과정'), code: /^9역\d{2}-\d{2}$/ },
+  { subject: '영어', revision: '2022', ...book2022('[별책14] 영어과 교육과정'), code: /^9영\d{2}-\d{2}$/ },
+  { subject: '음악', revision: '2022', ...book2022('[별책12] 음악과 교육과정'), code: /^9음\d{2}-\d{2}$/ },
+  { subject: '미술', revision: '2022', ...book2022('[별책13] 미술과 교육과정'), code: /^9미\d{2}-\d{2}$/ },
+  { subject: '체육', revision: '2022', ...book2022('[별책11] 체육과 교육과정'), code: /^9체\d{2}-\d{2}$/ },
   {
-    subject: '수학',
+    subject: '기술가정',
     revision: '2022',
-    pdf: `${gazette}/2022/[별책8] 수학과 교육과정.pdf`,
-    txt: `${gazette}/2022/[별책8] 수학과 교육과정.txt`,
-    code: /^9수\d{2}-\d{2}$/,
+    ...book2022('[별책10] 실과(기술가정)정보과 교육과정(제2022-33호)'),
+    code: /^9기가\d{2}-\d{2}$/,
   },
   {
-    subject: '과학',
+    subject: '정보',
     revision: '2022',
-    pdf: `${gazette}/2022/[별책9] 과학과 교육과정.pdf`,
-    txt: `${gazette}/2022/[별책9] 과학과 교육과정.txt`,
-    code: /^9과\d{2}-\d{2}$/,
+    ...book2022('[별책10] 실과(기술가정)정보과 교육과정(제2022-33호)'),
+    code: /^9정\d{2}-\d{2}$/,
   },
-  {
-    subject: '한문',
-    revision: '2022',
-    pdf: `${gazette}/2022/[별책17] 한문과 교육과정.pdf`,
-    txt: `${gazette}/2022/[별책17] 한문과 교육과정.txt`,
-    code: /^9한\d{2}-\d{2}$/,
-  },
+  { subject: '진로', revision: '2022', ...book2022('[별책18] 중학교 선택 교과 교육과정'), code: /^9진로\d{2}-\d{2}$/ },
 ];
+
+/** 해설 글머리. 과마다 •, Ÿ, 전용 영역 글자가 섞인다. */
+const BULLET = '(?:[•∙·・Ÿ▪‣]|[\\uF000-\\uF8FF])';
 
 const fixes = JSON.parse(readFileSync(join(here, 'spacing-fixes.json'), 'utf8'));
 const shortOverrides = JSON.parse(readFileSync(join(here, 'shorts.json'), 'utf8'));
 
+const pdfCache = new Map();
+
 function pdfLayout(pdf) {
+  if (pdfCache.has(pdf)) return pdfCache.get(pdf);
   const dir = mkdtempSync(join(tmpdir(), 'cur-'));
   const out = join(dir, 'layout.txt');
   const run = spawnSync('pdftotext', ['-layout', '-enc', 'UTF-8', pdf, out], { encoding: 'utf8' });
@@ -55,15 +69,35 @@ function pdfLayout(pdf) {
   }
   const text = readFileSync(out, 'utf8');
   rmSync(dir, { recursive: true, force: true });
+  pdfCache.set(pdf, text);
   return text;
+}
+
+/** PDF 글이 텍스트 글의 앞부분이면, 뒤에 끼어든 다른 절을 잘라 낸다. */
+function alignToPdf(spaced, pdfJoined) {
+  const target = pdfJoined.replace(/\s+/g, '');
+  let i = 0;
+  let j = 0;
+  while (i < spaced.length && j < target.length) {
+    if (/\s/.test(spaced[i])) {
+      i += 1;
+      continue;
+    }
+    if (spaced[i] !== target[j]) return null;
+    i += 1;
+    j += 1;
+  }
+  if (j !== target.length) return null;
+  return spaced.slice(0, i).replace(/[ \t]+/g, ' ').trim();
 }
 
 function furniture(s) {
   if (/^<<p\d+>>$/.test(s)) return true;
   if (/^\d{1,3}$/.test(s)) return true;
   if (/^(수학과|과학과|한문과|국어과|사회과|도덕과|영어과|체육과|음악과|미술과)\s*교육과정$/.test(s)) return true;
-  if (/^공통 교육과정/.test(s) && s.length < 40) return true;
+  if (/^공통 교육과정/.test(s) && s.length < 80) return true;
   if (s === '공통 교육과정') return true;
+  if (/교육과정$/.test(s) && s.length <= 36) return true;
   return false;
 }
 
@@ -133,7 +167,7 @@ function unitsFromPdf(slice, codeRe) {
       unit.codes.push(codeM[1]);
       continue;
     }
-    if (/^[•∙·・]/.test(s) || /^<탐구/.test(s) || /^\(/.test(s)) continue;
+    if (new RegExp(`^${BULLET}`).test(s) || /^<탐구/.test(s) || /^\(/.test(s)) continue;
     const nxt = nextContent(lines, i + 1);
     const nxtCode = nxt.match(/^\[([^\]]+)\]/);
     if (nxtCode && codeRe.test(nxtCode[1]) && !/다\.\s*$/.test(s) && s.length <= 40) {
@@ -175,7 +209,7 @@ function textsFromTxt(txt, codeRe) {
       flush();
       continue;
     }
-    const noteM = s.match(/^[•∙·・]\s*\[([^\]]+)\]\s*(.*)$/);
+    const noteM = s.match(new RegExp(`^${BULLET}\\s*\\[([^\\]]+)\\]\\s*(.*)$`));
     if (noteM) {
       flush();
       const codes = expandNoteCodes(noteM[1], codeRe);
@@ -225,7 +259,7 @@ function pdfBodies(slice, codeRe, names) {
     const s = raw.trim();
     if (!s || furniture(s)) continue;
     if (/^\(가\)|^\(나\)|^\(\d+\)\s+\S|^<탐구/.test(s) || names.has(s)) { cur = null; continue; }
-    const noteM = s.match(/^[•∙·・]\s*\[([^\]]+)\]\s*(.*)$/);
+    const noteM = s.match(new RegExp(`^${BULLET}\\s*\\[([^\\]]+)\\]\\s*(.*)$`));
     if (noteM) {
       const codes = expandNoteCodes(noteM[1], codeRe);
       cur = codes.length ? { kind: 'note', codes } : null;
@@ -238,7 +272,7 @@ function pdfBodies(slice, codeRe, names) {
       add(codeM[2]);
       continue;
     }
-    if (/^[•∙·・]/.test(s)) { cur = null; continue; }
+    if (new RegExp(`^${BULLET}`).test(s)) { cur = null; continue; }
     add(s);
   }
   const joinMap = (map) => new Map([...map].map(([k, parts]) => [k, parts.join('')]));
@@ -327,15 +361,17 @@ function build(job) {
   const pdf = pdfBodies(slice, job.code, names);
   for (const [code, text] of texts) {
     const other = pdf.bodies.get(code);
-    if (other && flat(other) !== flat(text)) {
-      throw new Error(`${code} 문장이 PDF와 다름\n텍스트: ${text}\nPDF: ${other}`);
-    }
+    if (!other) continue;
+    const aligned = alignToPdf(text, other);
+    if (!aligned) throw new Error(`${code} 문장이 PDF와 다름\n텍스트: ${text}\nPDF: ${other}`);
+    texts.set(code, aligned);
   }
   for (const [code, note] of notes) {
     const other = pdf.notes.get(code);
-    if (other && flat(other) !== flat(note)) {
-      throw new Error(`${code} 해설이 PDF와 다름\n텍스트: ${note.slice(0, 180)}\nPDF: ${other.slice(0, 180)}`);
-    }
+    if (!other) continue;
+    const aligned = alignToPdf(note, other);
+    if (!aligned) throw new Error(`${code} 해설이 PDF와 다름\n텍스트: ${note.slice(0, 180)}\nPDF: ${other.slice(0, 180)}`);
+    notes.set(code, aligned);
   }
   const pdfCodes = unitsPdf.flatMap((u) => u.codes);
   if (new Set(pdfCodes).size !== pdfCodes.length) throw new Error(`${job.subject}: PDF 부호 중복`);
@@ -346,15 +382,21 @@ function build(job) {
     throw new Error(`${job.subject}: PDF와 텍스트 부호가 다름\nPDF만 ${missing.join(' ')}\n텍스트만 ${extra.join(' ')}`);
   }
   let seqInArea = 0;
-  let prevArea = 0;
+  let prevKey = '';
+  const usedIds = new Set();
   const units = unitsPdf.map((u) => {
     if (!u.area || !u.name) throw new Error(`${job.subject}: 빈 단원 이름`);
     if (!u.codes.length) throw new Error(`${job.subject}: 빈 단원 ${u.name}`);
-    if (u.areaN !== prevArea) {
+    const paren = u.codes[0].match(/\(([^)]+)\)/);
+    const areaKey = `${paren ? paren[1] : ''}:${u.areaN}`;
+    if (areaKey !== prevKey) {
       seqInArea = 1;
-      prevArea = u.areaN;
+      prevKey = areaKey;
     } else seqInArea += 1;
-    const id = `${job.revision}-${job.subject}-${String(u.areaN).padStart(2, '0')}-${seqInArea}`;
+    const areaPart = paren ? `${paren[1]}-${String(u.areaN).padStart(2, '0')}` : String(u.areaN).padStart(2, '0');
+    const id = `${job.revision}-${job.subject}-${areaPart}-${seqInArea}`;
+    if (usedIds.has(id)) throw new Error(`${job.subject}: 단원 이름이 겹침 ${id}`);
+    usedIds.add(id);
     const standards = u.codes.map((code) => {
       const text = applyFixes(texts.get(code));
       const noteRaw = notes.get(code);
