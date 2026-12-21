@@ -1,7 +1,7 @@
 /** 가짜 AI 응답(키 없이 화면을 돌려 보기 위한 것). 받은 응답에서 글을 골라 그럴듯하게 돌려줌 */
 import type { AiTasks, AiStudent } from './ai';
 import type { Competency, VirtualStudent } from '../types';
-import { finalizeToneDecision, finalizeTonePairs } from '../ai/tasks';
+import { finalizeToneDecision, finalizeTonePairs, itemOf } from '../ai/tasks';
 
 let delay = 900;
 /** 시험에서는 0으로 */
@@ -67,6 +67,9 @@ export const mockAi: AiTasks = {
     });
   },
 
+  async unitQuestions({ slots }) {
+    return { items: slots.map((s) => itemOf(s, `demo-unit-${s.no}`, null)), replaced: [], rewritten: 0 };
+  },
   async sentencePair({ student, comp, rejected, base, requests }) {
     const request = requests[requests.length - 1];
     await wait();
