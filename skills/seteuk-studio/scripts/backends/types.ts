@@ -465,12 +465,33 @@ export function checkExecResult(backend: BackendName, res: ExecResult): void {
     throw new BackendError(backend, 'timeout', `${backend} 응답 시간이 초과되었습니다.`);
   }
   if (res.exitCode !== 0) {
+    const stopped = subscriptionStop(backend, res.stderr);
+    if (stopped) throw stopped;
     const combined = `${res.stderr}\n${res.stdout}`;
     if (isAuthFailureText(combined)) {
       throw new BackendError(backend, 'not_logged_in', `${backend} 로그인이 필요합니다.`);
     }
     throw new BackendError(backend, 'exec_failed', `${backend} 실행이 실패했습니다.`);
   }
+}
+
+/** 도구 진단(stderr 또는 Claude의 명시적 오류 봉투)만 검사한다. 원문은 화면에 옮기지 않는다. */
+export function subscriptionStop(backend: BackendName, stderr: string): BackendError | null {
+  const quota = /individual quota reached|usage limit (?:reached|exceeded)|(?:you(?:'ve| have) hit|reached) (?:your )?(?:usage )?limit|out of (?:extra )?usage|exceeded your current quota|quota (?:exceeded|exhausted)|(?:weekly|daily|session) (?:usage )?limit (?:reached|exceeded)/i.test(stderr);
+  const account = backend === 'antigravity' && /verify your account|eligibility check failed/i.test(stderr);
+  if (account) return new BackendError(backend, 'not_logged_in', '구글 계정 확인이 필요합니다. 안티그래비티에서 확인을 마친 뒤 다시 써 주세요. 지금까지 쓴 글은 저장되어 있습니다. 대화를 지우거나 서버를 다시 켤 필요는 없습니다.', { noRetry: true });
+  if (!quota) return null;
+  const name = backend === 'claude' ? '클로드' : backend === 'codex' ? 'GPT' : '구글';
+  const reset = /resets? in\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?/i.exec(stderr);
+  const minutes = reset && reset.slice(1).some(Boolean)
+    ? Number(reset[1] || 0) * 60 + Number(reset[2] || 0) + Math.ceil(Number(reset[3] || 0) / 60)
+    : null;
+  let time = '사용량이 풀린 뒤에 이어서 쓰면 됩니다.';
+  if (minutes !== null && minutes > 0) {
+    const h = Math.floor(minutes / 60), m = minutes % 60;
+    time = '약 ' + (h ? h + '시간 ' : '') + (m ? m + '분 ' : '') + '뒤에 이어서 쓰면 됩니다.';
+  }
+  return new BackendError(backend, 'exec_failed', name + ' 사용량을 다 썼습니다. ' + time + ' 지금까지 쓴 글은 저장되어 있습니다.', { noRetry: true });
 }
 
 /** stderr/stdout 내부 판별 전용(외부에 노출하지 않음). */

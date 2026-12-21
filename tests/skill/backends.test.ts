@@ -55,6 +55,12 @@ const failResult = (partial: Partial<ExecResult>): ExecResult => ({
 });
 
 describe('backends 공통 유틸', () => {
+  it.each(['claude', 'codex'] as const)('한도 stderr는 %s에서 한 번만 끝내고 본문은 판정하지 않음', (name) => {
+    const text = "You've hit your usage limit";
+    try { checkExecResult(name, failResult({ stderr: text })); expect.unreachable(); }
+    catch (e) { expect(e).toMatchObject({ noRetry: true, code: 'exec_failed' }); expect((e as Error).message).toContain('사용량을 다 썼습니다'); expect((e as Error).message).not.toContain(text); }
+    expect(() => checkExecResult(name, okResult(text, text))).not.toThrow();
+  });
   it('safeCliEnv는 API 키 환경변수를 제거하고 일반 변수는 유지한다', () => {
     const env = safeCliEnv({
       PATH: '/usr/bin',
@@ -224,6 +230,16 @@ describe('claude 어댑터', () => {
     expect(sentSchema.properties.items.minItems).toBeUndefined();
     expect(seenReq!.stdin).toBe('사용자 입력');
     expect(existsSync(seenReq!.cwd)).toBe(false);
+  });
+
+  it.each([0, 1])('Claude 명시적 오류 봉투의 한도를 종료 코드 %i에서도 판정함', async (exitCode) => {
+    const backend = createClaudeBackend(async () => failResult({exitCode, stdout: JSON.stringify({is_error: true, result: "You've hit your limit · resets 5pm"})}));
+    await expect(backend.run({system:'s', user:'u'})).rejects.toMatchObject({noRetry:true, message:'클로드 사용량을 다 썼습니다. 사용량이 풀린 뒤에 이어서 쓰면 됩니다. 지금까지 쓴 글은 저장되어 있습니다.'});
+  });
+
+  it('정상 Claude 본문·stderr의 한도 비슷한 글은 성공한 답을 버리지 않음', async () => {
+    const backend = createClaudeBackend(async () => okResult(JSON.stringify({is_error:false, result:JSON.stringify({text:"You've hit your usage limit"})}), "You've hit your usage limit; switching to extra usage"));
+    expect(JSON.parse(await backend.run({system:'s',user:'u'}))).toEqual({text:"You've hit your usage limit"});
   });
 
   it('schema가 없으면 result의 코드 펜스 JSON을 추출한다', async () => {
@@ -670,6 +686,33 @@ describe('antigravity 어댑터', () => {
     const fake = fakeAgy(outputs, cleanOk);
     return { fake, backend: createAntigravityBackend(fake.exec, { brainDir: tmpdirSafe(), retryGapMs: 0 }) };
   };
+
+  it.each([
+    ['HTTP 429 Individual quota reached Resets in 2h31m53s','2시간 32분'],
+    ['HTTP 403 Verify your account','계정 확인'],
+    ['HTTP 403 Eligibility check failed','계정 확인'],
+  ])('사용량·계정 안내는 한 번만 부르고 다음 요청을 잠그지 않음: %s',async(stderr,word)=>{
+    const {fake,backend}=make([probeOk,{stdout:'',stderr,exitCode:1},init+result('{"a":2}')]);
+    const err=await backend.run(REQ).catch(e=>e);
+    expect(err).toMatchObject({noRetry:true,leftover:false});expect(err.message).toContain(word);
+    expect(runsOf(fake)).toBe(2);expect(await backend.run(REQ)).toBe('{"a":2}');
+  });
+  it('한도에 번호가 있으면 지우고 끝내며 사건만 있으면 잠금을 유지',async()=>{
+    const a=make([probeOk,{stdout:init,stderr:'Individual quota reached',exitCode:1},init+result('{"a":2}')]);
+    await expect(a.backend.run(REQ)).rejects.toMatchObject({noRetry:true,leftover:false});expect(cleansOf(a.fake)).toEqual([A,A]);
+    expect(await a.backend.run(REQ)).toBe('{"a":2}');
+    const b=make([probeOk,{stdout:JSON.stringify({event:'step_update',step_update:{step_type:'agent_response',state:'DONE'}})+'\n',stderr:'Individual quota reached',exitCode:1}]);
+    await expect(b.backend.run(REQ)).rejects.toMatchObject({noRetry:true,leftover:true});
+    await expect(b.backend.run(REQ)).rejects.toMatchObject({leftover:true});expect(runsOf(b.fake)).toBe(2);
+  });
+  it('구글 SUCCESS의 stderr에는 기존 예상 밖 출력 규칙만 적용함', async () => {
+    const {fake,backend} = make([probeOk,{stdout:init+result('{"a":1}'),stderr:'Individual quota reached; extra usage enabled',exitCode:0}]);
+    const error = await backend.run(REQ).catch(e => e);
+    expect(error).toMatchObject({code:'invalid_output',noRetry:true,leftover:false});
+    expect(error.message).not.toContain('사용량을 다 썼습니다');
+    expect(runsOf(fake)).toBe(2);
+    expect(cleansOf(fake)).toEqual([A,A]);
+  });
 
   it('거부된 도구 시도는 정상으로 보고 계속 쓴다', async () => {
     const { fake, backend } = make([probeOk, init + tool('ACTIVE') + denied() + result('{"a":1}'), init + result('{"a":2}')]);
