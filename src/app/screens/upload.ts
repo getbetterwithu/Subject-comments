@@ -128,7 +128,7 @@ function dropMessages(t: Tab): Safe {
   return html`${upError[t] ? html`<p class="err" role="alert">${upError[t]}</p>` : ''}${
     upNote[t] ? html`<p class="up-note" role="status">${upNote[t]}</p>` : ''
   }${p
-    ? html`<div class="up-confirm" role="alert"><span>「${p.name}」로 바꾸면 ${isDemo() ? '체험에서 고른 결과와 초안이 지워집니다. 내 작업은 그대로 남습니다.' : '지금 초안·선택 결과가 지워집니다.'}</span><span class="grow"></span><button type="button" class="btn" data-act="dropCancel">취소</button><button type="button" class="btn danger" data-act="dropConfirm">초안 지우고 다른 파일</button></div>`
+    ? html`<div class="up-confirm" role="alert"><span>「${p.name}」로 바꾸면 지금 초안·선택 결과가 지워집니다.</span><span class="grow"></span><button type="button" class="btn" data-act="dropCancel">취소</button><button type="button" class="btn danger" data-act="dropConfirm">초안 지우고 다른 파일</button></div>`
     : ''}${pt && work().survey === pt.forSurvey
     ? html`<div class="up-confirm" id="toneCarry" role="region" aria-label="전에 정한 말투 이어 쓰기"><span>「${pt.title}」에서 전에 확정한 말투가 있습니다. 기본은 새로 고르기입니다.</span><span class="grow"></span><button type="button" class="btn primary" data-act="toneNew">새로 고르기</button><button type="button" class="btn" data-act="toneKeep">전에 정한 말투를 이어 쓰기</button></div>`
     : ''}`;
@@ -151,7 +151,8 @@ export function dropFiles(files: ArrayLike<File> | null | undefined, t: Tab): vo
     if (state().tab === t && state().screen === 'upload') refresh();
     return;
   }
-  if (hasDrafts(t)) {
+  // 체험 중이면 새 작업에 올라가 지워지는 것이 없으므로 묻지 않음
+  if (hasDrafts(t) && !isDemo()) {
     pendingDrop[t] = f;
     if (state().tab === t && state().screen === 'upload') refresh();
     return;
@@ -445,7 +446,7 @@ registerScreen({
       }
       else if (act === 'other') {
         // 초안이 있으면 한 번 더 눌러야 다른 파일로 바꿈(선택·문장 고르기·초안이 지워지므로)
-        if (hasDrafts(t) && !pressTwice(el, '초안 지우고 다른 파일')) return;
+        if (hasDrafts(t) && !isDemo() && !pressTwice(el, '초안 지우고 다른 파일')) return;
         upError[t] = '';
         void choose();
       } else if (act === 'common') {
