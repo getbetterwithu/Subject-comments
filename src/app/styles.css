@@ -305,7 +305,8 @@ textarea.big, textarea.draft, .ver-ta {
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   padding: 12px 14px;
-  resize: vertical;
+  resize: none;
+  overflow-y: hidden;
   background: var(--surface);
   outline: none;
   font-size: 15px;
@@ -338,14 +339,14 @@ textarea.draft { min-height: 220px; font-size: 16px; line-height: 1.7; }
 .seg {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   max-width: 100%;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--surface);
   padding: 2px;
   gap: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow-x: visible;
 }
 .seg button {
   border: 0;
@@ -776,8 +777,8 @@ mark.hot { background: var(--todo-line); }
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 540px;
-  overflow-y: auto;
+  max-height: none;
+  overflow-y: visible;
   padding-right: 2px;
 }
 .tile {
@@ -975,7 +976,7 @@ mark.hot { background: var(--todo-line); }
   }
   .cup { grid-template-columns: minmax(0, 1fr); }
   .vs { padding: 4px 0; }
-  .roster { max-height: 260px; }
+  .roster { max-height: none; }
   .act-strip { margin-left: 0; }
 }
 @media (max-width: 900px) {

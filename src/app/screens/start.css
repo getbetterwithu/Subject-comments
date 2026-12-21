@@ -1,0 +1,780 @@
+/* 대문 2안(제미나이 안) 전용 스타일 — 다른 화면에 영향이 없도록 .door- 접두사와 [data-screen="start"]로 격리 */
+section[data-screen="start"].body {
+  max-width: none;
+  width: 100%;
+  padding: 20px 24px 32px;
+}
+
+.door-page {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* ── 2안 공통 단추(같은 이름 = 같은 모양) ── */
+.door-page .btn.outline-teal {
+  background: var(--surface);
+  border-color: #A3D1CD;
+  color: var(--primary);
+}
+.door-page .btn.outline-teal:hover:not(:disabled) {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+.door-page .btn.on-dark {
+  background: #FFFFFF;
+  border-color: #FFFFFF;
+  color: #0B2D32;
+  min-height: 44px;
+  padding: 0 22px;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.20);
+}
+.door-page .btn.on-dark:hover:not(:disabled) {
+  background: #EAF5F4;
+  border-color: #EAF5F4;
+}
+.door-page .btn.demo {
+  background: #6B3FA0;
+  border-color: #6B3FA0;
+  color: #FFFFFF;
+  box-shadow: 0 3px 10px rgba(107, 63, 160, 0.22);
+}
+.door-page .btn.demo:hover:not(:disabled) {
+  background: #573184;
+  border-color: #573184;
+}
+.door-page .btn.sm {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.door-page .btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.56;
+}
+
+/* ── 공통 칩 ── */
+.door-page .chip.soon {
+  background: #EAEFEF;
+  border-color: #CFD8D8;
+  color: #566672;
+}
+.door-page .chip.demo {
+  background: #F4EEFB;
+  border-color: #D8C4F0;
+  color: #6B3FA0;
+}
+
+/* ── 보기 1: 대문 첫 모습 ── */
+.door-hero-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.door-eyebrow {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--primary);
+  letter-spacing: 0.03em;
+  margin-bottom: 4px;
+}
+.door-hero-head h1 {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.032em;
+  line-height: 1.22;
+}
+.door-hero-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.door-gate-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+.door-gate-card {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  padding: 32px 34px;
+  min-height: 348px;
+  display: grid;
+  gap: 24px;
+  align-items: center;
+  min-width: 0;
+}
+.door-gate-card.seteuk {
+  grid-template-columns: minmax(0, 1.08fr) minmax(240px, 0.92fr);
+  background:
+    radial-gradient(520px 320px at 88% 18%, rgba(163, 209, 205, 0.22), transparent 65%),
+    radial-gradient(420px 260px at 14% 96%, rgba(8, 34, 38, 0.55), transparent 65%),
+    linear-gradient(135deg, #0E3C42 0%, #14535B 58%, #1A6870 100%);
+  color: #FFFFFF;
+  box-shadow: 0 22px 54px rgba(11, 45, 50, 0.18), 0 6px 16px rgba(20, 30, 39, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.2, 0.9, 0.25, 1), box-shadow 180ms ease;
+}
+.door-gate-card.seteuk:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 28px 64px rgba(11, 45, 50, 0.24), 0 8px 18px rgba(20, 30, 39, 0.10);
+}
+.door-gate-card.seteuk::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: linear-gradient(135deg, rgba(0, 0, 0, 0.45), transparent 72%);
+  pointer-events: none;
+}
+
+.door-gate-copy {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+}
+.door-kicker {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #DDF3F1;
+}
+.door-gate-title {
+  margin-top: 14px;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.18;
+}
+.door-gate-sub {
+  margin-top: 10px;
+  font-size: 15.5px;
+  color: rgba(235, 246, 245, 0.88);
+}
+.door-route {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 16px;
+}
+.door-route-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 8px;
+  background: rgba(11, 45, 50, 0.46);
+  border: 1px solid rgba(190, 232, 228, 0.24);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #E7F6F5;
+}
+.door-route-sep {
+  display: none;
+}
+.door-gate-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.door-gate-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.door-demo-note {
+  font-size: 12.5px;
+  color: rgba(235, 246, 245, 0.78);
+  line-height: 1.4;
+}
+.door-bridge-note {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.door-gate-art {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.door-gate-art svg {
+  width: 100%;
+  height: auto;
+  max-width: 340px;
+  filter: drop-shadow(0 18px 28px rgba(7, 29, 33, 0.28));
+}
+
+.door-gate-card.homeroom {
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 0.72fr);
+  background:
+    radial-gradient(380px 260px at 86% 18%, rgba(185, 198, 195, 0.35), transparent 65%),
+    linear-gradient(160deg, #FAFBFB 0%, #EFF3F3 100%);
+  color: var(--ink-2);
+  border: 1.5px dashed var(--line-strong);
+  box-shadow: var(--shadow-sm);
+}
+.door-gate-card.homeroom .door-gate-title {
+  font-size: 26px;
+  color: #364552;
+  margin-top: 12px;
+}
+.door-gate-card.homeroom .door-gate-sub {
+  color: var(--muted);
+  font-size: 14.5px;
+}
+.door-gate-card.homeroom .door-gate-art svg {
+  max-width: 210px;
+  filter: drop-shadow(0 10px 18px rgba(20, 30, 39, 0.08));
+}
+.door-locked-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 14px;
+}
+.door-locked-chip {
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: #E5EBEB;
+  color: #5C6B77;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ── 빈 시작 안내 스트립(작업 0건) ── */
+.door-empty-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 18px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+.door-empty-strip p {
+  color: var(--muted);
+  font-size: 14.5px;
+}
+.door-empty-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── 작업 목록 구역 ── */
+.door-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.door-sec-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.door-sec-head h2 {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.door-filter-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.door-filter-bar button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.door-filter-bar button.on {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+/* 작업 줄의 체험 진행 막대 보라색 */
+.door-page .job-row.is-demo .prog-bar i {
+  background: #6B3FA0;
+}
+
+/* ── 보기 2: 「세특 작성」 선택 후 ── */
+.door-sub-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.door-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.door-crumb button {
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-weight: 700;
+  padding: 2px 4px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.door-crumb button:hover {
+  background: var(--primary-soft);
+}
+.door-sub-hero h1 {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.door-sub-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.door-flow-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(296px, 320px) minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
+}
+.door-stage-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow-md);
+  padding: 24px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.door-stage-card.s1 { border-top: 4px solid var(--primary); }
+.door-stage-card.s2 { border-top: 4px solid #0E6B73; }
+.door-stage-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.door-stage-num {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--primary);
+  letter-spacing: 0.03em;
+  background: var(--primary-soft);
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+.door-stage-top h2 {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.28;
+}
+.door-stage-svg {
+  width: 108px;
+  height: 75px;
+  flex: none;
+}
+
+.door-step-track {
+  display: grid;
+  gap: 8px;
+}
+.door-step-track.col2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.door-step-track.col3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.door-step-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+  min-width: 0;
+}
+.door-step-idx {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1.5px solid #A3D1CD;
+  color: var(--primary);
+  font-size: 11.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.door-stage-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+.door-stage-qr {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.door-stage-qr-name {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.door-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px dashed var(--line-strong);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+/* ── 아래 작업 불러오기·드라이브 줄 ── */
+.door-page .quiet-links .sc-drive {
+  margin-top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  flex: 0 1 auto;
+}
+.door-page .quiet-links .sc-drive .input {
+  width: 280px;
+  max-width: 100%;
+  flex: 0 1 280px;
+}
+.door-page .quiet-links .sc-drive .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.door-bridge-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 12px;
+  position: relative;
+}
+.door-bridge-wrap::before,
+.door-bridge-wrap::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 2px;
+  background: #D8C4F0;
+}
+.door-bridge-wrap::before { left: 0; }
+.door-bridge-wrap::after { right: 0; }
+.door-bridge-arrow {
+  display: none;
+  color: #9F82C7;
+  font-size: 18px;
+  line-height: 1;
+  text-align: center;
+}
+.door-bridge-card {
+  width: 100%;
+  height: 100%;
+  border-radius: 20px;
+  padding: 20px 16px;
+  background:
+    radial-gradient(240px 160px at 85% 12%, rgba(168, 128, 224, 0.20), transparent 70%),
+    linear-gradient(170deg, #FAF6FE 0%, #F1E9FB 100%);
+  border: 1.5px solid #D8C4F0;
+  box-shadow: 0 10px 26px rgba(107, 63, 160, 0.10);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  justify-content: center;
+  gap: 10px;
+}
+.door-bridge-card svg {
+  width: 80px;
+  height: 64px;
+}
+.door-bridge-card h3 {
+  font-size: 16px;
+  font-weight: 800;
+  color: #4D2A78;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.door-bridge-card p {
+  font-size: 13px;
+  color: #624683;
+}
+.door-bridge-card .btn.demo {
+  white-space: nowrap;
+}
+
+.door-jobs-empty {
+  padding: 24px 20px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+/* ── 좁은 데스크톱 보정 ── */
+@media (max-width: 1380px) {
+  .door-step-track.col3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1220px) {
+  .door-gate-grid { grid-template-columns: 1fr; }
+  .door-flow-board { grid-template-columns: 1fr; gap: 12px; }
+  .door-bridge-wrap { padding: 0; flex-direction: column; gap: 6px; }
+  .door-bridge-wrap::before,
+  .door-bridge-wrap::after { display: none; }
+  .door-bridge-arrow { display: block; }
+}
+
+/* ── 모바일(520px 이하, 390px 기준) ── */
+@media (max-width: 520px) {
+  section[data-screen="start"].body {
+    padding: 14px 8px 24px;
+  }
+  .door-page {
+    gap: 14px;
+  }
+  .door-hero-head {
+    gap: 10px;
+  }
+  .door-hero-head h1 {
+    font-size: 23px;
+  }
+  .door-gate-grid {
+    gap: 14px;
+  }
+  .door-gate-card,
+  .door-gate-card.seteuk,
+  .door-gate-card.homeroom {
+    grid-template-columns: 1fr;
+    padding: 20px 16px;
+    min-height: 0;
+    gap: 14px;
+  }
+  .door-gate-art {
+    order: -1;
+  }
+  .door-gate-card.seteuk .door-gate-art svg {
+    max-width: 210px;
+  }
+  .door-gate-card.homeroom .door-gate-art svg {
+    max-width: 132px;
+  }
+  .door-gate-title {
+    font-size: 25px;
+    margin-top: 10px;
+  }
+  .door-gate-card.homeroom .door-gate-title {
+    font-size: 22px;
+  }
+  .door-gate-sub {
+    font-size: 14px;
+    margin-top: 6px;
+  }
+  .door-route-sep {
+    display: none;
+  }
+  .door-gate-acts,
+  .door-empty-acts,
+  .door-sub-acts,
+  .door-stage-foot {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    gap: 8px;
+  }
+  .door-gate-acts .btn,
+  .door-empty-acts .btn,
+  .door-sub-acts .btn,
+  .door-stage-foot .btn {
+    width: 100%;
+  }
+  .door-stage-foot .door-stage-qr {
+    width: 100%;
+  }
+  .door-stage-foot .btn[data-job-qr] {
+    width: auto;
+    flex: none;
+  }
+  .door-page .quiet-links {
+    width: 100%;
+  }
+  .door-page .quiet-links .sc-drive {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .door-page .quiet-links .sc-drive .input {
+    width: 100%;
+    flex: none;
+  }
+  .door-empty-strip {
+    padding: 16px;
+  }
+  .door-sub-hero {
+    gap: 12px;
+  }
+  .door-sub-hero h1 {
+    font-size: 22px;
+  }
+  .door-stage-card {
+    padding: 18px 16px;
+    gap: 14px;
+  }
+  .door-stage-top {
+    align-items: center;
+    gap: 10px;
+  }
+  .door-stage-top h2 {
+    font-size: 18px;
+  }
+  .door-stage-svg {
+    width: 78px;
+    height: 54px;
+  }
+  .door-step-track.col2,
+  .door-step-track.col3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .door-step-node {
+    padding: 9px;
+    font-size: 12.5px;
+    gap: 6px;
+  }
+  .door-step-idx {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+  .door-bridge-card {
+    padding: 16px;
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    column-gap: 12px;
+    row-gap: 4px;
+    text-align: left;
+    align-items: center;
+  }
+  .door-bridge-card svg {
+    grid-row: 1 / 4;
+    width: 64px;
+    height: 52px;
+  }
+  .door-bridge-card .chip {
+    justify-self: start;
+    height: 22px;
+    font-size: 11.5px;
+    padding: 0 8px;
+  }
+  .door-bridge-card h3 {
+    font-size: 15px;
+  }
+  .door-bridge-card h3 br {
+    display: none;
+  }
+  .door-bridge-card p {
+    font-size: 12.5px;
+  }
+  .door-bridge-card .btn {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin-top: 6px;
+  }
+  .door-bridge-note {
+    grid-column: 1 / -1;
+    width: 100%;
+    text-align: center;
+  }
+  .door-filter-bar {
+    width: 100%;
+    padding: 3px;
+    gap: 3px;
+  }
+  .door-filter-bar button {
+    padding: 5px 10px;
+    font-size: 12.5px;
+  }
+  .door-page .job-row-acts .btn.sm {
+    padding: 0 12px;
+    font-size: 13px;
+  }
+}

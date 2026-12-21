@@ -102,11 +102,11 @@ describe('체험 처음부터', () => {
 
 it('체험해 보기 자리에서 AI를 골라야 한다고 미리 알림', async () => {
   show('start');
-  expect($('.empty-demo-row')?.textContent).toContain('AI를 골라야');
+  expect($('.door-demo-note')?.textContent).toContain('AI를 골라야');
   await createJob({ subject: '과학' });
   show('subject');
   expect($('.sj-demo-panel')?.textContent).toContain('AI를 골라야');
   await startDemo('과학');
   show('start');
-  expect($('.page-head')?.textContent).toContain('AI를 골라야');
+  expect($('.door-demo-note')?.textContent).toContain('AI를 골라야');
 });

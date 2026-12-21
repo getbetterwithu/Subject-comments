@@ -7,7 +7,7 @@ import { state, tab, update, work } from '../store';
 import {
   PAIRS_BUSY, TONE_BUSY, allPicked, decideTone, diffWords, makePairs, pickPair, takeReadyPairs, toneError, toneStale, type WordPart,
 } from '../toneFlow';
-import { aiLoad, html, isBusy, on, CONFIRM_MS, sizeText, type Safe } from '../ui';
+import { aiLoad, fitText, html, isBusy, on, CONFIRM_MS, sizeText, type Safe } from '../ui';
 import { mergeIntoSamples, pasteCells, pasteNote, sortCells } from './tone.logic';
 
 let showDiff = true;
@@ -109,6 +109,7 @@ registerScreen({
           <p class="pr-help">문제를 만드는 데 1~2분쯤 걸립니다.</p>
           <button type="button" class="btn primary" data-act="make" ${busy ? 'disabled' : ''}>10문제 만들기</button>${load}${err}</div>${pastBox(w)}`).s;
     setStepNext(next(w));
+    root.querySelectorAll<HTMLTextAreaElement>('textarea[data-i]').forEach(fitText);
 
     on(root, 'click', '[data-act="make"]', () => void makePairs(t, redraw));
     on(root, 'click', '[data-act="ready"]', () => {
@@ -151,13 +152,17 @@ registerScreen({
       refreshNav(next(cur));
     });
 
-    root.querySelector('.pr-past')?.addEventListener('toggle', (e) => void (pastOpen = (e.target as HTMLDetailsElement).open));
+    root.querySelector('.pr-past')?.addEventListener('toggle', (e) => {
+      pastOpen = (e.target as HTMLDetailsElement).open;
+      if (pastOpen) root.querySelectorAll<HTMLTextAreaElement>('textarea[data-i]').forEach(fitText);
+    });
     const setPast = (fn: (s: string[]) => string[]): void =>
       update((x) => void (x.tone.samples = fn(x.tone.samples.length ? x.tone.samples : [''])));
     on(root, 'input', 'textarea[data-i]', (el) => {
       const ta = el as HTMLTextAreaElement;
       const i = Number(ta.dataset.i);
       setPast((s) => s.map((x, j) => (j === i ? ta.value : x)));
+      fitText(ta);
       root.querySelector(`[data-size="${i}"]`)!.textContent = sizeText(ta.value);
     });
     // 엑셀·구글 시트에서 여러 칸을 붙이면 칸마다 한 편으로 나눔(한 칸이나 평범한 글은 그대로 붙음)
