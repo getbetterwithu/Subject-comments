@@ -16,6 +16,7 @@ import '../../src/app/screens/work';
 import '../../src/app/screens/export';
 import '../../src/app/screens/settings';
 import { mountShell, show } from '../../src/app/router';
+import { FORM_STEPS, WRITE_STEPS } from '../../src/app/steps.logic';
 import { clearAll, emptyState, loadSaved, replaceState, saveBlock, saveNow, setMemoryOnly, state, student, unblockSave, update, work } from '../../src/app/store';
 import { idbGet, idbSet } from '../../src/app/storage';
 import { createJob, currentJob, DEMO_DRAFT_LIMIT, exportBase, listJobs, mySubject, newVersion, openJob, removeJob, renameJob, restoreJob, restartDemo, setMySubject, startDemo } from '../../src/app/jobs';
@@ -187,7 +188,9 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
 
   it('빈 처음 화면과 저장 멈춤(saveBlock) 알림을 표시한다', async () => {
     show('start');
-    expect($('.empty-hero')?.textContent).toContain('세특 작업실에 오신 것을 환영합니다');
+    expect($('.door-gate-grid')?.textContent).toContain('세특 작성');
+    expect($('.door-gate-grid')?.textContent).toContain('행동특성 및');
+    expect($('.door-gate-card.homeroom button')?.hasAttribute('disabled')).toBe(true);
     expect($('#appFooter')?.textContent).toContain('© 2026 서울대학교사범대학부설중학교. All rights reserved.');
     expect($('#appFooter img.school-mark')).not.toBeNull();
     expect($('[data-act="newForm"]')).not.toBeNull();
@@ -354,7 +357,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect(mySubject()).toBe('한문');
     expect($('#mySubjectBtn')?.classList.contains('hide')).toBe(false);
     expect($('#mySubjectBtn')?.textContent).toBe('한문');
-    expect($('.empty-hero')).not.toBeNull();
+    expect($('.door-gate-grid')).not.toBeNull();
 
     // 위 막대 과목 눌러 바꾸기
     $('#mySubjectBtn')!.click();
@@ -576,6 +579,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     await flush();
     expect($('[data-job-err]')?.textContent).toContain('작업을 열지 못했습니다');
 
+    $('[data-door-view="seteuk"]')!.click();
     vi.mocked(createJob).mockRejectedValueOnce(new Error('fail'));
     $('[data-act="newForm"]')!.click();
     await flush();
@@ -643,7 +647,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     });
     show('start');
     expect($('.sc-form-item')).toBeNull();
-    expect($('.empty-hero')).not.toBeNull();
+    expect($('.door-gate-grid')).not.toBeNull();
     expect(document.body.textContent).toContain('AI 연결 설정');
     expect(document.body.textContent).not.toContain('API 키 등록');
 
@@ -679,6 +683,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect(saveBlock()).toBe('newer');
     show('start');
     expect(document.body.textContent).toContain('다른 창에서 더 새로 저장해 자동 저장을 멈췄습니다');
+    $('[data-door-view="seteuk"]')!.click();
     $('[data-act="newForm"]')!.click();
     await flush();
     expect(listJobs()).toHaveLength(2);
@@ -788,5 +793,62 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     const screen = await openJob(sciJob.id);
     show(screen);
     expect($('#mySubjectBtn')?.textContent).toBe('과학');
+  });
+
+  it('대문 2안: 종합의견 비활성, 세특 작성 선택 후 실제 단계 이름·체험 입구·필터·버튼 통일', async () => {
+    const j1 = await createJob({ subject: '과학' });
+    update((_w, s) => {
+      s.works.subj.survey = {
+        fileName: 'sci.xlsx',
+        table: { sheetName: 's', sheetNames: ['s'], headers: ['학번', '이름', '질문'], rows: [['10101', '학생가', '실험함']] },
+        detected: {
+          columns: [],
+          questions: [{ no: 1, col: 2, title: '질문', short: false }],
+          students: [{ row: 0, studentId: '10101', name: '학생가', answers: { 1: '실험함' } }],
+          missingIdentity: false,
+        },
+        useQuestions: [1],
+        title: '과학',
+        common: false,
+        firstSemester: '',
+      } as never;
+    });
+    const d1 = await startDemo('과학');
+    show('start');
+
+    // 대문 첫 모습: 종합의견 카드는 열리지 않음
+    const homeBtn = $('.door-gate-card.homeroom button') as HTMLButtonElement;
+    expect(homeBtn.disabled).toBe(true);
+    homeBtn.click();
+    expect($('.door-flow-board')).toBeNull();
+    expect($('.job-row.is-demo .chip.demo')?.textContent).toBe('체험');
+
+    // 세특 작성 열기 → 실제 단계 이름 및 체험 입구 표시
+    $('[data-door-view="seteuk"]')!.click();
+    const board = $('.door-flow-board')!;
+    expect(board).not.toBeNull();
+    for (const st of FORM_STEPS) expect(board.textContent).toContain(st.label);
+    for (const st of WRITE_STEPS) expect(board.textContent).toContain(st.label);
+    expect($('.door-bridge-card [data-act="startDemo"]')?.textContent).toContain('지어낸 응답으로 먼저 체험해 보기');
+
+    // 상태 필터 동작
+    $('[data-door-filter="demo"]')!.click();
+    expect([...document.querySelectorAll('.job-row')].map((el) => el.getAttribute('data-job-id'))).toEqual([d1.id]);
+    $('[data-door-filter="writing"]')!.click();
+    expect([...document.querySelectorAll('.job-row')].map((el) => el.getAttribute('data-job-id'))).toEqual([j1.id]);
+    $('[data-door-filter="all"]')!.click();
+    expect(document.querySelectorAll('.job-row')).toHaveLength(2);
+
+    // 같은 이름 단추는 같은 모양(className 일치)
+    const byLabel = new Map<string, Set<string>>();
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('.door-page button')) {
+      const label = (btn.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (!label) continue;
+      const set = byLabel.get(label) ?? new Set<string>();
+      set.add([...btn.classList].sort().join(' '));
+      byLabel.set(label, set);
+    }
+    const mismatches = [...byLabel.entries()].filter(([, s]) => s.size > 1);
+    expect(mismatches).toEqual([]);
   });
 });
