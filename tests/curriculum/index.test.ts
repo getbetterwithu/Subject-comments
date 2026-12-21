@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -59,10 +59,22 @@ describe('단원 자료', () => {
 
   it('없는 과목이나 개정은 없다', () => {
     expect(unitsOf('보건', '2022')).toBeNull();
-    expect(unitsOf('수학', '2015')).toBeNull();
   });
 
-  it.each(BOOKS)('$subject $revision 성취기준이 고시 원문과 맞다', ({ subject, revision, file, code }) => {
+  const COUNTS = {
+    '2022': { 과학: 87, 국어: 51, 기술가정: 52, 도덕: 22, 미술: 13, 사회: 74, 수학: 60, 역사: 40, 영어: 21, 음악: 13, 정보: 25, 진로: 14, 체육: 51, 한문: 12 },
+    '2015': { 과학: 92, 국어: 51, 기술가정: 54, 도덕: 23, 미술: 15, 사회: 74, 수학: 61, 역사: 45, 영어: 34, 음악: 11, 정보: 17, 진로: 18, 체육: 54, 한문: 19 },
+  };
+  it.each(['2022', '2015'] as const)('%s 개정은 14과목이 다 있고 성취기준 개수가 원문에서 센 것과 같다', (revision) => {
+    for (const [subject, n] of Object.entries(COUNTS[revision])) {
+      const all = unitsOf(subject, revision)!.units.flatMap((u) => u.standards);
+      expect([subject, all.length, new Set(all.map((x) => x.code)).size]).toEqual([subject, n, n]);
+      expect(all.filter((x) => !x.text || !x.short || x.short.length > 20 || hasBanned(x.short))).toEqual([]);
+    }
+  });
+
+  // 고시 원문은 레포 밖에 있어, 없는 컴퓨터에서는 건너뜀
+  it.skipIf(!existsSync(gazette)).each(BOOKS)('$subject $revision 성취기준이 고시 원문과 맞다', ({ subject, revision, file, code }) => {
     const doc = unitsOf(subject, revision);
     expect(doc).not.toBeNull();
     if (!doc) return;
