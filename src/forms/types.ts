@@ -5,5 +5,7 @@ export interface SurveyItem {
   write: { question: string };
   example?: string;      // 답의 예. 선생님만 봄
   teacherHint?: string;  // 선생님이 바꿀 곳. 선생님만 봄
+  unitId?: string;       // 단원과 엮어 만든 문항이면 그 단원(src/curriculum의 id)
+  codes?: string[];      // 그 단원에서 고른 성취기준 부호
 }
 export interface SurveyTemplate { subject: string; title: string; intro: string; items: SurveyItem[] }

@@ -5,6 +5,7 @@
  */
 import type { Competency, VirtualStudent, CompEvidence, ReviewIssue, Tab } from '../types';
 import type { DetectedSurvey, SheetTable } from '../survey/types';
+import type { UnitQuestionsResult, UnitSlot } from '../ai/tasks/unitQuestions';
 import type { ToneDecision, TonePair, TonePick } from '../ai/tasks/tone';
 import { mockAi } from './mockAi';
 import type { KeyEntry } from './keyStore';
@@ -89,6 +90,8 @@ export interface ToneTasks {
 }
 
 export interface AiTasks extends Partial<ToneTasks> {
+  /** 「역량 × 단원」 문항을 수업 활동에 맞게 고쳐 쓰거나(짝에 base가 있음) 새로 만듦. 못 만든 것은 원래 문항으로 채우고 replaced로 알림 */
+  unitQuestions?(a: { subject: string; grade?: 1 | 2 | 3; slots: UnitSlot[] }): Promise<UnitQuestionsResult>;
   /** 역량 후보 16개 */
   keywords(a: { kind: Tab; questions: AiQuestion[]; students: AiStudent[] }): Promise<Competency[]>;
   /** 서로 다른 역량 조합의 가상 학생 3명 */

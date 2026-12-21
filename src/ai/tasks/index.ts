@@ -15,6 +15,7 @@ export * from './tonePairs';
 export * from './toneDecision';
 export * from './tonePreview';
 export * from './staged';
+export * from './unitQuestions';
 
 /**
  * 작업 하나를 프로바이더로 실행. 스키마 검사와 작업별 규칙 검사(check)를 통과해야 돌려줌.
