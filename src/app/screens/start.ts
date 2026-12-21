@@ -5,73 +5,25 @@
  * - 작업이 하나도 없을 때는 빈 처음 화면
  * - 기존 진입점(받은 응답 파일로 바로 시작, 작업 파일 열기, 구글 드라이브)과 저장 멈춤 알림 유지
  */
-import type { FormJob } from '../../types';
 import {
-  createJob, demoSubjects, listJobs, listRemoved, mySubject, newVersion, openJob, removeJob, renameJob, restoreJob, startDemo,
+  createJob, demoSubjects, listJobs, listRemoved, mySubject, newVersion, openJob, removeJob, renameJob, restoreJob,
   type JobMeta,
 } from '../jobs';
-import { registerScreen, show, stepsFor, openSettings } from '../router';
-import { runJobAction } from '../jobAction';
+import { registerScreen, show, openSettings } from '../router';
+import { runJobAction, runStartDemo } from '../jobAction';
 import { html, on, pressTwice, flash, type Safe } from '../ui';
 import { state, update, hasDrafts, saveBlock, unblockSave } from '../store';
 import { listKeys, LOCAL_BRIDGE_ID } from '../keyStore';
 import { isMock } from '../ai';
 import { bindAiCardsIfNeeded } from './startAiHelper';
-import { bindArchive, driveLoad, driveOn, fileLoad, fileSave, icon, message, resumeStep } from './archive';
+import { bindArchive, driveLoad, driveOn, fileLoad, fileSave, message } from './archive';
 import { openQrModal } from './qr';
-import { shownFileName } from './upload.logic';
-
-function formatDate(iso: string): string {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return '';
-  return new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
-}
+import { jobFrom } from './subject.logic';
+import { templateOf } from '../../forms/templates';
 
 function isSkillLocal(): boolean {
   if (typeof location !== 'undefined' && location.hostname === '127.0.0.1') return true;
   return listKeys().some((k) => k.id === LOCAL_BRIDGE_ID);
-}
-
-function legacySavedRow(): Safe | '' {
-  const w = state().works.subj;
-  if (!w.survey) return '';
-  const n = w.survey.detected.students.length;
-  const drafts = w.survey.detected.students.filter((s) => w.students[String(s.row)]?.draft.trim()).length;
-  const target = resumeStep('subj');
-  const stage = stepsFor('write').find((step) => step.id === target)?.label ?? '응답 올리기';
-  const pct = n ? Math.round((drafts / n) * 100) : 0;
-  return html`<div class="job-list"><div class="job-row">
-    <div class="job-status"><span class="chip ok">${drafts >= n && n > 0 ? '다 됨' : '쓰는 중'}</span></div>
-    <div class="job-main">
-      <div class="job-name-wrap"><span class="job-name">${w.survey.title || shownFileName(w.survey.fileName)}</span></div>
-      <div class="job-meta">마지막 단계 · ${stage}</div>
-    </div>
-    <div class="job-prog num"><span class="prog-bar"><i style="width:${pct}%"></i></span><b>${drafts} / ${n}명</b></div>
-    <div class="job-row-acts">
-      <button type="button" class="btn sm primary" data-act="resume">이어 하기</button>
-    </div>
-  </div></div>`;
-}
-
-function waitingFormCard(f: FormJob): Safe {
-  const made = f.made!;
-  const title = f.template.title.trim() || `${f.template.subject} 수업 설문`;
-  const when = formatDate(made.at);
-  return html`<div class="sc-form-item" data-form-id="${f.id}">
-    <div class="sc-form-head">
-      <div>
-        <div class="sc-form-title">${title}</div>
-        <div class="sc-form-meta">${f.template.subject}${when ? ` · ${when} 만듦` : ''}</div>
-      </div>
-      <span class="sc-tag">응답 대기</span>
-    </div>
-    <div class="sc-actions">
-      <button type="button" class="btn sm" data-form-qr="${made.shareUrl}" data-qr-title="${title}" data-qr-subj="${f.template.subject}">QR 보기</button>
-      <button type="button" class="btn sm" data-act="copyForm" data-url="${made.shareUrl}">학생 주소 복사</button>
-      <button type="button" class="btn sm" data-act="openForm" data-id="${f.id}">설문 보기</button>
-      <button type="button" class="btn sm primary" data-act="goUpload">응답 올리기</button>
-    </div>
-  </div>`;
 }
 
 function jobBadge(j: JobMeta): { text: string; cls: string; cta: string } {
@@ -190,10 +142,7 @@ registerScreen({
       const errBanner = html`<p class="err job-action-err hide" data-job-err role="alert"></p>`;
 
       const jobs = listJobs();
-      const hasLegacyWork = !!s.works.subj.survey;
-      const allWaitingForms = (s.forms ?? []).filter((f) => !!f.made);
-      const extraWaitingForms = allWaitingForms.filter((f) => !jobs.some((j) => j.formId === f.id));
-      const hasAnything = jobs.length > 0 || hasLegacyWork || extraWaitingForms.length > 0;
+      const hasAnything = jobs.length > 0;
 
       const gateHtml = bindAiCardsIfNeeded(root, draw, !hasAnything);
       if (gateHtml) {
@@ -221,20 +170,7 @@ registerScreen({
               <button type="button" class="btn primary" data-act="newForm">새 설문 만들기</button>
             </div>
           </div>
-          ${jobs.length > 0
-            ? html`<div class="job-list">${ordered.map(({ job, older }) => jobRow(job, older, showSubject, editingId))}</div>`
-            : hasLegacyWork
-              ? legacySavedRow()
-              : html`<section class="card" style="margin-bottom:16px"><h2>이어 하기</h2><p class="dim">이 브라우저에 진행 중인 세특 작업이 없습니다.</p></section>`}
-          ${extraWaitingForms.length
-            ? html`<section class="card waiting-card">
-                <div class="sc-card-head">
-                  <h2>응답을 기다리는 설문</h2>
-                  <span class="chip acc">${extraWaitingForms.length}건</span>
-                </div>
-                <div class="sc-form-list">${extraWaitingForms.map(waitingFormCard)}</div>
-              </section>`
-            : ''}
+          <div class="job-list">${ordered.map(({ job, older }) => jobRow(job, older, showSubject, editingId))}</div>
         `
         : html`
           <section class="card empty-hero">
@@ -279,7 +215,7 @@ registerScreen({
           ${fileLoad()}
           ${hasDrafts('subj') ? fileSave() : ''}
           ${driveOn() ? driveLoad() : ''}
-          ${noKey ? html`<button type="button" class="btn sm" data-act="keys">API 키 등록</button>` : ''}
+          ${noKey ? html`<button type="button" class="btn sm" data-act="keys">AI 연결 설정</button>` : ''}
         </div>
         <div class="quiet-links">
           ${removed.length ? html`<button type="button" class="btn sm ghost" data-act="toggleTrash">휴지통 (${removed.length})</button>` : ''}
@@ -302,10 +238,6 @@ registerScreen({
     draw();
     bindArchive(root);
 
-    on(root, 'click', '[data-act="resume"]', () => {
-      show(resumeStep('subj'));
-    });
-
     on(root, 'click', '[data-act="keys"]', () => openSettings('ai'));
 
     on(root, 'click', '[data-act="newForm"]', (b) => {
@@ -320,7 +252,17 @@ registerScreen({
           trigger: b,
           errorText: '새 설문 작업을 만들지 못했습니다. 다시 눌러 주세요.',
           run: () => createJob(subj ? { subject: subj } : undefined),
-          onSuccess: (m) => show(m.screen),
+          onSuccess: (m) => {
+            // 고른 과목의 기본판이 있으면 과목을 다시 묻지 않고 문항 고치기로 감
+            const t = subj ? templateOf(subj) : undefined;
+            if (!t) return show(m.screen);
+            const form = jobFrom(t);
+            update((_w, st) => {
+              st.forms = [form];
+              st.formId = form.id;
+            });
+            show('questions');
+          },
         });
       } else {
         show('subject');
@@ -344,21 +286,7 @@ registerScreen({
 
     on(root, 'click', '[data-act="startDemo"]', (b) => {
       const subj = b.dataset.subj || mySubject() || demoSubjects()[0] || '과학';
-      void runJobAction({
-        key: 'job:switch',
-        trigger: b,
-        errorText: '체험을 시작하지 못했습니다. 다시 눌러 주세요.',
-        run: () => startDemo(subj),
-        onSuccess: (m) => show(m.screen),
-      });
-    });
-
-    on(root, 'click', '[data-act="goUpload"]', () => show('upload'));
-
-    on(root, 'click', '[data-act="openForm"]', (b) => {
-      const id = b.dataset.id ?? null;
-      update((_w, st) => void (st.formId = id));
-      show('formMake');
+      void runStartDemo(subj, b, show);
     });
 
     on(root, 'click', '[data-act="copyForm"]', (b) => {
@@ -392,12 +320,6 @@ registerScreen({
       const found = listJobs().find((x) => x.id === id);
       if (!found?.formUrl) return;
       openQrModal({ url: found.formUrl, title: found.name, subject: found.subject });
-    });
-
-    on(root, 'click', '[data-form-qr]', (b) => {
-      const url = b.dataset.formQr;
-      if (!url) return;
-      openQrModal({ url, title: b.dataset.qrTitle ?? '학생 설문', subject: b.dataset.qrSubj });
     });
 
     on(root, 'click', '[data-job-new-ver]', (b) => {

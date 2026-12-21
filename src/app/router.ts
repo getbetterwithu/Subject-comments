@@ -1,8 +1,8 @@
 /** 공통 레이아웃(위 막대·두 묶음 전환·단계 막대·지금 할 일)과 화면 이동. */
 import type { ScreenId, Tab } from '../types';
 import { copyOf } from './copy';
-import { demoSubjects, isDemo, listJobs, mySubject, onJobs, openJob, setMySubject } from './jobs';
-import { runJobAction } from './jobAction';
+import { currentJob, demoSubjects, isDemo, mySubject, onJobs, setMySubject } from './jobs';
+import { exitDemoToPreviousJob, runJobAction } from './jobAction';
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
 import { state, update, hasSurvey, hasAnyWork, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
 import {
@@ -48,6 +48,7 @@ export function openSettings(p: SettingsPane): void {
 }
 
 let fromHistory = false;
+let histReady = false;
 
 /** 지금 화면 또는 지정한 묶음의 단계 목록 */
 export function stepsFor(target?: Tab | StepGroup): { id: ScreenId; label: string }[] {
@@ -155,18 +156,7 @@ export function mountShell(el: HTMLElement): void {
   });
 
   on(el, 'click', '[data-act="exit-demo"]', (b) => {
-    const real = listJobs().find((j) => j.kind === 'real');
-    if (real) {
-      void runJobAction({
-        key: 'job:switch',
-        trigger: b,
-        errorText: '내 작업으로 돌아가지 못했습니다. 다시 눌러 주세요.',
-        run: () => openJob(real.id),
-        onSuccess: (screen) => show(screen),
-      });
-    } else {
-      show('start');
-    }
+    exitDemoToPreviousJob(b, show);
   });
 
   on(el, 'click', '[data-act="pick-my-subject"]', () => openSubjectModal());
@@ -179,16 +169,21 @@ export function mountShell(el: HTMLElement): void {
   onAiPickerChange(() => drawChrome());
   onJobs(() => drawChrome());
   drawSaved(state().savedAt);
+  histReady = false;
   show(state().screen);
   void refreshAiStatus();
 
-  history.replaceState({ ...(history.state ?? {}), screen: state().screen }, '');
+  history.replaceState({ ...(history.state ?? {}), screen: state().screen, jobId: currentJob()?.id ?? null }, '');
+  histReady = true;
   window.addEventListener('popstate', (e) => {
-    const id = (e.state as { screen?: ScreenId } | null)?.screen;
+    const st = e.state as { screen?: ScreenId; jobId?: string | null } | null;
+    const id = st?.screen;
     if (!id || !screens.has(id)) return;
+    const curJobId = currentJob()?.id ?? null;
+    const target = st?.jobId !== undefined && st.jobId !== curJobId ? 'start' : id;
     fromHistory = true;
     try {
-      show(id);
+      show(target);
     } finally {
       fromHistory = false;
     }
@@ -400,7 +395,13 @@ export function show(id: ScreenId): void {
   if (from !== id) {
     if (hasAnyWork()) update((_w, s) => void (s.screen = id));
     else setScreenQuiet(id);
-    if (!fromHistory && host) history.pushState({ screen: id }, '');
+  }
+  const curJobId = currentJob()?.id ?? null;
+  if (!fromHistory && host && histReady) {
+    const hs = history.state as { screen?: ScreenId; jobId?: string | null } | null;
+    if (from !== id || hs?.screen !== id || (hs?.jobId ?? null) !== curJobId) {
+      history.pushState({ screen: id, jobId: curJobId }, '');
+    }
   }
   refresh();
   window.scrollTo?.(0, 0);
@@ -440,6 +441,7 @@ function openSubjectModal(): void {
       <button type="button" class="btn sm" id="subjModalClose">닫기</button>
     </div>
     <p class="dim" style="margin-bottom:12px;">새 작업·체험·설문 만들기는 여기서 고른 과목으로 바로 시작합니다.</p>
+    <p class="err job-action-err hide" data-job-err role="alert"></p>
     <div class="subj-modal-grid">${demoSubjects().map((s) => html`<button type="button" class="btn sm ${s === cur ? 'primary' : ''}" data-choose-subj="${s}">${s}</button>`)}</div>
     <form class="subj-modal-custom" id="subjModalForm">
       <input class="input" id="subjModalIn" type="text" maxlength="20" placeholder="다른 과목 이름" value="${demoSubjects().includes(cur) ? '' : cur}" aria-label="다른 과목 이름">
@@ -457,20 +459,28 @@ function openSubjectModal(): void {
       close();
     }
   };
-  const apply = (val: string) => {
+  const apply = (val: string, trigger?: HTMLElement | null) => {
     const trimmed = val.trim();
     if (!trimmed) return;
-    close();
-    void setMySubject(trimmed).then(() => {
-      if (state().screen === 'start') refresh();
+    void runJobAction({
+      key: 'job:subject',
+      trigger,
+      errorSlot: wrap.querySelector<HTMLElement>('[data-job-err]'),
+      errorText: '과목을 저장하지 못했습니다. 다시 눌러 주세요.',
+      run: () => setMySubject(trimmed),
+      onSuccess: () => {
+        close();
+        if (state().screen === 'start') refresh();
+        else drawChrome();
+      },
     });
   };
   document.addEventListener('keydown', onKey);
   on(wrap, 'click', '#subjModalClose', close);
-  on(wrap, 'click', '[data-choose-subj]', (b) => apply(b.dataset.chooseSubj ?? ''));
-  on(wrap, 'submit', '#subjModalForm', (_f, ev) => {
+  on(wrap, 'click', '[data-choose-subj]', (b) => apply(b.dataset.chooseSubj ?? '', b));
+  on(wrap, 'submit', '#subjModalForm', (f, ev) => {
     ev.preventDefault();
-    apply((wrap.querySelector('#subjModalIn') as HTMLInputElement | null)?.value ?? '');
+    apply((wrap.querySelector('#subjModalIn') as HTMLInputElement | null)?.value ?? '', f);
   });
   wrap.addEventListener('click', (e) => {
     if (e.target === wrap) close();

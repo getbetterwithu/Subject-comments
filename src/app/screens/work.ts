@@ -2,8 +2,8 @@
 import type { Work, Tab } from '../../types';
 import { copyOf } from '../copy';
 import { SHOW_BATCH_DRAFT } from '../features';
-import { currentJob, DEMO_DRAFT_LIMIT, isDemo, listJobs, openJob, restartDemo } from '../jobs';
-import { runJobAction } from '../jobAction';
+import { currentJob, DEMO_DRAFT_LIMIT, isDemo, restartDemo } from '../jobs';
+import { exitDemoToPreviousJob, runJobAction } from '../jobAction';
 import { registerScreen, show, canOpen } from '../router';
 import { DEMO_LIMIT_MESSAGE } from '../demoLimit';
 import { bindArchive, driveSave, message } from './archive';
@@ -681,18 +681,7 @@ registerScreen({
       }
     });
     on(el, 'click', '[data-act="demo-exit"]', (b) => {
-      const real = listJobs().find((j) => j.kind === 'real');
-      if (real) {
-        void runJobAction({
-          key: 'job:switch',
-          trigger: b,
-          errorText: '내 작업으로 돌아가지 못했습니다. 다시 눌러 주세요.',
-          run: () => openJob(real.id),
-          onSuccess: (screen) => show(screen),
-        });
-      } else {
-        show('start');
-      }
+      exitDemoToPreviousJob(b, show);
     });
     on(el, 'click', '[data-act="go-tone"]', () => {
       if (canOpen('toneCheck')) show('toneCheck');

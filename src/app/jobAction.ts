@@ -1,10 +1,14 @@
 /**
- * 작업 목록·열기·만들기·새 차수·체험·이름 고치기·휴지통·되살리기 비동기 동작 공통 도우미:
+ * 작업 목록·열기·만들기·새 차수·체험·이름 고치기·휴지통·되살리기·과목 저장·QR 저장 비동기 동작 공통 도우미:
  * - 같은 작업이 처리 중일 때는 두 번 눌러도 한 번만 실행한다.
  * - 실패하면 누른 영역(또는 현재 화면)에 짧은 오류 한 줄을 띄운다.
+ * - 체험에 들어가기 전의 실제 작업을 기억해 「내 작업으로 돌아가기」가 그 작업으로 돌아가게 한다.
  */
+import type { ScreenId } from '../types';
+import { currentJob, listJobs, openJob, startDemo } from './jobs';
 
 const activeLocks = new Set<string>();
+let preDemoJobId: string | null = null;
 
 function actionControls(trigger: HTMLElement | null | undefined): HTMLButtonElement[] {
   if (!trigger) return [];
@@ -20,7 +24,10 @@ function findOrCreateErrorBox(trigger: HTMLElement | null | undefined, slot: HTM
   const screen = trigger?.closest<HTMLElement>('.screen') ?? document.querySelector<HTMLElement>('#screen .screen');
   const existing = screen?.querySelector<HTMLElement>('[data-job-err]') ?? document.querySelector<HTMLElement>('[data-job-err]');
   if (existing) return existing;
-  const host = trigger?.closest<HTMLElement>('.demo-cta, .demo-bar, .card, .screen') ?? screen ?? trigger?.parentElement;
+  const host =
+    trigger?.closest<HTMLElement>('.fm-share-info, .demo-cta, .demo-bar, .sj-panel, .card, .screen') ??
+    screen ??
+    trigger?.parentElement;
   if (!host) return null;
   const el = document.createElement('p');
   el.className = 'err job-action-err';
@@ -77,4 +84,52 @@ export async function runJobAction<T>(opts: JobActionOptions<T>): Promise<boolea
       c.removeAttribute('aria-busy');
     });
   }
+}
+
+export function rememberPreDemoJob(): void {
+  const cur = currentJob();
+  if (!cur) preDemoJobId = null;
+  else if (cur.kind === 'real') preDemoJobId = cur.id;
+}
+
+export function runStartDemo(
+  subject: string,
+  trigger: HTMLElement | null | undefined,
+  onShow: (screen: ScreenId) => void,
+): Promise<boolean> {
+  rememberPreDemoJob();
+  return runJobAction({
+    key: 'job:switch',
+    trigger,
+    errorText: '체험을 시작하지 못했습니다. 다시 눌러 주세요.',
+    run: () => startDemo(subject),
+    onSuccess: (m) => onShow(m.screen),
+  });
+}
+
+export function exitDemoToPreviousJob(
+  trigger: HTMLElement | null | undefined,
+  onShow: (screen: ScreenId) => void,
+): void {
+  const prevId = preDemoJobId;
+  const exists = prevId ? listJobs().some((j) => j.kind === 'real' && j.id === prevId) : false;
+  if (prevId && exists) {
+    void runJobAction({
+      key: 'job:switch',
+      trigger,
+      errorText: '내 작업으로 돌아가지 못했습니다. 다시 눌러 주세요.',
+      run: () => openJob(prevId),
+      onSuccess: (screen) => {
+        preDemoJobId = null;
+        onShow(screen);
+      },
+    });
+    return;
+  }
+  preDemoJobId = null;
+  onShow('start');
+}
+
+export function _resetPreDemoJobForTest(): void {
+  preDemoJobId = null;
 }

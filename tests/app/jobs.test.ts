@@ -564,6 +564,19 @@ describe('체험', () => {
 });
 
 describe('단계', () => {
+  it('저장되기 전에 처음 화면으로 옮겨도 보던 단계로 이어 엶', async () => {
+    const a = await jobs.createJob();
+    update((w, s) => {
+      w.survey = survey();
+      student(w, 0).draft = '글';
+      s.screen = 'export';
+    });
+    update((_w, s) => void (s.screen = 'start'));
+    expect(jobs.currentJob()!.screen).toBe('export');
+    await jobs.createJob();
+    expect(await jobs.openJob(a.id)).toBe('export');
+  });
+
   it('자료를 보고 단계와 이어 열 화면을 정함', () => {
     const s = store.emptyState();
     const at = (last: AppState['screen'] | null = null) => stageOf(s, last);

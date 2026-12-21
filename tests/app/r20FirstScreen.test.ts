@@ -17,7 +17,8 @@ import '../../src/app/screens/settings';
 import { mountShell, show } from '../../src/app/router';
 import { clearAll, emptyState, loadSaved, replaceState, saveBlock, saveNow, setMemoryOnly, state, student, unblockSave, update, work } from '../../src/app/store';
 import { idbGet, idbSet } from '../../src/app/storage';
-import { createJob, currentJob, DEMO_DRAFT_LIMIT, listJobs, mySubject, newVersion, openJob, removeJob, renameJob, restoreJob, restartDemo, setMySubject, startDemo } from '../../src/app/jobs';
+import { createJob, currentJob, DEMO_DRAFT_LIMIT, exportBase, listJobs, mySubject, newVersion, openJob, removeJob, renameJob, restoreJob, restartDemo, setMySubject, startDemo } from '../../src/app/jobs';
+import { _resetPreDemoJobForTest } from '../../src/app/jobAction';
 
 const origJobs = vi.hoisted(() => ({ current: null as null | typeof import('../../src/app/jobs') }));
 vi.mock('../../src/app/jobs', async (importOriginal) => {
@@ -33,6 +34,7 @@ vi.mock('../../src/app/jobs', async (importOriginal) => {
     removeJob: vi.fn((...a: Parameters<typeof mod.removeJob>) => mod.removeJob(...a)),
     restoreJob: vi.fn((...a: Parameters<typeof mod.restoreJob>) => mod.restoreJob(...a)),
     renameJob: vi.fn((...a: Parameters<typeof mod.renameJob>) => mod.renameJob(...a)),
+    setMySubject: vi.fn((...a: Parameters<typeof mod.setMySubject>) => mod.setMySubject(...a)),
   };
 });
 import type { AiStatus } from '../../src/app/aiChoice';
@@ -157,7 +159,9 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
       vi.mocked(removeJob).mockReset().mockImplementation((...a) => mod.removeJob(...a));
       vi.mocked(restoreJob).mockReset().mockImplementation((...a) => mod.restoreJob(...a));
       vi.mocked(renameJob).mockReset().mockImplementation((...a) => mod.renameJob(...a));
+      vi.mocked(setMySubject).mockReset().mockImplementation((...a) => mod.setMySubject(...a));
     }
+    _resetPreDemoJobForTest();
     setHostname('seteuk.example.org');
     localStorage.removeItem('seteuk.subject');
     setLocalServer(null);
@@ -608,5 +612,150 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     $(`[data-job-restore="${j.id}"]`)!.click();
     await flush();
     expect($('[data-job-err]')?.textContent).toContain('되살리지 못했습니다');
+  });
+
+  it('화면 고침 둘째(1·2·6·7·8): 카드 제거, subject 새 작업, exportBase, AI 연결 설정, newer 허용', async () => {
+    setMock(false);
+    // 1 & 7: jobs가 없고 state에 forms/survey만 있어도 옛 카드/줄 대신 empty-hero, 단추는 「AI 연결 설정」
+    update((_w, s) => {
+      s.forms = [{
+        id: 'f-old',
+        createdAt: '2026-12-21T00:00:00.000Z',
+        template: { subject: '국어', title: '옛 설문', intro: '', items: [] },
+        made: { formId: 'gf', editUrl: 'https://docs.google.com/forms/d/gf/edit', shareUrl: 'https://docs.google.com/forms/d/e/gf/viewform', at: '2026-12-21T00:00:00.000Z' },
+      }];
+    });
+    show('start');
+    expect($('.sc-form-item')).toBeNull();
+    expect($('.empty-hero')).not.toBeNull();
+    expect(document.body.textContent).toContain('AI 연결 설정');
+    expect(document.body.textContent).not.toContain('API 키 등록');
+
+    // 이 옛 상태도 저장되면 작업 한 줄이 되므로, 아래에서 세는 줄과 섞이지 않게 비움
+    await clearAll();
+    // 2: subject.ts의 startNew — 이미 made 설문이 있는 작업이면 새 작업(createJob)을 만들어 넣음
+    const j1 = await createJob({ subject: '한문' });
+    pickForm('한문');
+    update((_w, s) => {
+      s.forms![0]!.made = { formId: 'gf1', editUrl: 'https://docs.google.com/forms/d/gf1/edit', shareUrl: 'https://docs.google.com/forms/d/e/gf1/viewform', at: '2026-12-21T00:00:00.000Z' };
+    });
+    show('subject');
+    $('[data-pick="영어"]')!.click();
+    await flush();
+    expect(listJobs()).toHaveLength(2);
+    expect(currentJob()?.id).not.toBe(j1.id);
+    expect(currentJob()?.subject).toBe('영어');
+    expect(state().screen).toBe('questions');
+
+    // 6: exportBase() 동작 확인
+    expect(exportBase()).toMatch(/^세특_영어_\d{8}_1차$/);
+
+    // 8: saveBlock === 'newer'여도 안내 줄을 남긴 채 새 설문/체험/열기를 막지 않음
+    await clearAll();
+    const keepJob = await createJob({ subject: '국어' });
+    pickForm('국어');
+    await saveNow();
+    const key = `meta:${keepJob.id}`;
+    const mine = (await idbGet<{ saved: string }>(key))!;
+    await idbSet(key, { ...mine, saved: new Date(Date.now() + 60_000).toISOString() });
+    update((w) => void (w.mask = !w.mask));
+    await saveNow();
+    expect(saveBlock()).toBe('newer');
+    show('start');
+    expect(document.body.textContent).toContain('다른 창에서 더 새로 저장해 자동 저장을 멈췄습니다');
+    $('[data-act="newForm"]')!.click();
+    await flush();
+    expect(listJobs()).toHaveLength(2);
+    expect(currentJob()?.id).not.toBe(keepJob.id);
+    // 과목을 이미 골랐으면 그 과목의 설문 문항부터 고침
+    expect(currentJob()).toMatchObject({ subject: mySubject(), screen: 'questions' });
+    expect(state().screen).toBe('questions');
+  });
+
+  it('화면 고침 둘째(3·4·5): 뒤로 가기 작업 불일치 시 첫 화면, 체험 직전 작업 복귀, 과목·QR 저장 실패 안내', async () => {
+    const jobA = await createJob({ subject: '국어' });
+    pickForm('국어');
+    const jobB = await createJob({ subject: '수학' });
+    pickForm('수학');
+
+    // 3: jobA → start → jobB 연 뒤 jobA 기록으로 popstate 시 jobB 화면을 그리지 않고 start로 감
+    await openJob(jobA.id);
+    show('questions');
+    show('start');
+    await openJob(jobB.id);
+    show('questions');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { screen: 'questions', jobId: jobA.id } }));
+    expect(state().screen).toBe('start');
+    expect(currentJob()?.id).toBe(jobB.id);
+
+    // 같은 작업 안의 뒤로 가기는 정상 이동
+    show('questions');
+    show('formMake');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { screen: 'questions', jobId: jobB.id } }));
+    expect(state().screen).toBe('questions');
+
+    // 4: 체험 진입 직전의 작업(jobB)으로 돌아감 (router 상단 & work 화면 모두 같은 도우미)
+    show('subject');
+    $('#sj-try-demo')!.click();
+    await flush();
+    expect(currentJob()?.kind).toBe('demo');
+    show('work');
+    $('[data-act="demo-exit"]')!.click();
+    await flush();
+    expect(currentJob()?.id).toBe(jobB.id);
+
+    // 직전 작업이 삭제되었으면 작업 목록('start')으로 감
+    show('subject');
+    $('#sj-try-demo')!.click();
+    await flush();
+    await removeJob(jobB.id);
+    $('#exitDemoBtn')!.click();
+    await flush();
+    expect(state().screen).toBe('start');
+
+    // 5: subject 체험 실패, 과목 모달 실패, 첫 화면 과목 실패, QR PNG 저장 실패
+    show('subject');
+    vi.mocked(startDemo).mockRejectedValueOnce(new Error('fail'));
+    $('#sj-try-demo')!.click();
+    await flush();
+    expect($('.sj-demo-panel [data-job-err]')?.textContent).toContain('체험을 시작하지 못했습니다');
+
+    $('#mySubjectBtn')!.click();
+    vi.mocked(setMySubject).mockRejectedValueOnce(new Error('fail'));
+    $('#subjModal [data-choose-subj="음악"]')!.click();
+    await flush();
+    expect($('#subjModal')).not.toBeNull();
+    expect($('#subjModal [data-job-err]')?.textContent).toContain('과목을 저장하지 못했습니다');
+    $('#subjModalClose')!.click();
+
+    setHostname('127.0.0.1');
+    setLocalServer({ local: true, chosen: 'codex', list: [{ id: 'codex', label: 'GPT', state: 'ready', hint: 'ok' }] });
+    await refreshAiStatus(true);
+    await setMySubject('');
+    await clearAll();
+    show('start');
+    vi.mocked(setMySubject).mockRejectedValueOnce(new Error('fail'));
+    $('[data-first-subj="과학"]')!.click();
+    await flush();
+    expect($('[data-job-err]')?.textContent).toContain('과목을 저장하지 못했습니다');
+
+    // QR 그림 저장 실패 안내(모달)
+    const origCreateUrl = URL.createObjectURL;
+    URL.createObjectURL = vi.fn(() => { throw new Error('disk full'); }) as typeof URL.createObjectURL;
+    try {
+      const jobQ = await createJob({ subject: '한문' });
+      pickForm('한문');
+      update((_w, s) => {
+        s.forms![0]!.made = { formId: 'gf-q', editUrl: 'https://docs.google.com/forms/d/gf-q/edit', shareUrl: 'https://forms.gle/abc123', at: '2026-12-21T00:00:00.000Z' };
+      });
+      show('start');
+      $(`[data-job-qr="${jobQ.id}"]`)!.click();
+      $('#qrModalSave')!.click();
+      await flush();
+      expect($('#qrModal [data-job-err]')?.textContent).toContain('QR 그림을 저장하지 못했습니다');
+      $('#qrModalClose')!.click();
+    } finally {
+      URL.createObjectURL = origCreateUrl;
+    }
   });
 });

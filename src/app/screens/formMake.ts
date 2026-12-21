@@ -10,8 +10,7 @@ import { driveConfig } from '../../drive/config';
 import { DriveError } from '../../drive/errors';
 import { currentToken, requestToken as requestDriveToken } from '../../drive/oauth';
 import { buildAppsScript, createGoogleForm, editTitle, creationBlocks, FormError, type FetchLike } from '../../forms';
-import { startDemo } from '../jobs';
-import { runJobAction } from '../jobAction';
+import { runStartDemo } from '../jobAction';
 import { openQrModal, qrSvgHtml, saveQrPng } from './qr';
 import { registerScreen, show } from '../router';
 import { state, update } from '../store';
@@ -225,20 +224,14 @@ function draw(root: HTMLElement, env: FormMakeEnv, session: Session, paint: () =
     if (!current?.made?.shareUrl) return;
     openQrModal({ url: current.made.shareUrl, title: current.template.title, subject: current.template.subject });
   });
-  on(host, 'click', '#fm-qr-save', () => {
+  on(host, 'click', '#fm-qr-save', (b) => {
     const current = jobOf();
     if (!current?.made?.shareUrl) return;
-    saveQrPng(current.made.shareUrl, current.template.subject, current.template.title);
+    saveQrPng(current.made.shareUrl, current.template.subject, current.template.title, b);
   });
   on(host, 'click', '[data-act="try-demo"]', (b) => {
     const subj = jobOf()?.template.subject ?? '과학';
-    void runJobAction({
-      key: 'job:switch',
-      trigger: b,
-      errorText: '체험을 시작하지 못했습니다. 다시 눌러 주세요.',
-      run: () => startDemo(subj),
-      onSuccess: (m) => show(m.screen),
-    });
+    void runStartDemo(subj, b, show);
   });
 }
 

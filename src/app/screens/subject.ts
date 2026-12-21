@@ -3,7 +3,8 @@ import './subject.css';
 import type { FormJob } from '../../types';
 import type { SurveyTemplate } from '../../forms/types';
 import { TEMPLATES, templateOf } from '../../forms/templates';
-import { demoSubjects, mySubject, setMySubject, startDemo } from '../jobs';
+import { createJob, demoSubjects, mySubject, setMySubject } from '../jobs';
+import { runJobAction, runStartDemo } from '../jobAction';
 import { registerScreen, show } from '../router';
 import { html, on, pressTwice, raw, type Safe } from '../ui';
 import { state, update } from '../store';
@@ -42,15 +43,30 @@ function current(): FormJob | null {
   return (s.forms ?? []).find((f) => f.id === s.formId && !f.made) ?? null;
 }
 
-/** 이 설문을 고치던 설문 맨 앞에 넣고 문항 고치기로 감. 고치던 다른 설문은 지우지 않음 */
-function startNew(template: SurveyTemplate): void {
+/** 지금 작업에 이미 만든 설문(made)이나 올린 응답이 있으면 새 작업을 먼저 만든 뒤 넣음(작업 하나에 설문 하나) */
+function startNew(template: SurveyTemplate, trigger?: HTMLElement | null): void {
   const job = jobFrom(template);
-  if (!mySubject()) void setMySubject(template.subject);
-  update((_w, s) => {
-    s.forms = [job, ...(s.forms ?? [])];
-    s.formId = job.id;
-  });
-  show('questions');
+  const sNow = state();
+  const needSeparateJob = !!sNow.works.subj.survey || (sNow.forms ?? []).some((f) => !!f.made);
+  const putAndOpen = (replaceAll: boolean) => {
+    if (!mySubject()) void setMySubject(template.subject);
+    update((_w, s) => {
+      s.forms = replaceAll ? [job] : [job, ...(s.forms ?? [])];
+      s.formId = job.id;
+    });
+    show('questions');
+  };
+  if (needSeparateJob) {
+    void runJobAction({
+      key: 'job:switch',
+      trigger,
+      errorText: '새 설문 작업을 만들지 못했습니다. 다시 눌러 주세요.',
+      run: () => createJob({ subject: template.subject }),
+      onSuccess: () => putAndOpen(true),
+    });
+    return;
+  }
+  putAndOpen(false);
 }
 
 function resume(id: string, to: 'questions' | 'formMake'): void {
@@ -154,7 +170,7 @@ registerScreen({
       const t = templateOf(b.dataset.pick!);
       if (!t) return;
       const cur = current();
-      if (!cur) return startNew(t);
+      if (!cur) return startNew(t, b);
       // 아직 하나도 고치지 않은 같은 과목이면 잃을 것이 없으므로 그대로 이어 감
       if (cur.template.subject === t.subject && untouched(cur)) return resume(cur.id, 'questions');
       asking = t;
@@ -172,11 +188,11 @@ registerScreen({
       if (act === 'upload') show('upload');
       else if (act === 'try-demo') {
         const sel = root.querySelector<HTMLSelectElement>('#sj-demo-subj')?.value || '과학';
-        void startDemo(sel).then((m) => show(m.screen));
+        void runStartDemo(sel, b, show);
       } else if (act === 'ask-resume') {
         const cur = current();
         if (cur) resume(cur.id, 'questions');
-      } else if (act === 'ask-new' && asking) startNew(asking);
+      } else if (act === 'ask-new' && asking) startNew(asking, b);
       else if (act === 'ask-cancel') {
         asking = null;
         draw();
@@ -203,13 +219,13 @@ registerScreen({
     on(root, 'change', '#sj-like', (el) => {
       customLike = (el as HTMLSelectElement).value;
     });
-    on(root, 'submit', '.sj-custom', (_f, ev) => {
+    on(root, 'submit', '.sj-custom', (f, ev) => {
       ev.preventDefault();
       const name = customName.trim();
       if (!name) return;
       const like = templateOf(customLike);
       const t = like ? similarTemplate(name, like) : blankTemplate(name);
-      if (!current()) return startNew(t);
+      if (!current()) return startNew(t, f);
       asking = t;
       focusAsk = true;
       draw();

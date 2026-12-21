@@ -1,5 +1,6 @@
 /** 첫 화면이 로컬 AI 선택이나 첫 과목 선택이 필요한 경우에만 카드를 그리고 이벤트를 묶음. */
 import { demoSubjects, mySubject, setMySubject } from '../jobs';
+import { runJobAction } from '../jobAction';
 import { type Safe, html, on } from '../ui';
 import { bindAiPicker, currentAiStatus, onAiPickerChange, refreshAiStatus, renderAiCards } from './aiPicker';
 
@@ -14,12 +15,26 @@ export function bindAiCardsIfNeeded(root: HTMLElement, redraw: () => void, allow
     });
     on(root, 'click', '[data-first-subj]', (b) => {
       const s = b.dataset.firstSubj;
-      if (s) void setMySubject(s).then(() => redraw());
+      if (!s) return;
+      void runJobAction({
+        key: 'job:subject',
+        trigger: b,
+        errorText: '과목을 저장하지 못했습니다. 다시 눌러 주세요.',
+        run: () => setMySubject(s),
+        onSuccess: () => redraw(),
+      });
     });
-    on(root, 'submit', '#firstSubjForm', (_f, ev) => {
+    on(root, 'submit', '#firstSubjForm', (f, ev) => {
       ev.preventDefault();
       const val = (root.querySelector('#firstSubjIn') as HTMLInputElement | null)?.value.trim() ?? '';
-      if (val) void setMySubject(val).then(() => redraw());
+      if (!val) return;
+      void runJobAction({
+        key: 'job:subject',
+        trigger: f,
+        errorText: '과목을 저장하지 못했습니다. 다시 눌러 주세요.',
+        run: () => setMySubject(val),
+        onSuccess: () => redraw(),
+      });
     });
     if (!currentAiStatus()) {
       void refreshAiStatus();

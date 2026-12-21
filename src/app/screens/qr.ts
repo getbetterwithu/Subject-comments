@@ -4,6 +4,7 @@
  */
 import qrcode from 'qrcode-generator';
 import { download, esc, html, on, raw, type Safe } from '../ui';
+import { runJobAction } from '../jobAction';
 
 const QUIET_MODULES = 4;
 const MIN_PNG_SIZE = 1000;
@@ -171,9 +172,23 @@ export function qrPngFileName(subject?: string, title?: string): string {
   return `${base}_QR.png`;
 }
 
-export function saveQrPng(url: string, subject?: string, title?: string): void {
-  const { bytes } = buildQrPng(url, MIN_PNG_SIZE);
-  download(qrPngFileName(subject, title), new Blob([bytes as BlobPart], { type: 'image/png' }));
+export function saveQrPng(
+  url: string,
+  subject?: string,
+  title?: string,
+  trigger?: HTMLElement | null,
+  errorSlot?: HTMLElement | null,
+): void {
+  void runJobAction({
+    key: 'qr:save',
+    trigger,
+    errorSlot,
+    errorText: 'QR 그림을 저장하지 못했습니다. 다시 눌러 주세요.',
+    run: async () => {
+      const { bytes } = buildQrPng(url, MIN_PNG_SIZE);
+      download(qrPngFileName(subject, title), new Blob([bytes as BlobPart], { type: 'image/png' }));
+    },
+  });
 }
 
 /** 교실 화면에 크게 띄우는 QR 모달(Esc·닫기·배경 클릭으로 닫힘) */
@@ -197,6 +212,7 @@ export function openQrModal(opts: { url: string; title: string; subject?: string
         <button type="button" class="btn sm primary" id="qrModalClose">닫기</button>
       </div>
     </div>
+    <p class="err job-action-err hide" data-job-err role="alert"></p>
     <div class="qr-modal-stage">
       <div class="qr-paper qr-paper-big">${qrSvgHtml(opts.url, `${opts.title || '설문'} QR코드`)}</div>
       <p class="qr-modal-url num">${opts.url}</p>
@@ -216,7 +232,7 @@ export function openQrModal(opts: { url: string; title: string; subject?: string
   };
   document.addEventListener('keydown', onKey);
   on(wrap, 'click', '#qrModalClose', close);
-  on(wrap, 'click', '#qrModalSave', () => saveQrPng(opts.url, opts.subject, opts.title));
+  on(wrap, 'click', '#qrModalSave', (b) => saveQrPng(opts.url, opts.subject, opts.title, b, wrap.querySelector<HTMLElement>('[data-job-err]')));
   wrap.addEventListener('click', (e) => {
     if (e.target === wrap) close();
   });
