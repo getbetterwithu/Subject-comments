@@ -114,7 +114,7 @@ const hasAnyDraft = (w: Work): boolean => Object.values(w.students).some((st) =>
  * 이 단계를 열 수 없는 이유(열 수 있으면 null).
  * - 과목 고르기(subject), 응답 올리기(upload), 시작·설정은 늘 열림.
  * - 단원 고르기는 고른 설문(FormJob)이 있고 단원 자료가 있는 과목이어야 열림.
- * - 문항 고치기·설문 만들기는 담은 단원의 문항을 설문에 넣어야(또는 기본 문항으로 시작해야) 열림.
+ * - 문항 고치기·설문 만들기는 고른 활동의 문항을 설문에 넣어야(또는 기본 문항으로 시작해야) 열림.
  * - 역량 순서 정하기(cup)는 응답 파일(w.survey)이 있어야 열림.
  * - 문장 고르기(pairs)는 역량 순서가 있어야 열림.
  * - 말투 확인(toneCheck)은 문장 고르기를 다 골라야 열림.
@@ -156,7 +156,7 @@ export function todoLine(w: Work, id: ScreenId, kind: Tab = 'subj'): string {
     case 'subject':
       return '과목을 고르거나 응답을 기다리는 설문을 이어서 여세요';
     case 'units':
-      return '수업한 단원을 담으면 그 단원의 문항이 바로 나옵니다';
+      return '단원마다 주로 한 활동을 고르면 활동마다 문항이 하나씩 나옵니다';
     case 'questions':
       return '설문 문항을 우리 반 수업에 맞게 고치세요';
     case 'formMake':

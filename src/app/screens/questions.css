@@ -16,6 +16,8 @@
 .qe-label { font-size: 13px; color: var(--ink-2); font-weight: 600; }
 .qe-field { display: grid; gap: 4px; }
 .qe-ta { width: 100%; resize: vertical; font: inherit; line-height: 1.5; }
+.qe-act { margin: 0; color: var(--ink); font-size: 15px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+.qe-act .qe-label { margin-right: 6px; }
 .qe-hint, .qe-ex { background: var(--warn-soft); border-radius: var(--radius); padding: 8px 10px; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
 .qe-ex { background: var(--surface-soft); }
 .qe-hint b, .qe-ex b { color: var(--ink); margin-right: 6px; }

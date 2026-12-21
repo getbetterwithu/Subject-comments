@@ -3,7 +3,7 @@ import type { SurveySlice, Tab, ToneWork, Work } from '../../types';
 import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, setStepNext, refreshNav, type StepNext } from '../router';
 import { html, on, raw, pickFile, flash, CONFIRM_MS, isBusy, setBusy, pressTwice, aiLoad, ICON, type Safe } from '../ui';
-import { state, update, work, tab, hasDrafts } from '../store';
+import { cleanNames, state, update, work, tab, hasDrafts } from '../store';
 import { setActivities, setActivityCommon, commonActivities, ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA, activityPresetData } from '../workLogic';
 import { parseSurveyFile, detectSurvey } from '../../survey';
 import { createJob, currentJob, isDemo } from '../jobs';
@@ -92,6 +92,12 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
         const presetData = activityPresetData(t);
         s.works[t].activities = presetData.map((p) => p.name);
         s.works[t].commonActivities = presetData.filter((p) => p.common).map((p) => p.name);
+      }
+      // 설문을 만들 때 고른 활동을 목록 뒤에 더함. 하지 않은 학생도 있으므로 「모든 학생 공통」으로 켜지 않음
+      if (t === 'subj' && tplMatch?.activities.length) {
+        const w = s.works[t];
+        w.commonActivities = commonActivities(w, t);
+        w.activities = cleanNames([...(w.activities ?? []), ...tplMatch.activities]);
       }
     });
     upError[t] = '';
@@ -314,7 +320,7 @@ function activityCard(acts: string[], common: readonly string[], t: Tab): Safe {
         })}</div>`
       : html`<p class="up-hint" style="margin:0">${c.activityEmptyHint}</p>`}
     <div class="act-add"><input class="input" id="actIn" aria-label="${c.activityLabel}" placeholder="${c.activityPlaceholder}" autocomplete="off"><button type="button" class="btn" data-act="actAdd">추가</button></div>
-    <p class="up-hint">${t === 'subj' ? '「발표」와 「보고서 제출」은 예시로 미리 체크해 두었습니다. 수업에서 하지 않은 활동은 「모든 학생 공통」을 끄거나 ×로 빼고, 더 한 활동은 위에서 「추가」해 주세요. ' : '하지 않은 활동은 ×로 빼고, 더 한 활동은 위에서 「추가」해 주세요. 「모든 학생 공통」을 켠 활동은 모든 학생이 체크된 채로 시작합니다. '}체크한 활동은 학생이 답에 쓰지 않았어도 ${c.recordShort}에 들어갈 수 있으니 초안을 만들기 전에 확인해 주세요. 학생마다 다르게 하려면 「작업 표」의 각 학생 화면 위 「참여한 활동」에서 칩을 눌러 끄거나 켜고, 초안을 이미 만든 뒤에 활동을 바꾸면 글이 저절로 바뀌지 않으므로 「다시 만들기」를 눌러 반영해 주세요.</p>
+    <p class="up-hint">${t === 'subj' ? '「발표」와 「보고서 제출」은 예시로 미리 체크해 두었습니다. 수업에서 하지 않은 활동은 「모든 학생 공통」을 끄거나 ×로 빼고, 더 한 활동은 위에서 「추가」해 주세요. 설문을 만들 때 고른 활동은 꺼진 채로 들어옵니다. ' : '하지 않은 활동은 ×로 빼고, 더 한 활동은 위에서 「추가」해 주세요. 「모든 학생 공통」을 켠 활동은 모든 학생이 체크된 채로 시작합니다. '}체크한 활동은 학생이 답에 쓰지 않았어도 ${c.recordShort}에 들어갈 수 있으니 초안을 만들기 전에 확인해 주세요. 학생마다 다르게 하려면 「작업 표」의 각 학생 화면 위 「참여한 활동」에서 칩을 눌러 끄거나 켜고, 초안을 이미 만든 뒤에 활동을 바꾸면 글이 저절로 바뀌지 않으므로 「다시 만들기」를 눌러 반영해 주세요.</p>
   </div>`;
 }
 

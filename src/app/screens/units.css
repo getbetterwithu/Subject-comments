@@ -17,20 +17,36 @@
 .un-list, .un-basket, .un-items { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .un-unit { border: 1px solid var(--line); border-radius: var(--r-in); background: var(--surface-soft); overflow: hidden; }
 .un-unit.on { border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 2px var(--primary-soft); }
-.un-unit-top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
-.un-chk { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 44px; cursor: pointer; }
-.un-chk input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
+.un-page .un-unit-top { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 14px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.un-unit-top:hover { background: var(--primary-soft); }
+.un-unit-text { flex: 1; min-width: 0; }
+.un-arrow { flex: none; width: 9px; height: 9px; margin: -4px 4px 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.un-unit-top[aria-expanded="true"] .un-arrow { margin-top: 4px; transform: rotate(225deg); }
+.un-body { display: grid; gap: 10px; padding: 12px 14px 14px; border-top: 1px solid var(--line); background: var(--surface); }
+.un-body-t { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink); }
+.un-need { margin: 0; color: var(--warn); font-size: 14px; font-weight: 600; }
+.un-acts-list, .un-pick-acts { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.un-act { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 15px; line-height: 1.45; cursor: pointer; }
+.un-act:hover { border-color: var(--primary); }
+.un-act.on { border-color: var(--primary); background: var(--primary-soft); font-weight: 700; }
+.un-act input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
+.un-act > span, .un-pick-acts li > span { min-width: 0; overflow-wrap: anywhere; }
+.un-own { color: var(--primary); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.un-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; margin: 0; }
+.un-add-l { grid-column: 1 / -1; font-size: 14px; font-weight: 700; color: var(--ink-2); }
+.un-page .un-add .input { width: 100%; min-height: 44px; }
+.un-page .un-add .btn { min-height: 44px; }
+.un-page .un-body > .btn { justify-self: start; }
 .un-name { display: block; font-size: 15px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
 .un-meta { display: block; font-size: 13px; color: var(--muted); }
 .un-soon { color: var(--warn); }
-.un-stds { display: grid; gap: 2px; padding: 6px 12px 10px; border-top: 1px solid var(--line); background: var(--surface); }
-.un-stds .un-chk { min-height: 40px; font-size: 14px; color: var(--ink-2); }
+.un-stds { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
 .un-code { margin-right: 6px; padding: 1px 6px; border-radius: 5px; background: var(--primary-soft); color: var(--primary); font-size: 12px; font-weight: 700; white-space: nowrap; }
-.un-off { color: var(--muted); text-decoration: line-through; }
 .un-pick { border: 1px solid var(--line); border-radius: var(--r-in); background: var(--surface-soft); padding: 12px; }
 .un-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.un-act { display: block; margin: 6px 0 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
-.un-page .un-pick .input { width: 100%; min-height: 40px; }
+.un-pick-acts { gap: 4px; margin-top: 8px; }
+.un-pick-acts li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 14px; line-height: 1.45; }
+.un-pick-acts .btn { flex: none; }
 .un-page .un-tap { height: auto; min-height: 40px; }
 .un-empty { border: 1px dashed var(--line-strong); border-radius: var(--r-in); padding: 20px 16px; background: var(--surface-soft); color: var(--muted); font-size: 14px; text-align: center; }
 .un-go { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }

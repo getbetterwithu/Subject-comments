@@ -16,13 +16,24 @@ export type Tab = 'subj' | 'club';
 /** 설문 만들기: subject → questions → formMake. 세특 쓰기: upload → cup → pairs → toneCheck → work → export. tone·expr는 예전 저장본에만 있음 */
 export type ScreenId = 'start' | 'subject' | 'units' | 'questions' | 'formMake' | 'upload' | 'cup' | 'pairs' | 'toneCheck' | 'tone' | 'expr' | 'work' | 'export' | 'settings';
 
+/** 단원에서 고른 수업 활동 하나. 설문 문항 하나가 됨 */
+export interface ActivityPick {
+  /** 그 활동을 묻는 문항의 id */
+  id: string;
+  name: string;
+  /** 목록에 없어 선생님이 직접 적은 것 */
+  own?: true;
+}
+
 /** 담은 단원 하나 */
 export interface UnitPick {
   /** 단원의 id(src/curriculum) */
   id: string;
-  /** 고른 성취기준 부호. 없으면 그 단원의 것 전부 */
+  /** 고른 활동. 비면 아직 담기지 않은 것. 활동을 고르기 전 방식으로 만든 설문에는 없음 */
+  acts?: ActivityPick[];
+  /** 예전 방식의 설문에만 있음: 고른 성취기준 부호 */
   codes?: string[];
-  /** 수업에서 실제로 한 활동 */
+  /** 예전 방식의 설문에만 있음: 한 줄로 적은 활동 */
   activity?: string;
 }
 
@@ -32,18 +43,17 @@ export interface FormUnits {
   /** 담은 단원의 교육과정 개정 */
   revision?: Revision;
   picked: UnitPick[];
-  /** 담은 단원에서 꺼내 보인 문항(아직 설문에 넣지 않음). 다시 그려도 같은 문항이 보이게 함 */
-  shown?: { sel: string; source: BankItem[] };
   /** 설문에 넣은 때의 모습. 없으면 아직 넣지 않음. key가 비면 기본 문항으로 시작한 것 */
   used?: {
+    /** 설문에 들어 있는 단원과 활동. 문항을 빼면 함께 바뀜 */
     key: string;
-    sel: string;
-    /** 미리 만든 문항 */
+    /** 미리 만든 문항(직접 적은 활동은 그 이름이 든 기본 문항) */
     source: BankItem[];
     /** 설문에 넣은 문항(되돌릴 때 씀) */
     items: SurveyItem[];
-    /** 활동에 맞게 고친 문항의 id → 그 활동 */
+    /** AI가 만든 문항의 id → 그 활동 */
     made: Record<string, string>;
+    /** 넣은 때 고른 것. 되돌릴 때 씀 */
     picked: UnitPick[];
     grade?: 1 | 2 | 3;
     revision?: Revision;

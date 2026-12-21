@@ -7,6 +7,7 @@ import { STUDENT_ID_TITLE, STUDENT_NAME_TITLE } from '../forms/googleForm';
 import { SAMPLES, type Sample } from '../samples';
 import { applyTemplateChoiceKinds, matchSurveyTemplate } from './screens/upload.logic';
 import { ACTIVITY_PRESET_DATA } from './activityPresets';
+import { DEMO_ACTIVITIES } from './demoActivities';
 import { DEMO_SHEET } from './jobId';
 
 export const sampleOf = (subject: string): Sample | undefined => SAMPLES.find((s) => s.subject === subject);
@@ -92,7 +93,8 @@ export function fillDemo(s: AppState, sample: Sample): AppState {
     firstSemester: '',
   };
   w.selected = detected.students[0]?.row ?? null;
-  w.activities = ACTIVITY_PRESET_DATA.map((p) => p.name);
+  // 두 단원에서 활동 셋을 골라 설문을 만든 뒤 응답을 올린 모습
+  w.activities = [...ACTIVITY_PRESET_DATA, ...(DEMO_ACTIVITIES[sample.subject] ?? [])].map((p) => p.name);
   w.commonActivities = ACTIVITY_PRESET_DATA.filter((p) => p.common).map((p) => p.name);
   s.screen = 'cup';
   return s;
