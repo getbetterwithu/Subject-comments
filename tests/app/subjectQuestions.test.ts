@@ -32,7 +32,7 @@ beforeEach(async () => {
 });
 
 describe('과목 고르기', () => {
-  it('14개 과목 카드를 보이고, 고르면 설문을 만들어 문항 고치기로 감', () => {
+  it('14개 과목 카드를 보이고, 고르면 설문을 만들어 단원 고르기로 감', () => {
     const r = open('subject');
     expect(r.querySelectorAll('[data-pick]').length).toBe(14);
     q(r, '[data-pick="국어"]').click();
@@ -40,7 +40,7 @@ describe('과목 고르기', () => {
     expect(s.forms?.length).toBe(1);
     expect(s.forms![0]!.template.subject).toBe('국어');
     expect(s.formId).toBe(s.forms![0]!.id);
-    expect(reg.shown).toEqual(['questions']);
+    expect(reg.shown).toEqual(['units']);
   });
 
   it('고치던 설문이 있으면 먼저 묻고, 새로 시작해도 고치던 것은 남김', () => {

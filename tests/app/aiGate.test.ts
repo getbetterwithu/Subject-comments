@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import '../../src/app/screens/start';
 import '../../src/app/screens/subject';
+import '../../src/app/screens/units';
 import '../../src/app/screens/questions';
 import '../../src/app/screens/upload';
 import '../../src/app/screens/cup';
@@ -180,7 +181,7 @@ describe('작업 목록과 체험 자료', () => {
     const demo = await startDemo('과학');
     show('subject');
     $('[data-pick="국어"]')!.click();
-    await until(() => currentJob()?.kind === 'real' && state().screen === 'questions');
+    await until(() => currentJob()?.kind === 'real' && state().screen === 'units');
     expect($('.stage-note')!.textContent).toContain('체험은 「작업 목록」에 그대로');
     expect(work().survey).toBeNull();
     await saveNow();
