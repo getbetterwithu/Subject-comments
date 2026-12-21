@@ -108,7 +108,7 @@ export function mountShell(el: HTMLElement): void {
       <div class="tabs group-tabs" id="tabs" role="group" aria-label="작업 묶음"></div>
       <span class="topbar-gap"></span>
       <span class="chip demo hide" id="demoTopBadge">체험</span>
-      <button type="button" class="btn sm hide" id="exitDemoBtn" data-act="exit-demo">내 작업으로 돌아가기</button>
+      <button type="button" class="btn sm hide" id="exitDemoBtn" data-act="exit-demo" aria-label="내 작업으로 돌아가기"><span class="exit-long">내 작업으로&nbsp;</span>돌아가기</button>
       <button type="button" class="ai-pill hide" id="aiBadge" data-go="settings" data-pane="ai" title="쓰고 있는 AI 바꾸기"><span class="ai-dot" aria-hidden="true"></span><span id="aiBadgeText"></span></button>
       <span class="saved hide" id="saved" aria-hidden="true"></span>
       <div class="manage-slot" id="manage"></div>

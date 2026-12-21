@@ -1335,10 +1335,12 @@ body,
   .app .topbar #demoTopBadge { grid-area: 1 / 6 / 2 / 7; padding: 2px; font-size: 11px; }
   .app .topbar #aiBadge { grid-area: 1 / 7 / 2 / 10; }
   .app .topbar #aiBadgeText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .app .topbar #setBtn { grid-area: 1 / 10 / 2 / 13; }
-  .app .topbar .group-tabs { grid-area: 2 / 1 / 3 / 5; padding: 2px; gap: 0; }
-  .app .topbar .group-tabs button { padding: 0 3px; font-size: 11.5px; }
-  .app .topbar #exitDemoBtn { grid-area: 2 / 5 / 3 / 8; padding: 0 3px; font-size: 11.5px; }
+  .app .topbar #setBtn { grid-area: 1 / 10 / 2 / 13; min-height: 32px; height: 32px; }
+  .app .topbar .group-tabs { grid-area: 2 / 1 / 3 / 6; padding: 2px; gap: 0; }
+  .app .topbar .group-tabs button { flex: 1 0 auto; padding: 0 3px; font-size: 11.5px; white-space: nowrap; }
+  .app .topbar #exitDemoBtn { grid-area: 2 / 6 / 3 / 8; padding: 0 2px; font-size: 11.5px; white-space: nowrap; }
+  .app .topbar #exitDemoBtn .exit-long { display: none; }
+  .app .topbar #exitDemoBtn.hide ~ #manage { grid-column: 6 / 13; }
   .app .topbar #manage { grid-area: 2 / 8 / 3 / 13; }
   .app .topbar #manage .sc-trigger { width: 100%; }
   .app .topbar #manage .sc-name { min-width: 0; }

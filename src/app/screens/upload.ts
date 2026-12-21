@@ -6,7 +6,7 @@ import { html, on, raw, pickFile, flash, CONFIRM_MS, isBusy, setBusy, pressTwice
 import { state, update, work, tab, hasDrafts } from '../store';
 import { setActivities, setActivityCommon, commonActivities, ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA, activityPresetData } from '../workLogic';
 import { parseSurveyFile, detectSurvey } from '../../survey';
-import { createJob, currentJob } from '../jobs';
+import { createJob, currentJob, isDemo } from '../jobs';
 import { byteLimit, niceBytes } from '../../rules/check';
 import { ai } from '../ai';
 import {
@@ -128,7 +128,7 @@ function dropMessages(t: Tab): Safe {
   return html`${upError[t] ? html`<p class="err" role="alert">${upError[t]}</p>` : ''}${
     upNote[t] ? html`<p class="up-note" role="status">${upNote[t]}</p>` : ''
   }${p
-    ? html`<div class="up-confirm" role="alert"><span>「${p.name}」로 바꾸면 지금 초안·선택 결과가 지워집니다.</span><span class="grow"></span><button type="button" class="btn" data-act="dropCancel">취소</button><button type="button" class="btn danger" data-act="dropConfirm">초안 지우고 다른 파일</button></div>`
+    ? html`<div class="up-confirm" role="alert"><span>「${p.name}」로 바꾸면 ${isDemo() ? '체험에서 고른 결과와 초안이 지워집니다. 내 작업은 그대로 남습니다.' : '지금 초안·선택 결과가 지워집니다.'}</span><span class="grow"></span><button type="button" class="btn" data-act="dropCancel">취소</button><button type="button" class="btn danger" data-act="dropConfirm">초안 지우고 다른 파일</button></div>`
     : ''}${pt && work().survey === pt.forSurvey
     ? html`<div class="up-confirm" id="toneCarry" role="region" aria-label="전에 정한 말투 이어 쓰기"><span>「${pt.title}」에서 전에 확정한 말투가 있습니다. 기본은 새로 고르기입니다.</span><span class="grow"></span><button type="button" class="btn primary" data-act="toneNew">새로 고르기</button><button type="button" class="btn" data-act="toneKeep">전에 정한 말투를 이어 쓰기</button></div>`
     : ''}`;
