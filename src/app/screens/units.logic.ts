@@ -109,6 +109,9 @@ export function addOwn(list: UnitPick[], unitId: string, text: string, order: re
 
 /* ───── 나올 문항 ───── */
 
+/** 기본 문항에만 붙는 안내. 활동으로 만든 다른 문항은 고칠 곳이 없음 */
+export const PLAIN_HINT = '활동 이름만 넣은 기본 문항입니다. 보기를 실제 활동 내용에 맞게 고쳐 주세요.';
+
 /** 직접 적은 활동의 기본 문항. AI를 쓰지 못할 때 활동 이름을 넣어 그대로 물음 */
 export function plainItem(unit: Unit, act: ActivityPick, competency: string): BankItem {
   const at = `「${unit.name}」 단원의 「${act.name}」 활동에서`;
@@ -124,7 +127,7 @@ export function plainItem(unit: Unit, act: ActivityPick, competency: string): Ba
       options: ['맡은 부분을 끝까지 해 봄', '잘되지 않은 부분을 다른 방법으로 다시 해 봄', '친구나 선생님의 말을 듣고 고침', '활동한 내용을 내 말로 정리함', NONE_OPTION],
     },
     write: { question: `${at} 내가 무엇을 어떻게 했는지 쓰고, 잘되지 않았던 점이나 새로 알게 된 점도 하나 써 주세요.` },
-    teacherHint: '활동 이름만 넣은 기본 문항입니다. 보기를 실제 활동 내용에 맞게 고쳐 주세요.',
+    teacherHint: PLAIN_HINT,
   };
 }
 
