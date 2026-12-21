@@ -16,7 +16,7 @@ const SUBJECT_PREFIXES = {
   수학: ['9수'],
   과학: ['9과'],
   기술가정: ['9기가'],
-  정보: ['9정', '9정보'],
+  정보: ['9정'],
   체육: ['9체'],
   음악: ['9음'],
   미술: ['9미'],
@@ -43,7 +43,7 @@ function cleanSourceFlat(raw) {
       continue;
     }
     if (afterPage) {
-      if (!t || t === '중학교 교육과정' || /^\d{1,3}$/.test(t) || Object.keys(SUBJECT_PREFIXES).includes(t) || t === '기술·가정' || t === '진로와 직업') {
+      if (!t || t === '중학교 교육과정' || /^\d{1,3}$/.test(t) || Object.keys(SUBJECT_PREFIXES).includes(t) || t === '기술·가정' || t === '기술･가정' || t === '실과(기술･가정)' || t === '진로와 직업') {
         continue;
       }
       afterPage = false;
@@ -69,10 +69,16 @@ function countSourceUniqueCodes(raw, prefixes) {
 function checkTextInSource(flatSource, str) {
   const flatStr = stripCtrlAndWs(str);
   if (flatSource.includes(flatStr)) return { ok: true, split: false };
+  // For combined + individual notes joined by '\n', verify each paragraph segment
+  if (str.includes('\n')) {
+    const segments = str.split('\n').filter(Boolean);
+    if (segments.every((seg) => checkTextInSource(flatSource, seg).ok)) {
+      return { ok: true, split: true };
+    }
+  }
   // Check if split across an interleaved page-break table in the .txt export (all sentences present in order)
   const parts = str.split(/(?<=[.다])\s+/).map(stripCtrlAndWs).filter(Boolean);
   if (parts.length >= 2 && parts.every((p) => flatSource.includes(p))) {
-    // Also confirm the first part's broken-sentence pieces around it exist
     return { ok: true, split: true };
   }
   // Even for a 1-2 sentence split mid-sentence (e.g. [9국02-04], [9과17-06]), check two halves >= 12 chars

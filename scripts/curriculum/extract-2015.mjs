@@ -13,7 +13,8 @@ const FIXES_PATH = path.join(__dirname, 'spacing-fixes-2015.json');
 const SUBJECT_CONFIGS = [
   {
     subject: '국어',
-    prefix: '9국',
+    headerNames: ['국어'],
+    prefixes: ['9국'],
     startLine: 2814,
     endLine: 3386,
     hasSubsections: false,
@@ -21,8 +22,39 @@ const SUBJECT_CONFIGS = [
     englishQuotedNotes: false,
   },
   {
+    subject: '사회',
+    headerNames: ['사회'],
+    prefixes: ['9사(지리)', '9사(일사)'],
+    startLine: 4302,
+    endLine: 5372,
+    hasSubsections: false,
+    routeByCodeArea: false,
+    englishQuotedNotes: false,
+  },
+  {
+    subject: '역사',
+    headerNames: ['역사'],
+    prefixes: ['9역'],
+    startLine: 5595,
+    endLine: 6178,
+    hasSubsections: false,
+    routeByCodeArea: false,
+    englishQuotedNotes: false,
+  },
+  {
+    subject: '도덕',
+    headerNames: ['도덕'],
+    prefixes: ['9도'],
+    startLine: 6490,
+    endLine: 6769,
+    hasSubsections: false,
+    routeByCodeArea: false,
+    englishQuotedNotes: false,
+  },
+  {
     subject: '수학',
-    prefix: '9수',
+    headerNames: ['수학'],
+    prefixes: ['9수'],
     startLine: 7021,
     endLine: 7380,
     hasSubsections: true,
@@ -31,7 +63,8 @@ const SUBJECT_CONFIGS = [
   },
   {
     subject: '과학',
-    prefix: '9과',
+    headerNames: ['과학'],
+    prefixes: ['9과'],
     startLine: 8311,
     endLine: 9270,
     hasSubsections: false,
@@ -39,13 +72,85 @@ const SUBJECT_CONFIGS = [
     englishQuotedNotes: false,
   },
   {
+    subject: '기술가정',
+    headerNames: ['기술·가정', '실과(기술･가정)', '기술･가정', '기술가정'],
+    prefixes: ['9기가'],
+    startLine: 9596,
+    endLine: 10004,
+    hasSubsections: false,
+    routeByCodeArea: false,
+    englishQuotedNotes: false,
+  },
+  {
+    subject: '정보',
+    headerNames: ['정보'],
+    prefixes: ['9정'],
+    notePrefixAliases: { '9정보': '9정' },
+    startLine: 10194,
+    endLine: 10531,
+    hasSubsections: false,
+    routeByCodeArea: false,
+    englishQuotedNotes: false,
+  },
+  {
+    subject: '체육',
+    headerNames: ['체육'],
+    prefixes: ['9체'],
+    startLine: 10943,
+    endLine: 11390,
+    hasSubsections: false,
+    routeByCodeArea: false,
+    englishQuotedNotes: false,
+  },
+  {
+    subject: '음악',
+    headerNames: ['음악'],
+    prefixes: ['9음'],
+    startLine: 11769,
+    endLine: 11906,
+    hasSubsections: false,
+    routeByCodeArea: false,
+    englishQuotedNotes: false,
+  },
+  {
+    subject: '미술',
+    headerNames: ['미술'],
+    prefixes: ['9미'],
+    startLine: 12147,
+    endLine: 12246,
+    hasSubsections: false,
+    routeByCodeArea: false,
+    englishQuotedNotes: false,
+  },
+  {
     subject: '영어',
-    prefix: '9영',
+    headerNames: ['영어'],
+    prefixes: ['9영'],
     startLine: 12688,
     endLine: 12975,
     hasSubsections: false,
     routeByCodeArea: false,
     englishQuotedNotes: true,
+  },
+  {
+    subject: '한문',
+    headerNames: ['한문'],
+    prefixes: ['9한'],
+    startLine: 18011,
+    endLine: 18506,
+    hasSubsections: false,
+    routeByCodeArea: false,
+    englishQuotedNotes: false,
+  },
+  {
+    subject: '진로',
+    headerNames: ['진로와 직업', '진로'],
+    prefixes: ['9진'],
+    startLine: 23853,
+    endLine: 24303,
+    hasSubsections: false,
+    routeByCodeArea: false,
+    englishQuotedNotes: false,
   },
 ];
 
@@ -69,8 +174,9 @@ function shouldDropHeaderLine(text, subjectName) {
   return false;
 }
 
-function stripPageArtifacts(rawLines, startLine, endLine, subjectName) {
+function stripPageArtifacts(rawLines, startLine, endLine, headerNames) {
   const slice = rawLines.slice(startLine - 1, endLine);
+  const headers = new Set(['중학교 교육과정', ...headerNames]);
   const out = [];
   let afterPageMark = false;
   for (const raw of slice) {
@@ -83,7 +189,7 @@ function stripPageArtifacts(rawLines, startLine, endLine, subjectName) {
       continue;
     }
     if (afterPageMark) {
-      if (!text || text === '중학교 교육과정' || text === subjectName || /^\d{1,3}$/.test(text)) {
+      if (!text || headers.has(text) || /^\d{1,3}$/.test(text)) {
         continue;
       }
       afterPageMark = false;
@@ -131,9 +237,13 @@ function applyIntraReplacements(str, fixes) {
   return out;
 }
 
-function isBoundaryLine(text, prefix) {
+function escRe(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isBoundaryLine(text, prefixAlt) {
   if (!text) return true;
-  if (new RegExp(`^\\[${prefix}\\d{2}-\\d{2}\\]`).test(text)) return true;
+  if (new RegExp(`^\\[(?:${prefixAlt})\\d{2}[-–]\\d{2}\\]`).test(text)) return true;
   if (/^•/.test(text)) return true;
   if (/^\(\d+\)\s/.test(text)) return true;
   if (/^\([가나다라마바사]\)\s/.test(text)) return true;
@@ -145,13 +255,48 @@ function isBoundaryLine(text, prefix) {
   return false;
 }
 
+function normalizeNoteCode(rawCode, aliases) {
+  let code = rawCode.replace(/–/g, '-');
+  if (aliases) {
+    for (const [bad, good] of Object.entries(aliases)) {
+      if (code.startsWith(bad)) code = good + code.slice(bad.length);
+    }
+  }
+  return code;
+}
+
+function parseNoteBullet(rawBullet, cfg, allNotePrefixAlt) {
+  if (cfg.englishQuotedNotes) {
+    const m = rawBullet.match(new RegExp(`^•\\s*‘\\[(${allNotePrefixAlt}\\d{2}[-–]\\d{2})\\][^’]*’[는은]?\\s*(.*)$`));
+    if (!m) return null;
+    return { codes: [normalizeNoteCode(m[1], cfg.notePrefixAliases)], body: m[2].trim() };
+  }
+  // Support single or comma-separated codes: • [code1], [code2] ... or • [code1]에서는 ...
+  const headerRe = new RegExp(`^•\\s*((?:\\[(?:${allNotePrefixAlt})\\d{2}[-–]\\d{2}\\]\\s*,?\\s*)+)(.*)$`);
+  const hm = rawBullet.match(headerRe);
+  if (!hm) return null;
+  const codeTags = hm[1];
+  let rest = hm[2];
+  const codes = [...codeTags.matchAll(new RegExp(`\\[((?:${allNotePrefixAlt})\\d{2}[-–]\\d{2})\\]`, 'g'))].map((m) =>
+    normalizeNoteCode(m[1], cfg.notePrefixAliases)
+  );
+  // If particle is directly attached to last ']' (e.g. [9사(지리)01-01]에서는 ...), keep code tag(s) so sentence is grammatical
+  if (/^(에서는|에서|의|은|는|이|가|을|를|와|과)/.test(rest)) {
+    rest = rawBullet.replace(/^•\s*/, '').trim();
+  } else {
+    rest = rest.trim();
+  }
+  return { codes, body: rest };
+}
+
 function extractSubject(rawLines, cfg, fixes, shortsMap) {
-  const lines = stripPageArtifacts(rawLines, cfg.startLine, cfg.endLine, cfg.subject);
-  const stdRe = new RegExp(`^\\[(${cfg.prefix}(\\d{2})-(\\d{2}))\\]\\s*(.*)$`);
+  const lines = stripPageArtifacts(rawLines, cfg.startLine, cfg.endLine, cfg.headerNames);
+  const stdPrefixAlt = cfg.prefixes.map(escRe).join('|');
+  const notePrefixes = [...cfg.prefixes, ...Object.keys(cfg.notePrefixAliases || {})];
+  const allNotePrefixAlt = notePrefixes.map(escRe).join('|');
+  const stdRe = new RegExp(`^\\[((?:${stdPrefixAlt})(\\d{2})[-–](\\d{2}))\\]\\s*(.*)$`);
   const areaRe = /^\((\d+)\)\s*(.+)$/;
   const subRe = /^\uf000\s*(.+)$/;
-  const notePlainRe = new RegExp(`^•\\s*\\[(${cfg.prefix}\\d{2}-\\d{2})\\]\\s*(.*)$`);
-  const noteEngRe = new RegExp(`^•\\s*‘\\[(${cfg.prefix}\\d{2}-\\d{2})\\][^’]*’[는은]?\\s*(.*)$`);
 
   const units = [];
   const unitsByArea = new Map();
@@ -159,38 +304,40 @@ function extractSubject(rawLines, cfg, fixes, shortsMap) {
   const standardsByCode = new Map();
   const notesByCode = new Map();
 
-  let currentAreaNum = 0;
+  let currentAreaSeq = 0;
+  let currentAreaLabelNum = 0;
   let currentAreaName = '';
   let subIdxInArea = 0;
   let currentUnit = null;
 
-  function ensureUnit(areaNum, areaName, unitName) {
-    const areaKey = `${String(areaNum).padStart(2, '0')}::${areaName}`;
+  function ensureUnit(areaSeq, areaName, unitName) {
     if (!cfg.hasSubsections) {
-      const id = `2015-${cfg.subject}-${String(areaNum).padStart(2, '0')}-1`;
+      const id = `2015-${cfg.subject}-${String(areaSeq).padStart(2, '0')}-1`;
       if (unitMapById.has(id)) return unitMapById.get(id);
       const u = { id, area: areaName, name: unitName, standards: [] };
       units.push(u);
       unitMapById.set(id, u);
-      unitsByArea.set(String(areaNum).padStart(2, '0'), u);
+      unitsByArea.set(String(areaSeq).padStart(2, '0'), u);
       return u;
     }
-    if (areaNum !== currentAreaNum) {
-      subIdxInArea = 0;
-    }
     subIdxInArea += 1;
-    const id = `2015-${cfg.subject}-${String(areaNum).padStart(2, '0')}-${subIdxInArea}`;
+    const id = `2015-${cfg.subject}-${String(areaSeq).padStart(2, '0')}-${subIdxInArea}`;
     const u = { id, area: areaName, name: unitName, standards: [] };
     units.push(u);
     unitMapById.set(id, u);
-    unitsByArea.set(areaKey, u);
     return u;
   }
 
   let i = 0;
   let activeIncompleteNote = null;
-  let inCommentary = false;
   let inStandardsTable = false;
+
+  function addNote(codes, noteBody) {
+    for (const code of codes) {
+      const prev = notesByCode.get(code);
+      notesByCode.set(code, prev ? `${prev}\n${noteBody}` : noteBody);
+    }
+  }
 
   while (i < lines.length) {
     const { text, hadTrailingSpace } = lines[i];
@@ -199,19 +346,25 @@ function extractSubject(rawLines, cfg, fixes, shortsMap) {
       continue;
     }
 
-    // Continuing a note that was split across a page-break standard block (e.g. [9국02-04], [9과17-06])
-    if (activeIncompleteNote && inStandardsTable && !isBoundaryLine(text, cfg.prefix)) {
+    if (activeIncompleteNote && inStandardsTable && !isBoundaryLine(text, allNotePrefixAlt)) {
       let acc = activeIncompleteNote.text;
       let prevSpace = activeIncompleteNote.prevSpace;
       while (i < lines.length) {
         const cur = lines[i];
-        if (!cur.text || isBoundaryLine(cur.text, cfg.prefix)) break;
+        if (!cur.text || isBoundaryLine(cur.text, allNotePrefixAlt)) break;
         acc = appendWrapped(acc, cur.text, prevSpace, fixes.joinFixes || []);
         prevSpace = cur.hadTrailingSpace;
         i++;
       }
-      activeIncompleteNote.text = acc;
-      notesByCode.set(activeIncompleteNote.code, applyIntraReplacements(acc, fixes));
+      const fixed = applyIntraReplacements(acc, fixes);
+      for (const code of activeIncompleteNote.codes) {
+        const existing = notesByCode.get(code);
+        if (existing && existing.endsWith(activeIncompleteNote.text)) {
+          notesByCode.set(code, existing.slice(0, existing.length - activeIncompleteNote.text.length) + fixed);
+        } else {
+          notesByCode.set(code, fixed);
+        }
+      }
       activeIncompleteNote = null;
       inStandardsTable = false;
       continue;
@@ -221,14 +374,14 @@ function extractSubject(rawLines, cfg, fixes, shortsMap) {
     if (areaM) {
       const n = Number(areaM[1]);
       if (n >= 1 && n <= 30) {
-        currentAreaNum = n;
+        currentAreaSeq += 1;
+        currentAreaLabelNum = n;
         currentAreaName = areaM[2].trim();
         subIdxInArea = 0;
-        inCommentary = false;
         inStandardsTable = false;
         activeIncompleteNote = null;
         if (!cfg.hasSubsections) {
-          currentUnit = ensureUnit(currentAreaNum, currentAreaName, currentAreaName);
+          currentUnit = ensureUnit(currentAreaSeq, currentAreaName, currentAreaName);
         } else {
           currentUnit = null;
         }
@@ -240,22 +393,14 @@ function extractSubject(rawLines, cfg, fixes, shortsMap) {
     const subM = text.match(subRe);
     if (subM && cfg.hasSubsections) {
       const subName = subM[1].trim();
-      currentUnit = ensureUnit(currentAreaNum, currentAreaName, subName);
-      inCommentary = false;
+      currentUnit = ensureUnit(currentAreaSeq, currentAreaName, subName);
       inStandardsTable = false;
       activeIncompleteNote = null;
       i++;
       continue;
     }
 
-    if (/^\(나\)\s*성취기준 해설/.test(text)) {
-      inCommentary = true;
-      inStandardsTable = false;
-      i++;
-      continue;
-    }
     if (/^\([가나다라]\)/.test(text)) {
-      inCommentary = false;
       inStandardsTable = false;
       activeIncompleteNote = null;
       i++;
@@ -265,14 +410,14 @@ function extractSubject(rawLines, cfg, fixes, shortsMap) {
     const stdM = text.match(stdRe);
     if (stdM) {
       inStandardsTable = true;
-      const code = stdM[1];
+      const code = stdM[1].replace(/–/g, '-');
       const codeArea = stdM[2];
       let body = stdM[4];
       let prevSpace = hadTrailingSpace;
       let j = i + 1;
       while (j < lines.length && !/[.다]$/.test(body)) {
         const nxt = lines[j];
-        if (!nxt.text || isBoundaryLine(nxt.text, cfg.prefix)) break;
+        if (!nxt.text || isBoundaryLine(nxt.text, allNotePrefixAlt)) break;
         body = appendWrapped(body, nxt.text, prevSpace, fixes.joinFixes || []);
         prevSpace = nxt.hadTrailingSpace;
         j++;
@@ -298,25 +443,23 @@ function extractSubject(rawLines, cfg, fixes, shortsMap) {
     }
 
     if (text.startsWith('•')) {
-      inCommentary = true;
       inStandardsTable = false;
       let rawBullet = text;
       let prevSpace = hadTrailingSpace;
       let j = i + 1;
       while (j < lines.length) {
         const nxt = lines[j];
-        if (!nxt.text || isBoundaryLine(nxt.text, cfg.prefix)) break;
+        if (!nxt.text || isBoundaryLine(nxt.text, allNotePrefixAlt)) break;
         rawBullet = appendWrapped(rawBullet, nxt.text, prevSpace, fixes.joinFixes || []);
         prevSpace = nxt.hadTrailingSpace;
         j++;
       }
-      const noteM = cfg.englishQuotedNotes ? rawBullet.match(noteEngRe) : rawBullet.match(notePlainRe);
-      if (noteM) {
-        const code = noteM[1];
-        const noteBody = applyIntraReplacements(noteM[2].trim(), fixes);
-        notesByCode.set(code, noteBody);
+      const parsed = parseNoteBullet(rawBullet, cfg, allNotePrefixAlt);
+      if (parsed && parsed.codes.length > 0) {
+        const noteBody = applyIntraReplacements(parsed.body, fixes);
+        addNote(parsed.codes, noteBody);
         if (!/[.다]$/.test(noteBody)) {
-          activeIncompleteNote = { code, text: noteBody, prevSpace };
+          activeIncompleteNote = { codes: parsed.codes, text: noteBody, prevSpace };
         } else {
           activeIncompleteNote = null;
         }
