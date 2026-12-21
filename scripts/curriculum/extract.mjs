@@ -438,7 +438,8 @@ mkdirSync(dataDir, { recursive: true });
 for (const job of JOBS) {
   const { doc, longRuns } = build(job);
   const out = join(dataDir, `${job.revision}-${job.subject}.json`);
-  writeFileSync(out, `${JSON.stringify(doc, null, 2)}\n`, 'utf8');
+  // 책마다 가운뎃점 글자가 달라(⋅, ･) 원문 대조를 마친 뒤 하나로 맞춘다
+  writeFileSync(out, `${JSON.stringify(doc, null, 2).replace(/[･⋅]/g, '·')}\n`, 'utf8');
   const n = doc.units.reduce((a, u) => a + u.standards.length, 0);
   console.log(`\n${job.subject} 단원 ${doc.units.length} 성취기준 ${n}`);
   for (const u of doc.units) {
