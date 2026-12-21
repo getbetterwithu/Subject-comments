@@ -85,15 +85,28 @@ export function packItems(items: readonly ActivityItem[], base: readonly StoredA
 
 const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T;
 
+/**
+ * 다시 만들 과목. 과목을 적지 않으면 문항 파일이나 이름 파일이 있는 과목을 모두 봄
+ * (2015 정보처럼 문항 파일 없이 이름의 from으로 2022 문항을 가져오는 과목도 빠지지 않게).
+ * 앱 자료는 있는데 이번에 보지 않는 과목은 skipped로 돌려 경고함
+ */
+export function pickSubjects(revision: string, asked: readonly string[], draftFiles: readonly string[], nameFiles: readonly string[], appFiles: readonly string[]): { subjects: string[]; skipped: string[] } {
+  const ofRev = (files: readonly string[]): string[] => files.filter((f) => f.startsWith(`${revision}-`) && f.endsWith('.json')).map((f) => f.slice(revision.length + 1, -5));
+  const subjects = asked.length ? [...asked] : [...new Set([...ofRev(draftFiles), ...ofRev(nameFiles)])].sort((a, b) => a.localeCompare(b, 'ko'));
+  const skipped = asked.length ? [] : ofRev(appFiles).filter((x) => !subjects.includes(x));
+  return { subjects, skipped };
+}
+
 export function main(argv: string[], root: string): number {
   const at = argv.indexOf('--revision');
   const revision = (at < 0 ? '2022' : argv[at + 1]) as Revision;
   const asked = argv.filter((_, i) => at < 0 || (i !== at && i !== at + 1));
   const draftDir = join(root, 'scripts/activity-drafts');
   const nameDir = join(root, 'scripts/activity-names');
-  const has = existsSync(draftDir) ? readdirSync(draftDir) : [];
-  const subjects = asked.length ? asked : has.filter((f) => f.startsWith(`${revision}-`) && f.endsWith('.json')).map((f) => f.slice(5, -5));
-  if (!subjects.length) { console.error('문항 파일이 없습니다(scripts/activity-drafts).'); return 1; }
+  const list = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir) : []);
+  const { subjects, skipped } = pickSubjects(revision, asked, list(draftDir), list(nameDir), list(join(root, 'src/curriculum/activities')));
+  if (!subjects.length) { console.error('문항 파일과 이름 파일이 없습니다(scripts/activity-drafts, scripts/activity-names).'); return 1; }
+  for (const x of skipped) console.warn(`경고: ${revision}-${x}.json은 앱 자료만 있고 이름 파일도 문항 파일도 없어 다시 만들지 않음`);
 
   let failed = 0;
   for (const subject of subjects) {

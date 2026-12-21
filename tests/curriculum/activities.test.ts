@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { type ActivityDrafts, type ActivityNames, buildActivities, draftOf } from '../../scripts/activity-runner';
+import { type ActivityDrafts, type ActivityNames, buildActivities, draftOf, pickSubjects } from '../../scripts/activity-runner';
 import { unitsOf } from '../../src/curriculum';
 import { type StoredBank, fillBank, loadActivityBank } from '../../src/curriculum/activities';
 import { templateOf } from '../../src/forms/templates';
@@ -130,5 +130,23 @@ describe('활동 문항 검사기', () => {
     const { problems } = build([good, { ...good, activity: second.activity }], two);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatchObject({ activity: second.activity });
+  });
+});
+
+describe('다시 만들 과목 고르기', () => {
+  it('문항 파일 없이 이름 파일만 있는 과목(2015 정보)도 다시 만듦', () => {
+    const { subjects, skipped } = pickSubjects('2015', [], ['2015-국어.json'], ['2015-국어.json', '2015-정보.json', '2022-정보.json'], ['2015-국어.json', '2015-정보.json']);
+    expect(subjects).toEqual(['국어', '정보']);
+    expect(skipped).toEqual([]);
+  });
+  it('앱 자료만 있고 이름 · 문항 파일이 없는 과목은 빠진다고 알림', () => {
+    expect(pickSubjects('2015', [], ['2015-국어.json'], ['2015-국어.json'], ['2015-국어.json', '2015-정보.json']).skipped).toEqual(['정보']);
+  });
+  it('과목을 적으면 그 과목만 봄', () => {
+    expect(pickSubjects('2022', ['수학'], ['2022-국어.json'], [], ['2022-국어.json'])).toEqual({ subjects: ['수학'], skipped: [] });
+  });
+  it('지금 저장소에서 앱 자료가 있는 과목은 모두 다시 만듦', () => {
+    const list = (d: string): string[] => (existsSync(resolve(d)) ? readdirSync(resolve(d)) : []);
+    for (const rev of ['2015', '2022']) expect(pickSubjects(rev, [], list('scripts/activity-drafts'), list('scripts/activity-names'), files).skipped).toEqual([]);
   });
 });
