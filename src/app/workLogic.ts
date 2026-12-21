@@ -814,7 +814,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       setPolishMeta(w, row, meta);
     }
   } catch (e) {
-    ok = !(e instanceof AiUnavailable);
+    ok = !(e instanceof AiUnavailable) && !/^(?:구글|클로드|GPT) (?:사용량을 다 썼습니다|계정 확인이 필요합니다)/.test((e as Error).message ?? '');
     update(() => {
       const st = student(w, row);
       if (!st.draft) st.status = '오류';

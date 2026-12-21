@@ -110,7 +110,9 @@ export function classifyAnthropicError(err: unknown, secrets: readonly (string |
       return new AiError('overloaded', 'AI 서버가 일시적으로 바쁩니다.', { ...base, retryAfterMs });
     }
     if (typeof status === 'number' && status >= 400) {
-      return new AiError('bad_request', `요청 오류(${status}): ${err.apiMessage ?? err.message}`, base);
+      const message = err.apiMessage ?? err.message;
+      const teacher = /^(?:구글|클로드|GPT) (?:사용량을 다 썼습니다|계정 확인이 필요합니다)/.test(message);
+      return new AiError('bad_request', teacher ? message : `요청 오류(${status}): ${message}`, base);
     }
     return new AiError('unknown', err.message, base);
   }

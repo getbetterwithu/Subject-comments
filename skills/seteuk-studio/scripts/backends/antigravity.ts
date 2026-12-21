@@ -20,6 +20,7 @@ import {
   DEFAULT_TIMEOUT_MS,
   DETECT_TIMEOUT_MS,
   checkExecResult,
+  subscriptionStop,
   cleanVersionLine,
   defaultExecRunner,
   extractJsonString,
@@ -443,7 +444,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
 
     if (res?.notFound || res?.notStarted) started = false;
     // 로그인 전이면 사건이 하나도 없이 안내 글만 나오며, 이때는 만들어진 대화가 없다.
-    const loginOnly = !!res && !inspector.sawEvent && res.exitCode !== 0 && !res.timedOut && !res.aborted && failedLogin(res);
+    const loginOnly = !!res && !inspector.sawEvent && !inspector.conversationId && !inspector.toolGarbled && !res.stdout.trim() && res.exitCode !== 0 && !res.timedOut && !res.aborted && (failedLogin(res) || !!subscriptionStop(NAME, res.stderr));
     let leftover = false;
     if (started && !loginOnly) {
       const cid = inspector.conversationId;
@@ -490,7 +491,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     return flushing;
   };
 
-  const failedLogin = (res: ExecResult): boolean => isAuthFailureText(`${res.stderr}\n${res.stdout}`) || LOGIN_FAILURE.test(`${res.stderr}\n${res.stdout}`);
+  const failedLogin = (res: ExecResult): boolean => isAuthFailureText(res.stderr) || LOGIN_FAILURE.test(res.stderr);
 
   /** 로그인된 agy는 도구가 거부될 때도 stderr에 아무것도 쓰지 않는다(1.6.1에서 확인). 글이 있으면 믿지 않는다. */
   const strange = (inv: Invocation): boolean => inv.inspector.garbled || inv.res.stderr.trim() !== '';
@@ -502,7 +503,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
   const mayRetry = (inv: Invocation): boolean =>
     !tripped && !unknownLeftover && pendingIds.size === 0 &&
     !inv.unsafe && !inv.leftover && !inv.inspector.toolGarbled && !inv.res.aborted &&
-    !/hook/i.test(inv.res.stderr) && !failedLogin(inv.res);
+    !/hook/i.test(inv.res.stderr) && !failedLogin(inv.res) && !subscriptionStop(NAME, inv.res.stderr);
 
   /** 첫 시도를 시작한 때부터 간격을 채워 쉰다. 쉬는 동안 다른 요청에서 위험이 보였거나 끄는 중이면 false */
   const waitRetry = async (startedAt: number, signal?: AbortSignal): Promise<boolean> =>
@@ -527,6 +528,8 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       if (leftover) return { ok: false, loggedIn: true, reason: PROBE_LEFTOVER_HINT };
       const finished = !res.timedOut && !res.aborted;
       const succeeded = finished && res.exitCode === 0 && inspector.result?.status === 'SUCCESS';
+      const stopped = !succeeded ? subscriptionStop(NAME, res.stderr) : null;
+      if (stopped) return { ok: false, loggedIn: true, reason: stopped.message };
       if (finished && !succeeded && failedLogin(res)) return { ok: false, loggedIn: false, reason: LOGIN_HINT };
       if (succeeded && !strange(inv)) {
         if (inspector.denied > 0) return { ok: true };
@@ -568,9 +571,14 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       if (got.leftover) throw leftoverError();
       return got;
     };
+    const successful = (got: Invocation): boolean => got.res.exitCode === 0 && got.inspector.result?.status === 'SUCCESS' && typeof got.inspector.result.response === 'string';
     let inv = await once();
+    const stopped = !successful(inv) ? subscriptionStop(NAME, inv.res.stderr) : null;
+    if (stopped) throw stopped;
     // 시간 초과까지 다시 하면 화면이 기다리는 시간을 넘기므로 뺀다.
     if (strange(inv) && !inv.res.timedOut && mayRetry(inv) && (await waitRetry(startedAt, params.signal))) inv = await once();
+    const nextStop = !successful(inv) ? subscriptionStop(NAME, inv.res.stderr) : null;
+    if (nextStop) throw nextStop;
     const { res, inspector } = inv;
     const result = inspector.result;
     const succeeded = result?.status === 'SUCCESS' && typeof result.response === 'string';
