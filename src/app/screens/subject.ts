@@ -3,6 +3,7 @@ import './subject.css';
 import type { FormJob } from '../../types';
 import type { SurveyTemplate } from '../../forms/types';
 import { TEMPLATES, templateOf } from '../../forms/templates';
+import { demoSubjects, mySubject, setMySubject, startDemo } from '../jobs';
 import { registerScreen, show } from '../router';
 import { html, on, pressTwice, raw, type Safe } from '../ui';
 import { state, update } from '../store';
@@ -44,6 +45,7 @@ function current(): FormJob | null {
 /** 이 설문을 고치던 설문 맨 앞에 넣고 문항 고치기로 감. 고치던 다른 설문은 지우지 않음 */
 function startNew(template: SurveyTemplate): void {
   const job = jobFrom(template);
+  if (!mySubject()) void setMySubject(template.subject);
   update((_w, s) => {
     s.forms = [job, ...(s.forms ?? [])];
     s.formId = job.id;
@@ -136,6 +138,12 @@ registerScreen({
           <section class="sj-panel" aria-labelledby="sj-up-t"><h2 class="sj-title" id="sj-up-t">이미 받은 응답 파일 올리기</h2>
             <p class="sj-lead">설문 응답 파일(.xlsx · .xls · .csv)이 있으면 바로 올려 세특 쓰기를 시작합니다.</p>
             <div class="sj-acts"><button type="button" class="btn primary" data-act="upload">응답 파일 올리기</button></div></section>
+          <section class="sj-panel sj-demo-panel" aria-labelledby="sj-demo-t"><h2 class="sj-title" id="sj-demo-t">체험해 보기</h2>
+            <p class="sj-lead">응답이 모이기 전에도 지어낸 응답으로 역량 정하기부터 초안 작성까지 시험해 볼 수 있습니다.</p>
+            <div class="sj-acts">
+              <select class="input sj-demo-select" id="sj-demo-subj" aria-label="체험 과목">${demoSubjects().map((subj) => html`<option value="${subj}" ${subj === (cur?.template.subject || mySubject() || '과학') ? raw('selected') : ''}>${subj}</option>`)}</select>
+              <button type="button" class="btn" id="sj-try-demo" data-act="try-demo">체험해 보기</button>
+            </div></section>
         </aside>
       </div></div>`.s;
       if (focusAsk) root.querySelector<HTMLElement>('#sj-ask-first')?.focus();
@@ -162,7 +170,10 @@ registerScreen({
     on(root, 'click', '[data-act]', (b) => {
       const act = b.dataset.act;
       if (act === 'upload') show('upload');
-      else if (act === 'ask-resume') {
+      else if (act === 'try-demo') {
+        const sel = root.querySelector<HTMLSelectElement>('#sj-demo-subj')?.value || '과학';
+        void startDemo(sel).then((m) => show(m.screen));
+      } else if (act === 'ask-resume') {
         const cur = current();
         if (cur) resume(cur.id, 'questions');
       } else if (act === 'ask-new' && asking) startNew(asking);
