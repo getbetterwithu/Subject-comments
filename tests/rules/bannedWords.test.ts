@@ -3,7 +3,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BANNED_BASIS, BANNED_EXAMPLE, BANNED_NOTE, hasBanned, plainWords } from '../../src/rules/bannedWords';
+import { BANNED_BASIS, BANNED_EXAMPLE, BANNED_NOTE, BANNED_REASON, hasBanned, plainWords } from '../../src/rules/bannedWords';
+import { checkQuality } from '../../src/rules/qualityRules';
 import { draftTask, runTask } from '../../src/ai';
 import { polishTask } from '../../src/ai/tasks/polish';
 import { CACHEABLE_PREFIX, type TaskDef } from '../../src/ai/tasks/common';
@@ -44,6 +45,21 @@ describe('쓰지 않는 말 바꾸기', () => {
   it('따옴표 안의 작품 이름은 그대로', () => {
     expect(plainWords('‘별이 뜨는 까닭’을 읽고 별이 뜨는 까닭을 적음')).toBe('‘별이 뜨는 까닭’을 읽고 별이 뜨는 이유를 적음');
     expect(tidy('「별이 뜨는 까닭」을 읽고 두 글을 견주어 봄.')).toBe('‘별이 뜨는 까닭’을 읽고 두 글을 비교해봄.');
+  });
+
+  it('바꾸지 않고 남긴 따옴표 안의 말도 산출물 검사에서는 잡음', () => {
+    for (const s of ['‘별이 뜨는 까닭’을 읽고 정리함.', '「두 값을 견주어 봄」이라고 발표함.', '"그 까닭을 알았다"라고 말함.']) {
+      expect(hasBanned(s)).toBe(true);
+      expect(hasBanned(plainWords(s))).toBe(true);
+      expect(hasBanned(s, { skipQuoted: true })).toBe(false);
+    }
+    expect(checkQuality('‘별이 뜨는 까닭’을 읽고 내용을 정리함.').map((x) => x.id)).toContain('no-kkadak');
+  });
+
+  it('규칙이 일부러 보여 주는 글은 잡지 않고, 나쁜 예와 그 밖의 글은 잡음', () => {
+    for (const own of [BANNED_NOTE, BANNED_REASON, BANNED_BASIS]) expect(hasBanned(own)).toBe(false);
+    expect(hasBanned(BANNED_EXAMPLE)).toBe(true);
+    expect(hasBanned(`${BANNED_NOTE} 「까닭」`)).toBe(true);
   });
 });
 

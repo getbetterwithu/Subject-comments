@@ -19,9 +19,16 @@ const DOG_RE = /강아지|반려견|애견|목줄|배변/;
 /** 따옴표로 묶인 이름(작품 제목 따위) */
 const QUOTED = /‘[^‘’\n]*’|“[^“”\n]*”|"[^"\n]*"|「[^「」\n]*」|『[^『』\n]*』|《[^《》\n]*》|〈[^〈〉\n]*〉|(?<![A-Za-z0-9가-힣])'[^'\n]*'/g;
 
-/** 쓰지 않는 말이 있는지. 따옴표 안의 이름은 보지 않음 */
-export function hasBanned(text: string): boolean {
-  const s = text.replace(QUOTED, '');
+/** 규칙이 일부러 그 말을 따옴표로 보여 주는 글(지시문 한 줄, 걸린 이유, 근거). 검사에서 뺌. 나쁜 예(BANNED_EXAMPLE)는 잡혀야 하므로 넣지 않음 */
+const OWN_TEXT = [BANNED_NOTE, BANNED_REASON, BANNED_BASIS];
+
+/**
+ * 쓰지 않는 말이 있는지. 산출물로 나가는 글을 보므로 따옴표 안(작품 이름, 학생 말을 옮긴 곳)도 봄.
+ * 규칙이 일부러 보여 주는 글(OWN_TEXT)만 뺌. 따옴표 안을 빼고 보려면 skipQuoted
+ */
+export function hasBanned(text: string, opts: { skipQuoted?: boolean } = {}): boolean {
+  const own = OWN_TEXT.reduce((x, t) => x.split(t).join(' '), text);
+  const s = opts.skipQuoted ? own.replace(QUOTED, '') : own;
   return /까닭/.test(s) || COMPARE_RE.test(DOG_RE.test(s) ? s.replace(/견주는/g, '') : s);
 }
 
