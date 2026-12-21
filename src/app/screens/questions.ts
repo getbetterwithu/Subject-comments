@@ -4,10 +4,10 @@ import type { FormJob } from '../../types';
 import type { SurveyItem, SurveyTemplate } from '../../forms/types';
 import { copyTemplate, templateOf } from '../../forms/templates';
 import { registerScreen, show, setStepNext, refreshNav } from '../router';
-import { html, on, pressTwice, raw, type Safe } from '../ui';
+import { fitText, html, on, pressTwice, raw, type Safe } from '../ui';
 import { unitName } from '../../curriculum';
 import { jobFrom } from './subject.logic';
-import { fromUnits, matchPicks, missedOf, restorePicks } from './units.logic';
+import { PLAIN_HINT, fromUnits, matchPicks, missedOf, restorePicks } from './units.logic';
 import { state, update } from '../store';
 import { addOption, issuesOf, moveItem, newItem, nextWhy, type FormIssue } from './questions.logic';
 
@@ -23,6 +23,10 @@ function edit(fn: (t: SurveyTemplate, f: FormJob) => void): void {
     if (f && !f.made) fn(f.template, f);
   });
 }
+
+/** 창 너비가 바뀌면 줄 수도 바뀌므로 다시 잼 */
+let refit: (() => void) | null = null;
+if (typeof window !== 'undefined') window.addEventListener('resize', () => refit?.());
 
 registerScreen({
   id: 'questions',
@@ -43,16 +47,16 @@ registerScreen({
         <header class="qe-card-head">
           <span class="qe-num">${i + 1}</span>
           ${unitName(it.unitId) ? html`<span class="chip acc qe-unit">${unitName(it.unitId)}</span>` : ''}
-          <div class="qe-comp"><label class="qe-label" for="qe-${i}.comp">보는 역량</label>
-            <input class="input" id="qe-${i}.comp" data-f="${i}.comp" value="${it.competency}" maxlength="40" autocomplete="off"></div>
           <div class="qe-tools">
             <button type="button" class="btn sm" data-mv="${i}:-1" ${i === 0 ? raw('disabled') : ''} aria-label="문항 ${i + 1} 위로">위로</button>
             <button type="button" class="btn sm" data-mv="${i}:1" ${i === n - 1 ? raw('disabled') : ''} aria-label="문항 ${i + 1} 아래로">아래로</button>
             <button type="button" class="btn sm" data-rm="${i}" ${n <= 1 ? raw('disabled') : ''} aria-label="문항 ${i + 1} 빼기">빼기</button>
           </div>
         </header>
+        <div class="qe-comp"><label class="qe-label" for="qe-${i}.comp">보는 역량</label>
+          <input class="input" id="qe-${i}.comp" data-f="${i}.comp" value="${it.competency}" maxlength="40" autocomplete="off"></div>
         ${it.activity ? html`<p class="qe-act"><span class="qe-label">수업 활동</span> ${it.activity}</p>` : ''}
-        ${it.teacherHint ? html`<div class="qe-hint"><b>선생님이 바꿀 곳</b> ${it.teacherHint}</div>` : ''}
+        ${it.teacherHint && (!it.activity || it.teacherHint === PLAIN_HINT) ? html`<div class="qe-hint"><b>선생님이 바꿀 곳</b> ${it.teacherHint}</div>` : ''}
         ${field(`${i}.pick`, '고르기 질문', html`<textarea class="input qe-ta" id="qe-${i}.pick" data-f="${i}.pick" rows="2" aria-describedby="qe-e-${i}.pick">${it.choice.question}</textarea>`, issues)}
         <div class="qe-seg" role="group" aria-label="문항 ${i + 1} 고르는 방식">
           <button type="button" class="${it.choice.multiple ? '' : 'on'}" data-multi="${i}:0" aria-pressed="${String(!it.choice.multiple)}">하나만</button>
@@ -78,6 +82,10 @@ registerScreen({
         <ul class="qe-pv-opts">${it.choice.options.map((o) => html`<li><span class="qe-mark ${it.choice.multiple ? 'sq' : 'rd'}" aria-hidden="true"></span>${o}</li>`)}</ul>
         <div class="qe-pv-ask"><b>${i + 1}-2</b> ${it.write.question}</div>
         <div class="qe-pv-box" aria-hidden="true"></div></div>`)}`;
+
+    /** 칸을 글 길이만큼 늘림 */
+    const fitAll = (): void => root.querySelectorAll<HTMLTextAreaElement>('textarea.qe-ta').forEach(fitText);
+    refit = fitAll;
 
     const refreshLive = (): void => {
       const f = job();
@@ -128,7 +136,7 @@ registerScreen({
             <p class="qe-lead">질문과 보기를 내 수업에 맞게 고치세요. 고친 내용은 오른쪽 모습에 바로 나타납니다.</p>
             ${missed ? html`<p class="qe-hint qe-missed">직접 적은 활동의 문항 ${missed}개는 활동 이름만 넣은 기본 문항입니다. 「단원 고르기」에서 AI로 다시 만들 수 있습니다.</p>` : ''}
             <label class="qe-label" for="qe-title">설문 제목</label><input class="input" id="qe-title" data-meta="title" value="${t.title}">
-            <label class="qe-label" for="qe-intro">학생 안내문</label><textarea class="input" id="qe-intro" data-meta="intro" rows="3">${t.intro}</textarea>
+            <label class="qe-label" for="qe-intro">학생 안내문</label><textarea class="input qe-ta" id="qe-intro" data-meta="intro" rows="3">${t.intro}</textarea>
             ${t.items.length ? '' : html`<div class="qe-err" role="alert">문항이 없습니다. 문항을 더해 주세요.</div>`}
             ${t.items.map((it, i) => card(it, i, t.items.length, issues))}
             <div class="qe-foot">
@@ -143,6 +151,7 @@ registerScreen({
           </aside>
         </div></div>`.s;
       refreshLive();
+      fitAll();
       if (focusKey) {
         root.querySelector<HTMLElement>(`[data-f="${focusKey}"]`)?.focus();
         focusKey = null;
@@ -153,7 +162,7 @@ registerScreen({
       const f=job();if(!f?.made)return;
       const copy=jobFrom(f.template,f.units);update((_w,s)=>{s.forms=[copy,...(s.forms??[])];s.formId=copy.id});draw();refreshNav({});
     });
-    on(root,'input','[data-meta]',el=>{const key=el.dataset.meta as 'title'|'intro';edit(t=>{t[key]=(el as HTMLInputElement).value});refreshLive()});
+    on(root,'input','[data-meta]',el=>{const key=el.dataset.meta as 'title'|'intro';edit(t=>{t[key]=(el as HTMLInputElement).value});fitText(el);refreshLive()});
     // 글자를 치는 동안에는 칸을 다시 그리지 않아 커서가 그대로 있음
     on<InputEvent>(root, 'input', '[data-f]', (el) => {
       const v = (el as HTMLInputElement).value;
@@ -167,6 +176,7 @@ registerScreen({
         else if (b === 'write') it.write.question = v;
         else if (b.startsWith('o')) it.choice.options[Number(b.slice(1))] = v;
       });
+      fitText(el);
       refreshLive();
     });
 

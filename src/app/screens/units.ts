@@ -38,8 +38,8 @@ registerScreen({
   render(root) {
     root.classList.add('body');
     let area = '';
-    /** 펼친 단원. 활동을 아직 고르지 않은 채 저장된 단원은 펼쳐 둠 */
-    const open = new Set<string>((job()?.units?.picked ?? []).filter((p) => p.acts?.length === 0).map((p) => p.id));
+    /** 펼친 단원. 담은 단원은 펼쳐 두어, 다음 단계에 갔다 와도 고른 활동이 바로 보임(예전 방식으로 담은 단원은 접어 둠) */
+    const open = new Set<string>((job()?.units?.picked ?? []).filter((p) => p.acts).map((p) => p.id));
     /** 성취기준을 펼친 단원 */
     const openStds = new Set<string>();
     /** 「직접 적기」 칸에 적고 아직 더하지 않은 글 */
