@@ -1,0 +1,108 @@
+// activity-build.mjs의 본체. 이름 파일이 역량, 부호, 묻는 일을 정하고 문항 파일은 내용만 가짐.
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type CompetencyItem, type Focus, NONE_OPTION, type UnitQuestionDraft, type UnitSlot, itemOf, unitQuestionProblems } from '../src/ai/tasks/unitQuestions';
+import { unitsOf } from '../src/curriculum';
+import { type ActivityBank, type ActivityItem, activityId } from '../src/curriculum/activities';
+import type { Revision, SubjectUnits } from '../src/curriculum/types';
+import { templateOf } from '../src/forms/templates';
+
+export interface ActivityName { activity: string; competencyId: string; codes: string[]; focus: Focus }
+export interface ActivityNames { subject: string; revision: Revision; units: { unitId: string; activities: ActivityName[] }[] }
+export interface ActivityDraft { unitId: string; activity: string; pick: string; options: string[]; write: string; example: string }
+export interface ActivityDrafts { subject: string; revision: Revision; items: ActivityDraft[] }
+/** 걸린 곳. activity가 비면 과목 전체의 문제 */
+export interface ActivityProblem { unitId: string; activity: string; problems: string[] }
+
+const keyOf = (unitId: string, activity: string): string => `${unitId}\n${activity}`;
+
+/** 이름 하나를 문항 검사가 읽는 짝으로 바꿈 */
+function slotOf(data: SubjectUnits, competencies: readonly CompetencyItem[], unitId: string, a: ActivityName, no: number): UnitSlot | string {
+  const unit = data.units.find((u) => u.id === unitId);
+  const competency = competencies.find((c) => c.id === a.competencyId);
+  if (!unit) return `없는 단원 ${unitId}`;
+  if (!competency) return `없는 역량 ${a.competencyId}`;
+  const standards = unit.standards.filter((s) => a.codes.includes(s.code));
+  if (!a.codes.length || standards.length !== a.codes.length) return `이 단원에 없는 부호가 있음(${a.codes.join(' ')})`;
+  return { no, competency, unit, standards, activity: a.activity, focus: a.focus };
+}
+
+/** 이미 만든 활동 문항을 검사할 때 문항 꼴로 되돌림 */
+export const draftOf = (item: ActivityItem): ActivityDraft => ({
+  unitId: item.unitId, activity: item.activity, pick: item.choice.question,
+  options: item.choice.options.filter((o) => o !== NONE_OPTION), write: item.write.question, example: item.example ?? '',
+});
+
+/** 이름과 문항을 합침. 걸린 곳이 하나라도 있으면 problems에 담음 */
+export function buildActivities(names: ActivityNames, drafts: ActivityDrafts, data: SubjectUnits, competencies: readonly CompetencyItem[]): { items: ActivityItem[]; problems: ActivityProblem[] } {
+  const items: ActivityItem[] = [];
+  const problems: ActivityProblem[] = [];
+  const told = (unitId: string, activity: string, ...p: string[]): void => void (p.length && problems.push({ unitId, activity, problems: p }));
+  if (names.subject !== drafts.subject || names.revision !== drafts.revision) told('', '', `과목이나 개정이 다름(이름 ${names.revision} ${names.subject}, 문항 ${drafts.revision} ${drafts.subject})`);
+
+  const listed = new Set(names.units.flatMap((u) => u.activities.map((a) => keyOf(u.unitId, a.activity))));
+  const byKey = new Map<string, ActivityDraft>();
+  for (const d of drafts.items) {
+    const key = keyOf(d.unitId, d.activity);
+    if (!listed.has(key)) told(d.unitId, d.activity, '이름 파일에 없는 활동');
+    if (byKey.has(key)) told(d.unitId, d.activity, '같은 활동의 문항이 두 개');
+    byKey.set(key, d);
+  }
+
+  for (const { unitId, activities } of names.units) {
+    const done: UnitQuestionDraft[] = [];
+    activities.forEach((a, i) => {
+      const d = byKey.get(keyOf(unitId, a.activity));
+      if (!d) return told(unitId, a.activity, '문항이 없음');
+      const slot = slotOf(data, competencies, unitId, a, i + 1);
+      if (typeof slot === 'string') return told(unitId, a.activity, slot);
+      const { pick, options, write, example } = d;
+      const draft: UnitQuestionDraft = { no: i + 1, pick, options, write, example };
+      told(unitId, a.activity, ...unitQuestionProblems(draft, slot, done));
+      done.push(draft);
+      items.push({ ...itemOf(slot, activityId(unitId, i + 1), draft), unitId, codes: a.codes, activity: a.activity, focus: a.focus });
+    });
+  }
+  return { items, problems };
+}
+
+const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T;
+
+export function main(argv: string[], root: string): number {
+  const at = argv.indexOf('--revision');
+  const revision = (at < 0 ? '2022' : argv[at + 1]) as Revision;
+  const asked = argv.filter((_, i) => at < 0 || (i !== at && i !== at + 1));
+  const draftDir = join(root, 'scripts/activity-drafts');
+  const has = existsSync(draftDir) ? readdirSync(draftDir) : [];
+  const subjects = asked.length ? asked : has.filter((f) => f.startsWith(`${revision}-`) && f.endsWith('.json')).map((f) => f.slice(5, -5));
+  if (!subjects.length) { console.error('문항 파일이 없습니다(scripts/activity-drafts).'); return 1; }
+
+  let failed = 0;
+  for (const subject of subjects) {
+    const file = `${revision}-${subject}.json`;
+    const nameFile = join(root, 'scripts/activity-names', file);
+    const draftFile = join(draftDir, file);
+    const data = unitsOf(subject, revision);
+    const template = templateOf(subject);
+    const lacks = [[nameFile, existsSync(nameFile)], [draftFile, existsSync(draftFile)], ['단원 자료', !!data], ['과목 틀', !!template]].filter(([, ok]) => !ok).map(([f]) => f);
+    if (lacks.length || !data || !template) { console.error(`${subject}: 없음 - ${lacks.join(', ')}`); failed++; continue; }
+
+    let names: ActivityNames;
+    let drafts: ActivityDrafts;
+    try { names = read(nameFile); drafts = read(draftFile); } catch (err) { console.error(`${subject}: 파일을 읽지 못함 - ${(err as Error).message}`); failed++; continue; }
+    const { items, problems } = buildActivities(names, drafts, data, template.items);
+    if (problems.length) {
+      for (const p of problems) console.error(`${p.unitId} 「${p.activity}」\n${p.problems.map((x) => `  - ${x}`).join('\n')}`);
+      console.error(`${subject}: ${problems.length}곳이 걸려 쓰지 않음`);
+      failed++;
+      continue;
+    }
+    const out = join(root, 'src/curriculum/activities', file);
+    const bank: ActivityBank = { subject, revision, items };
+    mkdirSync(join(root, 'src/curriculum/activities'), { recursive: true });
+    writeFileSync(`${out}.tmp`, `${JSON.stringify(bank, null, 2)}\n`, 'utf8');
+    renameSync(`${out}.tmp`, out);
+    console.log(`${subject}: 문항 ${items.length}개`);
+  }
+  return failed ? 1 : 0;
+}
