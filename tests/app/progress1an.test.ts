@@ -146,7 +146,8 @@ describe('작업 화면: 초안 쓰기·다시 만들기·검수·전체 초안'
     await clearAll();
     replaceState(emptyState());
     setMock(true);
-    setMockDelay(30);
+    // 컴퓨터가 바쁘면 눌러 보기도 전에 끝나 버리므로 넉넉히
+    setMockDelay(200);
     document.body.innerHTML = '<div id="app"></div>';
     mountShell(document.getElementById('app')!);
     update((w) => {
