@@ -1,0 +1,146 @@
+/** AI 고르기 공통 부품(첫 화면 · 설정 화면 · 위 막대 AI 표시). */
+import { chooseAi, getAiStatus, openAiLogin, type AiId, type AiInfo, type AiStatus } from '../aiChoice';
+import { html, on, type Safe } from '../ui';
+
+let cached: AiStatus | null = null;
+let aiErr = '';
+let loading = false;
+const listeners = new Set<() => void>();
+
+export function onAiPickerChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function notify(): void {
+  [...listeners].forEach((fn) => fn());
+}
+
+export function currentAiStatus(): AiStatus | null {
+  if (!cached) return null;
+  if (typeof location !== 'undefined' && location.hostname !== '127.0.0.1' && cached.local) return { local: false, chosen: null, list: [] };
+  return cached;
+}
+
+export async function refreshAiStatus(force = false): Promise<AiStatus> {
+  try {
+    const next = await getAiStatus(force);
+    cached = next;
+    aiErr = '';
+    notify();
+    return next;
+  } catch (e) {
+    aiErr = e instanceof Error ? e.message : 'AI 상태를 확인하지 못했습니다.';
+    notify();
+    return cached ?? { local: false, chosen: null, list: [] };
+  }
+}
+
+export function activeAiLabel(): string | null {
+  const st = currentAiStatus();
+  if (!st?.local || !st.chosen) return null;
+  return st.list.find((x) => x.id === st.chosen)?.label ?? null;
+}
+
+export function resetAiPickerForTest(): void {
+  cached = null;
+  aiErr = '';
+  loading = false;
+  listeners.clear();
+}
+
+const STATE_CHIP: Record<AiInfo['state'], { text: string; cls: string }> = {
+  ready: { text: '바로 쓸 수 있음', cls: 'ok' },
+  login: { text: '로그인 필요', cls: 'warn' },
+  install: { text: '설치 필요', cls: 'bad' },
+  checking: { text: '확인 중', cls: '' },
+};
+
+function aiCard(info: AiInfo, chosen: AiId | null): Safe {
+  const badge = STATE_CHIP[info.state];
+  const isChosen = chosen === info.id;
+  let action: Safe;
+  if (info.state === 'ready') {
+    action = html`<button type="button" class="btn ${isChosen ? '' : 'primary'}" data-ai-choose="${info.id}" ${loading ? 'disabled' : ''}>${isChosen ? '선택됨' : '이 AI로 쓰기'}</button>`;
+  } else if (info.state === 'login') {
+    action = html`<div class="ai-card-acts">
+      <button type="button" class="btn primary" data-ai-login="${info.id}" ${loading ? 'disabled' : ''}>공식 로그인 창 열기</button>
+      <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>상태 다시 확인</button>
+    </div>`;
+  } else if (info.state === 'install') {
+    action = html`<div class="ai-card-acts">
+      <button type="button" class="btn" disabled>설치 후 쓸 수 있습니다</button>
+      <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>상태 다시 확인</button>
+    </div>`;
+  } else {
+    action = html`<button type="button" class="btn" disabled>확인 중</button>`;
+  }
+  return html`<article class="ai-card ${isChosen ? 'chosen' : ''}" data-ai-id="${info.id}">
+    <div class="ai-card-head">
+      <h3>${info.label}</h3>
+      <span class="chip ${badge.cls}">${badge.text}</span>
+    </div>
+    <p class="ai-hint">${info.hint}</p>
+    <div class="ai-card-foot">${action}</div>
+  </article>`;
+}
+
+export function renderAiCards(status: AiStatus, compact = false): Safe {
+  return html`<div class="ai-picker ${compact ? 'compact' : ''}">
+    <div class="ai-grid">${status.list.map((x) => aiCard(x, status.chosen))}</div>
+    ${aiErr ? html`<p class="err ai-err" role="alert">${aiErr}</p>` : ''}
+  </div>`;
+}
+
+export function bindAiPicker(root: HTMLElement, onChanged: () => void): void {
+  on(root, 'click', '[data-ai-choose]', async (b) => {
+    const id = b.dataset.aiChoose as AiId | undefined;
+    if (!id || loading) return;
+    loading = true;
+    aiErr = '';
+    onChanged();
+    try {
+      cached = await chooseAi(id);
+      notify();
+    } catch (e) {
+      aiErr = e instanceof Error ? e.message : 'AI를 고르지 못했습니다.';
+    } finally {
+      loading = false;
+      onChanged();
+    }
+  });
+
+  on(root, 'click', '[data-ai-login]', async (b) => {
+    const id = b.dataset.aiLogin as AiId | undefined;
+    if (!id || loading) return;
+    loading = true;
+    aiErr = '';
+    onChanged();
+    try {
+      await openAiLogin(id);
+      cached = await getAiStatus(true);
+      notify();
+    } catch (e) {
+      aiErr = e instanceof Error ? e.message : '로그인 창을 열지 못했습니다.';
+    } finally {
+      loading = false;
+      onChanged();
+    }
+  });
+
+  on(root, 'click', '[data-ai-refresh]', async () => {
+    if (loading) return;
+    loading = true;
+    aiErr = '';
+    onChanged();
+    try {
+      cached = await getAiStatus(true);
+      notify();
+    } catch (e) {
+      aiErr = e instanceof Error ? e.message : '상태를 다시 확인하지 못했습니다.';
+    } finally {
+      loading = false;
+      onChanged();
+    }
+  });
+}

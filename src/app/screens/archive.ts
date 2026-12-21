@@ -77,7 +77,7 @@ export function bindArchive(root: HTMLElement, close = () => {}): void {
     download(copyOf(tab()).saveFileName, new Blob([data], { type: 'application/json' }));
   });
   on(root, 'click', '[data-act="load"]', async (b) => {
-    if (hasDrafts() && !pressTwice(b, '지금 작업 바꾸기')) return;
+    if (hasDrafts() && !pressTwice(b, '새 작업으로 열기')) return;
     try {
       const file = await pickFile('.json,application/json');
       if (!file) return;
@@ -92,7 +92,7 @@ export function bindArchive(root: HTMLElement, close = () => {}): void {
     const input = root.querySelector<HTMLInputElement>('.sc-drive input');
     const url = input?.value.trim() ?? '';
     if (load && !url) return input?.focus();
-    if (load && hasDrafts() && !pressTwice(b, '지금 작업 바꾸기')) return;
+    if (load && hasDrafts() && !pressTwice(b, '새 작업으로 열기')) return;
     b.setAttribute('disabled', '');
     notify(load ? '작업을 불러오는 중입니다.' : '드라이브에 저장하는 중입니다.');
     try {

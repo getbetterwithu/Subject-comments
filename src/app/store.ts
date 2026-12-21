@@ -4,7 +4,7 @@ import type { AppState, Tab, Work, StudentWork, ScreenId, DraftHistoryEntry, For
 import { idbGet, idbSet, idbDel } from './storage';
 import { session as tabStorage } from './safeStorage';
 import {
-  JOB, META, MOVED_KEY, NewerError, OLD_KEY, makeMeta, moveOld, readJob, readMetas, writeJob, dropBlank, OLD_MAIN,
+  JOB, META, MOVED_KEY, NewerError, OLD_KEY, isStep, makeMeta, moveOld, readJob, readMetas, writeJob, dropBlank, OLD_MAIN,
   type JobMeta, type StoredMeta,
 } from './jobStore';
 import { DEMO_SHEET, newId } from './jobId';
@@ -59,8 +59,12 @@ export interface Session {
   blocked: SaveBlock;
   /** 다음 저장은 다른 창의 것을 덮어씀(사용자가 정했을 때) */
   force: boolean;
+  /** 이 창에서 마지막으로 본 단계(처음 화면·설정은 단계가 아님) */
+  last: ScreenId | null;
   /** 저장하지 않은 고친 것이 있는지 */
   dirty: boolean;
+  /** 마지막 저장이 실패했는지 */
+  failed: boolean;
   /** 마지막으로 저장한 내용(뒤에 있는 작업이 바뀌었는지 볼 때) */
   text: string | null;
   /** 옛 저장본을 옮기지 못해 옛 자리(state)에 그대로 읽고 쓰는 중 */
@@ -75,7 +79,7 @@ export interface Session {
 export type SaveBlock = 'load' | 'newer' | null;
 
 export function newSession(state: AppState, o: Partial<Pick<Session, 'id' | 'kind' | 'seed' | 'known' | 'old'>> = {}): Session {
-  return { id: o.id ?? newId(), kind: o.kind ?? 'real', seed: o.seed ?? '', state, known: o.known ?? null, blocked: null, force: false, dirty: false, text: null, old: o.old ?? false };
+  return { id: o.id ?? newId(), kind: o.kind ?? 'real', seed: o.seed ?? '', state, known: o.known ?? null, blocked: null, force: false, last: null, dirty: false, failed: false, text: null, old: o.old ?? false };
 }
 
 let cur: Session = newSession(emptyState());
@@ -130,9 +134,16 @@ const hasBgDirty = (): boolean =>
 /** 다른 작업으로 옮기기 전에 지금 작업을 저장. 저장하지 못했으면 false */
 export async function flushCurrent(): Promise<boolean> {
   const s = cur;
-  if (s.dirty || hasBgDirty()) await saveNow();
-  else await pending;
-  return !s.dirty;
+  await pending;
+  // 저장하는 동안 또 바뀌면(뒤에서 도는 AI 등) 저장에 실패한 것이 아니므로 다시 저장함.
+  // 계속 바뀌면 그만두고 떠남: 남은 것은 뒤에 있는 작업으로 저장됨
+  if (!s.dirty && hasBgDirty()) await saveNow();
+  for (let n = 0; s.dirty && n < 3; n++) {
+    s.failed = false;
+    await saveNow();
+    if (s.failed) return false;
+  }
+  return !s.blocked;
 }
 /** 지금 연 작업의 목록 정보(저장을 기다리지 않은 최신). 아직 작업이 아니면 null */
 export function liveMeta(s: Session = cur): StoredMeta | null {
@@ -140,7 +151,7 @@ export function liveMeta(s: Session = cur): StoredMeta | null {
   if (!prev) return null;
   return { ...makeMeta(metaInput(s, prev.updatedAt), prev), saved: prev.saved };
 }
-const metaInput = (s: Session, at: string, state = s.state) => ({ id: s.id, kind: s.kind, seed: s.seed, state, blank: !hasWork(state), at });
+const metaInput = (s: Session, at: string, state = s.state) => ({ id: s.id, kind: s.kind, seed: s.seed, state, last: s.last, blank: !hasWork(state), at });
 
 /** 이 창에서 연 작업들의 설문. 이 컴퓨터로 연결할 때 AI에 이름이 나가는지 막는 명부가 됨(skills의 ROSTER_SENDER가 읽음) */
 export function openedSurveys(): { key: string; surveys: { table: unknown; detected: unknown }[] } {
@@ -188,6 +199,7 @@ export function student(w: Work, row: number): StudentWork {
  */
 export function update(fn: (w: Work, s: AppState) => void): void {
   fn(work(), cur.state);
+  noteStep();
   scheduleSave();
 }
 
@@ -217,6 +229,11 @@ export function hasWork(s: AppState): boolean {
 /** 화면 위치만 바꿈(저장하지 않음). 작업이 하나도 없을 때 화면을 옮겼다고 「저장됨」이 되지 않게 */
 export function setScreenQuiet(id: AppState['screen']): void {
   cur.state.screen = id;
+  noteStep();
+}
+/** 저장하기 전에 처음 화면이나 설정으로 옮겨도, 보던 단계로 이어 열게 기억함 */
+function noteStep(): void {
+  if (isStep(cur.state.screen)) cur.last = cur.state.screen;
 }
 
 function scheduleTimer(): void {
@@ -294,6 +311,7 @@ function save(s: Session): Promise<void> {
       },
       () => {
         s.dirty = true;
+        s.failed = true;
         tell(null);
       },
     );

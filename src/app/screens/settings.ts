@@ -9,6 +9,7 @@ import { clearAll, setMaskAll, state, tab, work } from '../store';
 import { testKey } from '../ai';
 import { isLoading, restoreDraft } from '../workLogic';
 import { guessKey, kindName, words } from './settings.logic';
+import { bindAiPicker, currentAiStatus, onAiPickerChange, refreshAiStatus, renderAiCards } from './aiPicker';
 import { bindArchive, driveLoad, driveOn, driveSave, fileLoad, fileSave, icon } from './archive';
 import { workTitle } from './manage';
 
@@ -78,6 +79,10 @@ let clearErr = '';
 let clearing = false;
 export const CLEAR_FAILED = '이 브라우저 저장소에서 작업을 지우지 못했습니다. 「작업 모두 지우기」를 다시 눌러 주세요.';
 
+/** AI 상태 변화 감지 해제 함수와 재귀 재요청 방지 플래그 */
+let unsubAi: (() => void) | null = null;
+let aiFromChange = false;
+
 registerScreen({
   id: 'settings',
   render(root) {
@@ -91,12 +96,18 @@ registerScreen({
 
     // 키 입력칸은 value를 그리지 않음 → 다시 그리면 비워짐(키 값이 화면 글에 남지 않음)
     // 키가 없으면 목록 칸을 그리지 않음(빈 칸 아래 구분선만 남지 않게)
-    const ai = html`${keys.length ? html`<div id="keys">${keys.map((k, i) => keyRow(k, i))}</div>` : ''}
+    const aiStatus = currentAiStatus();
+    const keyBlock = html`${keys.length ? html`<div id="keys">${keys.map((k, i) => keyRow(k, i))}</div>` : ''}
       ${needsReload() ? html`<div class="line"><span class="err grow">새 접속 주소는 새로 고친 뒤부터 쓸 수 있습니다</span><button type="button" class="btn primary" data-act="reload">새로 고침</button></div>` : ''}
       <div class="line col"><label class="field-lab" for="kvalue">API 키 붙여 넣기 <span class="opt-tag">선택 · 구독 AI 대신 직접 키를 쓸 때만 입력</span> <b data-role="kind"></b></label>
         <div class="addrow"><input class="input" id="kvalue" type="password" autocomplete="off" spellcheck="false"><button type="button" class="btn primary" data-act="add">추가</button></div>
         ${keyErr ? html`<p class="err" style="margin-top:8px">${keyErr}</p>` : ''}</div>
       <div class="line">${toggle('remember', s.remember, '이 컴퓨터에 기억')}<span class="state">${s.remember ? REMEMBER_ON : REMEMBER_OFF}</span></div>`;
+
+    const ai = aiStatus?.local
+      ? html`<div class="line col"><h4 class="set-h4">사용할 AI 고르기</h4><p class="set-note">구독 중인 도구를 고르면 바로 쓸 수 있습니다.</p>${renderAiCards(aiStatus, true)}</div>
+        <details class="set-advanced"><summary>직접 API 키 넣기 (선택)</summary>${keyBlock}</details>`
+      : keyBlock;
 
     const priv = html`<div class="line">${toggle('maskDefault', s.maskDefault, 'AI에 보낼 때 학번·이름 가리기')}</div>
       <div class="line"><dl class="well"><dt>작업 표에서</dt><dd>${shown}</dd><dt>AI가 받는 글</dt><dd>${s.maskDefault ? '학생 A' : shown}</dd></dl></div>`;
@@ -165,6 +176,20 @@ registerScreen({
 
     // 작업 저장·불러오기(파일·드라이브). 불러오면 그 작업의 단계 화면으로 감
     bindArchive(root);
+    bindAiPicker(root, () => {
+      if (state().screen === 'settings') refresh();
+    });
+    unsubAi?.();
+    unsubAi = onAiPickerChange(() => {
+      if (state().screen !== 'settings') return;
+      aiFromChange = true;
+      try {
+        refresh();
+      } finally {
+        aiFromChange = false;
+      }
+    });
+    if (!aiStatus && !aiFromChange) void refreshAiStatus();
     on(root, 'click', '[data-act="restore"]', () => {
       if (!selected || w !== work() || !canRestore) return;
       restoreDraft(w, selected.row);

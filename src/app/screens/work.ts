@@ -2,14 +2,17 @@
 import type { Work, Tab } from '../../types';
 import { copyOf } from '../copy';
 import { SHOW_BATCH_DRAFT } from '../features';
+import { currentJob, DEMO_DRAFT_LIMIT, isDemo, restartDemo } from '../jobs';
+import { exitDemoToPreviousJob, runJobAction } from '../jobAction';
 import { registerScreen, show, canOpen } from '../router';
+import { DEMO_LIMIT_MESSAGE } from '../demoLimit';
 import { bindArchive, driveSave, message } from './archive';
 import { CHECK_NOTICE } from './rank.logic';
 import { work, tab, update, student } from '../store';
 import { html, on, raw, aiLoad, aiParts, ICON, type Safe } from '../ui';
 import {
   usedQuestions, fidelityOf, compOrder, isLoading, loadInfo, batchOf, onWorkChange, type LoadWhat,
-  runDraft, runReview, runBatch, batchTargets, restoreDraft, canRestoreDraft, clearRestoreCursor,
+  runDraft, runReview, runBatch, batchTargets, demoBlocked, restoreDraft, canRestoreDraft, clearRestoreCursor,
   clubNameMissing, commonActivities, reviewSummary, toneOf, isDraftStale, isUnpolished, clearUnpolished,
 } from '../workLogic';
 import {
@@ -113,8 +116,10 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
   batchBtn.textContent = targets.length > 0 ? `전체 초안 만들기 (초안 없는 ${targets.length}명)` : '전체 초안 만들기';
   const skipped = infos.length - targets.length;
   const drafted = infos.filter((x) => x.draft).length;
-  const thin = Math.max(0, skipped - drafted);
-  const why = [drafted ? `이미 초안 있음 ${drafted}명` : '', thin ? `근거 부족 ${thin}명` : ''].filter(Boolean).join(' · ');
+  // 체험은 세 명까지만 쓰므로, 빠진 학생을 「근거 부족」으로 세지 않음
+  const limited = isDemo() ? infos.filter((x) => !x.draft && !x.thin && !targets.includes(x.s.row)).length : 0;
+  const thin = Math.max(0, skipped - drafted - limited);
+  const why = [drafted ? `이미 초안 있음 ${drafted}명` : '', thin ? `근거 부족 ${thin}명` : '', limited ? `체험은 ${DEMO_DRAFT_LIMIT}명까지` : ''].filter(Boolean).join(' · ');
   batchBtn.title = skipped > 0 && why ? `제외: ${why}` : '';
   const whyEl = root.querySelector('#batchWhy') as HTMLElement | null;
   if (whyEl) whyEl.textContent = targets.length > 0 && skipped > 0 && why ? `제외: ${why}` : '';
@@ -345,7 +350,8 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
   } else if (i.status === '한도 없음') {
     right = html`<div class="sec"><div class="label">초안 만들지 않음</div><div class="empty"><div class="chips"><span class="chip warn">한도 없음</span></div></div></div>`;
   } else if (!st?.draft) {
-    right = html`<div class="sec">${st?.error ? html`<p class="err">${st.error}</p>` : ''}<div class="btns" style="justify-content:flex-start"><button type="button" class="btn primary" data-act="draft" ${off(running || noName)}>초안 만들기</button></div></div>`;
+    const demoLimitHit = demoBlocked(w, i.s.row);
+    right = html`<div class="sec">${st?.error ? html`<p class="err">${st.error}</p>` : ''}<div class="btns" style="justify-content:flex-start"><button type="button" class="btn primary" data-act="draft" ${off(running || noName || demoLimitHit)}>초안 만들기</button></div>${demoLimitHit ? html`<p class="batch-why" id="demoLimitWhy">${DEMO_LIMIT_MESSAGE}</p>` : ''}</div>`;
   } else {
     const histEntries = draftHistoryOf(st);
     const showHist = histEntries.length >= 2 || (histEntries.length === 1 && histEntries[0]!.kind !== 'initial');
@@ -504,6 +510,18 @@ registerScreen({
     el.tabIndex = -1;
     el.innerHTML = html`<div class="work">
       <div class="rv">
+        ${isDemo()
+          ? html`<div class="demo-bar" id="demoBanner" role="status">
+              <div class="demo-bar-text">
+                <span class="chip demo">체험 중</span>
+                <span>체험 중에는 초안을 <b>${DEMO_DRAFT_LIMIT}명까지만</b> 쓸 수 있으며 내 진짜 작업과 섞이지 않습니다.</span>
+              </div>
+              <div class="demo-bar-acts">
+                <button type="button" class="btn sm" data-act="demo-restart">체험 처음부터</button>
+                <button type="button" class="btn sm primary" data-act="demo-exit">내 작업으로 돌아가기</button>
+              </div>
+            </div>`
+          : ''}
         <div class="title-row">
           <div><h2 class="h1">${w.survey?.title || copyOf(shownTab).tabName}</h2><p class="sub" id="meta"></p></div>
           <div class="prog" id="prog"></div>
@@ -650,6 +668,21 @@ registerScreen({
       drawAll(w);
     });
     on(el, 'click', '[data-act="go-export"]', () => show('export'));
+    on(el, 'click', '[data-act="demo-restart"]', (b) => {
+      const curJob = currentJob();
+      if (curJob && curJob.kind === 'demo') {
+        void runJobAction({
+          key: 'job:switch',
+          trigger: b,
+          errorText: '체험을 다시 시작하지 못했습니다. 다시 눌러 주세요.',
+          run: () => restartDemo(curJob.id),
+          onSuccess: (m) => show(m.screen),
+        });
+      }
+    });
+    on(el, 'click', '[data-act="demo-exit"]', (b) => {
+      exitDemoToPreviousJob(b, show);
+    });
     on(el, 'click', '[data-act="go-tone"]', () => {
       if (canOpen('toneCheck')) show('toneCheck');
       else if (canOpen('pairs')) show('pairs');

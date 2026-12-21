@@ -17,8 +17,8 @@ export const BACKEND_NAMES: readonly BackendName[] = ['claude', 'codex', 'antigr
 
 /** 일반 AI 요청 기본 시간 제한(5분). 긴 초안·전수조사 호출을 수용하되 무한 대기는 막음. */
 export const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
-/** 도구 설치·로그인 여부 확인 시간 제한(10초). */
-export const DETECT_TIMEOUT_MS = 10 * 1000;
+/** 도구 설치·로그인 여부 확인 시간 제한(30초). 느린 컴퓨터에서 처음 열 때를 「설치되지 않음」으로 잘못 보지 않게 넉넉히 둔다. */
+export const DETECT_TIMEOUT_MS = 30 * 1000;
 /** stdout/stderr 수집 상한(64MB). */
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
@@ -46,6 +46,8 @@ export interface BackendAdapter {
   readonly name: BackendName;
   run(params: RunParams): Promise<string>;
   detect(): Promise<BackendStatus>;
+  /** detect가 모델을 불러 오래 걸리는 도구에서, 설치·로그인만 빠르게 본 상태 */
+  peek?(): Promise<BackendStatus>;
   mapModel(appModel?: string): string | undefined;
   /** 서버를 끌 때 미처 지우지 못한 대화를 한 번 더 지운다. 모두 비웠으면 true */
   cleanup?(): Promise<boolean>;
@@ -180,8 +182,25 @@ export function trackBackend(adapter: BackendAdapter): BackendAdapter {
     mapModel: (m) => adapter.mapModel(m),
     run: (params) => track(() => adapter.run(params)),
     detect: () => track(() => adapter.detect()),
+    ...(adapter.peek ? { peek: () => track(() => adapter.peek!()) } : {}),
     ...(adapter.cleanup ? { cleanup: () => adapter.cleanup!() } : {}),
   };
+}
+
+/** ms만큼 쉰다. 요청이 취소되거나 서버를 끄기 시작하면 바로 깨어나 false를 돌려준다. */
+export function pauseUnlessStopped(ms: number, signal?: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    const signals = [stopAll.signal, ...(signal ? [signal] : [])];
+    const end = (ok: boolean) => {
+      clearTimeout(timer);
+      for (const s of signals) s.removeEventListener('abort', stop);
+      resolve(ok);
+    };
+    const stop = () => end(false);
+    const timer = setTimeout(() => end(true), Math.max(0, ms));
+    if (signals.some((s) => s.aborted)) return stop();
+    for (const s of signals) s.addEventListener('abort', stop, { once: true });
+  });
 }
 
 export interface ShutdownResult {
@@ -255,6 +274,15 @@ export function windowsCli(command: string, args: string[], env: NodeJS.ProcessE
       } catch {
         // npm이 아닌 실행 파일 또는 불완전한 설치는 건너뛴다.
       }
+    }
+  }
+  // npm으로 설치한 claude는 PATH에 .cmd만 있고 진짜 프로그램은 패키지 안에 있다. PATH에 claude.exe가 있으면 그것을 쓴다.
+  if (command === 'claude') {
+    const dirs = (Object.entries(env).find(([k]) => k.toLowerCase() === 'path')?.[1] ?? '')
+      .split(';').map((p) => p.trim().replace(/^"|"$/g, '')).filter((p) => isAbsolute(p));
+    if (!dirs.some((d) => existsSync(join(d, 'claude.exe')))) {
+      const exe = dirs.map((d) => join(d, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')).find((f) => existsSync(f));
+      if (exe) return { command: exe, args };
     }
   }
   return { command, args };

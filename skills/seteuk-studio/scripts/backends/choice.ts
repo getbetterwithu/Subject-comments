@@ -1,0 +1,233 @@
+/**
+ * 화면에서 AI 고르기: 도구마다 쓸 수 있는지 보고, 고른 것을 기억하고, 그 도구의 공식 로그인 창을 띄운다.
+ * 로그인은 도구가 제 창에서 직접 받는다. 여기서는 계정 이름이나 토큰을 읽지도 적지도 않는다.
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { safeCliEnv, windowsCli, type BackendAdapter, type BackendStatus } from './types';
+
+export type AiId = 'codex' | 'claude' | 'antigravity';
+export type AiState = 'ready' | 'login' | 'install' | 'checking';
+export interface AiInfo { id: AiId; label: string; state: AiState; hint: string }
+export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[] }
+
+const TOOLS: Record<AiId, { label: string; command: string; login: string[]; ready: string }> = {
+  codex: { label: 'GPT', command: 'codex', login: ['login'], ready: '바로 쓸 수 있습니다.' },
+  claude: { label: '클로드', command: 'claude', login: ['auth', 'login'], ready: '바로 쓸 수 있습니다.' },
+  antigravity: { label: '구글', command: 'agy', login: ['login'], ready: '바로 쓸 수 있습니다. 고를 때 확인하느라 몇 분 걸릴 수 있고, 사용량이 빨리 줄어드는 편입니다.' },
+};
+export const AI_IDS = Object.keys(TOOLS) as AiId[];
+export const isAiId = (v: unknown): v is AiId => typeof v === 'string' && (AI_IDS as string[]).includes(v);
+
+/** 화면에 그대로 보이는 고정 문장만 담는 오류 */
+export class ChoiceError extends Error {
+  readonly name = 'ChoiceError';
+}
+
+/** 고른 AI를 적어 두는 곳 */
+export interface ChoiceStore { load(): AiId | null; save(id: AiId): void }
+
+export function fileStore(file: string): ChoiceStore {
+  const read = (): Record<string, unknown> => {
+    try {
+      const v = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  };
+  return {
+    load: () => {
+      const { ai } = read();
+      return isAiId(ai) ? ai : null;
+    },
+    save: (id) => {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(`${file}.new`, JSON.stringify({ ...read(), ai: id }, null, 1));
+      renameSync(`${file}.new`, file);
+    },
+  };
+}
+
+export interface ChoiceOptions {
+  adapters: Record<AiId, BackendAdapter>;
+  /** 없으면 켜져 있는 동안만 기억 */
+  store?: ChoiceStore;
+  /** 로그인 창을 여는 방법 */
+  openLogin: (id: AiId) => Promise<void>;
+  /** 새로 볼 때마다 도구 자리를 다시 찾음 */
+  rescan?: () => void;
+  log?: (line: string) => void;
+  /** 상태를 물었을 때 확인이 끝나기를 기다리는 시간. 넘으면 'checking'으로 답함 */
+  waitMs?: number;
+}
+
+/** 다시 확인을 잇달아 눌러도 도구를 거듭 띄우지 않는 시간 */
+const FRESH_MS = 1500;
+const LOGIN_GAP_MS = 3000;
+
+export class AiChoice {
+  private adapter: BackendAdapter | null = null;
+  private seen = new Map<AiId, BackendStatus>();
+  private checking = new Set<AiId>();
+  private round: Promise<void> | null = null;
+  private checkedAt = 0;
+  private turn = 0;
+  private loginAt = new Map<AiId, number>();
+
+  constructor(private o: ChoiceOptions) {
+    const saved = o.store?.load();
+    if (saved) this.adapter = o.adapters[saved];
+  }
+
+  /** 다음 요청을 맡을 도구. 아직 고르지 않았으면 null */
+  current(): BackendAdapter | null {
+    return this.adapter;
+  }
+
+  get chosen(): AiId | null {
+    const name = this.adapter?.name;
+    return isAiId(name) ? name : null;
+  }
+
+  /** 켤 때 명령으로 정한 도구(기억해 두지는 않음) */
+  preset(adapter: BackendAdapter): void {
+    this.adapter = adapter;
+  }
+
+  private async look(id: AiId): Promise<void> {
+    const a = this.o.adapters[id];
+    try {
+      this.seen.set(id, await (a.peek ?? a.detect)());
+    } catch {
+      this.seen.set(id, { name: a.name, installed: false, loggedIn: false, available: false });
+    } finally {
+      this.checking.delete(id);
+    }
+  }
+
+  private check(refresh: boolean): Promise<void> {
+    if (this.round) return this.round;
+    if (this.checkedAt && (!refresh || Date.now() - this.checkedAt < FRESH_MS)) return Promise.resolve();
+    for (const id of AI_IDS) this.checking.add(id);
+    if (this.checkedAt) this.o.rescan?.();
+    this.round = Promise.all(AI_IDS.map((id) => this.look(id))).then(() => {
+      this.checkedAt = Date.now();
+      this.round = null;
+      // 고른 적이 없고 준비된 것이 하나뿐이면 그것으로 둠(기억해 두지는 않음)
+      const ready = AI_IDS.filter((id) => this.stateOf(id) === 'ready');
+      if (!this.adapter && ready.length === 1) this.adapter = this.o.adapters[ready[0]!];
+    });
+    return this.round;
+  }
+
+  private stateOf(id: AiId): AiState {
+    const s = this.seen.get(id);
+    if (this.checking.has(id) || !s) return 'checking';
+    if (!s.installed) return 'install';
+    return s.loggedIn ? 'ready' : 'login';
+  }
+
+  private info(id: AiId): AiInfo {
+    const { label, ready } = TOOLS[id];
+    const state = this.stateOf(id);
+    const hint = {
+      ready,
+      login: '로그인 창을 열어 선생님 계정으로 한 번 로그인하면 쓸 수 있습니다.',
+      install: `이 컴퓨터에 아직 없습니다. 처음 설치할 때처럼 설치 안내에서 「${label}」을 골라 다시 설치하면 됩니다.`,
+      checking: '쓸 수 있는지 확인하고 있습니다.',
+    }[state];
+    return { id, label, state, hint };
+  }
+
+  async status(refresh = false): Promise<AiStatus> {
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([this.check(refresh), new Promise<void>((r) => { timer = setTimeout(r, this.o.waitMs ?? 4000); })]);
+    clearTimeout(timer);
+    return { local: true, chosen: this.chosen, list: AI_IDS.map((id) => this.info(id)) };
+  }
+
+  /** 바로 쓸 수 있는지 새로 확인한 뒤에만 바꾼다. 이미 받은 요청은 앞 도구가 끝낸다 */
+  async choose(id: AiId): Promise<AiStatus> {
+    const turn = ++this.turn;
+    const { label } = TOOLS[id];
+    const adapter = this.o.adapters[id];
+    this.o.rescan?.();
+    let s: BackendStatus;
+    try {
+      s = await adapter.detect();
+    } catch {
+      throw new ChoiceError(`${label} 연결을 확인하지 못했습니다. 잠시 뒤 다시 골라 주세요.`);
+    }
+    this.seen.set(id, s);
+    if (!s.installed) throw new ChoiceError(`${label} 프로그램이 이 컴퓨터에 없습니다. 먼저 설치해 주세요.`);
+    if (!s.loggedIn) throw new ChoiceError(`${label} 로그인이 필요합니다. 로그인한 뒤 다시 골라 주세요.`);
+    if (!s.available) throw new ChoiceError(s.reason ?? `지금은 ${label} 연결을 쓸 수 없습니다.`);
+    // 확인하는 사이 다른 것을 골랐으면 나중에 고른 것을 따름
+    if (turn === this.turn) {
+      this.adapter = adapter;
+      this.o.log?.(`AI 고름: ${id}`);
+      try {
+        this.o.store?.save(id);
+      } catch {
+        this.o.log?.('고른 AI를 적어 두지 못했습니다. 다음에 켤 때 다시 골라야 합니다.');
+      }
+    }
+    return this.status();
+  }
+
+  async login(id: AiId): Promise<void> {
+    const { label } = TOOLS[id];
+    // 두 번 눌러도 창은 하나만
+    if (Date.now() - (this.loginAt.get(id) ?? 0) < LOGIN_GAP_MS) return;
+    this.loginAt.set(id, Date.now());
+    try {
+      if (this.seen.get(id)?.installed === false) await this.check(true);
+      if (this.seen.get(id)?.installed === false) throw new ChoiceError(`${label} 프로그램이 이 컴퓨터에 없습니다. 먼저 설치해 주세요.`);
+      await this.o.openLogin(id);
+      this.o.log?.(`로그인 창 열기: ${id}`);
+    } catch (e) {
+      this.loginAt.delete(id);
+      throw e instanceof ChoiceError ? e : new ChoiceError('로그인 창을 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+    }
+  }
+}
+
+/* ───── 로그인 창 ───── */
+
+const shQuote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
+
+/** 새 창에서 script(login-window.mjs)를 띄우는 명령. 도구의 로그인은 그 창이 직접 받는다 */
+export function loginWindowCommand(id: AiId, script: string, env: NodeJS.ProcessEnv = safeCliEnv(), platform = process.platform) {
+  const { command, login, label } = TOOLS[id];
+  if (platform === 'win32') {
+    const cli = windowsCli(command, login, env);
+    const job = Buffer.from(JSON.stringify({ label, command: cli.command, args: cli.args })).toString('base64');
+    // 경로에 셸 글자가 있어도 다시 풀리지 않도록 환경변수로 넘긴다. 첫 따옴표는 창 제목이다.
+    return {
+      command: env.ComSpec || 'cmd.exe',
+      args: ['/d', '/s', '/c', '"start "세특 작업실 로그인" "%SETEUK_NODE%" "%SETEUK_LOGIN%""'],
+      env: { ...env, SETEUK_NODE: process.execPath, SETEUK_LOGIN: script, SETEUK_LOGIN_JOB: job } as NodeJS.ProcessEnv,
+    };
+  }
+  if (platform === 'darwin') {
+    const job = Buffer.from(JSON.stringify({ label, command, args: login })).toString('base64');
+    const line = `PATH=${shQuote(env.PATH ?? '')} SETEUK_LOGIN_JOB=${job} ${shQuote(process.execPath)} ${shQuote(script)}`;
+    return {
+      command: 'osascript',
+      args: ['-e', 'on run argv', '-e', 'tell application "Terminal"', '-e', 'activate', '-e', 'do script (item 1 of argv)', '-e', 'end tell', '-e', 'end run', line],
+      env,
+    };
+  }
+  throw new ChoiceError(`터미널에서 「${command} ${login.join(' ')}」로 로그인해 주세요.`);
+}
+
+export function openLoginWindow(id: AiId, script: string): Promise<void> {
+  const c = loginWindowCommand(id, script);
+  return new Promise((ok, no) => {
+    const child = spawn(c.command, c.args, { env: c.env, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true });
+    child.once('error', no);
+    child.once('exit', (code) => (code === 0 ? ok() : no(new Error('login window'))));
+  });
+}

@@ -69,7 +69,7 @@ describe('지금 작업을 덮어쓰기 전에', () => {
     expect($('[data-act="save"]')?.textContent).toBe('파일로 저장');
     const b = $('[data-act="load"]')!;
     b.click();
-    expect(b.textContent).toBe('지금 작업 바꾸기');
+    expect(b.textContent).toBe('새 작업으로 열기');
     expect(work().students['0']?.draft).toBe('초안임.');
   });
   it('초안이 없으면 백업 단추가 없다', () => {

@@ -10,6 +10,8 @@ import { driveConfig } from '../../drive/config';
 import { DriveError } from '../../drive/errors';
 import { currentToken, requestToken as requestDriveToken } from '../../drive/oauth';
 import { buildAppsScript, createGoogleForm, editTitle, creationBlocks, FormError, type FetchLike } from '../../forms';
+import { runStartDemo } from '../jobAction';
+import { openQrModal, qrSvgHtml, saveQrPng } from './qr';
 import { registerScreen, show } from '../router';
 import { state, update } from '../store';
 import { html, on, raw } from '../ui';
@@ -177,7 +179,7 @@ function draw(root: HTMLElement, env: FormMakeEnv, session: Session, paint: () =
       ${session.notice ? html`<p class="fm-status" id="fm-status" role="status" tabindex="-1">${session.notice}</p>` : ''}
     </section>
     <section class="fm-card">
-      ${made ? donePanel(made.shareUrl, made.editUrl) : html`<h3>학생에게 들어갈 내용</h3>
+      ${made ? donePanel(made.shareUrl, made.editUrl, job?.template.subject ?? '', job?.template.title ?? '') : html`<h3>학생에게 들어갈 내용</h3>
         <p class="fm-lead">학번과 이름은 필수입니다. 답의 예와 선생님 메모는 학생 설문에 넣지 않습니다.</p>
         ${job ? itemList(job) : ''}`}
       <h3 class="fm-next">앱에서 만들지 못할 때</h3>
@@ -217,6 +219,20 @@ function draw(root: HTMLElement, env: FormMakeEnv, session: Session, paint: () =
     const text = (host.querySelector('#fm-script') as HTMLTextAreaElement | null)?.value ?? '';
     void copyText(env, session, paint, text, '붙여 넣기 글을 복사했습니다.');
   });
+  on(host, 'click', '#fm-qr-big', () => {
+    const current = jobOf();
+    if (!current?.made?.shareUrl) return;
+    openQrModal({ url: current.made.shareUrl, title: current.template.title, subject: current.template.subject });
+  });
+  on(host, 'click', '#fm-qr-save', (b) => {
+    const current = jobOf();
+    if (!current?.made?.shareUrl) return;
+    saveQrPng(current.made.shareUrl, current.template.subject, current.template.title, b);
+  });
+  on(host, 'click', '[data-act="try-demo"]', (b) => {
+    const subj = jobOf()?.template.subject ?? '과학';
+    void runStartDemo(subj, b, show);
+  });
 }
 
 function preview(job: FormJob, account: string): ReturnType<typeof html> {
@@ -237,18 +253,35 @@ function itemList(job: FormJob): ReturnType<typeof html> {
   return html`<ol class="fm-list">${rows}</ol>`;
 }
 
-function donePanel(shareUrl: string, editUrl: string): ReturnType<typeof html> {
+function donePanel(shareUrl: string, editUrl: string, subject = '', title = ''): ReturnType<typeof html> {
   return html`<div class="fm-done">내 구글 계정에 설문을 만들었습니다</div>
-    <div style="font-weight:700">학생에게 보낼 주소</div>
-    <div class="fm-url-row">
-      <input class="fm-input" id="fm-url" type="text" readonly value="${shareUrl}" aria-label="학생에게 보낼 설문 주소">
-      <button type="button" class="btn primary" id="fm-copy-url">주소 복사</button>
-    </div>
-    <div class="fm-links">
-      <button type="button" class="btn" id="fm-copy-note">짧은 안내 문구와 함께 복사</button>
-      <a class="btn" id="fm-edit" href="${editUrl}" target="_blank" rel="noopener noreferrer">설문 고치러 가기</a>
+    <p class="fm-lead fm-wait-note" id="fm-wait-note">여기서 닫아도 됩니다. 응답이 모이면 이 작업에서 이어 하세요.</p>
+    <div style="font-weight:700">학생에게 보낼 주소 · QR코드</div>
+    <div class="fm-share-qr" id="fm-qr-box">
+      <div class="fm-share-info">
+        <div class="fm-url-row">
+          <input class="fm-input" id="fm-url" type="text" readonly value="${shareUrl}" aria-label="학생에게 보낼 설문 주소">
+          <button type="button" class="btn primary" id="fm-copy-url">주소 복사</button>
+        </div>
+        <div class="fm-links">
+          <button type="button" class="btn" id="fm-copy-note">짧은 안내 문구와 함께 복사</button>
+          <a class="btn" id="fm-edit" href="${editUrl}" target="_blank" rel="noopener noreferrer">설문 고치러 가기</a>
+        </div>
+        <div class="fm-links">
+          <button type="button" class="btn sm" id="fm-qr-big">크게 보기</button>
+          <button type="button" class="btn sm" id="fm-qr-save">그림으로 저장</button>
+        </div>
+      </div>
+      <div class="qr-paper qr-paper-sm" title="학생이 휴대폰 카메라로 바로 찍을 수 있는 QR코드">${qrSvgHtml(shareUrl, `${title || subject || '설문'} QR코드`)}</div>
     </div>
     <p class="fm-lead fm-note" id="fm-school-note">학교 계정으로 만들었다면 같은 학교 계정으로 로그인한 학생만 답할 수 있습니다. 누구나 답하게 하려면 「설문 고치러 가기」에서 「게시됨」을 눌러 응답자를 바꾸어 주세요.</p>
+    <div class="demo-cta" id="fm-demo-cta">
+      <div>
+        <b>응답이 모이는 동안 먼저 써 볼까요?</b>
+        <span>지어낸 ${subject || '수업'} 응답으로 역량 정하기부터 작업 표까지 미리 체험합니다.</span>
+      </div>
+      <button type="button" class="btn" id="fm-try-demo" data-act="try-demo">체험해 보기</button>
+    </div>
     <h3 class="fm-next">응답을 받은 뒤 할 일</h3>
     <div class="fm-steps">
       <div class="fm-step"><span class="fm-no">1</span><div><b>학생에게 주소 보내기</b><div>학급 메신저나 알림장에 위 주소를 붙여 넣습니다.</div></div></div>

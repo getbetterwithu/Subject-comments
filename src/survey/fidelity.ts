@@ -11,6 +11,10 @@ export const FIDELITY = {
   /** 쓸 만한 답 글자 수 합이 이보다 적으면 부족(문항이 적으면 문항 수 × minCharsPerQuestion까지 낮춤) */
   minUsefulChars: 150,
   minCharsPerQuestion: 30,
+  /** 고르는 문항을 뺀 직접 쓴 답 가운데 이 글자 수 이상인 쓸 만한 답이 */
+  writtenLen: 15,
+  /** 이만큼 있으면 위 기준에 못 미쳐도 부족으로 보지 않음(짧아도 두세 문장은 쓸 수 있음) */
+  minWritten: 2,
   /** 충실: 쓸 만한 답 비율이 이 이상이고 */
   goodUsefulRatio: 0.8,
   /** 충실: 쓸 만한 답 평균 글자 수가 이 이상 */
@@ -80,6 +84,7 @@ export function assessFidelity(answers: Record<number, string>, questions: Quest
   let total = 0;
   let useful = 0;
   let usefulChars = 0;
+  let written = 0;
   for (const q of questions) {
     if (q.short) continue;
     total += 1;
@@ -111,13 +116,15 @@ export function assessFidelity(answers: Record<number, string>, questions: Quest
     // 짧은 답도 내용은 있으므로 쓸 만한 답으로 셈(글자 수로 걸러짐)
     useful += 1;
     usefulChars += len;
+    if (!q.choice && len >= FIDELITY.writtenLen) written += 1;
   }
 
   let level: FidelityLevel = '보통';
   const usefulRatio = total ? useful / total : 0;
   const avg = useful ? usefulChars / useful : 0;
   const shortCount = flags.filter((f) => f.kind === '짧은 답').length;
-  if (total === 0 || usefulRatio < FIDELITY.minUsefulRatio || usefulChars < Math.min(FIDELITY.minUsefulChars, FIDELITY.minCharsPerQuestion * total)) {
+  if (total === 0 || (written < FIDELITY.minWritten
+    && (usefulRatio < FIDELITY.minUsefulRatio || usefulChars < Math.min(FIDELITY.minUsefulChars, FIDELITY.minCharsPerQuestion * total)))) {
     level = '부족';
   } else if (usefulRatio >= FIDELITY.goodUsefulRatio && avg >= FIDELITY.goodAvgLen && shortCount / total < 0.3) {
     level = '충실';

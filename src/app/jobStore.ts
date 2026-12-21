@@ -135,7 +135,7 @@ export function autoNameOf(createdAt: string, version: number, now = new Date())
   return `${d.getFullYear() === now.getFullYear() ? '' : `${d.getFullYear()}년 `}${day} · ${version}차`;
 }
 
-const isStep = (id: ScreenId): boolean => [...FORM_STEPS, ...WRITE_STEPS].some((x) => x.id === id);
+export const isStep = (id: ScreenId): boolean => [...FORM_STEPS, ...WRITE_STEPS].some((x) => x.id === id);
 
 export interface MetaInput {
   id: string;
@@ -144,6 +144,8 @@ export interface MetaInput {
   state: AppState;
   blank: boolean;
   at: string;
+  /** 이 창에서 마지막으로 본 단계 */
+  last?: ScreenId | null;
   /** 새로 만드는 차수일 때만 */
   version?: number;
   groupId?: string;
@@ -151,7 +153,7 @@ export interface MetaInput {
 
 export function makeMeta(x: MetaInput, prev?: StoredMeta): StoredMeta {
   const { state: s } = x;
-  const last = isStep(s.screen) ? s.screen : (prev?.last ?? null);
+  const last = isStep(s.screen) ? s.screen : (x.last ?? prev?.last ?? null);
   const autoName = prev?.autoName ?? true;
   const createdAt = prev?.createdAt ?? x.at;
   const version = prev?.version ?? x.version ?? 1;

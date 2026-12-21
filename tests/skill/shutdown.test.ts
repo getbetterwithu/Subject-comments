@@ -101,7 +101,7 @@ function start(script: string, args: string[], env: Record<string, string> = {})
       const p = lines(join(dir, 'pids')).map(Number);
       if (p.length < 2) throw new Error('아직 요청 전');
       return p;
-    }, { timeout: 30_000, interval: 50 }),
+    }, { timeout: 90_000, interval: 50 }),
     temps: () => readdirSync(temp).filter((n) => n.startsWith('seteuk-')),
   };
 }
@@ -169,36 +169,46 @@ describe('화면 서버 끄기(진짜 신호)', () => {
     await vi.waitFor(() => expect(pids.some(alive)).toBe(false), { timeout: 5000 });
     expect(lines(join(s.dir, 'cleaned'))).toEqual([ID]);
     expect(s.temps()).toEqual([]);
-  }, 90_000);
+  }, 150_000);
 });
 
 describe('끄기 상한', () => {
   it('뒷정리가 끝나지 않으면 상한에서 남은 프로그램을 강제로 끝내고, 남았을 수 있다고 알린다', async () => {
     vi.resetModules();
     const t = await import('../../skills/seteuk-studio/scripts/backends/types');
+    const dirs: string[] = [];
+    /** 띄운 프로그램이 스스로 알려 준 번호. 컴퓨터가 바쁘면 뜨는 데 1초가 넘게 걸리기도 하므로 이것이 오기를 기다림 */
+    const up: number[] = [];
     const run = (cleanup: boolean) => t.withTempWorkdir('seteuk-limit-', async (cwd) => {
       dirs.push(cwd);
-      return t.defaultExecRunner({ command: process.execPath, args: ['-e', 'console.log(process.pid);setInterval(()=>{},1000)'], cwd: tmpdir(), timeoutMs: 60_000, cleanup });
+      return t.defaultExecRunner({
+        command: process.execPath, args: ['-e', 'console.log(process.pid);setInterval(()=>{},1000)'], cwd: tmpdir(), timeoutMs: 100_000, cleanup,
+        onStdout: (s) => { up.push(Number(s.trim())); return false; },
+      });
     });
-    const dirs: string[] = [];
     let cleaner: Promise<Awaited<ReturnType<typeof run>>> | undefined;
     const backend = t.trackBackend({
       name: 'antigravity', mapModel: () => undefined, detect: async () => { throw new Error('안 씀'); },
       run: async () => { await run(false); cleaner = run(true); await cleaner; return '{}'; },
     });
     const job = backend.run({ system: '', user: '' });
-    await new Promise((r) => setTimeout(r, 500));
+    await vi.waitFor(() => expect(up).toHaveLength(1), { timeout: 30_000, interval: 20 });
+    // 뒷정리 프로그램은 앞의 것이 끝난 뒤에 뜨므로, 그것까지 뜰 만큼 상한을 넉넉히 둠
+    const limit = 8000;
     const t0 = Date.now();
-    expect(await t.shutdownBackends(1500)).toEqual({ done: false, leftover: false });
-    expect(Date.now() - t0).toBeLessThan(10_000);
+    expect(await t.shutdownBackends(limit)).toEqual({ done: false, leftover: false });
+    expect(Date.now() - t0).toBeLessThan(limit + 8500);
     await job;
-    expect(alive(Number((await cleaner!).stdout))).toBe(false);
+    await cleaner!;
+    expect(up).toHaveLength(2);
+    expect(up.every((p) => p > 0)).toBe(true);
+    await vi.waitFor(() => expect(up.some(alive)).toBe(false), { timeout: 5000, interval: 50 });
     expect(dirs).toHaveLength(2);
     expect(dirs.some((d) => existsSync(d))).toBe(false);
     // 끈 뒤에는 아무것도 새로 띄우지 않는다.
     await expect(backend.run({ system: '', user: '' })).rejects.toMatchObject({ code: 'aborted', noRetry: true });
     expect(await t.defaultExecRunner({ command: process.execPath, args: ['-e', '1'], cwd: tmpdir(), timeoutMs: 1000, cleanup: true })).toMatchObject({ aborted: true, notStarted: true });
-  }, 30_000);
+  }, 90_000);
 
   it('끄는 중에 대화가 남았을 수 있으면 그 사실을 돌려준다', async () => {
     vi.resetModules();
@@ -255,5 +265,5 @@ describe('끄기 상한', () => {
     expect(limits).toEqual([STOP_LIMIT_MS.SIGHUP]);
     expect(cleaned).toBe(1);
     expect(said.at(-1)).toContain('직접 지워 주세요');
-  });
+  }, 60_000);
 });

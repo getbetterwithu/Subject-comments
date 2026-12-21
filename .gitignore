@@ -4,3 +4,4 @@ random-sample-*.html
 *.xlsx
 *.xls
 .env*
+dist-pack/

@@ -1,0 +1,58 @@
+/**
+ * 어떤 AI로 쓸지 고르기(GPT · 클로드 · 구글). 이 컴퓨터에 설치한 세특 작업실에서만 쓰인다.
+ * 서버: skills/seteuk-studio/scripts/serve.ts의 GET /api/status, POST /api/choose, POST /api/login
+ */
+export type AiId = 'codex' | 'claude' | 'antigravity';
+export type AiState = 'ready' | 'login' | 'install' | 'checking';
+export interface AiInfo { id: AiId; label: string; state: AiState; hint: string }
+/** local=false: 이 컴퓨터에 설치한 것이 아닌 공개 웹사이트(list는 빈 목록) */
+export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[] }
+
+const OFF_MESSAGE = '세특 작업실이 꺼져 있습니다. 바탕화면의 「세특 작업실」을 다시 눌러 주세요.';
+/** 도구 확인이 끝나기를 기다리는 상한. 넘기면 'checking'이 남은 채로 돌려준다 */
+const CHECK_LIMIT_MS = 70_000;
+const POLL_MS = 700;
+
+/** 설치한 세특 작업실의 화면인지: 그 서버만 자기 자신('self')으로의 접속을 여는 정책을 넣는다 */
+function isLocal(): boolean {
+  return location.protocol === 'http:' && [...document.querySelectorAll<HTMLMetaElement>('meta[http-equiv="Content-Security-Policy"]')]
+    .some((m) => /(^|;)\s*connect-src [^;]*'self'/.test(m.content));
+}
+
+async function call(path: string, body?: { id: AiId }): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'content-type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch {
+    throw new Error(OFF_MESSAGE);
+  }
+  const data = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  if (!res.ok) throw new Error(typeof data?.error === 'string' ? data.error : 'AI 상태를 확인하지 못했습니다. 잠시 뒤 다시 해 주세요.');
+  return data;
+}
+
+/** 지금 상태. refresh면 도구를 새로 확인한다. 확인이 모두 끝난 뒤에 돌려준다 */
+export async function getAiStatus(refresh = false): Promise<AiStatus> {
+  if (!isLocal()) return { local: false, chosen: null, list: [] };
+  const until = Date.now() + CHECK_LIMIT_MS;
+  let status = (await call(refresh ? '/api/status?refresh=1' : '/api/status')) as AiStatus;
+  while (status.list.some((x) => x.state === 'checking') && Date.now() < until) {
+    await new Promise((r) => setTimeout(r, POLL_MS));
+    status = (await call('/api/status')) as AiStatus;
+  }
+  return status;
+}
+
+/** 쓸 AI를 바꾼다. 다음 요청부터 바뀐다. 준비되지 않았으면 이유를 담아 던진다 */
+export async function chooseAi(id: AiId): Promise<AiStatus> {
+  return (await call('/api/choose', { id })) as AiStatus;
+}
+
+/** 그 AI의 공식 로그인 창을 새 창으로 띄운다. 로그인을 마친 뒤 getAiStatus(true)로 다시 확인한다 */
+export async function openAiLogin(id: AiId): Promise<void> {
+  await call('/api/login', { id });
+}

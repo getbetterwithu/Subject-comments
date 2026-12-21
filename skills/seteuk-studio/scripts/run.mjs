@@ -41,8 +41,16 @@ try {
         buildDir = undefined;
       }
     };
-    running = await m.serve(argv.slice(1), { build: buildApp, pick: (p) => backends.pickBackend(p) });
-    console.log(`${running.url}  (연결: ${running.backend}, 끄기: Ctrl+C)`);
+    // 켤 때 정한 도구로 시작하고 화면에서 바꿀 수 있음. 여기서 바꾼 것은 끄면 잊음(설치한 앱만 기억함)
+    const ai = new backends.AiChoice({
+      adapters: backends.BACKENDS,
+      openLogin: (id) => backends.openLoginWindow(id, resolve(skill, 'scripts/login-window.mjs')),
+      rescan: () => backends.extendCliPath(),
+    });
+    // auto인데 준비된 도구가 없으면 멈추지 않고 화면에서 고르게 함
+    const pick = (p) => (p === 'auto' ? backends.pickBackend(p).catch(() => null) : backends.pickBackend(p));
+    running = await m.serve(argv.slice(1), { build: buildApp, pick, ai });
+    console.log(`${running.url}  (연결: ${running.backend ?? '화면에서 고르세요'}, 끄기: Ctrl+C)`);
   } else {
     const { module: studio } = await runnerImport(resolve(skill, 'scripts/studio.ts'), {
       root, configFile: false, envDir: false,
