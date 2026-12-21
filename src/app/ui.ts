@@ -229,3 +229,13 @@ export const ICON = {
   x: svg('<path d="M4 4l8 8M12 4l-8 8"/>', 14),
   mark: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9.5 10h6M9.5 14h3"/><path d="M12.5 18l1.8 1.8 3.4-3.9"/></svg>',
 } as const;
+
+/** 여러 줄 칸을 글 길이만큼 늘림(칸 안 스크롤 없이 다 보이게). 한 줄 칸은 그대로 둠 */
+export function fitText(el: Element | null | undefined): void {
+  if (!(el instanceof HTMLTextAreaElement)) return;
+  // 라우터가 화면을 붙인 뒤 실제 폭으로 다시 잰다.
+  if (!el.isConnected) queueMicrotask(() => { if (el.isConnected) fitText(el); });
+  el.style.height = 'auto';
+  const b = el.offsetHeight - el.clientHeight;
+  el.style.height = `${el.scrollHeight + Math.max(0, b)}px`;
+}

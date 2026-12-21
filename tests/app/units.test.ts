@@ -160,7 +160,7 @@ describe('학년과 교육과정', () => {
     show('units');
     expect($(`[data-unit="${far}"]`)).not.toBeNull();
     // 빼는 순간 목록이 접혀 누르던 자리를 잃지 않음
-    $(`[data-unit="${far}"]`).click();
+    expect(isOpen(far)).toBe(true);
     tick(`[data-pick="${far}|${far}-m1"]`);
     expect(itemCount()).toBe(0);
     expect($(`[data-unit="${far}"]`)).not.toBeNull();
@@ -700,5 +700,72 @@ describe('저장본과 다른 길', () => {
     expect(state().screen).toBe('subject');
     window.dispatchEvent(new PopStateEvent('popstate', { state: { screen: 'units' } }));
     expect(state().screen).toBe('units');
+  });
+});
+
+describe('문항 고치기 화면 손질', () => {
+  const css = readFileSync(resolve('src/app/screens/questions.css'), 'utf8');
+
+  it('번호와 단원 이름표는 한 줄에 두고, 「보는 역량」은 단원 이름과 상관없이 그 아랫줄에서 시작함', async () => {
+    await begin();
+    pick(A, 1);
+    pick(B, 1);
+    next().click();
+    for (const card of $$('.qe-card')) {
+      const head = card.querySelector('.qe-card-head')!;
+      expect(head.querySelector('.qe-num')!.nextElementSibling).toBe(head.querySelector('.qe-unit'));
+      expect(head.querySelector('.qe-comp')).toBeNull();
+      expect(head.nextElementSibling!.className).toBe('qe-comp');
+    }
+    expect(css).toMatch(/\.qe-card-head \{[^}]*align-items: center/);
+  });
+
+  it('고르기 질문, 쓰기 질문, 학생 안내문 칸은 내용 길이에 맞춰 늘어남', async () => {
+    let height = 74;
+    const getter = vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(() => height);
+    try {
+      await begin();
+      pick(A, 1);
+      next().click();
+      await new Promise((r) => setTimeout(r, 0));
+      const boxes = $$('.qe-editor textarea');
+      expect(boxes.map((x) => x.id)).toEqual(['qe-intro', 'qe-0.pick', 'qe-0.write']);
+      expect(boxes.map((x) => x.style.height)).toEqual(['74px', '74px', '74px']);
+      height = 96;
+      type('[data-f="0.write"]', '길게 고친 질문');
+      type('#qe-intro', '길게 고친 안내문');
+      expect($$('.qe-editor textarea').map((x) => x.style.height)).toEqual(['96px', '74px', '96px']);
+      height = 118;
+      window.dispatchEvent(new Event('resize'));
+      expect($$('.qe-editor textarea').map((x) => x.style.height)).toEqual(['118px', '118px', '118px']);
+      expect(css).toMatch(/textarea\.qe-ta \{[^}]*overflow-y: hidden/);
+    } finally { getter.mockRestore(); }
+  });
+
+  it('「선생님이 바꿀 곳」은 활동으로 만든 문항에 띄우지 않고, 활동 이름만 넣은 기본 문항에는 띄움', async () => {
+    await begin();
+    pick(A, 1);
+    next().click();
+    update((_w, s) => void (s.forms![0]!.template.items[0]!.teacherHint = '「소인수분해」 수업에서 실제로 한 활동에 맞춘 문항입니다.'));
+    update((_w, s) => void (s.forms![0]!.units!.used!.items[0]!.teacherHint = '「소인수분해」 수업에서 실제로 한 활동에 맞춘 문항입니다.'));
+    show('questions');
+    expect($('.qe-act')).not.toBeNull();
+    expect($('.qe-card .qe-hint')).toBeNull();
+    show('units');
+    write(A, '카드 놀이');
+    reply = async () => { throw new Error('한도'); };
+    next().click();
+    await until(() => state().screen === 'questions');
+    expect($$('.qe-card').map((x) => !!x.querySelector('.qe-hint'))).toEqual([false, true]);
+  });
+
+  it('「이전 단계」로 돌아오면 고른 활동이 있는 단원이 펼쳐져 있음', async () => {
+    await begin();
+    pick(A, 1, 3);
+    next().click();
+    $('#todo [data-nav="prev"]').click();
+    expect(isOpen(A)).toBe(true);
+    expect(isOpen(B)).toBe(false);
+    expect($$('[data-pick]').map((x) => (x as HTMLInputElement).checked)).toEqual([true, false, true, false, false]);
   });
 });

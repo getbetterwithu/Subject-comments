@@ -9,7 +9,7 @@ import { DEMO_LIMIT_MESSAGE } from '../demoLimit';
 import { bindArchive, driveSave, message } from './archive';
 import { CHECK_NOTICE } from './rank.logic';
 import { work, tab, update, student } from '../store';
-import { html, on, raw, aiLoad, aiParts, ICON, type Safe } from '../ui';
+import { fitText, html, on, raw, aiLoad, aiParts, ICON, type Safe } from '../ui';
 import {
   usedQuestions, fidelityOf, compOrder, isLoading, loadInfo, batchOf, onWorkChange, type LoadWhat,
   runDraft, runReview, runBatch, batchTargets, demoBlocked, restoreDraft, canRestoreDraft, clearRestoreCursor,
@@ -280,18 +280,9 @@ function activityGuideHtml(w: Work): Safe | '' {
   const exampleLead = shownTab === 'subj' ? '「발표」와 「보고서 제출」은 예시로 미리 체크해 두었습니다. ' : '';
   return html`<p class="act-guide" id="actGuide">${exampleLead}위 「참여한 활동」 칩을 누르면 이 학생만 켜거나 끌 수 있고, 활동 목록을 빼거나 더하는 일은 「응답 올리기」의 「${c.activityLabel}」에서 합니다. 체크한 활동은 학생이 답에 쓰지 않았어도 ${c.recordShort}에 들어갈 수 있으니 초안을 만들기 전에 확인해 주세요. 초안을 이미 만든 뒤에 활동을 바꾸면 글이 저절로 바뀌지 않으므로 「다시 만들기」를 눌러야 반영됩니다.</p>`;
 }
-/** 초안 칸을 글 길이만큼 늘림(칸 안 스크롤 없이 페이지 스크롤 하나로 읽게) */
-export function fitDraft(ta: HTMLTextAreaElement | null | undefined): void {
-  if (!ta) return;
-  // 라우터가 화면을 붙인 뒤 실제 폭으로 다시 잰다.
-  if (!ta.isConnected) queueMicrotask(() => { if (ta.isConnected) fitDraft(ta); });
-  ta.style.height = 'auto';
-  const b = ta.offsetHeight - ta.clientHeight;
-  ta.style.height = `${ta.scrollHeight + Math.max(0, b)}px`;
-}
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('resize', () => fitDraft(root?.querySelector('#dr') as HTMLTextAreaElement | null));
+  window.addEventListener('resize', () => fitText(root?.querySelector('#dr') as HTMLTextAreaElement | null));
 }
 
 function drawDetail(w: Work, infos: StudentInfo[]): void {
@@ -401,7 +392,7 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
   </div>`.s;
   const qaFold = el.querySelector('#qaFold') as HTMLDetailsElement | null;
   qaFold?.addEventListener('toggle', () => setAnswersOpen(w, s.row, qaFold.open));
-  fitDraft(el.querySelector('#dr') as HTMLTextAreaElement | null);
+  fitText(el.querySelector('#dr') as HTMLTextAreaElement | null);
 }
 
 function drawActions(w: Work, infos: StudentInfo[]): void {
@@ -706,7 +697,7 @@ registerScreen({
     on<InputEvent>(el, 'input', '#dr', (ta) => {
       const row = cur();
       if (row !== null) onDraftInput(w, row, (ta as HTMLTextAreaElement).value);
-      fitDraft(ta as HTMLTextAreaElement);
+      fitText(ta as HTMLTextAreaElement);
     });
     on(el, 'input', '#inst', (inp) => {
       const row = cur();

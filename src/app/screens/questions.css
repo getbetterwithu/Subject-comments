@@ -7,15 +7,15 @@
 .qe-lead { margin: 0 0 14px; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
 .qe-empty { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
 .qe-card { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 16px; margin-bottom: 14px; display: grid; gap: 12px; }
-.qe-card-head { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
-.qe-num { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: var(--surface); font-weight: 700; font-size: 14px; }
-.qe-comp { flex: 1; min-width: 160px; display: grid; gap: 4px; }
-.qe-tools { display: flex; gap: 6px; }
-.qe-unit { align-self: center; white-space: normal; flex: 0 1 auto; }
+.qe-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.qe-num { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: var(--surface); font-weight: 700; font-size: 14px; }
+.qe-comp { display: grid; grid-template-columns: auto minmax(0, 320px); align-items: center; gap: 10px; }
+.qe-tools { display: flex; gap: 6px; margin-left: auto; }
+.qe-unit { white-space: normal; flex: 0 1 auto; min-width: 0; }
 .qe-missed { margin: 0 0 14px; }
 .qe-label { font-size: 13px; color: var(--ink-2); font-weight: 600; }
 .qe-field { display: grid; gap: 4px; }
-.qe-ta { width: 100%; resize: vertical; font: inherit; line-height: 1.5; }
+textarea.qe-ta { display: block; width: 100%; padding: 9px 12px; overflow-y: hidden; resize: none; font: inherit; line-height: 1.5; }
 .qe-act { margin: 0; color: var(--ink); font-size: 15px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
 .qe-act .qe-label { margin-right: 6px; }
 .qe-hint, .qe-ex { background: var(--warn-soft); border-radius: var(--radius); padding: 8px 10px; font-size: 13px; color: var(--ink-2); line-height: 1.5; }

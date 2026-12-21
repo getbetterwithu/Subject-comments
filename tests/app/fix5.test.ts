@@ -14,7 +14,7 @@ import { setMock, setRealAi, type AiTasks, type DraftInput } from '../../src/app
 import { mockAi, setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
 import { REFINE_FAILED } from '../../src/app/screens/expr';
-import { fitDraft } from '../../src/app/screens/work';
+import { fitText } from '../../src/app/ui';
 import { reviewInfo, visible } from '../../src/app/screens/work.logic';
 import {
   acceptPair, asPlay, cleanRequest, keepPairAfterFail, newPlay, refine, removeRequest, choose, undo, type ExprPlay,
@@ -597,10 +597,10 @@ describe('5. 작업 표 초안 칸 높이', () => {
     const ta = document.createElement('textarea');
     document.body.append(ta);
     Object.defineProperty(ta, 'scrollHeight', { configurable: true, get: () => 640 });
-    fitDraft(ta);
+    fitText(ta);
     expect(ta.style.height).toBe('640px');
     Object.defineProperty(ta, 'scrollHeight', { configurable: true, get: () => 900 });
-    fitDraft(ta);
+    fitText(ta);
     expect(ta.style.height).toBe('900px');
     expect(CSS).toMatch(/textarea\.draft#dr\{overflow-y:hidden;resize:none\}/);
   });
