@@ -7,7 +7,7 @@ import { type ActivityBank, type ActivityItem, activityId } from '../src/curricu
 import type { Revision, SubjectUnits } from '../src/curriculum/types';
 import { templateOf } from '../src/forms/templates';
 
-export interface ActivityName { activity: string; competencyId: string; codes: string[]; focus: Focus }
+export interface ActivityName { activity: string; competencyId: string; codes: string[]; focus: Focus; from?: string }
 export interface ActivityNames { subject: string; revision: Revision; units: { unitId: string; activities: ActivityName[] }[] }
 export interface ActivityDraft { unitId: string; activity: string; pick: string; options: string[]; write: string; example: string }
 export interface ActivityDrafts { subject: string; revision: Revision; items: ActivityDraft[] }
@@ -34,7 +34,7 @@ export const draftOf = (item: ActivityItem): ActivityDraft => ({
 });
 
 /** 이름과 문항을 합침. 걸린 곳이 하나라도 있으면 problems에 담음 */
-export function buildActivities(names: ActivityNames, drafts: ActivityDrafts, data: SubjectUnits, competencies: readonly CompetencyItem[]): { items: ActivityItem[]; problems: ActivityProblem[] } {
+export function buildActivities(names: ActivityNames, drafts: ActivityDrafts, data: SubjectUnits, competencies: readonly CompetencyItem[], fromDrafts?: ActivityDrafts): { items: ActivityItem[]; problems: ActivityProblem[] } {
   const items: ActivityItem[] = [];
   const problems: ActivityProblem[] = [];
   const told = (unitId: string, activity: string, ...p: string[]): void => void (p.length && problems.push({ unitId, activity, problems: p }));
@@ -48,11 +48,17 @@ export function buildActivities(names: ActivityNames, drafts: ActivityDrafts, da
     if (byKey.has(key)) told(d.unitId, d.activity, '같은 활동의 문항이 두 개');
     byKey.set(key, d);
   }
+  const fromKey = new Map<string, ActivityDraft>();
+  if (fromDrafts) {
+    if (names.subject !== fromDrafts.subject) told('', '', `과목이 다름(이름 ${names.subject}, 가져올 문항 ${fromDrafts.subject})`);
+    for (const d of fromDrafts.items) fromKey.set(keyOf(d.unitId, d.activity), d);
+  }
 
   for (const { unitId, activities } of names.units) {
     const done: UnitQuestionDraft[] = [];
     activities.forEach((a, i) => {
-      const d = byKey.get(keyOf(unitId, a.activity));
+      const own = byKey.get(keyOf(unitId, a.activity));
+      const d = own ?? (a.from ? fromKey.get(keyOf(a.from, a.activity)) : undefined);
       if (!d) return told(unitId, a.activity, '문항이 없음');
       const slot = slotOf(data, competencies, unitId, a, i + 1);
       if (typeof slot === 'string') return told(unitId, a.activity, slot);
@@ -73,6 +79,7 @@ export function main(argv: string[], root: string): number {
   const revision = (at < 0 ? '2022' : argv[at + 1]) as Revision;
   const asked = argv.filter((_, i) => at < 0 || (i !== at && i !== at + 1));
   const draftDir = join(root, 'scripts/activity-drafts');
+  const nameDir = join(root, 'scripts/activity-names');
   const has = existsSync(draftDir) ? readdirSync(draftDir) : [];
   const subjects = asked.length ? asked : has.filter((f) => f.startsWith(`${revision}-`) && f.endsWith('.json')).map((f) => f.slice(5, -5));
   if (!subjects.length) { console.error('문항 파일이 없습니다(scripts/activity-drafts).'); return 1; }
@@ -80,17 +87,28 @@ export function main(argv: string[], root: string): number {
   let failed = 0;
   for (const subject of subjects) {
     const file = `${revision}-${subject}.json`;
-    const nameFile = join(root, 'scripts/activity-names', file);
+    const nameFile = join(nameDir, file);
     const draftFile = join(draftDir, file);
     const data = unitsOf(subject, revision);
     const template = templateOf(subject);
-    const lacks = [[nameFile, existsSync(nameFile)], [draftFile, existsSync(draftFile)], ['단원 자료', !!data], ['과목 틀', !!template]].filter(([, ok]) => !ok).map(([f]) => f);
-    if (lacks.length || !data || !template) { console.error(`${subject}: 없음 - ${lacks.join(', ')}`); failed++; continue; }
+    const hasName = existsSync(nameFile);
+    let names: ActivityNames | undefined;
+    if (hasName) {
+      try { names = read<ActivityNames>(nameFile); } catch (err) { console.error(`${subject}: 이름 파일을 읽지 못함 - ${(err as Error).message}`); failed++; continue; }
+    }
+    const usesFrom = !!names?.units.some((u) => u.activities.some((a) => !!a.from));
+    const hasDraft = existsSync(draftFile);
+    const lacks = [[nameFile, hasName], [draftFile, hasDraft || usesFrom], ['단원 자료', !!data], ['과목 틀', !!template]].filter(([, ok]) => !ok).map(([f]) => f);
+    if (lacks.length || !names || !data || !template) { console.error(`${subject}: 없음 - ${lacks.join(', ')}`); failed++; continue; }
 
-    let names: ActivityNames;
     let drafts: ActivityDrafts;
-    try { names = read(nameFile); drafts = read(draftFile); } catch (err) { console.error(`${subject}: 파일을 읽지 못함 - ${(err as Error).message}`); failed++; continue; }
-    const { items, problems } = buildActivities(names, drafts, data, template.items);
+    let fromDrafts: ActivityDrafts | undefined;
+    try {
+      drafts = hasDraft ? read(draftFile) : { subject, revision, items: [] };
+      const fromFile = join(draftDir, `2022-${subject}.json`);
+      if (usesFrom && existsSync(fromFile)) fromDrafts = read(fromFile);
+    } catch (err) { console.error(`${subject}: 파일을 읽지 못함 - ${(err as Error).message}`); failed++; continue; }
+    const { items, problems } = buildActivities(names, drafts, data, template.items, fromDrafts);
     if (problems.length) {
       for (const p of problems) console.error(`${p.unitId} 「${p.activity}」\n${p.problems.map((x) => `  - ${x}`).join('\n')}`);
       console.error(`${subject}: ${problems.length}곳이 걸려 쓰지 않음`);

@@ -1,0 +1,137 @@
+{
+ "subject": "역사",
+ "revision": "2015",
+ "units": [
+  {
+   "unitId": "2015-역사-01-1",
+   "activities": [
+    { "activity": "같은 사건을 다르게 쓴 두 기록 비교하기", "competencyId": "history-3", "codes": ["9역01-01"], "focus": "change", "from": "2022-역사-01-1" },
+    { "activity": "드라마나 광고에 쓰인 역사를 사실과 비교하기", "competencyId": "history-6", "codes": ["9역01-01"], "focus": "change", "from": "2022-역사-01-1" },
+    { "activity": "큰 강 유역의 지도로 문명이 일어난 이유 찾기", "competencyId": "history-1", "codes": ["9역01-02"], "focus": "stuck", "from": "2022-역사-02-1" },
+    { "activity": "함무라비 법전의 조항으로 당시 사회 추론하기", "competencyId": "history-2", "codes": ["9역01-02"], "focus": "change", "from": "2022-역사-02-1" },
+    { "activity": "아테네와 로마의 정치를 표로 비교하기", "competencyId": "history-3", "codes": ["9역01-03"], "focus": "stuck", "from": "2022-역사-02-1" },
+    { "activity": "비단길 지도를 그리며 오간 물건과 문화 조사하기", "competencyId": "history-4", "codes": ["9역01-03"], "focus": "choice", "from": "2022-역사-02-1" }
+   ]
+  },
+  {
+   "unitId": "2015-역사-02-1",
+   "activities": [
+    { "activity": "당의 수도 장안의 지도와 유물로 교류 모습 읽기", "competencyId": "history-2", "codes": ["9역02-02"], "focus": "stuck", "from": "2022-역사-03-1" },
+    { "activity": "불교와 한자가 동아시아에 퍼진 사례 조사하기", "competencyId": "history-4", "codes": ["9역02-01", "9역02-02"], "focus": "choice", "from": "2022-역사-03-1" },
+    { "activity": "이슬람 세계가 넓어진 과정을 지도에 나타내기", "competencyId": "history-1", "codes": ["9역02-03"], "focus": "stuck", "from": "2022-역사-03-1" },
+    { "activity": "성당과 모스크 사진으로 종교 건축의 특징 읽기", "competencyId": "history-2", "codes": ["9역02-03", "9역02-04"], "focus": "change", "from": "2022-역사-03-1" },
+    { "activity": "십자군 전쟁을 서로 다른 입장의 기록으로 읽기", "competencyId": "history-3", "codes": ["9역02-04"], "focus": "change", "from": "2022-역사-03-1" },
+    { "activity": "교황과 황제의 다툼을 신문 기사로 써 보기", "competencyId": "history-5", "codes": ["9역02-04"], "focus": "choice", "from": "2022-역사-03-1" }
+   ]
+  },
+  {
+   "unitId": "2015-역사-03-1",
+   "activities": [
+    { "activity": "이븐 바투타의 여행기를 읽고 교역로 그리기", "competencyId": "history-2", "codes": ["9역03-01"], "focus": "stuck", "from": "2022-역사-04-1" },
+    { "activity": "나침반과 화약이 세계에 준 영향 조사하기", "competencyId": "history-4", "codes": ["9역03-01"], "focus": "choice", "from": "2022-역사-04-1" },
+    { "activity": "청과 에도 막부의 도시 그림으로 생활 비교하기", "competencyId": "history-2", "codes": ["9역03-02"], "focus": "change", "from": "2022-역사-04-1" },
+    { "activity": "오스만 제국이 여러 종교를 대한 정책 조사하기", "competencyId": "history-4", "codes": ["9역03-03"], "focus": "change", "from": "2022-역사-04-1" },
+    { "activity": "신항로 개척을 아메리카 원주민의 눈으로 쓰기", "competencyId": "history-5", "codes": ["9역03-04"], "focus": "change", "from": "2022-역사-04-1" }
+   ]
+  },
+  {
+   "unitId": "2015-역사-04-1",
+   "activities": [
+    { "activity": "미국 독립 선언과 프랑스 인권 선언 함께 읽기", "competencyId": "history-2", "codes": ["9역04-01"], "focus": "stuck", "from": "2022-역사-05-1" },
+    { "activity": "프랑스 혁명의 주요 사건을 골라 연표로 잇기", "competencyId": "history-1", "codes": ["9역04-01"], "focus": "choice", "from": "2022-역사-05-1" },
+    { "activity": "산업 혁명 시기 공장 노동 기록 읽기", "competencyId": "history-2", "codes": ["9역04-02"], "focus": "change", "from": "2022-역사-05-1" },
+    { "activity": "제국주의를 그린 풍자화에 담긴 뜻 풀이하기", "competencyId": "history-2", "codes": ["9역04-02"], "focus": "stuck", "from": "2022-역사-05-1" },
+    { "activity": "인도와 튀르키예의 민족 운동을 표로 비교하기", "competencyId": "history-3", "codes": ["9역04-03"], "focus": "stuck", "from": "2022-역사-06-1" },
+    { "activity": "양무운동과 메이지 유신의 성과를 놓고 평가하기", "competencyId": "history-3", "codes": ["9역04-04"], "focus": "change", "from": "2022-역사-05-1" }
+   ]
+  },
+  {
+   "unitId": "2015-역사-05-1",
+   "activities": [
+    { "activity": "제1차 세계 대전이 일어난 원인을 관계도로 그리기", "competencyId": "history-1", "codes": ["9역05-01"], "focus": "stuck", "from": "2022-역사-06-1" },
+    { "activity": "대공황 시기의 사진과 통계로 사회 변화 읽기", "competencyId": "history-2", "codes": ["9역05-01"], "focus": "stuck", "from": "2022-역사-06-1" },
+    { "activity": "세계 대전 시기 선전 포스터의 의도 분석하기", "competencyId": "history-2", "codes": ["9역05-01", "9역05-02"], "focus": "change", "from": "2022-역사-06-1" },
+    { "activity": "여성 참정권 운동 자료로 민주주의 확산 살피기", "competencyId": "history-2", "codes": ["9역05-02"], "focus": "change" },
+    { "activity": "전쟁 범죄를 기억하려는 여러 나라의 노력 조사하기", "competencyId": "history-4", "codes": ["9역05-03"], "focus": "choice", "from": "2022-역사-06-1" },
+    { "activity": "전쟁 피해자의 증언을 읽고 평화를 말하는 글 쓰기", "competencyId": "history-5", "codes": ["9역05-03"], "focus": "change", "from": "2022-역사-06-1" }
+   ]
+  },
+  {
+   "unitId": "2015-역사-06-1",
+   "activities": [
+    { "activity": "냉전 시기의 사건을 지도와 연표로 잇기", "competencyId": "history-1", "codes": ["9역06-01"], "focus": "stuck", "from": "2022-역사-07-1" },
+    { "activity": "베를린 장벽이 무너진 날의 신문 기사 쓰기", "competencyId": "history-5", "codes": ["9역06-02"], "focus": "choice", "from": "2022-역사-07-1" },
+    { "activity": "내 물건의 생산지로 세계화의 성과와 과제 찾기", "competencyId": "history-6", "codes": ["9역06-02"], "focus": "change", "from": "2022-역사-07-1" },
+    { "activity": "마틴 루서 킹의 연설문을 읽고 오늘과 잇기", "competencyId": "history-6", "codes": ["9역06-03"], "focus": "change", "from": "2022-역사-07-1" },
+    { "activity": "여성 운동과 환경 운동의 주요 사건 조사하기", "competencyId": "history-4", "codes": ["9역06-03"], "focus": "choice", "from": "2022-역사-07-1" },
+    { "activity": "감염병이나 환경 문제의 해법을 역사에서 찾기", "competencyId": "history-6", "codes": ["9역06-04"], "focus": "change", "from": "2022-역사-13-1" }
+   ]
+  },
+  {
+   "unitId": "2015-역사-07-1",
+   "activities": [
+    { "activity": "고조선의 법 조항을 읽고 당시 사회 추론하기", "competencyId": "history-2", "codes": ["9역07-01"], "focus": "stuck", "from": "2022-역사-08-1" },
+    { "activity": "부여와 삼한 같은 여러 나라의 풍습 조사하기", "competencyId": "history-4", "codes": ["9역07-02"], "focus": "choice", "from": "2022-역사-08-1" },
+    { "activity": "삼국의 전성기 지도로 한강이 중요한 이유 찾기", "competencyId": "history-1", "codes": ["9역07-03"], "focus": "change", "from": "2022-역사-08-1" },
+    { "activity": "광개토 대왕릉비의 내용으로 고구려 알아보기", "competencyId": "history-2", "codes": ["9역07-03"], "focus": "stuck", "from": "2022-역사-08-1" },
+    { "activity": "가야의 철기와 토기로 이웃 나라와의 교류 찾기", "competencyId": "history-4", "codes": ["9역07-03", "9역07-04"], "focus": "change", "from": "2022-역사-08-1" },
+    { "activity": "고분 벽화나 금관을 골라 소개하는 글 쓰기", "competencyId": "history-5", "codes": ["9역07-04"], "focus": "choice", "from": "2022-역사-08-1" }
+   ]
+  },
+  {
+   "unitId": "2015-역사-08-1",
+   "activities": [
+    { "activity": "신라의 삼국 통일을 보는 서로 다른 평가 읽기", "competencyId": "history-3", "codes": ["9역08-01"], "focus": "change", "from": "2022-역사-09-1" },
+    { "activity": "나당 전쟁까지의 과정을 지도와 연표로 잇기", "competencyId": "history-1", "codes": ["9역08-01"], "focus": "stuck", "from": "2022-역사-09-1" },
+    { "activity": "신라 촌락 문서를 읽고 백성의 생활 짐작하기", "competencyId": "history-2", "codes": ["9역08-02"], "focus": "stuck", "from": "2022-역사-09-1" },
+    { "activity": "골품제에 막힌 인물이 되어 개혁을 청하는 글 쓰기", "competencyId": "history-5", "codes": ["9역08-02"], "focus": "choice", "from": "2022-역사-09-1" },
+    { "activity": "불국사와 석굴암에 담긴 신라 사람의 생각 읽기", "competencyId": "history-2", "codes": ["9역08-03"], "focus": "change", "from": "2022-역사-09-1" },
+    { "activity": "발해 유물에서 고구려와 당의 영향 찾기", "competencyId": "history-2", "codes": ["9역08-01", "9역08-03"], "focus": "stuck", "from": "2022-역사-09-1" }
+   ]
+  },
+  {
+   "unitId": "2015-역사-09-1",
+   "activities": [
+    { "activity": "훈요 10조를 읽고 태조 왕건의 정책 찾기", "competencyId": "history-2", "codes": ["9역09-01"], "focus": "stuck", "from": "2022-역사-10-1" },
+    { "activity": "서희의 외교 담판을 근거가 드러나는 대본으로 쓰기", "competencyId": "history-5", "codes": ["9역09-02"], "focus": "choice", "from": "2022-역사-10-1" },
+    { "activity": "무신 정변이 일어난 원인과 결과 이어 보기", "competencyId": "history-1", "codes": ["9역09-01"], "focus": "stuck", "from": "2022-역사-10-1" },
+    { "activity": "공민왕의 개혁을 보는 서로 다른 평가 따지기", "competencyId": "history-3", "codes": ["9역09-03"], "focus": "change", "from": "2022-역사-10-1" },
+    { "activity": "벽란도를 오간 물건을 조사해 교류 지도 만들기", "competencyId": "history-4", "codes": ["9역09-02", "9역09-04"], "focus": "choice", "from": "2022-역사-10-1" },
+    { "activity": "고려청자나 팔만대장경을 알리는 안내문 쓰기", "competencyId": "history-5", "codes": ["9역09-04"], "focus": "choice", "from": "2022-역사-10-1" }
+   ]
+  },
+  {
+   "unitId": "2015-역사-10-1",
+   "activities": [
+    { "activity": "경국대전의 조항에서 조선의 통치 원칙 찾기", "competencyId": "history-2", "codes": ["9역10-01"], "focus": "stuck", "from": "2022-역사-11-1" },
+    { "activity": "조선의 삼사와 오늘날 언론이 하는 일 비교하기", "competencyId": "history-6", "codes": ["9역10-01"], "focus": "change", "from": "2022-역사-11-1" },
+    { "activity": "사화의 흐름과 사림의 성장을 연표로 잇기", "competencyId": "history-1", "codes": ["9역10-02"], "focus": "stuck", "from": "2022-역사-11-1" },
+    { "activity": "서원과 향약이 마을 생활에 준 영향 조사하기", "competencyId": "history-4", "codes": ["9역10-02", "9역10-03"], "focus": "change", "from": "2022-역사-11-1" },
+    { "activity": "난중일기를 읽고 전쟁 속 사람들의 모습 살피기", "competencyId": "history-2", "codes": ["9역10-04"], "focus": "change", "from": "2022-역사-11-1" },
+    { "activity": "병자호란 때의 주화론과 척화론을 놓고 토론하기", "competencyId": "history-3", "codes": ["9역10-04"], "focus": "change", "from": "2022-역사-11-1" }
+   ]
+  },
+  {
+   "unitId": "2015-역사-11-1",
+   "activities": [
+    { "activity": "대동법을 둘러싼 찬성과 반대 주장 비교하기", "competencyId": "history-3", "codes": ["9역11-01"], "focus": "change", "from": "2022-역사-12-1" },
+    { "activity": "수원 화성을 조사해 정조가 이루려던 일 찾기", "competencyId": "history-4", "codes": ["9역11-01"], "focus": "choice", "from": "2022-역사-12-1" },
+    { "activity": "삼정의 문란이 농민 봉기로 이어진 과정 잇기", "competencyId": "history-1", "codes": ["9역11-02"], "focus": "stuck", "from": "2022-역사-12-1" },
+    { "activity": "김홍도와 신윤복의 풍속화로 생활 모습 읽기", "competencyId": "history-2", "codes": ["9역11-03"], "focus": "stuck", "from": "2022-역사-12-1" },
+    { "activity": "실학자 한 사람의 개혁안을 골라 오늘과 잇기", "competencyId": "history-6", "codes": ["9역11-03"], "focus": "choice", "from": "2022-역사-12-1" },
+    { "activity": "호적 대장 자료로 조선 후기 신분 변화 읽기", "competencyId": "history-2", "codes": ["9역11-04"], "focus": "change" }
+   ]
+  },
+  {
+   "unitId": "2015-역사-12-1",
+   "activities": [
+    { "activity": "갑신정변과 동학 농민 운동의 개혁안 비교하기", "competencyId": "history-2", "codes": ["9역12-01"], "focus": "stuck", "from": "2022-역사-13-1" },
+    { "activity": "독립신문의 논설을 읽고 당시의 주장 찾기", "competencyId": "history-2", "codes": ["9역12-01"], "focus": "stuck", "from": "2022-역사-13-1" },
+    { "activity": "우리 지역의 독립운동가나 만세 운동 조사하기", "competencyId": "history-4", "codes": ["9역12-01"], "focus": "choice", "from": "2022-역사-13-1" },
+    { "activity": "한국 경제의 시기별 산업 변화를 그래프로 읽기", "competencyId": "history-2", "codes": ["9역12-02"], "focus": "stuck" },
+    { "activity": "4·19 혁명과 6월 민주 항쟁의 뜻을 글로 쓰기", "competencyId": "history-5", "codes": ["9역12-03"], "focus": "change", "from": "2022-역사-13-1" },
+    { "activity": "남북 교류와 통일 방안을 자료로 조사해 쓰기", "competencyId": "history-6", "codes": ["9역12-04"], "focus": "choice" }
+   ]
+  }
+ ]
+}
