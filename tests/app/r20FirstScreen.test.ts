@@ -774,4 +774,19 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
       URL.createObjectURL = origCreateUrl;
     }
   });
+
+  it('위쪽 막대 과목 표시: 작업이 열려 있으면 그 작업의 과목을, 작업 목록에서는 내 과목을 보임', async () => {
+    await setMySubject('국어');
+    const sciJob = await createJob({ subject: '과학' });
+    pickForm('과학');
+    show('units');
+    expect($('#mySubjectBtn')?.textContent).toBe('과학');
+
+    show('start');
+    expect($('#mySubjectBtn')?.textContent).toBe('국어');
+
+    const screen = await openJob(sciJob.id);
+    show(screen);
+    expect($('#mySubjectBtn')?.textContent).toBe('과학');
+  });
 });

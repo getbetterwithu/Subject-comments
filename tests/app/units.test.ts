@@ -13,7 +13,7 @@ import '../../src/app/screens/cup';
 import { canOpen, mountShell, show, stepsFor } from '../../src/app/router';
 import { clearAll, emptyState, exportJson, importJson, loadSaved, replaceState, saveNow, state, update, work } from '../../src/app/store';
 import { AiNotChosen, setMock, setRealAi, type AiTasks } from '../../src/app/ai';
-import { isDemo, startDemo } from '../../src/app/jobs';
+import { createJob, isDemo, openJob, startDemo } from '../../src/app/jobs';
 import { lockReason, stepState } from '../../src/app/steps.logic';
 import { addOwn, fixUnits, planKey, picksOf, revisionNow, revisionOf, schoolYearOf, slotsFor, type Entry } from '../../src/app/screens/units.logic';
 import { matchSurveyTemplate } from '../../src/app/screens/upload.logic';
@@ -759,7 +759,8 @@ describe('문항 고치기 화면 손질', () => {
     expect($$('.qe-card').map((x) => !!x.querySelector('.qe-hint'))).toEqual([false, true]);
   });
 
-  it('「이전 단계」로 돌아오면 고른 활동이 있는 단원이 펼쳐져 있음', async () => {
+  it('「이전 단계」로 돌아오거나 작업을 이어서 열어도 고른 활동이 있는 단원이 펼쳐져 있음', async () => {
+    const first = await createJob({ subject: '수학' });
     await begin();
     pick(A, 1, 3);
     next().click();
@@ -767,5 +768,25 @@ describe('문항 고치기 화면 손질', () => {
     expect(isOpen(A)).toBe(true);
     expect(isOpen(B)).toBe(false);
     expect($$('[data-pick]').map((x) => (x as HTMLInputElement).checked)).toEqual([true, false, true, false, false]);
+
+    // 다른 작업으로 옮겼다가 다시 이어서 열어도 고른 활동이 있는 단원은 펼쳐져 있음
+    await createJob({ subject: '국어' });
+    await openJob(first.id);
+    show('units');
+    expect(isOpen(A)).toBe(true);
+    expect(isOpen(B)).toBe(false);
+    expect($$('[data-pick]').map((x) => (x as HTMLInputElement).checked)).toEqual([true, false, true, false, false]);
+  });
+
+  it('문항 고치기 위쪽 설문 제목·학생 안내문·첫 카드와 오른쪽 미리보기에 간격이 있음', async () => {
+    await begin();
+    pick(A, 1);
+    next().click();
+    const css = readFileSync(resolve('src/app/screens/questions.css'), 'utf8');
+    expect($('.qe-meta')).not.toBeNull();
+    expect($('.qe-meta .qe-field #qe-title')).not.toBeNull();
+    expect($('.qe-meta .qe-field #qe-intro')).not.toBeNull();
+    expect(css).toMatch(/\.qe-meta\s*\{[^}]*gap:\s*12px[^}]*margin-bottom:\s*14px/);
+    expect(css).toMatch(/\.qe-pv-intro\s*\{[^}]*margin:\s*6px 0 12px/);
   });
 });
