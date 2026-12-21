@@ -85,8 +85,8 @@ describe('레포', () => {
   it('쓰지 않는 말이 다시 들어오지 않음', () => {
     const files = execFileSync('git', ['-c', 'core.quotepath=off', 'ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).split('\n')
       .filter((f) => /\.(ts|js|mjs|cjs|json|css|html|md|txt|yml|yaml|ps1|cmd|sh)$/.test(f))
-      // 공문서 원문을 옮긴 자료, 바꾸는 규칙, 이 시험
-      .filter((f) => !f.startsWith('docs/') && f !== 'src/rules/bannedWords.ts' && f !== 'tests/rules/bannedWords.test.ts' && existsSync(f));
+      // 공문서 원문을 옮긴 자료, 바꾸는 규칙, 이 시험, 다른 시험이 잠깐 만드는 폴더
+      .filter((f) => !f.startsWith('docs/') && !f.startsWith('.skill-drift-') && f !== 'src/rules/bannedWords.ts' && f !== 'tests/rules/bannedWords.test.ts' && existsSync(f));
     expect(files.length).toBeGreaterThan(200);
     const found = files.flatMap((f) => {
       const text = readFileSync(f, 'utf8');

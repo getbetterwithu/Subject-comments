@@ -40,23 +40,23 @@ beforeEach(async () => {
   mountShell(document.getElementById('app')!);
 });
 
-describe('1. 근거 부족 학생은 어디서나 「근거 부족」', () => {
+describe('1. 근거 부족 학생은 어디서나 「답이 모자람」', () => {
   it('초안을 만들기 전에도 위쪽 제외 수·걸러 보기 숫자·타일·상세 칩이 같음', () => {
     update((w) => void (w.survey = survey()));
     show('work');
     const infos = reviewInfo('subj', state().works.subj);
     expect(infos.map((i) => i.status)).toEqual(['대기', '대기', '대기', '근거 부족']);
-    expect($('#batchWhy')!.textContent).toBe('제외: 근거 부족 1명');
-    expect(FILTERS.map((f) => f.label)).toEqual(['전체', '확인할 학생', '바이트 초과', '근거 부족', '확인 전']);
+    expect($('#batchWhy')!.textContent).toBe('제외: 답이 모자람 1명');
+    expect(FILTERS.map((f) => f.label)).toEqual(['전체', '확인할 학생', '바이트 초과', '답이 모자람', '확인 전']);
     const thinBtn = $('#filters [data-f="thin"]')!;
     expect(thinBtn.querySelector('.c')!.textContent).toBe('1');
     const tiles = $$('#rows [data-row]');
-    expect(tiles[3]!.textContent).toContain('근거 부족');
+    expect(tiles[3]!.textContent).toContain('답이 모자람');
     expect(tiles[3]!.textContent).not.toContain('초안 없음');
     expect(tiles[0]!.textContent).toContain('초안 없음');
-    // 상세: 그 학생을 고르면 칩도 근거 부족, 초안 칸은 「초안 만들지 않음」
+    // 상세: 그 학생을 고르면 칩도 답이 모자람, 초안 칸은 「초안 만들지 않음」
     tiles[3]!.click();
-    expect($('#pills')!.textContent).toContain('근거 부족');
+    expect($('#pills')!.textContent).toContain('답이 모자람');
     expect($('#pills')!.textContent).not.toContain('초안 없음');
     expect($('#detail')!.textContent).toContain('초안 만들지 않음');
   });

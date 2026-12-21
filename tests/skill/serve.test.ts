@@ -433,7 +433,7 @@ describe('연결부', () => {
 
   it('다시 부르면 안 되는 실패는 400과 고정 문장으로 알리고, 앱은 다시 시도하지 않으며 그 문장을 보임', async () => {
     let calls = 0;
-    const text = '안티그래비티 대화 목록에 이번 글이 남았을 수 있습니다.';
+    const text = 'GPT 사용량을 다 썼습니다. 사용량이 풀린 뒤에 이어서 쓰면 됩니다. 지금까지 쓴 글은 저장되어 있습니다.';
     const bridge = new LocalBridge({
       adapter: adapter(async () => { calls++; throw new BackendError('antigravity', 'cleanup_failed', text, { noRetry: true }); }, 'antigravity'),
       roster: rosterOf(),
@@ -451,7 +451,7 @@ describe('연결부', () => {
     );
     const r = await viaApp(bridge);
     expect(r).toMatchObject({ status: 'error', error: { kind: 'bad_request', status: 400 } });
-    expect((r as { error: Error }).error.message).toContain(text);
+    expect((r as { error: Error }).error.message).toBe(text);
     expect(calls).toBe(1);
     // 비교하기: 529로 돌려주는 보통 실패는 앱이 세 번 더 부름
     let plain = 0;

@@ -87,7 +87,7 @@ function jobRow(j: JobMeta, older: boolean, showSubject: boolean, editingId: str
           </form>`
         : html`<div class="job-name-wrap">
             <span class="job-name">${j.name}</span>
-            ${j.kind === 'real' ? html`<button type="button" class="icon-btn" data-job-edit="${j.id}" title="이름 고치기" aria-label="${j.name} 이름 고치기">✎</button>` : ''}
+            ${j.kind === 'real' ? html`<button type="button" class="icon-btn" data-job-edit="${j.id}" title="이름 고치기" aria-label="${j.name} 이름 고치기">✎ 이름</button>` : ''}
           </div>`}
       <div class="job-meta">${jobSubline(j, showSubject)}</div>
     </div>

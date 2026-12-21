@@ -1,7 +1,7 @@
 /** 체험 작업의 처음 모습: 기본 설문틀에 지어낸 28명의 응답이 올라온 상태 */
 import type { AppState, Work } from '../types';
 import type { SheetTable } from '../survey/types';
-import { applyColumnRoles, detectSurvey } from '../survey';
+import { applyColumnRoles, assessFidelity, detectSurvey, shouldSkipDraft } from '../survey';
 import { templateOf } from '../forms/templates';
 import { STUDENT_ID_TITLE, STUDENT_NAME_TITLE } from '../forms/googleForm';
 import { SAMPLES, type Sample } from '../samples';
@@ -54,8 +54,7 @@ export function demoTable(sample: Sample): SheetTable {
   };
 }
 
-export function fillDemo(s: AppState, sample: Sample): AppState {
-  const table = demoTable(sample);
+function detectDemo(table: SheetTable) {
   let detected = detectSurvey(table, undefined, table.headers.slice(3));
   // 「지역 이름」을 묻는 문항의 답(「제주도 한라산」)이 사람 이름 꼴이라 확인이 필요하다고 나옴.
   // 표를 우리가 만들었으므로 어느 칸이 문항인지 이미 앎
@@ -63,6 +62,25 @@ export function fillDemo(s: AppState, sample: Sample): AppState {
   if (unsure.length) detected = applyColumnRoles(table, detected, Object.fromEntries(unsure.map((c) => [c.col, { role: 'question' as const, choice: c.col % 2 === 1 }])), 'teacher');
   const match = matchSurveyTemplate(detected.questions, [], null);
   if (match) detected = applyTemplateChoiceKinds(table, detected, match.choiceMap);
+  return detected;
+}
+
+export function fillDemo(s: AppState, sample: Sample): AppState {
+  let table = demoTable(sample);
+  let detected = detectDemo(table);
+  // 바로 쓸 수 있는(근거가 충분한) 학생이 표 맨 앞에 오도록 정렬해 처음 세 명이 바로 선택 가능하게 함
+  const readyRows: string[][] = [];
+  const skipRows: string[][] = [];
+  for (const st of detected.students) {
+    const rawRow = table.rows[st.row];
+    if (!rawRow) continue;
+    if (shouldSkipDraft(assessFidelity(st.answers, detected.questions))) skipRows.push(rawRow);
+    else readyRows.push(rawRow);
+  }
+  if (skipRows.length && readyRows.length) {
+    table = { ...table, rows: [...readyRows, ...skipRows] };
+    detected = detectDemo(table);
+  }
   const w: Work = s.works.subj;
   w.survey = {
     fileName: `${sample.subject} 체험 응답.xlsx`,
@@ -73,6 +91,7 @@ export function fillDemo(s: AppState, sample: Sample): AppState {
     common: false,
     firstSemester: '',
   };
+  w.selected = detected.students[0]?.row ?? null;
   w.activities = ACTIVITY_PRESET_DATA.map((p) => p.name);
   w.commonActivities = ACTIVITY_PRESET_DATA.filter((p) => p.common).map((p) => p.name);
   s.screen = 'cup';

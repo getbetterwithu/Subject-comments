@@ -276,9 +276,23 @@ describe('더미 시험 후속 수정 회귀 테스트', () => {
     show('work');
     expect($('#detail')?.textContent).toContain('「없음·모름」 답');
     expect($('#detail')?.textContent).not.toContain('없음류');
+    expect($('#thinGuide')?.textContent).toContain('답을 더 받거나 선생님이 직접 써 주세요');
+
+    // 12번·13번: 500자가 넘는 초안에는 「응답이 적어 글이 짧습니다」를 띄우지 않고, 검수·겹치는 문장 설명을 보임
+    const longDraft = `${'가나다라 '.repeat(102)}정리함.`;
+    expect([...longDraft].length).toBeGreaterThan(500);
+    update((w) => {
+      Object.assign(student(w, 1), { draft: longDraft, reviewedDraft: longDraft, review: [] });
+      w.selected = 1;
+    });
+    expect(reviewSummary('subj', work(), 1, false).shortNote).toBeUndefined();
+    show('work');
+    expect($('#shortNote')).toBeNull();
+    expect($('#reviewGuide')?.textContent).toContain('규칙·기재요령·응답 근거');
+    expect($('#checks')?.textContent).toContain('여러 학생의 초안에 같은 문장이 되풀이되는지 확인합니다');
 
     show('export');
-    expect($('#view')?.textContent ?? document.body.textContent).toContain('근거 부족 1명은 빠집니다');
+    expect($('#view')?.textContent ?? document.body.textContent).toContain('답이 모자람 1명은 빠집니다');
     const origCreate = URL.createObjectURL;
     const origRevoke = URL.revokeObjectURL;
     URL.createObjectURL = () => 'blob:mock';
@@ -286,7 +300,7 @@ describe('더미 시험 후속 수정 회귀 테스트', () => {
     try {
       $('[data-act="xlsx"]')?.click();
       expect($('#exportMsg')?.textContent).toContain('내려받았습니다');
-      expect($('#exportMsg')?.textContent).toContain('근거 부족 1명은 빠졌습니다');
+      expect($('#exportMsg')?.textContent).toContain('답이 모자람 1명은 빠졌습니다');
     } finally {
       URL.createObjectURL = origCreate;
       URL.revokeObjectURL = origRevoke;

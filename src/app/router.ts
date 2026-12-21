@@ -82,13 +82,16 @@ export function nextStep(from: ScreenId = state().screen): ScreenId | null {
   return i >= 0 && i < list.length - 1 ? list[i + 1]!.id : null;
 }
 
-/** 이전 단계 id(같은 묶음 안, 첫 단계면 null) */
+/** 이전 단계 id(같은 묶음 안에서 닫힌 단계는 건너뛰고 가장 가까운 열린 단계, 없으면 null) */
 export function prevStep(from: ScreenId = state().screen): ScreenId | null {
   const g = stepGroupOf(from);
   if (!g) return null;
   const list = stepsFor(g);
   const i = list.findIndex((s) => s.id === from);
-  return i > 0 ? list[i - 1]!.id : null;
+  for (let j = i - 1; j >= 0; j--) {
+    if (canOpen(list[j]!.id)) return list[j]!.id;
+  }
+  return null;
 }
 
 /** 앱 틀을 한 번 만듦(main.ts가 부름) */
@@ -184,6 +187,9 @@ export function mountShell(el: HTMLElement): void {
     fromHistory = true;
     try {
       show(target);
+      if (target === 'start' && st?.jobId !== curJobId) {
+        history.replaceState({ screen: 'start', jobId: curJobId }, '');
+      }
     } finally {
       fromHistory = false;
     }
@@ -224,6 +230,10 @@ function drawChrome(): void {
     .map(([g, label]) => html`<button type="button" data-group="${g}" class="${grp === g && s.screen !== 'start' ? 'on' : ''}">${label}</button>`.s)
     .join('');
 
+  const stageEl = host.querySelector('#stage') as HTMLElement | null;
+  const hideStage = s.screen === 'start';
+  if (stageEl) stageEl.classList.toggle('hide', hideStage);
+
   const list = stepsFor(grp);
   const here = list.findIndex((x) => x.id === s.screen);
   if (here >= 0) {
@@ -236,25 +246,29 @@ function drawChrome(): void {
   const w = work();
   const states = list.map((x) => stepState(w, x.id, s));
   const steps = host.querySelector('#steps') as HTMLElement;
-  steps.innerHTML = list
-    .map((x, i): Safe => {
-      const open = canOpen(x.id);
-      const st = i === idx ? 'cur' : states[i]!;
-      const why = open ? null : (lockReason(w, x.id, s.tab, s) ?? '이전 단계를 먼저 마쳐 주세요');
-      const cls = ['step', st, i === here ? 'on' : '', open ? '' : 'lock'].filter(Boolean).join(' ');
-      const finished = states[i] === 'done';
-      const mark = st === 'done' || (st === 'cur' && finished) ? raw(ICON.check) : i + 1;
-      return html`<button type="button" data-go="${x.id}" class="${cls}${st === 'cur' && finished ? ' cur-done' : ''}" ${i === idx ? raw('aria-current="step"') : ''} ${open ? '' : raw('disabled')} title="${why ?? ''}"><span class="n">${mark}</span><span class="l">${x.label}${
-        st === 'skip' ? html`<span class="skip-tag">건너뜀</span>` : ''
-      }${st === 'cur' && finished ? html`<span class="skip-tag">완료</span>` : ''}</span></button>`;
-    })
-    .map((x) => x.s)
-    .join('');
+  steps.innerHTML = hideStage
+    ? ''
+    : list
+      .map((x, i): Safe => {
+        const open = canOpen(x.id);
+        const st = i === idx ? 'cur' : states[i]!;
+        const why = open ? null : (lockReason(w, x.id, s.tab, s) ?? '이전 단계를 먼저 마쳐 주세요');
+        const cls = ['step', st, i === here ? 'on' : '', open ? '' : 'lock'].filter(Boolean).join(' ');
+        const finished = states[i] === 'done';
+        const mark = st === 'done' || (st === 'cur' && finished) ? raw(ICON.check) : i + 1;
+        return html`<button type="button" data-go="${x.id}" class="${cls}${st === 'cur' && finished ? ' cur-done' : ''}" ${i === idx ? raw('aria-current="step"') : ''} ${open ? '' : raw('disabled')} title="${why ?? ''}"><span class="n">${mark}</span><span class="l"><span>${x.label}</span>${
+          st === 'skip' ? html`<span class="skip-tag">건너뜀</span>` : ''
+        }${st === 'cur' && finished ? html`<span class="skip-tag">완료</span>` : ''}${
+          why ? html`<span class="step-why">${why}</span>` : ''
+        }</span></button>`;
+      })
+      .map((x) => x.s)
+      .join('');
 
   const todo = host.querySelector('#todo') as HTMLElement;
-  const line = here >= 0 ? todoLine(w, s.screen, s.tab) : '';
+  const line = !hideStage && here >= 0 ? todoLine(w, s.screen, s.tab) : '';
   const navLocked = here >= 0 && [prevStep(s.screen), nextStep(s.screen)].some((x) => !!x && !!stepLock(x));
-  const notes = (here >= 0 || idx >= 0) && !navLocked ? lockNotes(w, hasSurvey(), s.tab, grp, s) : [];
+  const notes = !hideStage && (here >= 0 || idx >= 0) && !navLocked ? lockNotes(w, hasSurvey(), s.tab, grp, s) : [];
   const flashNote = notice && notice.screen === s.screen && notice.tab === s.tab && Date.now() < notice.until ? notice.text : '';
   const quickUpload = grp === 'form' && here >= 0
     ? html`<button type="button" class="btn sm quick-upload-btn" data-go="upload">이미 받은 응답 올리기${raw(ICON.right)}</button>`
@@ -267,8 +281,8 @@ function drawChrome(): void {
 
   const m = host.querySelector('#mstep') as HTMLElement;
   m.innerHTML =
-    idx >= 0
-      ? html`<div class="mstep-t"><span>${list[idx]!.label}</span><span class="of">${idx + 1} / ${list.length}</span></div><div class="mbar">${list.map((_, i) => html`<i class="${i === idx ? 'cur' : states[i] === 'done' ? 'done' : states[i] === 'skip' ? 'skip' : ''}"></i>`)}</div>`.s
+    !hideStage && idx >= 0
+      ? html`<div class="mstep-t"><span class="of">${idx + 1}/${list.length}</span> <span>${list[idx]!.label}</span></div><div class="mbar">${list.map((_, i) => html`<i class="${i === idx ? 'cur' : states[i] === 'done' ? 'done' : states[i] === 'skip' ? 'skip' : ''}"></i>`)}</div>`.s
       : '';
 
   const slot = host.querySelector('#manage') as HTMLElement | null;
@@ -284,7 +298,7 @@ function drawChrome(): void {
     subjBtn.textContent = subj;
   }
 
-  const demo = isDemo();
+  const demo = isDemo() && s.screen !== 'start';
   host.querySelector('#demoTopBadge')?.classList.toggle('hide', !demo);
   host.querySelector('#exitDemoBtn')?.classList.toggle('hide', !demo);
 
@@ -399,7 +413,13 @@ export function show(id: ScreenId): void {
   const curJobId = currentJob()?.id ?? null;
   if (!fromHistory && host && histReady) {
     const hs = history.state as { screen?: ScreenId; jobId?: string | null } | null;
-    if (from !== id || hs?.screen !== id || (hs?.jobId ?? null) !== curJobId) {
+    if (hs?.screen === id) {
+      if (id !== 'start' && (hs?.jobId ?? null) !== curJobId) {
+        history.pushState({ screen: id, jobId: curJobId }, '');
+      } else if (id === 'start' && (hs?.jobId ?? null) !== curJobId) {
+        history.replaceState({ screen: 'start', jobId: curJobId }, '');
+      }
+    } else {
       history.pushState({ screen: id, jobId: curJobId }, '');
     }
   }

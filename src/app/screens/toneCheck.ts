@@ -74,7 +74,7 @@ function side(w: Work): Safe {
   return html`<aside class="tc-side"><section class="card"><h3 class="h3">${done ? '이 말투로 초안을 씁니다' : '마음에 드시면 이대로 씁니다'}</h3>
       <p class="tc-help">이제부터 쓰는 모든 학생의 초안에 똑같이 적용합니다.${hasDrafts(tab()) ? ' 이미 쓴 초안은 그대로 있습니다. 작업 표에서 「다시 만들기」를 누르면 새 말투로 씁니다.' : ''}</p>
       <button type="button" class="btn primary tc-wide" data-act="${done ? 'go' : 'confirm'}" ${busy || stale ? 'disabled' : ''}>${done ? '작업 표로 가기' : '이대로 쓰기'}</button>${
-        done ? '' : html`<button type="button" class="btn ghost tc-wide" data-act="skip-tone">말투 정하지 않고 작업 표로 가기</button>`
+        done ? '' : html`<button type="button" class="btn sm ghost tc-skip" data-act="skip-tone">말투 정하지 않고 작업 표로 가기</button>`
       }</section>
     <section class="card"><h3 class="h3">말로 고치기</h3><p class="tc-help">바꾸고 싶은 점을 편하게 적어 주세요. 다시 정할 때도 계속 지킵니다.</p>
       ${tw.requests.length

@@ -74,7 +74,7 @@ describe('내보내기', () => {
   it('화면: 라벨+숫자, 검토할 학생과 작업 파일 저장', () => {
     show('export');
     const labels = $$('.label').map((e) => e.textContent);
-    expect(labels).toEqual(expect.arrayContaining(['내보낼 학생', '근거 부족', '초안 없음', '이름 미입력', '분량 초과']));
+    expect(labels).toEqual(expect.arrayContaining(['내보낼 학생', '답이 모자람', '초안 없음', '이름 미입력', '분량 초과']));
     expect($$('.rowline').length).toBe(2);
     expect($('[data-act=save]')?.textContent).toBe('파일로 저장');
     expect(document.body.textContent).not.toContain('초안 작성 완료');
@@ -176,6 +176,7 @@ describe('내보내기', () => {
 
   it('받을 학생이 없으면 엑셀 단추 꺼짐', () => {
     update((w) => {
+      w.cup = { candidates: [{ name: '가', core: '', example: '' }], play: null, order: [0] };
       for (const k of Object.keys(w.students)) w.students[k]!.draft = '';
     });
     show('export');

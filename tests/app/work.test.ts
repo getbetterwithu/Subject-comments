@@ -70,7 +70,7 @@ describe('작업 표', () => {
     expect($('#batchLoad')?.classList.contains('hide')).toBe(true);
     expect(($('#batchBtn') as HTMLButtonElement).disabled).toBe(true);
     expect($('#meta')?.textContent).toContain('초안 4');
-    expect($('#meta')?.textContent).toContain('근거 부족 1');
+    expect($('#meta')?.textContent).toContain('답이 모자람 1');
     expect($('#dr')).toBeTruthy();
     expect($$('#checks .rv-more .row').length).toBe(4);
   });

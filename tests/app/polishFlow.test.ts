@@ -16,7 +16,7 @@ vi.stubGlobal('sessionStorage', new MemoryStorage());
 import { emptyWork, student } from '../../src/app/store';
 import { setRealAi, setMock, noteCalls, type AiTasks } from '../../src/app/ai';
 import {
-  runDraft,
+  runDraft, runBatch, batchTargets,
   setPolishRunner,
   polishMetaOf,
   MAX_AI_CALLS_PER_STUDENT,
@@ -75,6 +75,20 @@ describe('교정 단계 연결(workLogic + realAi)', () => {
   afterEach(() => {
     setPolishRunner(null);
     setRealAi(null);
+  });
+
+  it('한도에서 배치를 멈추고 기존 초안과 다시 할 대상을 보존함', async () => {
+    const w = makeWork();
+    const first = w.survey!.detected.students[0];
+    w.survey!.detected.students = Array.from({length:9}, (_,row) => ({...first,row,name:'학생 '+row}));
+    student(w,0).draft='이미 저장된 초안';
+    let calls=0;
+    setRealAi(stubAi(async () => { calls++; throw new Error('GPT 사용량을 다 썼습니다. 사용량이 풀린 뒤에 이어서 쓰면 됩니다.'); }, async () => []));
+    await runBatch('subj',w);
+    expect(calls).toBeGreaterThan(0);
+    expect(calls).toBeLessThanOrEqual(3);
+    expect(student(w,0).draft).toBe('이미 저장된 초안');
+    expect(batchTargets(w)).toEqual([1,2,3,4,5,6,7,8]);
   });
 
   it('코드·검수 지적이 0건이면 교정을 호출하지 않음', async () => {

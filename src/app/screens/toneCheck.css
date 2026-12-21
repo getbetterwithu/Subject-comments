@@ -17,6 +17,7 @@
 .tc-ev dt { font-size: 12.5px; font-weight: 700; color: var(--muted); }
 .tc-ev dd { margin: 0 0 6px; }
 .tc-wide { width: 100%; margin-top: 10px; }
+.tc-skip { display: block; margin: 10px auto 0; font-size: 13px; color: var(--muted); }
 .tc-side textarea { width: 100%; }
 .tc-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
 .tc-chip {

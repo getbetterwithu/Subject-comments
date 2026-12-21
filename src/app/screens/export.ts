@@ -8,11 +8,13 @@ import { art, bindArchive, driveSave, fileSave, message } from './archive';
 import { summarize, type ExportSummary } from './export.logic';
 import { CHECK_NOTICE } from './rank.logic';
 
+import { THIN_LABEL } from './work.logic';
+
 const fmt = (n: number): string => n.toLocaleString('ko-KR');
 
 function skippedText(s: ExportSummary): string {
   const parts: string[] = [];
-  if (s.notEnough) parts.push(`근거 부족 ${fmt(s.notEnough)}명`);
+  if (s.notEnough) parts.push(`${THIN_LABEL} ${fmt(s.notEnough)}명`);
   if (s.noDraft) parts.push(`초안 없음 ${fmt(s.noDraft)}명`);
   if (s.noRoom) parts.push(`한도 없음 ${fmt(s.noRoom)}명`);
   return parts.join(', ');
@@ -54,7 +56,7 @@ registerScreen({
       </div>
       <div class="stats">
         ${stat('내보낼 학생', sum.exported)}
-        ${stat('근거 부족', sum.notEnough, true)}
+        ${stat(THIN_LABEL, sum.notEnough, true)}
         ${stat('초안 없음', sum.noDraft, true)}
         ${sum.noRoom ? stat('한도 없음', sum.noRoom, true) : ''}
         ${stat('이름 미입력', sum.noName, true)}

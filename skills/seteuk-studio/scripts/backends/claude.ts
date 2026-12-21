@@ -8,6 +8,7 @@ import {
   DEFAULT_TIMEOUT_MS,
   DETECT_TIMEOUT_MS,
   checkExecResult,
+  subscriptionStop,
   cleanVersionLine,
   defaultExecRunner,
   extractJsonString,
@@ -79,16 +80,21 @@ export function createClaudeBackend(exec: ExecRunner = defaultExecRunner): Backe
       }),
     );
 
-    checkExecResult('claude', res);
-
     let envelope: ClaudeEnvelope;
     try {
       envelope = JSON.parse(res.stdout) as ClaudeEnvelope;
     } catch {
+      checkExecResult('claude', res);
       throw new BackendError('claude', 'invalid_output', 'claude 출력 형식을 읽지 못했습니다.');
     }
 
-    if (envelope.is_error) {
+    if (!res.notFound && !res.aborted && !res.timedOut && envelope?.is_error === true && typeof envelope.result === 'string') {
+      const stopped = subscriptionStop('claude', envelope.result);
+      if (stopped) throw stopped;
+    }
+    checkExecResult('claude', res);
+
+    if (envelope?.is_error) {
       if (typeof envelope.result === 'string' && isAuthFailureText(envelope.result)) {
         throw new BackendError('claude', 'not_logged_in', 'claude 로그인이 필요합니다.');
       }

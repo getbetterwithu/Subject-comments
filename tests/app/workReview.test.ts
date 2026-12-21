@@ -211,7 +211,7 @@ describe('틀', () => {
     });
     show('work');
     expect(cls()).toEqual(['done', 'done', 'done', 'skip', 'cur', 'next']);
-    expect($('#mstep')?.textContent).toBe('작업 표5 / 6');
+    expect($('#mstep')?.textContent).toBe('5/6 작업 표');
     show('settings');
     expect(cls()).toEqual(['done', 'done', 'done', 'skip', 'cur', 'next']);
     expect($('#steps .step.on')).toBeNull();

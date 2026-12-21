@@ -19,7 +19,7 @@ export { DEMO_DRAFT_LIMIT } from './demoLimit';
 
 const plain = (m: StoredMeta): JobMeta => ({
   // 해가 바뀌면 이름에 연도가 붙으므로 자동 이름은 보일 때 정함
-  id: m.id, name: m.autoName ? autoNameOf(m.createdAt, m.version) : m.name, autoName: m.autoName, kind: m.kind, subject: m.subject, stage: m.stage, screen: m.screen,
+  id: m.id, name: m.autoName ? autoNameOf(m.createdAt, m.version, undefined, m.kind, m.subject) : m.name, autoName: m.autoName, kind: m.kind, subject: m.subject, stage: m.stage, screen: m.screen,
   formId: m.formId, formUrl: m.formUrl, students: m.students, drafted: m.drafted, createdAt: m.createdAt, updatedAt: m.updatedAt,
   version: m.version, groupId: m.groupId, classLabel: m.classLabel,
 });
@@ -236,8 +236,8 @@ export function newVersion(id: string): Promise<JobMeta> {
     w.selected = null;
     state.works.club = emptyState(settings().maskDefault).works.club;
     const s = newSession(state, { kind: m.kind, seed: m.seed });
-    // 휴지통에 있는 차수의 번호도 다시 쓰지 않음
-    const version = Math.max(...jobMetas().filter((x) => x.groupId === m.groupId).map((x) => x.version)) + 1;
+    // 휴지통에 있는 차수의 번호도 다시 쓰지 않되 체험 작업은 실제 차수에 세지 않음
+    const version = Math.max(0, ...jobMetas().filter((x) => x.kind !== 'demo' && x.groupId === m.groupId).map((x) => x.version)) + 1;
     matchMask(s);
     await start(s, { version, groupId: m.groupId });
     state.screen = liveMeta(s)!.screen;
@@ -251,7 +251,7 @@ export function renameJob(id: string, name: string): Promise<void> {
     const want = name.replace(/\s+/g, ' ').trim().slice(0, 60);
     setMetas(await patchMeta(id, (m) => {
       m.autoName = !want;
-      m.name = want || autoNameOf(m.createdAt, m.version);
+      m.name = want || autoNameOf(m.createdAt, m.version, undefined, m.kind, m.subject);
     }));
   });
 }

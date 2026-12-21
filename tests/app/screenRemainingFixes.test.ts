@@ -154,7 +154,7 @@ describe('화면 확인에서 남은 작은 것들', () => {
 
     show('export');
     const heroText = $('.sc-hero')?.textContent ?? '';
-    expect(heroText).toContain('근거 부족 1명');
+    expect(heroText).toContain('답이 모자람 1명');
     expect(heroText).toContain('초안 없음 1명');
     expect(heroText).toContain('다시 검수하기 전 글입니다');
 
@@ -166,7 +166,7 @@ describe('화면 확인에서 남은 작은 것들', () => {
     click.mockRestore();
 
     const msg = $('#exportMsg')?.textContent ?? '';
-    expect(msg).toContain('근거 부족 1명');
+    expect(msg).toContain('답이 모자람 1명');
     expect(msg).toContain('초안 없음 1명');
     expect(msg).toContain('다시 검수 전 글 1명 포함');
 

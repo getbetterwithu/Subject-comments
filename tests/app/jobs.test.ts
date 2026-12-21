@@ -6,7 +6,7 @@ import { classOf, stageOf } from '../../src/app/jobStore';
 import { saveSettings, settings } from '../../src/app/settings';
 import { TEMPLATES, copyTemplate } from '../../src/forms/templates';
 import { demoTable, sampleOf } from '../../src/app/demoJob';
-import { detectSurvey } from '../../src/survey';
+import { assessFidelity, detectSurvey, shouldSkipDraft } from '../../src/survey';
 import { needsCheck } from '../../src/app/screens/upload.logic';
 import { batchTargets, runBatch, runDraft } from '../../src/app/workLogic';
 import { DEMO_LIMIT_MESSAGE, demoCanDraft } from '../../src/app/demoLimit';
@@ -556,17 +556,24 @@ describe('옛 저장본 옮기기', () => {
 });
 
 describe('체험', () => {
-  it('14과목 모두 응답 28명이 올라온 작업으로 열리고, 확인할 칸이 없음', async () => {
+  it('14과목 모두 응답 28명이 올라온 작업으로 열리고, 확인할 칸이 없으며 맨 위 3명은 바로 쓸 수 있고 첫 학생이 선택된다', async () => {
     expect([...jobs.demoSubjects()].sort()).toEqual(TEMPLATES.map((t) => t.subject).sort());
     for (const subject of jobs.demoSubjects()) {
       const m = await jobs.startDemo(subject);
       const t = TEMPLATES.find((x) => x.subject === subject)!;
-      expect(m).toMatchObject({ kind: 'demo', subject, students: 28, stage: 'order', screen: 'cup', classLabel: '1학년 1반' });
-      const sv = state().works.subj.survey!;
+      expect(m).toMatchObject({ kind: 'demo', name: `체험 · ${subject}`, subject, students: 28, stage: 'order', screen: 'cup', classLabel: '1학년 1반' });
+      const w = state().works.subj;
+      const sv = w.survey!;
       expect(sv.detected.questions).toHaveLength(t.items.length * 2);
       expect(sv.detected.columns.filter(needsCheck)).toEqual([]);
       expect(new Set(sv.detected.students.map((s) => s.name)).size).toBe(28);
       expect(new Set(sv.detected.students.map((s) => s.studentId)).size).toBe(28);
+      // 5번: 맨 위 3명은 근거가 충분해 바로 초안을 쓸 수 있고 첫 학생이 선택됨
+      expect(w.selected).toBe(sv.detected.students[0]!.row);
+      const usedQs = sv.detected.questions.filter((q) => sv.useQuestions.includes(q.no));
+      for (const st of sv.detected.students.slice(0, 3)) {
+        expect(shouldSkipDraft(assessFidelity(st.answers, usedQs))).toBe(false);
+      }
       // 고르기 답은 기본 설문틀의 보기 그대로
       t.items.forEach((it, i) => {
         for (const r of sv.table.rows) {
@@ -578,18 +585,23 @@ describe('체험', () => {
     expect(jobs.listJobs()).toHaveLength(14);
   }, 60_000);
 
-  it('과목마다 하나. 있으면 그것을 열고, 처음부터 하면 비워짐. 진짜 작업은 그대로', async () => {
+  it('과목마다 하나. 체험 이름은 「체험 · 과목」이고 진짜 작업 차수에 세지 않는다', async () => {
     const a = await jobs.createJob();
     update((w) => void (w.survey = survey()));
     const d = await jobs.startDemo('한문');
+    expect(d.name).toBe('체험 · 한문');
     expect(jobs.isDemo()).toBe(true);
     update((w) => void (student(w, 0).draft = '체험 글'));
     await jobs.openJob(a.id);
     expect(jobs.isDemo()).toBe(false);
+    const a2 = await jobs.newVersion(a.id);
+    expect(a2.version).toBe(2);
+    expect(a2.name).toMatch(/· 2차$/);
     expect((await jobs.startDemo('한문')).id).toBe(d.id);
     expect(state().works.subj.students['0']!.draft).toBe('체험 글');
     const again = await jobs.restartDemo(d.id);
     expect(again.id).toBe(d.id);
+    expect(again.name).toBe('체험 · 한문');
     expect(state().works.subj.students).toEqual({});
     await expect(jobs.restartDemo(a.id)).rejects.toThrow('체험');
     expect((await raw(a.id))!.works.subj.survey!.title).toBe('한문');
