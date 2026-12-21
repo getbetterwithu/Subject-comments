@@ -40,6 +40,9 @@ export function unitsOf(subject: string, revision: Revision): SubjectUnits | nul
   return ALL.find((row) => row.subject === subject && row.revision === revision) ?? null;
 }
 
+/** 단원 id로 찾은 짧은 이름(없으면 빈 글자) */
+export const unitName = (id: string | undefined): string => (id && ALL.flatMap((x) => x.units).find((u) => u.id === id)?.name) || '';
+
 /** 2022 개정은 중1 2025학년도, 중2 2026학년도, 중3 2027학년도부터 */
 const FIRST_YEAR: Record<1 | 2 | 3, number> = { 1: 2025, 2: 2026, 3: 2027 };
 

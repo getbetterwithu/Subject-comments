@@ -1,5 +1,5 @@
 // 문장 고르기 · 말투 확인 화면과 초안 연결. 합성 자료만 씀.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/app/screens/upload';
 import '../../src/app/screens/pairs';
 import '../../src/app/screens/toneCheck';
@@ -9,6 +9,7 @@ import { clearAll, emptyState, replaceState, state, update, work } from '../../s
 import { setMock, setRealAi, type AiTasks, type DraftInput, type ToneTasks } from '../../src/app/ai';
 import { mockAi, setMockDelay } from '../../src/app/mockAi';
 import { decideTone, diffWords, readToneWork, toneError, toneMaterials, toneStale } from '../../src/app/toneFlow';
+import { pressTwice, CONFIRM_MS } from '../../src/app/ui';
 import { runDraft, toneForAi, toneOf } from '../../src/app/workLogic';
 import type { ScreenId, Work } from '../../src/types';
 
@@ -65,6 +66,7 @@ beforeEach(async () => {
   });
 });
 afterEach(() => {
+  vi.useRealTimers();
   setRealAi(null);
   setMock(true);
 });
@@ -82,6 +84,53 @@ async function decided(): Promise<void> {
 }
 
 describe('문장 고르기', () => {
+  it('새 문제 확인은 8초 유지하고 취소하면 선택을 보존함', async () => {
+    await readyPairs();
+    $$('.pr-opt')[0]!.click();
+    vi.useFakeTimers();
+    $('[data-act="fresh"]')!.click();
+    expect($('.pr-confirm')!.textContent).toContain('고른 결과가 지워집니다');
+    await vi.advanceTimersByTimeAsync(7999);
+    expect($('[data-act="cancel-fresh"]')).not.toBeNull();
+    $('[data-act="cancel-fresh"]')!.click();
+    expect($('.pr-confirm')).toBeNull();
+    expect(work().pairs!.picks).toHaveLength(1);
+    $('[data-act="fresh"]')!.click();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect($('.pr-confirm')).toBeNull();
+    expect($('[data-act="fresh"]')!.textContent).toBe('새 문제 받기');
+  });
+
+  it('같은 두 번 누르기 단추도 8초 동안 확인을 기다림', () => {
+    vi.useFakeTimers();
+    const b = document.createElement('button'); b.textContent='지우기';
+    expect(pressTwice(b,'정말 지우기')).toBe(false);
+    vi.advanceTimersByTime(CONFIRM_MS - 1);
+    expect(b.textContent).toBe('정말 지우기');
+    vi.advanceTimersByTime(1);
+    expect(b.textContent).toBe('지우기');
+  });
+
+  it('새 문제를 만드는 동안 이전 보기는 사라지고 문제 자리에 진행 표시가 나옴', async () => {
+    await readyPairs();
+    const old = work().pairs!.pairs;
+    const option = $$('.pr-opt')[0]!;
+    option.click();
+    let finish!: (pairs: typeof old) => void;
+    stub({tonePairs: () => new Promise(resolve => { finish=resolve; })});
+    $('[data-act="fresh"]')!.click();
+    $('[data-act="fresh"]')!.click();
+    expect($$('.pr-opt')).toHaveLength(0);
+    expect($('.pr-list')!.getAttribute('aria-busy')).toBe('true');
+    expect($('.pr-list')!.textContent).toContain('10문제를 만들고 있어요');
+    option.click();
+    expect(work().pairs!.picks).toHaveLength(1);
+    finish(old);
+    await flush();
+    expect($$('.pr-card')).toHaveLength(10);
+    expect(work().pairs!.picks).toHaveLength(0);
+  });
+
   it('누르기 전에는 부르지 않고, 받으면 10문제를 한 화면에. 축 이름은 보이지 않음', async () => {
     const seen = stub();
     open('pairs');

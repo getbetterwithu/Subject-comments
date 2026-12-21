@@ -3,7 +3,7 @@
 // output_config.effort, thinking adaptive, cache_control, 오류 클래스, beta fallbacks.
 
 import Anthropic from '@anthropic-ai/sdk';
-import { AiError, parseRetryAfter, redactAiError } from '../errors';
+import { AiError, parseRetryAfter, redactAiError, requestErrorText } from '../errors';
 import { toAnthropicSchema } from '../schema';
 import type { GenerateJSONParams, GenerateJSONResult, Provider, Usage } from '../types';
 import { decodeStructured } from './common';
@@ -111,8 +111,7 @@ export function classifyAnthropicError(err: unknown, secrets: readonly (string |
     }
     if (typeof status === 'number' && status >= 400) {
       const message = err.apiMessage ?? err.message;
-      const teacher = /^(?:구글|클로드|GPT) (?:사용량을 다 썼습니다|계정 확인이 필요합니다)/.test(message);
-      return new AiError('bad_request', teacher ? message : `요청 오류(${status}): ${message}`, base);
+      return new AiError('bad_request', requestErrorText(message), base);
     }
     return new AiError('unknown', err.message, base);
   }

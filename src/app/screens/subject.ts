@@ -1,14 +1,15 @@
-/** 과목 고르기 화면(설문 만들기 1단계). 과목을 고르면 그 과목 설문틀을 복사해 고치던 설문 맨 앞에 넣고 문항 고치기로 감 */
+/** 과목 고르기 화면(설문 만들기 1단계). 과목을 고르면 그 과목 설문틀을 복사해 고치던 설문 맨 앞에 넣고 단원 고르기로 감(단원 자료가 없는 과목은 문항 고치기로) */
 import './subject.css';
 import type { FormJob } from '../../types';
 import type { SurveyTemplate } from '../../forms/types';
 import { TEMPLATES, templateOf } from '../../forms/templates';
-import { createJob, demoSubjects, mySubject, setMySubject } from '../jobs';
+import { createJob, currentJob, demoSubjects, mySubject, setMySubject } from '../jobs';
 import { runJobAction, runStartDemo } from '../jobAction';
-import { registerScreen, show } from '../router';
+import { registerScreen, show, showWithNote } from '../router';
 import { html, on, pressTwice, raw, type Safe } from '../ui';
 import { state, update } from '../store';
-import { blankTemplate, drafts, jobFrom, similarTemplate, untouched, waiting } from './subject.logic';
+import { formScreen, hasUnits } from './units.logic';
+import { blankTemplate, drafts, similarTemplate, startJob, untouched, waiting } from './subject.logic';
 
 const svg = (d: string): Safe =>
   raw(`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`);
@@ -45,16 +46,18 @@ function current(): FormJob | null {
 
 /** 지금 작업에 이미 만든 설문(made)이나 올린 응답이 있으면 새 작업을 먼저 만든 뒤 넣음(작업 하나에 설문 하나) */
 function startNew(template: SurveyTemplate, trigger?: HTMLElement | null): void {
-  const job = jobFrom(template);
+  const job = startJob(template);
   const sNow = state();
   const needSeparateJob = !!sNow.works.subj.survey || (sNow.forms ?? []).some((f) => !!f.made);
+  const fromDemo = currentJob()?.kind === 'demo';
   const putAndOpen = (replaceAll: boolean) => {
     if (!mySubject()) void setMySubject(template.subject);
     update((_w, s) => {
       s.forms = replaceAll ? [job] : [job, ...(s.forms ?? [])];
       s.formId = job.id;
     });
-    show('questions');
+    if (fromDemo) showWithNote(formScreen(job), `체험은 「작업 목록」에 그대로 두고, 「${template.subject}」 새 작업을 열었습니다.`);
+    else show(formScreen(job));
   };
   if (needSeparateJob) {
     void runJobAction({
@@ -69,9 +72,10 @@ function startNew(template: SurveyTemplate, trigger?: HTMLElement | null): void 
   putAndOpen(false);
 }
 
-function resume(id: string, to: 'questions' | 'formMake'): void {
+function resume(id: string, to?: 'units' | 'formMake'): void {
   update((_w, s) => void (s.formId = id));
-  show(to);
+  const job = (state().forms ?? []).find((f) => f.id === id);
+  show(to ?? (job ? formScreen(job) : 'subject'));
 }
 
 registerScreen({
@@ -120,14 +124,14 @@ registerScreen({
       const name = customName.trim();
       root.innerHTML = html`<div class="sj-page"><div class="sj-grid">
         <section class="sj-panel" aria-labelledby="sj-title">
-          <div class="sj-head"><h2 class="sj-title" id="sj-title">14개 과목 기본판에서 시작하기</h2>
-            <p class="sj-lead">과목을 고르면 그 과목의 설문 기본판이 열리고, 문항을 내 수업에 맞게 고칠 수 있습니다.</p></div>
+          <div class="sj-head"><h2 class="sj-title" id="sj-title">가르치는 과목 고르기</h2>
+            <p class="sj-lead">과목을 고르고 수업한 단원을 담으면 그 단원의 문항으로 설문을 시작합니다. 단원을 고르지 않고 기본 문항으로 시작할 수도 있습니다.</p></div>
           ${ask}
           <div class="sj-cards">${TEMPLATES.map((t) => {
             const look = LOOK[t.subject];
             const sel = cur?.template.subject === t.subject;
             return html`<button type="button" class="sj-subj${sel ? ' on' : ''}" data-pick="${t.subject}"${sel ? raw(' aria-current="true"') : ''}>
-              <span class="sj-top"><span class="sj-ico">${look ? svg(look.ico) : ''}</span><span class="chip${sel ? ' acc' : ''}">${sel ? '고치는 중' : `${t.items.length}문항 기본판`}</span></span>
+              <span class="sj-top"><span class="sj-ico">${look ? svg(look.ico) : ''}</span><span class="chip${sel ? ' acc' : ''}">${sel ? '고치는 중' : `기본 ${t.items.length}문항`}</span></span>
               <span class="sj-name">${t.subject}</span><span class="sj-meta">${look?.desc ?? ''}</span></button>`;
           })}</div>
           <form class="sj-custom" aria-labelledby="sj-custom-t" novalidate>
@@ -172,12 +176,12 @@ registerScreen({
       const cur = current();
       if (!cur) return startNew(t, b);
       // 아직 하나도 고치지 않은 같은 과목이면 잃을 것이 없으므로 그대로 이어 감
-      if (cur.template.subject === t.subject && untouched(cur)) return resume(cur.id, 'questions');
+      if (cur.template.subject === t.subject && untouched(cur)) return resume(cur.id, hasUnits(t.subject) ? 'units' : undefined);
       asking = t;
       focusAsk = true;
       draw();
     });
-    on(root, 'click', '[data-resume]', (b) => resume(b.dataset.resume!, 'questions'));
+    on(root, 'click', '[data-resume]', (b) => resume(b.dataset.resume!));
     on(root, 'click', '[data-form-made]', (b) => resume(b.dataset.formMade!, 'formMake'));
     on(root,'click','[data-delete]',b=>{
       if(!pressTwice(b,'한 번 더 누르면 지웁니다'))return;
@@ -191,7 +195,7 @@ registerScreen({
         void runStartDemo(sel, b, show);
       } else if (act === 'ask-resume') {
         const cur = current();
-        if (cur) resume(cur.id, 'questions');
+        if (cur) resume(cur.id);
       } else if (act === 'ask-new' && asking) startNew(asking, b);
       else if (act === 'ask-cancel') {
         asking = null;

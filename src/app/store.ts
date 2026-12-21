@@ -1,4 +1,5 @@
 import { readToneWork } from './toneFlow';
+import { fixUnits } from './screens/units.logic';
 /** 작업 상태 한 객체, 자동 저장, JSON 내려받기·올리기. 사용법은 docs/UI.md */
 import type { AppState, Tab, Work, StudentWork, ScreenId, DraftHistoryEntry, FormJob } from '../types';
 import { idbGet, idbSet, idbDel } from './storage';
@@ -515,7 +516,7 @@ export function importJson(text: string, maskDefault = true): void {
 }
 
 const SCREENS: ScreenId[] = [
-  'start', 'subject', 'questions', 'formMake', 'upload', 'cup', 'pairs', 'toneCheck', 'work', 'export', 'settings',
+  'start', 'subject', 'units', 'questions', 'formMake', 'upload', 'cup', 'pairs', 'toneCheck', 'work', 'export', 'settings',
 ];
 
 function fixScreen(screen: unknown, fallback: ScreenId): ScreenId {
@@ -550,10 +551,12 @@ function fixForms(v: unknown): FormJob[] {
       && typeof f.made.shareUrl === 'string' && typeof f.made.at === 'string'
         ? { formId: f.made.formId, editUrl: f.made.editUrl, shareUrl: f.made.shareUrl, at: f.made.at }
         : undefined;
+    const units = fixUnits(f.units);
     out.push({
       id: f.id,
       template: JSON.parse(JSON.stringify(f.template)),
       createdAt: typeof f.createdAt === 'string' ? f.createdAt : '',
+      ...(units ? { units } : {}),
       ...(made ? { made } : {}),
     });
   }

@@ -173,8 +173,10 @@ export function pickFile(accept: string): Promise<File | null> {
 
 /**
  * 지우기처럼 되돌릴 수 없는 단추: 첫 번째 누름에는 글자만 armedLabel로 바뀌고 false,
- * 3초 안에 다시 누르면 true.
+ * 8초 안에 다시 누르면 true.
  */
+export const CONFIRM_MS = 8000;
+
 export function pressTwice(btn: HTMLElement, armedLabel: string): boolean {
   if (btn.dataset.armed) {
     delete btn.dataset.armed;
@@ -189,7 +191,7 @@ export function pressTwice(btn: HTMLElement, armedLabel: string): boolean {
       delete btn.dataset.armed;
       btn.textContent = btn.dataset.label ?? '';
     }
-  }, 3000);
+  }, CONFIRM_MS);
   return false;
 }
 

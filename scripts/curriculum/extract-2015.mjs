@@ -546,7 +546,8 @@ function main() {
     if (only && !only.has(cfg.subject)) continue;
     const data = extractSubject(rawLines, cfg, fixes, shortsMap);
     const outPath = path.join(OUT_DIR, `2015-${cfg.subject}.json`);
-    fs.writeFileSync(outPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
+    // 책마다 가운뎃점 글자가 달라(⋅, ･) 저장할 때 하나로 맞춘다
+    fs.writeFileSync(outPath, JSON.stringify(data, null, 2).replace(/[･⋅]/g, '·') + '\n', 'utf8');
     const count = data.units.reduce((n, u) => n + u.standards.length, 0);
     const notes = data.units.reduce((n, u) => n + u.standards.filter((s) => s.note).length, 0);
     console.log(`${cfg.subject}: ${data.units.length} units, ${count} standards, ${notes} notes -> ${outPath}`);

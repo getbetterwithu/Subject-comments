@@ -5,7 +5,7 @@ import { copyOf } from '../copy';
 import { registerScreen, refresh, nextStep, advance, stepLabel, setStepNext } from '../router';
 import { html, on, aiLoad, isBusy, setBusy, pressTwice, type Safe } from '../ui';
 import { state, update, work, tab } from '../store';
-import { ai } from '../ai';
+import { ai, NOT_CHOSEN_MESSAGE } from '../ai';
 import { maskQuestions } from '../workLogic';
 import { aiInputs, newPlay, validOrder } from './cup.logic';
 import {
@@ -117,7 +117,7 @@ registerScreen({
     if (!w.cup || cands.length === 0) {
       if (!isBusy(`cup:${t}`) && !cupError[t]) void loadCandidates(t);
       const body = cupError[t]
-        ? html`<p class="err">${cupError[t]}</p><div class="btns"><button type="button" class="btn primary" data-act="retry">다시 시도</button></div>`
+        ? html`<p class="err">${cupError[t] === NOT_CHOSEN_MESSAGE ? '함께 쓸 AI를 골라 주세요. 고르면 바로 이어서 합니다.' : cupError[t]}</p><div class="btns"><button type="button" class="btn primary" data-act="retry">${cupError[t] === NOT_CHOSEN_MESSAGE ? 'AI 고르기' : '다시 시도'}</button></div>`
         : aiLoad(`응답에서 ${c.competency}을 찾고 있어요`, { key: `cup:${t}` });
       root.innerHTML = html`${title}${body}`.s;
       setStepNext({ why: `${c.competency} 후보를 받은 뒤 순서를 정할 수 있습니다` });

@@ -1,11 +1,13 @@
-/** 문항 고치기 화면(설문 만들기 2단계). 고르기 질문·보기·쓰기 질문을 고치고, 학생에게 보일 모습을 곁에서 바로 봄 */
+/** 문항 고치기 화면(설문 만들기 3단계). 고르기 질문·보기·쓰기 질문을 고치고, 학생에게 보일 모습을 곁에서 바로 봄 */
 import './questions.css';
 import type { FormJob } from '../../types';
 import type { SurveyItem, SurveyTemplate } from '../../forms/types';
 import { copyTemplate, templateOf } from '../../forms/templates';
 import { registerScreen, show, setStepNext, refreshNav } from '../router';
 import { html, on, pressTwice, raw, type Safe } from '../ui';
+import { unitName } from '../../curriculum';
 import { jobFrom } from './subject.logic';
+import { fromUnits, missedOf } from './units.logic';
 import { state, update } from '../store';
 import { addOption, issuesOf, moveItem, newItem, nextWhy, type FormIssue } from './questions.logic';
 
@@ -40,6 +42,7 @@ registerScreen({
       return html`<article class="qe-card" aria-label="문항 ${i + 1}">
         <header class="qe-card-head">
           <span class="qe-num">${i + 1}</span>
+          ${unitName(it.unitId) ? html`<span class="chip acc qe-unit">${unitName(it.unitId)}</span>` : ''}
           <div class="qe-comp"><label class="qe-label" for="qe-${i}.comp">보는 역량</label>
             <input class="input" id="qe-${i}.comp" data-f="${i}.comp" value="${it.competency}" maxlength="40" autocomplete="off"></div>
           <div class="qe-tools">
@@ -51,8 +54,8 @@ registerScreen({
         ${it.teacherHint ? html`<div class="qe-hint"><b>선생님이 바꿀 곳</b> ${it.teacherHint}</div>` : ''}
         ${field(`${i}.pick`, '고르기 질문', html`<textarea class="input qe-ta" id="qe-${i}.pick" data-f="${i}.pick" rows="2" aria-describedby="qe-e-${i}.pick">${it.choice.question}</textarea>`, issues)}
         <div class="qe-seg" role="group" aria-label="문항 ${i + 1} 고르는 방식">
-          <button type="button" class="${it.choice.multiple ? '' : 'on'}" data-multi="${i}:0" aria-pressed="${!it.choice.multiple}">하나만</button>
-          <button type="button" class="${it.choice.multiple ? 'on' : ''}" data-multi="${i}:1" aria-pressed="${it.choice.multiple}">여러 개</button>
+          <button type="button" class="${it.choice.multiple ? '' : 'on'}" data-multi="${i}:0" aria-pressed="${String(!it.choice.multiple)}">하나만</button>
+          <button type="button" class="${it.choice.multiple ? 'on' : ''}" data-multi="${i}:1" aria-pressed="${String(it.choice.multiple)}">여러 개</button>
         </div>
         <div class="qe-opts" role="group" aria-label="문항 ${i + 1} 보기">
           ${it.choice.options.map((o, j) => html`<div class="qe-opt">
@@ -115,19 +118,22 @@ registerScreen({
       setStepNext({why: nextWhy(issues) ?? undefined});
       if(root.isConnected) refreshNav({why: nextWhy(issues) ?? undefined});
       const base = templateOf(t.subject);
+      const byUnit = fromUnits(f);
+      const missed = missedOf(f);
       root.innerHTML = html`<div class="qe-page">
         <div class="qe-grid">
           <section class="qe-editor" aria-labelledby="qe-h">
             <h2 class="qe-title" id="qe-h">${t.subject} 설문 문항 고치기</h2>
             <p class="qe-lead">질문과 보기를 내 수업에 맞게 고치세요. 고친 내용은 오른쪽 모습에 바로 나타납니다.</p>
+            ${missed ? html`<p class="qe-hint qe-missed">적은 활동에 맞게 고치지 못한 문항 ${missed}개는 미리 만든 문항입니다. 「단원 고르기」에서 다시 고칠 수 있습니다.</p>` : ''}
             <label class="qe-label" for="qe-title">설문 제목</label><input class="input" id="qe-title" data-meta="title" value="${t.title}">
             <label class="qe-label" for="qe-intro">학생 안내문</label><textarea class="input" id="qe-intro" data-meta="intro" rows="3">${t.intro}</textarea>
             ${t.items.length ? '' : html`<div class="qe-err" role="alert">문항이 없습니다. 문항을 더해 주세요.</div>`}
             ${t.items.map((it, i) => card(it, i, t.items.length, issues))}
             <div class="qe-foot">
               <button type="button" class="btn" data-add>+ 문항 더하기</button>
-              <button type="button" class="btn" data-reset ${base ? '' : raw('disabled')}>기본 문항으로 되돌리기</button>
-              <span class="qe-why">${base ? '' : '이 과목에는 기본판이 없어 되돌릴 수 없습니다'}</span>
+              <button type="button" class="btn" data-reset ${base || byUnit ? '' : raw('disabled')}>${byUnit ? '고른 단원의 문항으로 되돌리기' : '기본 문항으로 되돌리기'}</button>
+              <span class="qe-why">${base || byUnit ? '' : '이 과목에는 기본 문항이 없어 되돌릴 수 없습니다'}</span>
             </div>
           </section>
           <aside class="qe-preview" aria-labelledby="qe-pvh">
@@ -144,7 +150,7 @@ registerScreen({
 
     on(root,'click','[data-copy]',()=>{
       const f=job();if(!f?.made)return;
-      const copy=jobFrom(f.template);update((_w,s)=>{s.forms=[copy,...(s.forms??[])];s.formId=copy.id});draw();refreshNav({});
+      const copy=jobFrom(f.template,f.units);update((_w,s)=>{s.forms=[copy,...(s.forms??[])];s.formId=copy.id});draw();refreshNav({});
     });
     on(root,'input','[data-meta]',el=>{const key=el.dataset.meta as 'title'|'intro';edit(t=>{t[key]=(el as HTMLInputElement).value});refreshLive()});
     // 글자를 치는 동안에는 칸을 다시 그리지 않아 커서가 그대로 있음
@@ -215,10 +221,13 @@ registerScreen({
     });
     on(root, 'click', '[data-reset]', (b) => {
       if (!pressTwice(b, '한 번 더 누르면 처음 문항으로 돌립니다')) return;
-      const base = templateOf(job()?.template.subject ?? '');
-      if (!base) return;
+      const f = job();
+      const base = templateOf(f?.template.subject ?? '');
+      // 단원으로 만든 설문이면 넣은 때의 단원 문항(활동에 맞게 고친 것 포함)으로 돌림
+      const own = f && fromUnits(f) ? f.units!.used!.items : null;
+      if (!base && !own) return;
       edit((t) => {
-        const c = copyTemplate(base);
+        const c = copyTemplate({ ...(base ?? t), items: own ?? base!.items });
         t.title = c.title;
         t.intro = c.intro;
         t.items = c.items;

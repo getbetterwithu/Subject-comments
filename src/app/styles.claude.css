@@ -55,8 +55,10 @@
 .up-hint{font-size:14px;color:var(--muted);margin-top:8px}
 .new-tag{display:inline-block;font-size:12px;font-weight:800;color:var(--warn);border:1px solid var(--todo-line);background:var(--warn-soft);border-radius:4px;padding:0 6px}
 .up2 .act-chips{display:flex;flex-wrap:wrap;gap:8px}
-.up2 .act-chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 6px 0 12px;border-radius:999px;border:1px solid var(--primary);background:var(--primary);color:#fff;font-size:14px;font-weight:700}
-.up2 .act-chip button{display:grid;place-items:center;width:22px;height:22px;border:0;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;padding:0}
+.up2 .act-chip{display:inline-flex;align-items:center;gap:2px;min-height:40px;max-width:100%;padding:0 0 0 14px;border-radius:999px;border:1px solid var(--primary);background:var(--primary);color:#fff;font-size:14px;font-weight:700}
+/* 누르는 자리는 40px, 보이는 동그라미·알약은 22px(::before) */
+.up2 .act-chip button{position:relative;isolation:isolate;flex:none;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:20px;background:none;color:#fff;padding:0}
+.up2 .act-chip button::before{content:'';position:absolute;z-index:-1;inset:9px;border-radius:999px;background:rgba(255,255,255,.18)}
 .up2 .act-add{display:flex;gap:8px;margin-top:12px}
 .up2 .act-add .input{flex:1;min-width:0}
 
@@ -109,7 +111,6 @@
   /* 좁은 폭: 저장 시각은 숨기고 가림 표시는 작게 남김 */
   .sc-trigger [data-sc-time]{display:none}
   .app-top .sc-trigger .sc-tag{font-size:12px;padding:2px 6px;white-space:nowrap}
-  .sc-trigger .sc-name{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .stage .step{flex:0 0 72px;font-size:12px}
   .task-row{flex-wrap:wrap}
 }
@@ -283,8 +284,10 @@ textarea.draft#dr{overflow-y:hidden;resize:none}
 .req-del:disabled{opacity:.4;cursor:default}
 
 /* ── 접수5: 수업 활동 「모든 학생 공통」 켜고 끄기(활동 칩 안) ── */
-.up2 .act-chip .act-common{display:inline-flex;align-items:center;gap:3px;width:auto;height:22px;padding:0 8px;border-radius:999px;border:1px solid rgba(255,255,255,.55);background:transparent;color:#fff;font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
-.up2 .act-chip .act-common.on{background:#fff;color:var(--primary);border-color:#fff}
+.up2 .act-chip .act-common{display:inline-flex;align-items:center;gap:3px;width:auto;height:40px;padding:0 12px;border:0;background:none;color:#fff;font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+.up2 .act-chip .act-common::before{inset:9px 4px;border:1px solid rgba(255,255,255,.55);background:none}
+.up2 .act-chip .act-common.on{color:var(--primary)}
+.up2 .act-chip .act-common.on::before{background:#fff;border-color:#fff}
 .up2 .act-chip .act-common:active{transform:scale(.96)}
 @media (prefers-reduced-motion:reduce){ .up2 .act-chip .act-common:active{transform:none} }
 

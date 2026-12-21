@@ -2,10 +2,11 @@
 import type { SurveySlice, Tab, ToneWork, Work } from '../../types';
 import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, setStepNext, refreshNav, type StepNext } from '../router';
-import { html, on, raw, pickFile, flash, isBusy, setBusy, pressTwice, aiLoad, ICON, type Safe } from '../ui';
+import { html, on, raw, pickFile, flash, CONFIRM_MS, isBusy, setBusy, pressTwice, aiLoad, ICON, type Safe } from '../ui';
 import { state, update, work, tab, hasDrafts } from '../store';
 import { setActivities, setActivityCommon, commonActivities, ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA, activityPresetData } from '../workLogic';
 import { parseSurveyFile, detectSurvey } from '../../survey';
+import { createJob, currentJob, isDemo } from '../jobs';
 import { byteLimit, niceBytes } from '../../rules/check';
 import { ai } from '../ai';
 import {
@@ -27,7 +28,8 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
   const key = `upload:${t}`;
   if (isBusy(key)) return;
   // 파일을 올린 작업. 읽는 동안 다른 작업을 열어도 여기에 넣음
-  const curState = state();
+  let curState = state();
+  const fromDemo = currentJob()?.kind === 'demo';
   setBusy(key, true);
   refresh();
   try {
@@ -44,6 +46,13 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
       detected = await ai().columnRoles({ table, detected });
     } catch {
       /* 키 없음 등 */
+    }
+    // 체험 자료에 진짜 응답을 덮어 넣지 않음. 체험은 그대로 두고 새 작업에 넣음
+    if (fromDemo) {
+      await createJob({ subject: tplMatch?.subject });
+      curState = state();
+      curState.screen = 'upload';
+      upNote[t] = '체험은 「작업 목록」에 그대로 두고, 새 작업에 응답을 올렸습니다.';
     }
     const prevWork = curState.works[t];
     const teacherKeptTitle =
@@ -142,7 +151,8 @@ export function dropFiles(files: ArrayLike<File> | null | undefined, t: Tab): vo
     if (state().tab === t && state().screen === 'upload') refresh();
     return;
   }
-  if (hasDrafts(t)) {
+  // 체험 중이면 새 작업에 올라가 지워지는 것이 없으므로 묻지 않음
+  if (hasDrafts(t) && !isDemo()) {
     pendingDrop[t] = f;
     if (state().tab === t && state().screen === 'upload') refresh();
     return;
@@ -436,7 +446,7 @@ registerScreen({
       }
       else if (act === 'other') {
         // 초안이 있으면 한 번 더 눌러야 다른 파일로 바꿈(선택·문장 고르기·초안이 지워지므로)
-        if (hasDrafts(t) && !pressTwice(el, '초안 지우고 다른 파일')) return;
+        if (hasDrafts(t) && !isDemo() && !pressTwice(el, '초안 지우고 다른 파일')) return;
         upError[t] = '';
         void choose();
       } else if (act === 'common') {
@@ -460,7 +470,7 @@ registerScreen({
           if (!el.dataset.armed) return;
           delete el.dataset.armed;
           meta.textContent = before;
-        }, 3000);
+        }, CONFIRM_MS);
         return;
       }
       delete el.dataset.armed;

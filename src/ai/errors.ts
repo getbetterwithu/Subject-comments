@@ -109,6 +109,9 @@ export function redactAiError(e: AiError, secrets: readonly (string | undefined 
   });
 }
 
+/** 화면에 보일 요청 오류 한 줄. 작업실이 우리말로 알린 것은 그대로, 나머지는 우리말을 앞에 둠(숫자 코드는 붙이지 않음) */
+export const requestErrorText = (message: string): string => (/[가-힣]/.test(message) ? message : `AI가 요청을 받지 못했습니다. 다시 눌러 주세요. (받은 말: ${message})`);
+
 export const isAiError = (e: unknown): e is AiError => e instanceof AiError;
 
 /** retry-after 헤더(초 또는 HTTP 날짜) → 밀리초. 없거나 못 읽으면 undefined. */

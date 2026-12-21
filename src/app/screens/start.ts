@@ -18,7 +18,8 @@ import { isMock } from '../ai';
 import { bindAiCardsIfNeeded } from './startAiHelper';
 import { bindArchive, driveLoad, driveOn, fileLoad, fileSave, message } from './archive';
 import { openQrModal } from './qr';
-import { jobFrom } from './subject.logic';
+import { startJob } from './subject.logic';
+import { formScreen } from './units.logic';
 import { templateOf } from '../../forms/templates';
 
 function isSkillLocal(): boolean {
@@ -144,8 +145,9 @@ registerScreen({
       const jobs = listJobs();
       const hasAnything = jobs.length > 0;
 
+      // 이미 만든 작업이 있으면 목록을 먼저 보이고 AI 고르기는 그 아래에 둠(필요한 때에는 그 자리에서도 물음)
       const gateHtml = bindAiCardsIfNeeded(root, draw, !hasAnything);
-      if (gateHtml) {
+      if (gateHtml && !hasAnything) {
         root.innerHTML = html`<div class="sc-page">${blockBanner}${errBanner}${gateHtml}</div>`.s;
         return;
       }
@@ -179,7 +181,7 @@ registerScreen({
             <div class="empty-choices">
               <div class="choice-box">
                 <b>새 설문 만들기</b>
-                <p>과목 기본판 문항을 수업에 맞게 고치고 학생에게 보낼 구글 설문을 만듭니다.</p>
+                <p>수업한 단원의 문항을 내 수업에 맞게 고치고 학생에게 보낼 구글 설문을 만듭니다.</p>
                 <button type="button" class="btn primary" data-act="newForm">새 설문 만들기</button>
               </div>
               <div class="choice-box">
@@ -231,7 +233,7 @@ registerScreen({
           </div>`
         : '';
 
-      root.innerHTML = html`<div class="sc-page">${blockBanner}${errBanner}${trashToast}${mainBody}${utilityBar}</div>`.s;
+      root.innerHTML = html`<div class="sc-page">${blockBanner}${errBanner}${trashToast}${mainBody}${gateHtml}${utilityBar}</div>`.s;
       if (editingId) root.querySelector<HTMLInputElement>(`[data-rename-input="${editingId}"]`)?.focus();
     };
 
@@ -253,15 +255,15 @@ registerScreen({
           errorText: '새 설문 작업을 만들지 못했습니다. 다시 눌러 주세요.',
           run: () => createJob(subj ? { subject: subj } : undefined),
           onSuccess: (m) => {
-            // 고른 과목의 기본판이 있으면 과목을 다시 묻지 않고 문항 고치기로 감
+            // 고른 과목의 기본 문항이 있으면 과목을 다시 묻지 않고 단원 고르기로 감
             const t = subj ? templateOf(subj) : undefined;
             if (!t) return show(m.screen);
-            const form = jobFrom(t);
+            const form = startJob(t);
             update((_w, st) => {
               st.forms = [form];
               st.formId = form.id;
             });
-            show('questions');
+            show(formScreen(form));
           },
         });
       } else {

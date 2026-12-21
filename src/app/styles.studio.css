@@ -710,6 +710,13 @@ body,
   padding: 22px 24px;
 }
 
+.qr-modal .ai-gate-cards {
+  display: block;
+  min-height: 0;
+  margin-top: 14px;
+  background: none;
+}
+
 .qr-modal.subj-modal {
   width: min(560px, 100%);
 }
@@ -1050,7 +1057,7 @@ body,
   padding: 26px;
 }
 
-.app .ai-first-head h1 {
+.app .ai-first-head :is(h1, h2) {
   font-size: 23px;
   font-weight: 800;
   letter-spacing: -0.025em;
@@ -1239,8 +1246,12 @@ body,
     gap: 4px;
     font-size: 12.5px;
   }
+  /* 작업 이름은 자르지 않음. 자리가 모자라면 이 칸이 통째로 다음 줄로 내려감 */
+  .app .topbar {
+    flex-wrap: wrap;
+  }
   .app .topbar .sc-trigger .sc-name {
-    max-width: 72px;
+    max-width: min(56vw, 260px);
   }
   .app .topbar .group-tabs {
     order: 5;
@@ -1306,3 +1317,34 @@ body,
     transform: none !important;
   }
 }
+
+/* 좁은 화면에서도 체험·작업 전환을 두 줄 안에 유지한다. */
+@media (max-width: 480px) {
+  .app .topbar {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: 32px 32px;
+    gap: 4px;
+    padding: 8px 12px;
+    align-items: center;
+  }
+  .app .topbar > * { min-width: 0; max-width: 100%; }
+  .app .topbar .brand { grid-area: 1 / 1 / 2 / 2; }
+  .app .topbar #jobsBtn { grid-area: 1 / 2 / 2 / 4; padding: 0; font-size: 11.5px; letter-spacing: -0.3px; white-space: nowrap; }
+  .app .topbar #mySubjectBtn { grid-area: 1 / 4 / 2 / 6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app .topbar #demoTopBadge { grid-area: 1 / 6 / 2 / 8; padding: 2px; font-size: 11px; justify-content: center; text-align: center; white-space: nowrap; }
+  .app .topbar #aiBadge { grid-area: 1 / 8 / 2 / 11; }
+  .app .topbar #aiBadgeText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app .topbar #setBtn { grid-area: 1 / 11 / 2 / 13; min-height: 32px; height: 32px; padding: 0 4px; white-space: nowrap; }
+  .app .topbar .group-tabs { grid-area: 2 / 1 / 3 / 6; padding: 2px; gap: 0; }
+  .app .topbar .group-tabs button { flex: 1 0 auto; padding: 0 3px; font-size: 11.5px; white-space: nowrap; }
+  .app .topbar #exitDemoBtn { grid-area: 2 / 6 / 3 / 8; padding: 0 2px; font-size: 11.5px; white-space: nowrap; }
+  .app .topbar #exitDemoBtn .exit-long { display: none; }
+  .app .topbar #exitDemoBtn.hide ~ #manage { grid-column: 6 / 13; }
+  .app .topbar #manage { grid-area: 2 / 8 / 3 / 13; }
+  .app .topbar #manage .sc-trigger { width: 100%; }
+  .app .topbar #manage .sc-name { min-width: 0; }
+}
+
+.app .pr-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--primary-soft); }
+.app .pr-confirm p { flex: 1 1 260px; margin: 0; }

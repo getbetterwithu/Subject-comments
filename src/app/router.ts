@@ -1,12 +1,14 @@
 /** 공통 레이아웃(위 막대·두 묶음 전환·단계 막대·지금 할 일)과 화면 이동. */
 import type { ScreenId, Tab } from '../types';
 import { copyOf } from './copy';
+import { setAiChooser } from './ai';
+import { askAiChoice } from './aiGate';
 import { currentJob, demoSubjects, isDemo, mySubject, onJobs, setMySubject } from './jobs';
 import { exitDemoToPreviousJob, runJobAction } from './jobAction';
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
 import { state, update, hasSurvey, hasAnyWork, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
 import {
-  FORM_STEPS, WRITE_STEPS, activeFormJob, lockNotes, lockReason, stepGroupOf, stepState, todoLine,
+  FORM_STEPS, WRITE_STEPS, activeFormJob, formSteps, lockNotes, lockReason, stepGroupOf, stepState, todoLine,
   type StepGroup,
 } from './steps.logic';
 import { mountManage } from './screens/manage';
@@ -52,10 +54,10 @@ let histReady = false;
 
 /** 지금 화면 또는 지정한 묶음의 단계 목록 */
 export function stepsFor(target?: Tab | StepGroup): { id: ScreenId; label: string }[] {
-  if (target === 'form') return FORM_STEPS;
+  if (target === 'form') return formSteps(state());
   if (target === 'write') return WRITE_STEPS;
   const curGroup = stepGroupOf(state().screen) ?? lastGroup;
-  if (curGroup === 'form') return FORM_STEPS;
+  if (curGroup === 'form') return formSteps(state());
   const t = target ?? tab();
   const cupTitle = copyOf(t).cupTitle;
   return WRITE_STEPS.map((s) => (s.id === 'cup' ? { ...s, label: cupTitle } : s));
@@ -68,7 +70,7 @@ function activeGroup(): StepGroup {
 /** 열 수 있는 화면인지 */
 export function canOpen(id: ScreenId): boolean {
   if (id === 'start' || id === 'settings' || id === 'subject' || id === 'upload') return true;
-  if (id === 'questions' || id === 'formMake') return lockReason(work(), id, tab(), state()) === null;
+  if (id === 'units' || id === 'questions' || id === 'formMake') return lockReason(work(), id, tab(), state()) === null;
   if (!hasSurvey()) return false;
   return WRITE_STEPS.some((s) => s.id === id) && lockReason(work(), id, tab(), state()) === null;
 }
@@ -97,15 +99,16 @@ export function prevStep(from: ScreenId = state().screen): ScreenId | null {
 /** 앱 틀을 한 번 만듦(main.ts가 부름) */
 export function mountShell(el: HTMLElement): void {
   host = el;
+  setAiChooser(askAiChoice);
   el.innerHTML = html`<div class="app app-top">
     <header class="topbar">
-      <button type="button" class="brand" data-go="start">${raw(ICON.mark)}<span class="brand-name">${copyOf('subj').appName}</span></button>
+      <button type="button" class="brand" data-go="start" aria-label="${copyOf('subj').appName}: 작업 목록으로">${raw(ICON.mark)}<span class="brand-name">${copyOf('subj').appName}</span></button>
       <button type="button" class="btn sm nav-jobs-btn" id="jobsBtn" data-go="start">작업 목록</button>
       <button type="button" class="subj-pill hide" id="mySubjectBtn" data-act="pick-my-subject" title="내 과목 바꾸기"></button>
       <div class="tabs group-tabs" id="tabs" role="group" aria-label="작업 묶음"></div>
       <span class="topbar-gap"></span>
       <span class="chip demo hide" id="demoTopBadge">체험</span>
-      <button type="button" class="btn sm hide" id="exitDemoBtn" data-act="exit-demo">내 작업으로 돌아가기</button>
+      <button type="button" class="btn sm hide" id="exitDemoBtn" data-act="exit-demo" aria-label="내 작업으로 돌아가기"><span class="exit-long">내 작업으로&nbsp;</span>돌아가기</button>
       <button type="button" class="ai-pill hide" id="aiBadge" data-go="settings" data-pane="ai" title="쓰고 있는 AI 바꾸기"><span class="ai-dot" aria-hidden="true"></span><span id="aiBadgeText"></span></button>
       <span class="saved hide" id="saved" aria-hidden="true"></span>
       <div class="manage-slot" id="manage"></div>
@@ -371,6 +374,11 @@ function dropNotice(): void {
 export function advance(from: ScreenId, text: string): void {
   const to = nextStep(from);
   if (!to || !canOpen(to)) return void refresh();
+  showWithNote(to, text);
+}
+
+/** 화면을 열고 위쪽에 잠깐 보이는 안내 한 줄을 붙임 */
+export function showWithNote(to: ScreenId, text: string): void {
   dropNotice();
   notice = { text, screen: to, tab: tab(), until: Date.now() + NOTICE_MS };
   noticeTimer = setTimeout(dropNotice, NOTICE_MS);
@@ -396,7 +404,9 @@ export function show(id: ScreenId): void {
   if (id === 'tone' || id === 'expr') id = 'pairs';
   if (!canOpen(id) || !screens.has(id)) {
     const g = stepGroupOf(id);
-    if (g === 'form') id = screens.has('subject') ? 'subject' : 'start';
+    // 단원을 담다 만 설문은 단원 고르기로 돌아감
+    if (g === 'form' && screens.has('units') && !canOpen('questions') && canOpen('units')) id = 'units';
+    else if (g === 'form') id = screens.has('subject') ? 'subject' : 'start';
     else id = !hasSurvey() ? 'upload' : screens.has('work') ? 'work' : 'upload';
   }
   const g = stepGroupOf(id);
