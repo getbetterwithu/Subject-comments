@@ -1,0 +1,244 @@
+{
+ "subject": "사회",
+ "revision": "2015",
+ "units": [
+  {
+   "unitId": "2015-사회-01-1",
+   "activities": [
+    { "activity": "아시아 백지도에 산맥과 강, 주요 도시 나타내기", "competencyId": "social-5", "codes": ["9사(지리)01-01"], "focus": "stuck", "from": "2022-사회-지리-02-1" },
+    { "activity": "유럽 백지도에 지형과 기후를 색으로 나타내기", "competencyId": "social-5", "codes": ["9사(지리)01-01"], "focus": "choice", "from": "2022-사회-지리-03-1" },
+    { "activity": "세계 지도를 거꾸로 보며 우리나라 위치의 장점 찾기", "competencyId": "social-5", "codes": ["9사(지리)01-02"], "focus": "change", "from": "2022-사회-지리-07-1" },
+    { "activity": "위도와 경도로 여러 도시의 시차와 계절 비교하기", "competencyId": "social-1", "codes": ["9사(지리)01-02"], "focus": "stuck" },
+    { "activity": "우리 지역의 불편한 곳을 조사해 지도로 나타내기", "competencyId": "social-3", "codes": ["9사(지리)01-03"], "focus": "choice", "from": "2022-사회-지리-07-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-02-1",
+   "activities": [
+    { "activity": "기후 그래프를 보고 어느 지역인지 추리하기", "competencyId": "social-1", "codes": ["9사(지리)02-01"], "focus": "stuck", "from": "2022-사회-지리-01-1" },
+    { "activity": "런던과 로마의 기후 그래프로 생활 차이 찾기", "competencyId": "social-1", "codes": ["9사(지리)02-03"], "focus": "stuck", "from": "2022-사회-지리-03-1" },
+    { "activity": "아프리카 기후 지도에서 사막과 열대 우림 찾기", "competencyId": "social-1", "codes": ["9사(지리)02-02", "9사(지리)02-04"], "focus": "stuck", "from": "2022-사회-지리-04-1" },
+    { "activity": "낯선 지역의 사진으로 자연환경과 생활 짐작하기", "competencyId": "social-5", "codes": ["9사(지리)02-02", "9사(지리)02-04"], "focus": "change", "from": "2022-사회-지리-01-1" },
+    { "activity": "열대 우림과 툰드라의 집과 옷차림 조사하기", "competencyId": "social-2", "codes": ["9사(지리)02-02", "9사(지리)02-04"], "focus": "change" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-03-1",
+   "activities": [
+    { "activity": "안데스에 고산 도시가 발달한 이유를 기후로 찾기", "competencyId": "social-1", "codes": ["9사(지리)03-01"], "focus": "change", "from": "2022-사회-지리-05-1" },
+    { "activity": "가 보고 싶은 산지와 해안 지형의 형성 과정 조사하기", "competencyId": "social-3", "codes": ["9사(지리)03-01", "9사(지리)03-02"], "focus": "choice" },
+    { "activity": "제주도 개발을 주민과 여행객의 입장에서 살피기", "competencyId": "social-2", "codes": ["9사(지리)03-02"], "focus": "change", "from": "2022-사회-지리-10-1" },
+    { "activity": "제주도 관광 개발에 대한 내 의견을 근거로 말하기", "competencyId": "social-4", "codes": ["9사(지리)03-02"], "focus": "stuck", "from": "2022-사회-지리-10-1" },
+    { "activity": "화산이나 석회동굴 지형을 골라 여행 안내지 만들기", "competencyId": "social-5", "codes": ["9사(지리)03-03"], "focus": "choice", "from": "2022-사회-지리-08-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-04-1",
+   "activities": [
+    { "activity": "종교에 따라 다른 사원과 음식을 사진으로 비교하기", "competencyId": "social-2", "codes": ["9사(지리)04-01"], "focus": "change", "from": "2022-사회-지리-02-1" },
+    { "activity": "재즈나 삼바처럼 문화가 섞인 사례 조사하기", "competencyId": "social-3", "codes": ["9사(지리)04-02"], "focus": "choice", "from": "2022-사회-지리-05-1" },
+    { "activity": "한 지역의 축제나 상품이 세계로 퍼진 사례 조사하기", "competencyId": "social-3", "codes": ["9사(지리)04-02"], "focus": "choice", "from": "2022-사회-지리-01-1" },
+    { "activity": "아프리카에 대한 내 생각을 자료로 다시 살피기", "competencyId": "social-2", "codes": ["9사(지리)04-03"], "focus": "change", "from": "2022-사회-지리-04-1" },
+    { "activity": "여러 문화가 공존하는 지역과 갈등 지역 비교하기", "competencyId": "social-2", "codes": ["9사(지리)04-03"], "focus": "stuck" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-05-1",
+   "activities": [
+    { "activity": "화산과 지진, 태풍이 자주 일어나는 지역 지도 읽기", "competencyId": "social-1", "codes": ["9사(지리)05-01"], "focus": "stuck" },
+    { "activity": "자연재해에 적응해 살아가는 주민의 생활 조사하기", "competencyId": "social-3", "codes": ["9사(지리)05-02"], "focus": "change" },
+    { "activity": "같은 재해에도 피해가 다른 두 지역의 원인 비교하기", "competencyId": "social-2", "codes": ["9사(지리)05-03"], "focus": "stuck" },
+    { "activity": "태풍이나 지진이 났을 때의 행동 순서 정하기", "competencyId": "social-6", "codes": ["9사(지리)05-03"], "focus": "choice", "from": "2022-사회-지리-08-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-06-1",
+   "activities": [
+    { "activity": "오스트레일리아의 자원 수출 통계를 지도로 나타내기", "competencyId": "social-1", "codes": ["9사(지리)06-01"], "focus": "stuck", "from": "2022-사회-지리-06-1" },
+    { "activity": "북극 개발을 둘러싼 여러 입장으로 토론하기", "competencyId": "social-2", "codes": ["9사(지리)06-01"], "focus": "change", "from": "2022-사회-지리-06-1" },
+    { "activity": "곡물 자급률과 에너지 수입 통계로 문제 찾기", "competencyId": "social-1", "codes": ["9사(지리)06-01"], "focus": "stuck", "from": "2022-사회-지리-12-1" },
+    { "activity": "석유나 광물 자원이 많은 나라 주민의 생활 살피기", "competencyId": "social-2", "codes": ["9사(지리)06-02"], "focus": "change" },
+    { "activity": "신재생 에너지 개발의 좋은 점과 부작용 따지기", "competencyId": "social-4", "codes": ["9사(지리)06-03"], "focus": "choice" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-07-1",
+   "activities": [
+    { "activity": "수도권에 인구와 일자리가 몰린 모습을 통계로 읽기", "competencyId": "social-1", "codes": ["9사(지리)07-01"], "focus": "stuck", "from": "2022-사회-지리-09-1" },
+    { "activity": "세계 인구 이동의 유입 지역과 유출 지역 비교하기", "competencyId": "social-3", "codes": ["9사(지리)07-02"], "focus": "change" },
+    { "activity": "인구 피라미드로 아시아 두 나라의 앞날 추론하기", "competencyId": "social-1", "codes": ["9사(지리)07-03"], "focus": "stuck", "from": "2022-사회-지리-02-1" },
+    { "activity": "저출산과 빠른 인구 증가의 대책을 근거 들어 제안하기", "competencyId": "social-4", "codes": ["9사(지리)07-03"], "focus": "choice" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-08-1",
+   "activities": [
+    { "activity": "세계에서 가 보고 싶은 도시의 위치와 특징 조사하기", "competencyId": "social-5", "codes": ["9사(지리)08-01"], "focus": "choice" },
+    { "activity": "도시 중심부와 주변 지역의 건물과 땅값 비교하기", "competencyId": "social-1", "codes": ["9사(지리)08-02"], "focus": "stuck" },
+    { "activity": "신도시가 들어서기 전과 후의 지도로 변화 찾기", "competencyId": "social-5", "codes": ["9사(지리)08-02", "9사(지리)08-03"], "focus": "change", "from": "2022-사회-지리-09-1" },
+    { "activity": "유럽의 친환경 도시를 골라 기후위기 대응 조사하기", "competencyId": "social-3", "codes": ["9사(지리)08-04"], "focus": "choice", "from": "2022-사회-지리-03-1" },
+    { "activity": "우리 지역의 문제를 풀 방안을 만들어 제안하기", "competencyId": "social-4", "codes": ["9사(지리)08-04"], "focus": "choice", "from": "2022-사회-지리-12-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-09-1",
+   "activities": [
+    { "activity": "급식 식재료가 어디에서 왔는지 조사하기", "competencyId": "social-3", "codes": ["9사(지리)09-01"], "focus": "change", "from": "2022-사회-지리-12-1" },
+    { "activity": "교실에 있는 물건의 생산지를 세계 지도에 표시하기", "competencyId": "social-5", "codes": ["9사(지리)09-02"], "focus": "choice", "from": "2022-사회-지리-01-1" },
+    { "activity": "초국적 기업의 본사와 공장 위치를 지도에서 읽기", "competencyId": "social-1", "codes": ["9사(지리)09-02"], "focus": "stuck", "from": "2022-사회-지리-05-1" },
+    { "activity": "공장 이전을 기업과 주민의 입장에서 살피기", "competencyId": "social-2", "codes": ["9사(지리)09-02"], "focus": "change", "from": "2022-사회-지리-05-1" },
+    { "activity": "세계화로 달라진 콜센터와 관광 산업 사례 조사하기", "competencyId": "social-3", "codes": ["9사(지리)09-03"], "focus": "change" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-10-1",
+   "activities": [
+    { "activity": "해수면 상승을 겪는 태평양 섬나라 조사하기", "competencyId": "social-3", "codes": ["9사(지리)10-01"], "focus": "change", "from": "2022-사회-지리-06-1" },
+    { "activity": "기후변화로 옮겨 간 과일 재배지 조사하기", "competencyId": "social-3", "codes": ["9사(지리)10-01"], "focus": "change", "from": "2022-사회-지리-08-1" },
+    { "activity": "오염 산업이나 쓰레기가 다른 나라로 옮겨 간 사례 찾기", "competencyId": "social-2", "codes": ["9사(지리)10-02"], "focus": "stuck" },
+    { "activity": "바다 쓰레기를 줄일 방안을 근거 들어 제안하기", "competencyId": "social-4", "codes": ["9사(지리)10-03"], "focus": "choice", "from": "2022-사회-지리-06-1" },
+    { "activity": "학교에서 할 환경 실천을 골라 일주일 해 보기", "competencyId": "social-6", "codes": ["9사(지리)10-03"], "focus": "choice", "from": "2022-사회-지리-12-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-11-1",
+   "activities": [
+    { "activity": "우리나라의 영해와 배타적 경제 수역 지도 읽기", "competencyId": "social-1", "codes": ["9사(지리)11-01"], "focus": "stuck", "from": "2022-사회-지리-07-1" },
+    { "activity": "폐광 지역이 관광지로 바뀐 사례 조사하기", "competencyId": "social-3", "codes": ["9사(지리)11-02"], "focus": "change", "from": "2022-사회-지리-09-1" },
+    { "activity": "우리 지역의 특색을 살린 지역 브랜드 구상하기", "competencyId": "social-5", "codes": ["9사(지리)11-02"], "focus": "choice" },
+    { "activity": "분단이 우리 생활에 남긴 흔적 조사하기", "competencyId": "social-3", "codes": ["9사(지리)11-03"], "focus": "choice", "from": "2022-사회-지리-11-1" },
+    { "activity": "철도로 이어진 한반도의 미래 지도 그리기", "competencyId": "social-5", "codes": ["9사(지리)11-03"], "focus": "choice", "from": "2022-사회-지리-11-1" },
+    { "activity": "한반도 평화가 중요한 이유를 근거 들어 말하기", "competencyId": "social-4", "codes": ["9사(지리)11-03"], "focus": "stuck", "from": "2022-사회-지리-11-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-12-1",
+   "activities": [
+    { "activity": "기아와 영토 분쟁 지역을 세계 지도에 표시해 원인 찾기", "competencyId": "social-1", "codes": ["9사(지리)12-01"], "focus": "stuck" },
+    { "activity": "기대 수명과 소득 통계로 지역별 발전 차이 비교하기", "competencyId": "social-1", "codes": ["9사(지리)12-02"], "focus": "change" },
+    { "activity": "공정 무역이나 적정 기술의 협력 사례 조사하기", "competencyId": "social-3", "codes": ["9사(지리)12-02", "9사(지리)12-03"], "focus": "choice", "from": "2022-사회-지리-04-1" },
+    { "activity": "아프리카와 협력할 방안을 근거 들어 제안하기", "competencyId": "social-4", "codes": ["9사(지리)12-03"], "focus": "stuck", "from": "2022-사회-지리-04-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-13-1",
+   "activities": [
+    { "activity": "나라마다 다른 인사 예절로 사회화의 뜻 찾기", "competencyId": "social-2", "codes": ["9사(일사)01-01"], "focus": "change", "from": "2022-사회-일사-01-1" },
+    { "activity": "좋아하는 매체가 내 생각에 준 영향을 기록해 보기", "competencyId": "social-3", "codes": ["9사(일사)01-01"], "focus": "change", "from": "2022-사회-일사-01-1" },
+    { "activity": "이야기 속 인물의 역할 갈등에서 할 일 정하기", "competencyId": "social-6", "codes": ["9사(일사)01-02"], "focus": "choice", "from": "2022-사회-일사-01-1" },
+    { "activity": "뉴스에 나온 차별 사례를 여러 입장에서 살피기", "competencyId": "social-2", "codes": ["9사(일사)01-03"], "focus": "stuck", "from": "2022-사회-일사-01-1" },
+    { "activity": "차별 없는 교실을 위한 약속을 근거 들어 제안하기", "competencyId": "social-4", "codes": ["9사(일사)01-03"], "focus": "choice", "from": "2022-사회-일사-01-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-14-1",
+   "activities": [
+    { "activity": "여러 나라의 식사 예절로 문화의 특징 찾기", "competencyId": "social-2", "codes": ["9사(일사)02-01"], "focus": "stuck", "from": "2022-사회-일사-02-1" },
+    { "activity": "우리 학교만의 문화를 찾아 조사하기", "competencyId": "social-3", "codes": ["9사(일사)02-01"], "focus": "choice", "from": "2022-사회-일사-02-1" },
+    { "activity": "온라인에서 본 정보가 맞는지 출처를 찾아 확인하기", "competencyId": "social-3", "codes": ["9사(일사)02-03"], "focus": "change", "from": "2022-사회-일사-02-1" },
+    { "activity": "같은 소식을 전하는 여러 미디어의 시각 비교하기", "competencyId": "social-2", "codes": ["9사(일사)02-03"], "focus": "stuck", "from": "2022-사회-일사-02-1" },
+    { "activity": "낯선 문화를 대하는 태도에 대해 의견 말하기", "competencyId": "social-4", "codes": ["9사(일사)02-02"], "focus": "change", "from": "2022-사회-일사-02-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-15-1",
+   "activities": [
+    { "activity": "학급의 일을 정하는 방법으로 정치의 역할 찾기", "competencyId": "social-6", "codes": ["9사(일사)03-01"], "focus": "choice", "from": "2022-사회-일사-03-1" },
+    { "activity": "고대 아테네와 오늘날의 민주주의 비교하기", "competencyId": "social-2", "codes": ["9사(일사)03-02"], "focus": "stuck", "from": "2022-사회-일사-03-1" },
+    { "activity": "민주주의가 발전한 주요 사건을 골라 조사하기", "competencyId": "social-3", "codes": ["9사(일사)03-02"], "focus": "choice", "from": "2022-사회-일사-03-1" },
+    { "activity": "대통령제와 의원 내각제의 특징 비교하기", "competencyId": "social-2", "codes": ["9사(일사)03-03"], "focus": "stuck", "from": "2022-사회-일사-07-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-16-1",
+   "activities": [
+    { "activity": "모의 선거에서 공약을 만들고 근거 들어 알리기", "competencyId": "social-4", "codes": ["9사(일사)04-02"], "focus": "stuck", "from": "2022-사회-일사-04-1" },
+    { "activity": "가상 후보의 공약을 따져 보고 투표할 후보 정하기", "competencyId": "social-6", "codes": ["9사(일사)04-02"], "focus": "change", "from": "2022-사회-일사-04-1" },
+    { "activity": "한 정책을 두고 정당과 시민 단체의 입장 비교하기", "competencyId": "social-2", "codes": ["9사(일사)04-01"], "focus": "stuck", "from": "2022-사회-일사-04-1" },
+    { "activity": "우리 지역 의회가 만든 조례 조사하기", "competencyId": "social-3", "codes": ["9사(일사)04-03"], "focus": "choice", "from": "2022-사회-일사-04-1" },
+    { "activity": "우리 지역에 필요한 조례를 만들어 제안하기", "competencyId": "social-4", "codes": ["9사(일사)04-03"], "focus": "choice", "from": "2022-사회-일사-04-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-17-1",
+   "activities": [
+    { "activity": "하루 생활에서 만나는 법을 찾아 목적 조사하기", "competencyId": "social-3", "codes": ["9사(일사)05-01"], "focus": "change", "from": "2022-사회-일사-05-1" },
+    { "activity": "생활 속 사건을 민법과 형법으로 나누고 근거 말하기", "competencyId": "social-4", "codes": ["9사(일사)05-02"], "focus": "stuck", "from": "2022-사회-일사-05-1" },
+    { "activity": "옛 공장의 노동 사례로 사회법이 필요한 이유 찾기", "competencyId": "social-2", "codes": ["9사(일사)05-02"], "focus": "change", "from": "2022-사회-일사-05-1" },
+    { "activity": "모의재판에서 맡은 역할의 주장과 근거 세우기", "competencyId": "social-4", "codes": ["9사(일사)05-03"], "focus": "choice", "from": "2022-사회-일사-05-1" },
+    { "activity": "민사 재판과 형사 재판의 사례를 찾아 조사하기", "competencyId": "social-3", "codes": ["9사(일사)05-03"], "focus": "stuck", "from": "2022-사회-일사-05-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-18-1",
+   "activities": [
+    { "activity": "인권 침해를 다룬 기사에서 관련된 기본권 찾기", "competencyId": "social-3", "codes": ["9사(일사)06-01"], "focus": "stuck", "from": "2022-사회-일사-06-1" },
+    { "activity": "학교의 휴대 전화 제한을 기본권으로 따져 말하기", "competencyId": "social-4", "codes": ["9사(일사)06-01"], "focus": "change", "from": "2022-사회-일사-06-1" },
+    { "activity": "기본권을 침해받았을 때 도움받는 방법 조사하기", "competencyId": "social-3", "codes": ["9사(일사)06-02"], "focus": "choice", "from": "2022-사회-일사-06-1" },
+    { "activity": "가상 근로 계약서에서 빠진 권리를 찾아 말하기", "competencyId": "social-4", "codes": ["9사(일사)06-03"], "focus": "stuck", "from": "2022-사회-일사-06-1" },
+    { "activity": "근로자의 권리를 여러 입장에서 살피며 토의하기", "competencyId": "social-2", "codes": ["9사(일사)06-03"], "focus": "change", "from": "2022-사회-일사-06-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-19-1",
+   "activities": [
+    { "activity": "행정부가 하는 일을 뉴스에서 찾아 조사하기", "competencyId": "social-3", "codes": ["9사(일사)07-02"], "focus": "choice", "from": "2022-사회-일사-07-1" },
+    { "activity": "한 법률이 만들어진 과정을 국회 자료로 조사하기", "competencyId": "social-3", "codes": ["9사(일사)07-01"], "focus": "stuck", "from": "2022-사회-일사-07-1" },
+    { "activity": "청소년에게 필요한 법률안을 만들어 제안하기", "competencyId": "social-4", "codes": ["9사(일사)07-01"], "focus": "choice", "from": "2022-사회-일사-07-1" },
+    { "activity": "헌법재판소의 결정 사례를 읽고 내 의견 세우기", "competencyId": "social-4", "codes": ["9사(일사)07-03"], "focus": "change", "from": "2022-사회-일사-07-1" },
+    { "activity": "국회와 행정부, 법원이 서로 견제하는 사례 정리하기", "competencyId": "social-2", "codes": ["9사(일사)07-01", "9사(일사)07-02", "9사(일사)07-03"], "focus": "stuck" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-20-1",
+   "activities": [
+    { "activity": "정해진 예산으로 간식을 고르며 기회비용 따지기", "competencyId": "social-6", "codes": ["9사(일사)08-01"], "focus": "choice", "from": "2022-사회-일사-08-1" },
+    { "activity": "가상 인물의 생애 주기에 맞춰 재무 계획 짜기", "competencyId": "social-6", "codes": ["9사(일사)08-03"], "focus": "choice", "from": "2022-사회-일사-08-1" },
+    { "activity": "예금과 주식, 채권의 특징을 따져 자산 나누기", "competencyId": "social-6", "codes": ["9사(일사)08-03"], "focus": "change", "from": "2022-사회-일사-08-1" },
+    { "activity": "사회적 책임을 실천한 기업의 사례 조사하기", "competencyId": "social-3", "codes": ["9사(일사)08-02"], "focus": "change", "from": "2022-사회-일사-08-1" },
+    { "activity": "모둠이 세울 가상 회사의 사업 계획 발표하기", "competencyId": "social-4", "codes": ["9사(일사)08-02"], "focus": "stuck", "from": "2022-사회-일사-08-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-21-1",
+   "activities": [
+    { "activity": "전통 시장과 온라인 시장의 다른 점 조사하기", "competencyId": "social-3", "codes": ["9사(일사)09-01"], "focus": "change", "from": "2022-사회-일사-09-1" },
+    { "activity": "수요 곡선과 공급 곡선을 그려 균형 가격 찾기", "competencyId": "social-1", "codes": ["9사(일사)09-02"], "focus": "stuck", "from": "2022-사회-일사-09-1" },
+    { "activity": "모의 시장에서 사고팔며 가격 정하기", "competencyId": "social-6", "codes": ["9사(일사)09-02"], "focus": "change", "from": "2022-사회-일사-09-1" },
+    { "activity": "농산물 가격이 바뀐 이유를 기사로 조사하기", "competencyId": "social-3", "codes": ["9사(일사)09-03"], "focus": "stuck", "from": "2022-사회-일사-09-1" },
+    { "activity": "가격이 오를 때 소비자와 판매자가 할 선택 정하기", "competencyId": "social-6", "codes": ["9사(일사)09-03"], "focus": "choice", "from": "2022-사회-일사-09-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-22-1",
+   "activities": [
+    { "activity": "국내 총생산 그래프로 경제 성장 전후 읽기", "competencyId": "social-1", "codes": ["9사(일사)10-01"], "focus": "stuck", "from": "2022-사회-일사-10-1" },
+    { "activity": "국내 총생산이 보여 주지 못하는 것 토의하기", "competencyId": "social-4", "codes": ["9사(일사)10-01"], "focus": "change", "from": "2022-사회-일사-10-1" },
+    { "activity": "소비자 물가 통계로 간식값의 변화 살펴보기", "competencyId": "social-1", "codes": ["9사(일사)10-02"], "focus": "change", "from": "2022-사회-일사-10-1" },
+    { "activity": "실업률 통계를 읽고 생활에 주는 영향 찾기", "competencyId": "social-1", "codes": ["9사(일사)10-02"], "focus": "stuck", "from": "2022-사회-일사-10-1" },
+    { "activity": "환율이 오를 때 누가 이익을 보는지 따지기", "competencyId": "social-2", "codes": ["9사(일사)10-03"], "focus": "stuck", "from": "2022-사회-일사-10-1" },
+    { "activity": "우리나라가 사고파는 물건을 골라 국제 거래 조사하기", "competencyId": "social-3", "codes": ["9사(일사)10-03"], "focus": "choice", "from": "2022-사회-일사-10-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-23-1",
+   "activities": [
+    { "activity": "국제기구나 비정부 기구가 하는 일 조사하기", "competencyId": "social-3", "codes": ["9사(일사)11-01"], "focus": "choice", "from": "2022-사회-일사-11-1" },
+    { "activity": "국제 분쟁 지역을 지도에 표시하고 원인 읽기", "competencyId": "social-1", "codes": ["9사(일사)11-02"], "focus": "stuck", "from": "2022-사회-일사-11-1" },
+    { "activity": "분쟁을 겪는 나라의 입장이 되어 모의 협상하기", "competencyId": "social-2", "codes": ["9사(일사)11-02"], "focus": "change", "from": "2022-사회-일사-11-1" },
+    { "activity": "세계 시민으로서 평화를 위해 할 일 제안하기", "competencyId": "social-4", "codes": ["9사(일사)11-02"], "focus": "choice", "from": "2022-사회-일사-11-1" },
+    { "activity": "우리나라가 겪는 국제 문제의 대응 방안 토론하기", "competencyId": "social-4", "codes": ["9사(일사)11-03"], "focus": "change", "from": "2022-사회-일사-11-1" }
+   ]
+  },
+  {
+   "unitId": "2015-사회-24-1",
+   "activities": [
+    { "activity": "인구 통계로 저출산과 고령화의 영향 읽기", "competencyId": "social-1", "codes": ["9사(일사)12-02"], "focus": "stuck", "from": "2022-사회-일사-12-1" },
+    { "activity": "인공지능이 바꾼 직업을 조사해 앞날 짐작하기", "competencyId": "social-3", "codes": ["9사(일사)12-01"], "focus": "change", "from": "2022-사회-일사-12-1" },
+    { "activity": "사회문제 하나를 골라 설문으로 의견 조사하기", "competencyId": "social-3", "codes": ["9사(일사)12-03"], "focus": "choice", "from": "2022-사회-일사-12-1" },
+    { "activity": "기후위기 문제를 여러 세대의 입장에서 살피기", "competencyId": "social-2", "codes": ["9사(일사)12-01", "9사(일사)12-03"], "focus": "change", "from": "2022-사회-일사-12-1" },
+    { "activity": "다른 나라의 대응 사례로 실천 방안 제안하기", "competencyId": "social-4", "codes": ["9사(일사)12-02", "9사(일사)12-03"], "focus": "choice", "from": "2022-사회-일사-12-1" }
+   ]
+  }
+ ]
+}
