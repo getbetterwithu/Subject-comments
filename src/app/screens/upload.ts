@@ -26,11 +26,12 @@ function avgLen(values: string[]): number {
 export async function takeFile(file: File, t: Tab): Promise<void> {
   const key = `upload:${t}`;
   if (isBusy(key)) return;
+  // 파일을 올린 작업. 읽는 동안 다른 작업을 열어도 여기에 넣음
+  const curState = state();
   setBusy(key, true);
   refresh();
   try {
     const table = parseSurveyFile(await file.arrayBuffer());
-    const curState = state();
     const madeHere = (curState.forms ?? []).flatMap((f) => f.template.items.flatMap((it) => [it.choice.question, it.write.question]));
     let detected = detectSurvey(table, undefined, madeHere);
     if (!detected.questions.length || !detected.students.length) throw new Error('empty');
@@ -60,7 +61,8 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
       firstSemester: '',
     };
     editedTitleFor[t] = null;
-    update((_w, s) => {
+    update(() => {
+      const s = curState;
       const prev = s.works[t];
       const prevTitle = prev.survey?.title.trim() ?? '';
       const nextTitle = slice.title.trim();

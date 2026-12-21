@@ -6,7 +6,7 @@
  * - 빌드본 index.html의 맨 앞 스크립트(접속 허용 정책)만 이 서버용으로 바꿔 끼운다.
  *   · AI 요청과 명부는 이 서버('self')로만 보내고, 바깥 연결은 선생님이 단추를 눌러 요청할 때 쓰는 구글 설문·구글 시트(드라이브) 두 곳만 연다.
  *   · 연결 목록 맨 위에 「내 컴퓨터」 연결(주소 <이 서버>/api/ai, 값은 키가 아닌 자리표시)을 넣는다.
- *   · 앱이 이 브라우저에 자동 저장한 작업(IndexedDB)에서 올린 설문 표를 읽어 이 서버(POST /api/roster)로 보낸다.
+ *   · 앱이 지금 연 작업의 설문 표를 받아 이 서버(POST /api/roster)로 보낸다.
  *     서버는 그 표에서 이름·학번만 뽑아 메모리에 두고(파일로 남기지 않음) 표는 버린다.
  * - 앱은 그 연결로 Anthropic Messages 형식 요청(POST /api/ai/v1/messages)을 보낸다.
  *   연결부는 명부가 오기 전의 요청은 보내지 않는다. 명부가 오면 보내기 직전 이름·학번과 연락처 모양을 다시 찾아,
@@ -56,18 +56,17 @@ export interface Chooser {
 
 const BRIDGE_ID = 'local-bridge';
 
-/** 앱의 자동 저장(바뀐 뒤 0.3초, src/app/store.ts scheduleSave)이 끝날 만큼 기다리는 시간 */
-const AUTOSAVE_WAIT_MS = 500;
-
 /**
- * 명부 보내기: 앱이 자동 저장한 작업(IndexedDB seteuk-studio/kv의 state)에서 과목·동아리 설문 표를 읽어 이 서버로 보냄.
- * - 1초마다 보고, 저장 시각이 바뀌었거나 10초가 지났으면 보냄(서버를 다시 켜도 곧 다시 받음)
+ * 명부 보내기: 이 창에서 연 작업들의 설문 표를 앱(src/app/store.ts openedSurveys → window.seteukSurveys)에서 바로 받아 이 서버로 보냄.
+ * 저장소가 아니라 화면이 지금 쓰는 자료를 보므로, 작업을 막 바꾼 직후나 저장이 끝나기 전에도 지금 연 작업의 명부가 감.
+ * 앞서 연 작업도 함께 보냄(뒤에서 초안을 마저 쓰고 있을 수 있음).
+ * - 1초마다 보고, 작업이나 저장 시각이 바뀌었거나 10초가 지났으면 보냄(서버를 다시 켜도 곧 다시 받음)
  * - 설문 파일(.xlsx·.xls·.csv)을 앱이 읽는 순간(File.arrayBuffer) 그 파일도 보냄: 앱은 설문을 작업에 넣기 전에
- *   칸 역할 AI(columnRoles)를 먼저 부르므로(src/app/screens/upload.ts takeFile) 자동 저장본만으로는 늦음
- * - AI 요청(/api/ai/) 직전: 보내던 설문 파일이 서버에 다 들어간 뒤, 자동 저장이 끝날 만큼 기다려 지금 저장본으로
- *   명부를 다시 보내고 요청을 보냄. 그중 하나라도 실패하면 AI 요청을 보내지 않음(앱은 연결 오류로 다룸)
+ *   칸 역할 AI(columnRoles)를 먼저 부르므로(src/app/screens/upload.ts takeFile) 작업의 설문만으로는 늦음
+ * - AI 요청(/api/ai/) 직전: 보내던 설문 파일이 서버에 다 들어간 뒤, 그때의 명부를 다시 보내고 요청을 보냄.
+ *   그중 하나라도 실패하거나 앱에서 설문을 받을 길이 없으면 AI 요청을 보내지 않음(앱은 연결 오류로 다룸)
  */
-const ROSTER_SENDER = `var F=window.fetch.bind(window),L="",T=0,P=[];function post(b){return F("/api/roster",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(function(r){if(!r.ok)throw new Error("roster")})}function g(f){return new Promise(function(ok,no){var bad=function(){f?no(new Error("roster")):ok()};try{var r=indexedDB.open("seteuk-studio",1);r.onupgradeneeded=function(){r.result.createObjectStore("kv")};r.onerror=bad;r.onsuccess=function(){var d=r.result;try{var q=d.transaction("kv","readonly").objectStore("kv").get("state");q.onerror=function(){d.close();bad()};q.onsuccess=function(){d.close();var v=q.result,n=Date.now();if(!v||!v.works||(!f&&v.savedAt===L&&n-T<1e4))return ok();var t=[];["subj","club"].forEach(function(k){var s=v.works[k]&&v.works[k].survey;if(s&&s.table)t.push({table:s.table,detected:s.detected||null})});if(!t.length)return ok();L=v.savedAt;T=n;post({surveys:t}).then(ok,function(){L="";bad()})}}catch(x){d.close();bad()}}}catch(x){bad()}})}setInterval(g,1e3);g();var A=Blob.prototype.arrayBuffer;Blob.prototype.arrayBuffer=function(){var me=this,p=A.call(me);if(typeof File!=="undefined"&&me instanceof File&&/\\.(xlsx|xls|csv)$/i.test(me.name)){var q=p.then(function(buf){var u=new Uint8Array(buf),c=[],i;for(i=0;i<u.length;i+=32768)c.push(String.fromCharCode.apply(null,u.subarray(i,i+32768)));return post({files:[btoa(c.join(""))]})});P.push(q);q.catch(function(){})}return p};window.fetch=function(u,o){var s=typeof u==="string"?u:u&&u.url?u.url:String(u);if(s.indexOf("/api/ai/")<0)return F(u,o);var w=P.splice(0);return Promise.all(w).then(function(){return new Promise(function(r){setTimeout(r,${AUTOSAVE_WAIT_MS})})}).then(function(){return g(1)}).then(function(){return F(u,o)})};`;
+const ROSTER_SENDER = `var F=window.fetch.bind(window),L="",T=0,P=[];function post(b){return F("/api/roster",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(function(r){if(!r.ok)throw new Error("roster")})}function g(f){return Promise.resolve().then(function(){var v=typeof window.seteukSurveys==="function"?window.seteukSurveys():null,n=Date.now();if(!v){if(f===1)throw new Error("roster");return}if(!v.surveys.length||(f!==1&&v.key===L&&n-T<1e4))return;L=v.key;T=n;return post({surveys:v.surveys}).catch(function(e){L="";if(f===1)throw e})})}setInterval(g,1e3);g();var A=Blob.prototype.arrayBuffer;Blob.prototype.arrayBuffer=function(){var me=this,p=A.call(me);if(typeof File!=="undefined"&&me instanceof File&&/\\.(xlsx|xls|csv)$/i.test(me.name)){var q=p.then(function(buf){var u=new Uint8Array(buf),c=[],i;for(i=0;i<u.length;i+=32768)c.push(String.fromCharCode.apply(null,u.subarray(i,i+32768)));return post({files:[btoa(c.join(""))]})});P.push(q);q.catch(function(){})}return p};window.fetch=function(u,o){var s=typeof u==="string"?u:u&&u.url?u.url:String(u);if(s.indexOf("/api/ai/")<0)return F(u,o);var w=P.splice(0);return Promise.all(w).then(function(){return g(1)}).then(function(){return F(u,o)})};`;
 
 /** 이 서버용 맨 앞 스크립트: 접속처를 이 서버와 구글 설문·시트(드라이브) API로 묶고, 「내 컴퓨터」 연결을 맨 위에 둔다 */
 export function bootScript(): string {
