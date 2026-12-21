@@ -27,6 +27,7 @@ beforeEach(async () => {
   document.body.innerHTML = '<div id="app"></div>';
   mountShell(document.getElementById('app')!);
   update((w) => {
+    w.cup = { candidates: [{ name: '가', core: '', example: '' }], play: null, order: [0] };
     w.survey = {
       fileName: 'a.xlsx', table: { sheetName: 's', sheetNames: ['s'], headers: [], rows: [] },
       detected: { columns: [], questions: [{ no: 1, col: 2, title: '활동', short: false }], students: [{ row: 0, studentId: '10101', name: '학생가', answers: { 1: '산화 반응을 관찰함' } }], missingIdentity: false },

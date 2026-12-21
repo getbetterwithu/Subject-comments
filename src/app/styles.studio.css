@@ -4,7 +4,7 @@
 
 :root {
   --studio-spring: cubic-bezier(0.2, 0.9, 0.25, 1);
-  --studio-topbar-bg: rgba(255, 255, 255, 0.86);
+  --studio-topbar-bg: #FFFFFF;
   --studio-taskbar-bg: #F2F6F5;
 }
 
@@ -25,11 +25,31 @@ body,
   position: sticky;
   top: 0;
   z-index: 30;
-  padding: 10px 32px;
+  gap: 10px;
+  padding: 10px 24px;
   background: var(--studio-topbar-bg);
   border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+
+.app .topbar .btn {
+  white-space: nowrap;
+}
+
+.app .topbar .topbar-gap {
+  min-width: 0;
+}
+
+.app .topbar .sc-trigger.btn {
+  padding: 6px 12px;
+  gap: 6px;
+  font-size: 13.5px;
+}
+
+.app .topbar .sc-trigger .sc-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app .topbar .brand {
@@ -51,11 +71,11 @@ body,
 
 .app .topbar .group-tabs button {
   height: 32px;
-  padding: 0 14px;
+  padding: 0 11px;
   border: 0;
   border-radius: 7px;
   background: transparent;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
   transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
@@ -75,7 +95,7 @@ body,
 /* ── 2안 알약형(캡슐) 단계 막대 & 지금 할 일 ── */
 .app .stage {
   padding: 0;
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 
@@ -198,9 +218,18 @@ body,
 }
 
 .app .stage .step.lock {
-  opacity: 0.62;
+  opacity: 0.72;
   background: var(--surface-soft);
   box-shadow: none;
+}
+
+.app .stage .step .step-why {
+  display: block;
+  width: 100%;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.25;
 }
 
 .app .stage .taskbar {
@@ -607,6 +636,18 @@ body,
 
 .subj-modal-custom .input {
   flex: 1 1 180px;
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .subj-modal-custom {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .subj-modal-custom .input {
+    flex: 0 0 auto;
+    width: 100%;
+  }
 }
 
 /* ── 설문 QR코드 미리보기 · 전체 화면 모달 (다크 모드에서도 흰 바탕 유지) ── */
@@ -775,12 +816,17 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
+  gap: 4px;
+  min-width: 28px;
   height: 28px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
   color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
   flex: none;
 }
 
@@ -927,6 +973,22 @@ body,
 
 .app .quiet-links {
   display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.app .quiet-links .btn,
+.app .quiet-links .input {
+  height: 36px;
+  min-height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 13.5px;
+}
+
+.app .quiet-links .sc-drive {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
@@ -1153,8 +1215,32 @@ body,
 
 @media (max-width: 900px) {
   .app .topbar {
-    padding: 10px 16px;
-    gap: 8px;
+    position: static;
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .app .topbar .topbar-gap,
+  .app .topbar .sc-trigger svg,
+  .app .topbar .sc-trigger [data-sc-time] {
+    display: none;
+  }
+  .app .topbar .brand-name {
+    display: none;
+  }
+  .app .topbar .btn,
+  .app .topbar .subj-pill,
+  .app .topbar .ai-pill {
+    height: 30px;
+    padding: 0 8px;
+    font-size: 12.5px;
+  }
+  .app .topbar .sc-trigger.btn {
+    padding: 3px 8px;
+    gap: 4px;
+    font-size: 12.5px;
+  }
+  .app .topbar .sc-trigger .sc-name {
+    max-width: 72px;
   }
   .app .topbar .group-tabs {
     order: 5;
@@ -1162,6 +1248,8 @@ body,
   }
   .app .topbar .group-tabs button {
     flex: 1;
+    height: 28px;
+    font-size: 12.5px;
     text-align: center;
   }
   .app .job-row {
@@ -1185,8 +1273,17 @@ body,
   .app .stage .steps {
     display: none;
   }
+  .app .stage .mstep {
+    display: block;
+    padding: 8px 14px 6px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+  .app .stage .mstep:empty {
+    display: none;
+  }
   .app .stage .taskbar {
-    padding: 12px 16px;
+    padding: 10px 14px;
   }
 }
 

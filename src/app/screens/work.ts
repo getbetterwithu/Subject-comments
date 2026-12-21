@@ -16,7 +16,7 @@ import {
   clubNameMissing, commonActivities, reviewSummary, toneOf, isDraftStale, isUnpolished, clearUnpolished,
 } from '../workLogic';
 import {
-  reviewInfo, visible, groups, FILTERS, ISSUE_NAME, FRAME_NAME, bulkOf, runBulk, clearCommitted,
+  reviewInfo, visible, groups, FILTERS, ISSUE_NAME, FRAME_NAME, THIN_LABEL, bulkOf, runBulk, clearCommitted,
   workActivities, studentActivityChecks, toggleStudentActivity,
   HISTORY_KIND_LABEL, draftHistoryOf, syncHistoryAfterRun,
   type StudentInfo, type FilterId, type SortId,
@@ -48,7 +48,8 @@ function selectedRow(w: Work, infos: StudentInfo[]): number | null {
 
 function statusChip(i: StudentInfo, busy: boolean): Safe {
   if (busy) return html`<span class="chip acc stu-st">${i.draft ? '검수 중' : '작성 중'}</span>`;
-  if (i.status === '근거 부족' || i.status === '한도 없음' || i.status === '오류') {
+  if (i.status === '근거 부족') return html`<span class="chip warn stu-st">${THIN_LABEL}</span>`;
+  if (i.status === '한도 없음' || i.status === '오류') {
     return html`<span class="chip warn stu-st">${i.status}</span>`;
   }
   if (!i.draft) return html`<span class="chip stu-st">초안 없음</span>`;
@@ -61,8 +62,10 @@ function statusChip(i: StudentInfo, busy: boolean): Safe {
 function pills(i: StudentInfo, busy: boolean, stale = false): Safe {
   const state: Safe = busy
     ? html`<span class="chip acc">${i.draft ? '검수 중' : '작성 중'}</span>`
-    : i.status === '근거 부족' || i.status === '한도 없음' || i.status === '오류'
-      ? html`<span class="chip warn">${i.status}</span>`
+    : i.status === '근거 부족'
+      ? html`<span class="chip warn">${THIN_LABEL}</span>`
+      : i.status === '한도 없음' || i.status === '오류'
+        ? html`<span class="chip warn">${i.status}</span>`
       : !i.draft
         ? html`<span class="chip">초안 없음</span>`
         : i.todo
@@ -80,7 +83,7 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
   const count = (x: string): number => infos.filter((i) => i.status === x).length;
   const stat = (label: string, n: number): Safe | '' => (n ? html`<span class="stat-sep">·</span><span class="stat-warn">${label} ${n}</span>` : '');
   const noDraft = infos.filter((i) => !i.draft && i.status === '대기').length;
-  q('#meta').innerHTML = html`<span>${infos.length}명</span><span class="stat-sep">·</span><span>초안 ${count('초안')}</span>${noDraft ? html`<span class="stat-sep">·</span><span>초안 없음 ${noDraft}</span>` : ''}${stat('근거 부족', count('근거 부족'))}${stat('오류', count('오류'))}${stat('한도 없음', count('한도 없음'))}`.s;
+  q('#meta').innerHTML = html`<span>${infos.length}명</span><span class="stat-sep">·</span><span>초안 ${count('초안')}</span>${noDraft ? html`<span class="stat-sep">·</span><span>초안 없음 ${noDraft}</span>` : ''}${stat(THIN_LABEL, count('근거 부족'))}${stat('오류', count('오류'))}${stat('한도 없음', count('한도 없음'))}`.s;
 
   const seen = infos.filter((i) => i.seen).length;
   q('#prog').innerHTML = html`<span class="lab">확인 완료</span><span class="fig">${seen} <span>/ ${infos.length}</span></span><span class="bar" role="img" aria-label="${infos.length}명 가운데 ${seen}명 확인 완료"><i style="width:${infos.length ? ((seen / infos.length) * 100).toFixed(1) : 0}%"></i></span>`.s;
@@ -119,7 +122,7 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
   // 체험은 세 명까지만 쓰므로, 빠진 학생을 「근거 부족」으로 세지 않음
   const limited = isDemo() ? infos.filter((x) => !x.draft && !x.thin && !targets.includes(x.s.row)).length : 0;
   const thin = Math.max(0, skipped - drafted - limited);
-  const why = [drafted ? `이미 초안 있음 ${drafted}명` : '', thin ? `근거 부족 ${thin}명` : '', limited ? `체험은 ${DEMO_DRAFT_LIMIT}명까지` : ''].filter(Boolean).join(' · ');
+  const why = [drafted ? `이미 초안 있음 ${drafted}명` : '', thin ? `${THIN_LABEL} ${thin}명` : '', limited ? `체험은 ${DEMO_DRAFT_LIMIT}명까지` : ''].filter(Boolean).join(' · ');
   batchBtn.title = skipped > 0 && why ? `제외: ${why}` : '';
   const whyEl = root.querySelector('#batchWhy') as HTMLElement | null;
   if (whyEl) whyEl.textContent = targets.length > 0 && skipped > 0 && why ? `제외: ${why}` : '';
@@ -159,7 +162,7 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
       const hasWarn = i.todo > 0 || i.status === '오류' || i.thin;
       const dotCls = hasWarn ? 'warn' : i.draft ? 'ok' : 'none';
       const cls = ['tile', i.seen ? 'seen' : '', i.todo || i.status === '오류' ? 'has' : '', i.thin ? 'thin' : '', pass.has(i.s.row) ? '' : 'dim', busy ? 'busy' : '', i.s.row === sel ? 'sel' : ''].filter(Boolean).join(' ');
-      const why = [i.s.name ? i.s.studentId : '', ...(i.thin ? ['근거 부족'] : i.kinds)].filter(Boolean).join(' · ');
+      const why = [i.s.name ? i.s.studentId : '', ...(i.thin ? [THIN_LABEL] : i.kinds)].filter(Boolean).join(' · ');
       return html`<button type="button" class="${cls}" data-row="${i.s.row}" aria-current="${i.s.row === sel ? 'true' : 'false'}" title="${why}"><span class="dot ${dotCls}" aria-hidden="true"></span><span class="stu-nm">${nameOf(i)}</span>${statusChip(i, busy)}</button>`.s;
     })
     .join('');
@@ -228,8 +231,8 @@ function checksHtml(i: StudentInfo, busy: boolean, load: Safe | '' = ''): Safe {
     }));
   };
   const lap = i.overlaps.length
-    ? row('warn', '겹치는 문장', i.overlaps.map((o, k) => html`${k ? raw('<br>') : ''}<s>${o.phrase}</s> ${o.ids.length}명에게 같은 문장`))
-    : row('ok', '겹치는 문장', '다른 학생과 겹치지 않음');
+    ? row('warn', '겹치는 문장', html`${i.overlaps.map((o, k) => html`${k ? raw('<br>') : ''}<s>${o.phrase}</s> ${o.ids.length}명에게 같은 문장`)}<br><span class="dim">여러 학생의 초안에 같은 문장이 되풀이되는지 확인합니다.</span>`)
+    : row('ok', '겹치는 문장', html`다른 학생과 겹치지 않음<br><span class="dim">여러 학생의 초안에 같은 문장이 되풀이되는지 확인합니다.</span>`);
   // 걸린 것이 있을 때만 보임
   const frame = i.frames.length
     ? row('warn', FRAME_NAME, i.frames.map((f, k) => html`${k ? raw('<br>') : ''}${f.reason}`))
@@ -346,7 +349,9 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
       const label = FLAG_LABEL[f.kind] ?? f.kind;
       kinds.set(label, (kinds.get(label) ?? 0) + 1);
     });
-    right = html`<div class="sec"><div class="label">초안 만들지 않음</div><div class="empty"><div class="chips">${[...kinds].map(([k, n]) => html`<span class="chip warn">${k} ${n}</span>`)}</div></div></div>`;
+    right = html`<div class="sec"><div class="label">초안 만들지 않음</div><div class="empty"><p class="thin-guide" id="thinGuide" style="margin:0 0 8px">이 학생은 답이 짧아 쓰지 않았습니다. 답을 더 받거나 선생님이 직접 써 주세요.</p>${
+      kinds.size ? html`<div class="chips">${[...kinds].map(([k, n]) => html`<span class="chip warn">${k} ${n}</span>`)}</div>` : ''
+    }</div></div>`;
   } else if (i.status === '한도 없음') {
     right = html`<div class="sec"><div class="label">초안 만들지 않음</div><div class="empty"><div class="chips"><span class="chip warn">한도 없음</span></div></div></div>`;
   } else if (!st?.draft) {
@@ -384,7 +389,7 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
         <div class="redo"><input class="memo" id="inst" placeholder="예: 300자로, 문장을 더 짧게" value="${st.instruction}">
         <button type="button" class="btn" data-act="restore" ${off(busy || !canRestoreDraft(st))}>되돌리기</button><button type="button" class="btn" data-act="draft" ${off(busy || running || noName)}>다시 만들기</button></div></div>
       ${historySec}`;
-    below = html`<div class="below"><div class="sec"><div class="label"><span>검수</span><button type="button" class="btn sm" data-act="review" ${off(!stale || busy)}>다시 검수</button></div><div class="checks" id="checks">${checksHtml(i, busy, busy ? rowLoad(w, s.row, true) : '')}</div></div></div>`;
+    below = html`<div class="below"><div class="sec"><div class="label"><span>검수</span><button type="button" class="btn sm" data-act="review" ${off(!stale || busy)}>다시 검수</button></div><p class="batch-why" id="reviewGuide" style="margin:0 0 8px">규칙·기재요령·응답 근거를 확인한 결과입니다.</p><div class="checks" id="checks">${checksHtml(i, busy, busy ? rowLoad(w, s.row, true) : '')}</div></div></div>`;
   }
   el.innerHTML = html`<div class="work-detail-card">
     <div class="s-head"><span class="nm">${nameOf(i)}</span>${s.name ? html`<span class="id">${s.studentId}</span>` : ''}<span class="chips" id="pills">${pills(i, busy, isDraftStale(w, st))}</span>${activityStripHtml(w, st)}</div>

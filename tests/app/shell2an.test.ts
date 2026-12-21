@@ -104,21 +104,55 @@ describe('새 흐름 2안 앱 틀', () => {
     ]);
   });
 
-  it('잠금 규칙: pairs는 역량 순서, toneCheck는 문장 고르기 완료 필요, 말투 없이도 work 열림', () => {
+  it('잠금 규칙: 역량 순서 전에는 문장 고르기·작업 표·내보내기가 잠기고, 순서 확정 후엔 말투 없이도 work·export 열림', () => {
     expect(canOpen('subject')).toBe(true);
     expect(canOpen('upload')).toBe(true);
     expect(canOpen('work')).toBe(false);
+    expect(canOpen('export')).toBe(false);
 
     update((w) => void (w.survey = fakeSurvey() as never));
     expect(canOpen('cup')).toBe(true);
     expect(canOpen('pairs')).toBe(false);
     expect(canOpen('toneCheck')).toBe(false);
-    expect(canOpen('work')).toBe(true);
-    expect(lockReason(state().works.subj, 'work')).toBeNull();
+    expect(canOpen('work')).toBe(false);
+    expect(canOpen('export')).toBe(false);
+    expect(lockReason(state().works.subj, 'work')).toBe('역량 순서를 정하면 열립니다');
+    expect(lockReason(state().works.subj, 'export')).toBe('역량 순서를 정하면 열립니다');
 
     update((w) => void (w.cup = { candidates: [{ name: '탐구', core: '탐구', example: '' }], play: null, order: [0], used: 1 }));
     expect(canOpen('pairs')).toBe(true);
     expect(canOpen('toneCheck')).toBe(false);
+    expect(canOpen('work')).toBe(true);
+    expect(canOpen('export')).toBe(true);
+    expect(lockReason(state().works.subj, 'work')).toBeNull();
+  });
+
+  it('눈확인 3·6·8·9: 작업 표 이전 단계는 닫힌 단계를 건너뛰고, 시작 화면은 단계·체험 표시를 숨기며, 같은 목록 기록을 두 번 쌓지 않음', async () => {
+    update((w) => {
+      w.survey = fakeSurvey() as never;
+      w.cup = { candidates: [{ name: '탐구', core: '탐구', example: '' }], play: null, order: [0], used: 1 };
+    });
+    // 6번: pairs는 열렸고 toneCheck는 닫힌 상태에서 work로 가면 이전 단계가 pairs로 감
+    show('work');
+    const prevBtn = $('.task-nav [data-nav="prev"]') as HTMLButtonElement | null;
+    expect(prevBtn).not.toBeNull();
+    expect(prevBtn!.disabled).toBe(false);
+    expect(prevBtn!.textContent).toContain('문장 고르기');
+    prevBtn!.click();
+    expect(state().screen).toBe('pairs');
+    expect($('#mstep')?.textContent).toBe('3/6 문장 고르기');
+
+    // 8번: 작업 목록(start)에서는 6단계 막대(#stage)를 숨김
+    show('start');
+    expect($('#stage')?.classList.contains('hide')).toBe(true);
+
+    // 9번: 같은 start 화면으로 거듭 가거나 작업 id가 바뀌어도 history.pushState가 두 번 쌓이지 않음
+    const pushSpy = vi.spyOn(history, 'pushState');
+    show('start');
+    await createJob({ subject: '과학' });
+    show('start');
+    expect(pushSpy).not.toHaveBeenCalled();
+    pushSpy.mockRestore();
   });
 
   it('시작 화면: 작업 줄로 응답 대기·작성 중 설문과 진입점을 표시(옛 waitingFormCard/legacySavedRow 없음)', async () => {

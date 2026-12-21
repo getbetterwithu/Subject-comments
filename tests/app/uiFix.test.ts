@@ -87,11 +87,14 @@ describe('확정하면 다음 화면 위에 한 줄 안내', () => {
 });
 
 describe('단계 막대: 잠긴 단계 이유 한 줄, 지금 단계 완료 표시', () => {
-  it('역량 순서가 없으면 막대 아래에 문장 고르기이 언제 열리는지 보임', async () => {
- show('work');
- expect(($('#steps [data-go="pairs"]') as HTMLButtonElement).disabled).toBe(true);
- expect($('.task-nav [data-nav="prev"]')?.nextElementSibling?.textContent).toContain('역량 순서 정하기');
-});
+  it('역량 순서가 없으면 문장 고르기·작업 표·내보내기가 잠기고 각 칸에 이유가 보임', async () => {
+    show('upload');
+    expect(($('#steps [data-go="pairs"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(($('#steps [data-go="work"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(($('#steps [data-go="export"]') as HTMLButtonElement).disabled).toBe(true);
+    expect($('#steps [data-go="work"] .step-why')?.textContent).toBe('역량 순서를 정하면 열립니다');
+    expect($('#steps [data-go="export"] .step-why')?.textContent).toBe('역량 순서를 정하면 열립니다');
+  });
   it('지금 단계가 끝났으면 큰 원 안에 체크와 「완료」', () => {
     show('upload');
     const cur = $('#steps .step.cur')!;
@@ -109,7 +112,7 @@ describe('작업 표 「전체 초안 만들기」 숫자 기준', () => {
     });
     show('work');
     expect($('#batchBtn')?.textContent).toBe('전체 초안 만들기 (초안 없는 1명)');
-    expect($('#batchWhy')?.textContent).toBe('제외: 이미 초안 있음 1명 · 근거 부족 1명');
+    expect($('#batchWhy')?.textContent).toBe('제외: 이미 초안 있음 1명 · 답이 모자람 1명');
   });
 });
 
@@ -169,23 +172,16 @@ describe('가짜 AI 표현 문장(데모)', () => {
   });
 });
 
-describe('2차: 잠긴 단계로 가는 버튼(이름은 그대로, 꺼지고 옆에 이유)', () => {
-  it('역량 순서가 없으면 작업 표의 「이전 단계: 문장 고르기」은 꺼지고 이유가 보임', () => {
+describe('2차: 작업 표의 「이전 단계」는 닫힌 단계를 건너뛰고 바로 앞 열린 단계로 감', () => {
+  it('문장 고르기를 끝내기 전에는 말투 확인이 잠겨 있으므로 작업 표의 이전 단계가 문장 고르기로 감', async () => {
+    update((w) => void (w.cup = { candidates: [{ name: '가', core: '지식정보처리', example: '' }], play: null, order: [0] }));
     show('work');
     const b = $('.task-nav [data-nav="prev"]') as HTMLButtonElement;
-    expect(b.textContent).toBe('이전 단계: 말투 확인');
-    expect(b.disabled).toBe(true);
-    expect(b.nextElementSibling?.textContent).toBe('역량 순서 정하기에서 순서를 먼저 확정해 주세요');
+    expect(b.textContent).toBe('이전 단계: 문장 고르기');
+    expect(b.disabled).toBe(false);
     b.click();
-    expect(state().screen).toBe('work');
+    expect(state().screen).toBe('pairs');
   });
-  it('역량 순서가 없으면 말투의 「건너뛰기」·「다음 단계: 문장 고르기」이 꺼지고 눌러도 움직이지 않음', () => {
- show('work');
- const b=$('.task-nav [data-nav="prev"]') as HTMLButtonElement;
- expect(b.textContent).toBe('이전 단계: 말투 확인');expect(b.disabled).toBe(true);
- b.click();expect(state().screen).toBe('work');expect(state().works.subj.tone.skipped).toBeUndefined();
- expect($('[data-act="skip"]')).toBeNull();
-});
   it('역량 순서가 있으면 문장 고르기 화면에 「이전 단계: 말투」', async () => {
     update((w) => void (w.cup = { candidates: [{ name: '가', core: '지식정보처리', example: '' }], play: null, order: [0] }));
     show('pairs');
@@ -257,6 +253,7 @@ describe('2차: 활동 이름 가림 켜고 끄기', () => {
 
 describe('2차: 단계 막대를 누를 때 포커스 이동을 막아 첫 클릭이 사라지지 않음', () => {
   it('단계 단추의 mousedown은 기본 동작을 막고, 클릭하면 이동', () => {
+    update((w) => void (w.cup = { candidates: [{ name: '가', core: '', example: '' }], play: null, order: [0] }));
     show('upload');
     const b = $('#steps [data-go="export"]')!;
     const ev = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
