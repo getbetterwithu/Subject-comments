@@ -13,7 +13,7 @@ export function onAiPickerChange(fn: () => void): () => void {
 }
 
 function notify(): void {
-  listeners.forEach((fn) => fn());
+  [...listeners].forEach((fn) => fn());
 }
 
 export function currentAiStatus(): AiStatus | null {

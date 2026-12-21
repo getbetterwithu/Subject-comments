@@ -79,6 +79,10 @@ let clearErr = '';
 let clearing = false;
 export const CLEAR_FAILED = '이 브라우저 저장소에서 작업을 지우지 못했습니다. 「작업 모두 지우기」를 다시 눌러 주세요.';
 
+/** AI 상태 변화 감지 해제 함수와 재귀 재요청 방지 플래그 */
+let unsubAi: (() => void) | null = null;
+let aiFromChange = false;
+
 registerScreen({
   id: 'settings',
   render(root) {
@@ -175,12 +179,17 @@ registerScreen({
     bindAiPicker(root, () => {
       if (state().screen === 'settings') refresh();
     });
-    if (!aiStatus) {
-      void refreshAiStatus();
-      onAiPickerChange(() => {
-        if (state().screen === 'settings') refresh();
-      });
-    }
+    unsubAi?.();
+    unsubAi = onAiPickerChange(() => {
+      if (state().screen !== 'settings') return;
+      aiFromChange = true;
+      try {
+        refresh();
+      } finally {
+        aiFromChange = false;
+      }
+    });
+    if (!aiStatus && !aiFromChange) void refreshAiStatus();
     on(root, 'click', '[data-act="restore"]', () => {
       if (!selected || w !== work() || !canRestore) return;
       restoreDraft(w, selected.row);

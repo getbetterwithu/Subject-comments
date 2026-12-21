@@ -106,7 +106,10 @@ export function onJobs(fn: () => void): () => void {
 /** 지금 작업을 저장하고 떠날 준비. 저장하지 못하면 바꾸지 않음(다른 창이 더 새로 저장해 멈춘 작업은 그 창의 것이 남으므로 떠나도 됨) */
 async function leave(): Promise<void> {
   const s = currentSession();
-  if (s.blocked) return;
+  if (s.blocked) {
+    await saveNow();
+    return;
+  }
   if (!(await flushCurrent()) && !s.blocked) throw new Error('지금 작업을 저장하지 못해 다른 작업으로 바꾸지 않았습니다. 잠시 뒤 다시 눌러 주세요.');
   // 만들기만 하고 아무것도 하지 않은 작업은 목록에 쌓지 않음
   if (s.kind === 'real' && !hasAnyWork()) await dropBlank((m) => m.id === s.id && m.saved === s.known).then(setMetas, () => undefined);
@@ -256,8 +259,15 @@ export function renameJob(id: string, name: string): Promise<void> {
 /** 휴지통으로. 지금 연 작업이면 저장한 뒤 아무 작업도 열지 않은 상태가 됨 */
 export function removeJob(id: string): Promise<void> {
   return inLine(async () => {
-    const mine = currentSession().id === id;
-    if (mine) await flushCurrent();
+    const cur = currentSession();
+    const mine = cur.id === id;
+    if (mine) {
+      if (!cur.blocked && !(await flushCurrent()) && !cur.blocked) {
+        throw new Error('지금 작업을 저장하지 못해 휴지통으로 옮기지 않았습니다. 잠시 뒤 다시 눌러 주세요.');
+      }
+    } else if (openedSession(id)) {
+      await saveNow();
+    }
     setMetas(await patchMeta(id, (m) => void (m.removedAt = new Date().toISOString())));
     if (mine) switchSession(newSession(emptyState(settings().maskDefault)));
   });
