@@ -67,6 +67,15 @@ describe('활동 문항 검사기', () => {
     expect(build([good], with1({ codes: ['9국02-01'] })).problems[0]!.problems[0]).toContain('부호');
   });
 
+  it('활동 이름에 있는 낱말은 학교 밖의 일로 보지 않음', () => {
+    const named = (activity: string): ActivityNames => ({ ...names, units: [{ unitId, activities: [{ ...names.units[0]!.activities[0]!, activity }] }] });
+    const ask = (activity: string, pick: string) => build([{ ...good, activity, pick }], named(activity)).problems.flatMap((p) => p.problems);
+    expect(ask('뉴스에 나온 학급 문제로 토의하기', '뉴스에 나온 학급 문제로 토의할 때 내가 한 일은 무엇인가요?')).toEqual([]);
+    expect(ask('뉴스에 나온 학급 문제로 토의하기', '뉴스를 본 가족과 토의할 때 내가 한 일은 무엇인가요?').join()).toContain('「가족」');
+    expect(ask(good.activity, '뉴스를 보고 모둠 토의를 할 때 내가 한 일은 무엇인가요?').join()).toContain('「뉴스」');
+    expect(ask(good.activity, '학급 누리집에서 모둠 토의를 할 때 내가 한 일은 무엇인가요?')).toEqual([]);
+  });
+
   it('같은 단원의 문항끼리 질문이 겹치면 알림', () => {
     const second = { ...names.units[0]!.activities[0]!, activity: '교실에서 지킬 약속을 모둠 토의로 정하기' };
     const two: ActivityNames = { ...names, units: [{ unitId, activities: [...names.units[0]!.activities, second] }] };
