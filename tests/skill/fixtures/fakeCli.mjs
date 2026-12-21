@@ -15,7 +15,7 @@ const hang = () => {
 };
 
 if (args[0] === '--version') console.log('1.0.0');
-else if (args[0] === 'login') console.log('Logged in');
+else if (args[0] === 'login') console.log('Logged in using ChatGPT');
 else if (args[0] === 'conversations') appendFileSync(join(dir, 'cleaned'), `${args.at(-1)}\n`);
 else if (args[0] === 'exec') hang();
 else {

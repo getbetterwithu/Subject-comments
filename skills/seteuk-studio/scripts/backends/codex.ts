@@ -43,6 +43,11 @@ function buildCodexPrompt(params: RunParams): string {
   ].join('\n');
 }
 
+/** codex login status가 ChatGPT 계정 로그인이라고 할 때의 말(「Logged in using ChatGPT」). API 키 로그인은 「using an API key」 */
+const CHATGPT_LOGIN = /logged in using chatgpt/i;
+/** 화면 안내. 쉬운 말로, 키 이름이나 명령은 넣지 않음 */
+export const WRONG_LOGIN_HINT = 'GPT가 선생님의 ChatGPT 계정이 아닌 다른 방식으로 로그인되어 있습니다. 로그인 창을 열어 ChatGPT 계정으로 다시 로그인하면 쓸 수 있습니다.';
+
 export function createCodexBackend(exec: ExecRunner = defaultExecRunner): BackendAdapter {
   const run = async (params: RunParams): Promise<string> => {
     const mapped = mapCodexModel(params.model);
@@ -129,6 +134,18 @@ export function createCodexBackend(exec: ExecRunner = defaultExecRunner): Backen
       /logged in/i.test(combined) &&
       !/not logged in/i.test(combined);
 
+    if (loggedIn && !CHATGPT_LOGIN.test(combined)) {
+      // API 키 등 다른 방식의 로그인. 앱은 선생님의 ChatGPT 계정 로그인만 씀(키 값은 읽지도 적지도 않음)
+      return {
+        name: 'codex',
+        installed: true,
+        loggedIn: false,
+        available: false,
+        version,
+        reason: 'ChatGPT 계정이 아닌 방식으로 로그인됨 (codex login으로 ChatGPT 계정 로그인 필요)',
+        loginHint: WRONG_LOGIN_HINT,
+      };
+    }
     return loggedIn
       ? { name: 'codex', installed: true, loggedIn: true, available: true, version }
       : {

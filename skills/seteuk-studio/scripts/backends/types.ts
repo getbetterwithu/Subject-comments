@@ -40,6 +40,8 @@ export interface BackendStatus {
   available: boolean;
   version?: string;
   reason?: string;
+  /** 로그인은 되어 있지만 앱이 쓰는 방식이 아닐 때 화면에 보일 안내(없으면 기본 로그인 안내) */
+  loginHint?: string;
 }
 
 export interface BackendAdapter {

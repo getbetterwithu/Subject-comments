@@ -134,7 +134,7 @@ export class AiChoice {
     const state = this.stateOf(id);
     const hint = {
       ready,
-      login: '로그인 창을 열어 선생님 계정으로 한 번 로그인하면 쓸 수 있습니다.',
+      login: this.seen.get(id)?.loginHint ?? '로그인 창을 열어 선생님 계정으로 한 번 로그인하면 쓸 수 있습니다.',
       install: `이 컴퓨터에 아직 없습니다. 처음 설치할 때처럼 설치 안내에서 「${label}」을 골라 다시 설치하면 됩니다.`,
       checking: '쓸 수 있는지 확인하고 있습니다.',
     }[state];
@@ -162,7 +162,7 @@ export class AiChoice {
     }
     this.seen.set(id, s);
     if (!s.installed) throw new ChoiceError(`${label} 프로그램이 이 컴퓨터에 없습니다. 먼저 설치해 주세요.`);
-    if (!s.loggedIn) throw new ChoiceError(`${label} 로그인이 필요합니다. 로그인한 뒤 다시 골라 주세요.`);
+    if (!s.loggedIn) throw new ChoiceError(s.loginHint ?? `${label} 로그인이 필요합니다. 로그인한 뒤 다시 골라 주세요.`);
     if (!s.available) throw new ChoiceError(s.reason ?? `지금은 ${label} 연결을 쓸 수 없습니다.`);
     // 확인하는 사이 다른 것을 골랐으면 나중에 고른 것을 따름
     if (turn === this.turn) {

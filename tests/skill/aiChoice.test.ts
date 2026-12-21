@@ -41,6 +41,16 @@ describe('AI 고르기', () => {
     expect(s.list.map((x) => [x.id, x.label, x.state])).toEqual([['codex', 'GPT', 'ready'], ['claude', '클로드', 'ready'], ['antigravity', '구글', 'install']]);
   });
 
+  it('로그인 방식이 맞지 않는 도구는 「로그인」 상태로 그 도구의 안내를 보이고, 고르면 같은 안내로 막는다', async () => {
+    const t = tools({ codex: 'ready', claude: 'ready', antigravity: 'install' });
+    const wrong: BackendStatus = { name: 'codex', installed: true, loggedIn: false, available: false, loginHint: 'ChatGPT 계정으로 다시 로그인해 주세요.' };
+    t.adapters.codex.detect = async () => wrong;
+    const c = choiceOf(t);
+    const gpt = (await c.status()).list.find((x) => x.id === 'codex')!;
+    expect([gpt.state, gpt.hint]).toEqual(['login', 'ChatGPT 계정으로 다시 로그인해 주세요.']);
+    await expect(c.choose('codex')).rejects.toThrow('ChatGPT 계정으로 다시 로그인해 주세요.');
+  });
+
   it('준비된 것이 하나뿐이면 골라 둔 상태로 알리되 적어 두지는 않는다', async () => {
     const save = vi.fn();
     const c = choiceOf(tools({ codex: 'login', claude: 'ready', antigravity: 'install' }), { store: { load: () => null, save } });

@@ -379,6 +379,22 @@ describe('codex 어댑터', () => {
       version: 'codex-cli 0.179.0',
     });
   });
+
+  it('detect는 ChatGPT 계정이 아닌 로그인(API 키)을 로그인 안 됨으로 보고 쉬운 안내를 붙인다', async () => {
+    const runner: ExecRunner = async (req) => {
+      if (req.args[0] === '--version') return okResult('codex-cli 0.179.0\n');
+      return okResult('Logged in using an API key - sk-proj-***ABCD\n');
+    };
+    const st = await createCodexBackend(runner).detect();
+    expect(st).toMatchObject({ name: 'codex', installed: true, loggedIn: false, available: false });
+    expect(st.loginHint).toContain('ChatGPT 계정');
+    expect(JSON.stringify(st)).not.toContain('sk-proj');
+  });
+
+  it('detect는 알 수 없는 방식의 로그인도 ChatGPT 계정 로그인이 아니면 걸러 낸다', async () => {
+    const runner: ExecRunner = async (req) => (req.args[0] === '--version' ? okResult('codex-cli 0.179.0\n') : okResult('Logged in\n'));
+    expect(await createCodexBackend(runner).detect()).toMatchObject({ loggedIn: false, available: false });
+  });
 });
 
 describe('gemini 어댑터', () => {
