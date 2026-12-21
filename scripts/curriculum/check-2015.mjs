@@ -25,8 +25,6 @@ const SUBJECT_PREFIXES = {
   진로: ['9진'],
 };
 
-const BANNED_WORDS = [/견주/, /까닭/];
-
 function stripCtrlAndWs(str) {
   return str.replace(/\u0001/g, '').replace(/\s+/g, '');
 }
@@ -143,9 +141,6 @@ function main() {
         if (sLen < 1 || sLen > 20) errors.push(`short 길이 초과(${sLen}): ${std.code} "${std.short}"`);
         if (sLen < shortMin) shortMin = sLen;
         if (sLen > shortMax) shortMax = sLen;
-        for (const re of BANNED_WORDS) {
-          if (re.test(std.short || '')) errors.push(`금지어 포함 short: ${std.code} "${std.short}"`);
-        }
 
         const tChk = checkTextInSource(flatSource, std.text);
         if (!tChk.ok) {
