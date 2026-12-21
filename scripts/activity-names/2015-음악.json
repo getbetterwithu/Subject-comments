@@ -1,0 +1,35 @@
+{
+ "subject": "음악",
+ "revision": "2015",
+ "units": [
+  {
+   "unitId": "2015-음악-01-1",
+   "activities": [
+    { "activity": "리코더나 단소의 호흡과 주법을 바꿔 연주하기", "competencyId": "music-1", "codes": ["9음01-05"], "focus": "stuck", "from": "2022-음악-01-1" },
+    { "activity": "가사와 악곡 느낌에 맞게 셈여림을 살려 노래하기", "competencyId": "music-1", "codes": ["9음01-01"], "focus": "choice", "from": "2022-음악-01-1" },
+    { "activity": "모둠원과 컵이나 손뼉으로 리듬 합주 맞추기", "competencyId": "music-2", "codes": ["9음01-01", "9음01-02"], "focus": "stuck", "from": "2022-음악-01-1" },
+    { "activity": "오선보의 네 마디 가락에서 리듬을 바꾸어 쓰기", "competencyId": "music-3", "codes": ["9음01-03"], "focus": "stuck", "from": "2022-음악-03-1" },
+    { "activity": "세도막 형식으로 짝과 이어지는 가락 지어 보기", "competencyId": "music-3", "codes": ["9음01-03"], "focus": "choice", "from": "2022-음악-03-1" },
+    { "activity": "이야기 장면에 맞춰 모둠 음악극을 꾸며 발표하기", "competencyId": "music-2", "codes": ["9음01-04"], "focus": "choice" }
+   ]
+  },
+  {
+   "unitId": "2015-음악-02-1",
+   "activities": [
+    { "activity": "감상곡의 악기 음색과 빠르기 변화를 표로 정리하기", "competencyId": "music-4", "codes": ["9음02-01", "9음02-02"], "focus": "stuck", "from": "2022-음악-02-1" },
+    { "activity": "악곡이 반복되거나 대조되는 부분에 기호 표시하기", "competencyId": "music-4", "codes": ["9음02-01"], "focus": "change", "from": "2022-음악-02-1" },
+    { "activity": "시대나 지역이 다른 두 음악의 쓰임을 비교해 쓰기", "competencyId": "music-4", "codes": ["9음02-03"], "focus": "choice", "from": "2022-음악-02-1" },
+    { "activity": "판소리나 종묘제례악 영상에서 장단과 악기 찾기", "competencyId": "music-4", "codes": ["9음02-02", "9음02-03"], "focus": "stuck", "from": "2022-음악-02-1" }
+   ]
+  },
+  {
+   "unitId": "2015-음악-03-1",
+   "activities": [
+    { "activity": "우리 동네나 학교 음악 행사에 참여해 감상평 쓰기", "competencyId": "music-6", "codes": ["9음03-01"], "focus": "choice" },
+    { "activity": "음반 제작이나 공연 같은 음악 산업 분야 조사하기", "competencyId": "music-4", "codes": ["9음03-02"], "focus": "change" },
+    { "activity": "세계 무대에 오른 국악 공연 사례를 찾아 소개하기", "competencyId": "music-5", "codes": ["9음03-03"], "focus": "choice" },
+    { "activity": "전통 음악을 현대와 이은 공연을 보고 장점 정리하기", "competencyId": "music-5", "codes": ["9음03-03"], "focus": "stuck" }
+   ]
+  }
+ ]
+}

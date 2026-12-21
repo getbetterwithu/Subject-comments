@@ -1,0 +1,60 @@
+{
+ "subject": "체육",
+ "revision": "2015",
+ "units": [
+  {
+   "unitId": "2015-체육-01-1",
+   "activities": [
+    { "activity": "줄넘기 횟수와 플랭크 시간을 내 수준에 맞춰 늘리기", "competencyId": "pe-1", "codes": ["9체01-02", "9체01-05"], "focus": "stuck", "from": "2022-체육-01-1" },
+    { "activity": "왕복오래달리기를 하고 주간 유산소 운동 계획 세우기", "competencyId": "pe-5", "codes": ["9체01-05", "9체01-08", "9체01-09"], "focus": "choice", "from": "2022-체육-01-1" },
+    { "activity": "줄넘기 뒤 심박수를 재어 목표 운동 강도 맞추기", "competencyId": "pe-5", "codes": ["9체01-05", "9체01-08"], "focus": "change", "from": "2022-체육-01-1" },
+    { "activity": "바른 걸음걸이 자세를 짝과 보고 팔 흔들기 고치기", "competencyId": "pe-1", "codes": ["9체01-01", "9체01-03"], "focus": "change", "from": "2022-체육-01-1" },
+    { "activity": "앉아 윗몸 앞으로 굽히기 기록을 스트레칭으로 늘리기", "competencyId": "pe-1", "codes": ["9체01-02", "9체01-04"], "focus": "stuck", "from": "2022-체육-01-1" },
+    { "activity": "복식 호흡과 어깨 이완 요가 동작 따라 해 보기", "competencyId": "pe-5", "codes": ["9체01-06", "9체01-07"], "focus": "stuck", "from": "2022-체육-01-1" }
+   ]
+  },
+  {
+   "unitId": "2015-체육-02-1",
+   "activities": [
+    { "activity": "매트 앞구르기를 구르기와 일어서기로 나눠 연습하기", "competencyId": "pe-1", "codes": ["9체02-01", "9체02-02", "9체02-03", "9체02-04"], "focus": "choice", "from": "2022-체육-02-1" },
+    { "activity": "이어달리기 바통 주고받기 출발 신호 맞춰 뛰기", "competencyId": "pe-2", "codes": ["9체02-05", "9체02-06", "9체02-07"], "focus": "stuck", "from": "2022-체육-02-1" },
+    { "activity": "멀리뛰기 도움닫기 보폭을 재어 기록 늘리기", "competencyId": "pe-1", "codes": ["9체02-06", "9체02-08"], "focus": "stuck" },
+    { "activity": "유도 낙법이나 태권도 미트 발차기 동작 익히기", "competencyId": "pe-1", "codes": ["9체02-09", "9체02-10", "9체02-12"], "focus": "choice", "from": "2022-체육-02-1" },
+    { "activity": "태권도 겨루기에서 거리와 공격 순서 전략 짜기", "competencyId": "pe-2", "codes": ["9체02-11", "9체02-12"], "focus": "change" }
+   ]
+  },
+  {
+   "unitId": "2015-체육-03-1",
+   "activities": [
+    { "activity": "농구 레이업슛 연습과 경기 중 패스 공간 찾기", "competencyId": "pe-2", "codes": ["9체03-02", "9체03-03", "9체03-04"], "focus": "change", "from": "2022-체육-02-1" },
+    { "activity": "플라잉디스크 백핸드 던지기와 팀 패스 경기하기", "competencyId": "pe-1", "codes": ["9체03-01", "9체03-03", "9체03-04"], "focus": "choice", "from": "2022-체육-02-1" },
+    { "activity": "티볼 배팅 티 타격과 타구 방향별 수비 자리 잡기", "competencyId": "pe-3", "codes": ["9체03-05", "9체03-06", "9체03-07", "9체03-08"], "focus": "change", "from": "2022-체육-02-1" },
+    { "activity": "배드민턴 복식에서 공격과 수비 자리 바꿔 치기", "competencyId": "pe-2", "codes": ["9체03-09", "9체03-10", "9체03-11", "9체03-12"], "focus": "change", "from": "2022-체육-02-1" },
+    { "activity": "배구 언더핸드 패스를 이어 세 번 만에 넘기기", "competencyId": "pe-3", "codes": ["9체03-10", "9체03-11", "9체03-12"], "focus": "stuck" }
+   ]
+  },
+  {
+   "unitId": "2015-체육-04-1",
+   "activities": [
+    { "activity": "음악 줄넘기와 치어리딩 기본 동작 특징 비교하기", "competencyId": "pe-4", "codes": ["9체04-01", "9체04-04"], "focus": "stuck", "from": "2022-체육-03-1" },
+    { "activity": "치어리딩이나 음악 줄넘기 박자에 맞춰 손발 맞추기", "competencyId": "pe-1", "codes": ["9체04-02"], "focus": "choice", "from": "2022-체육-03-1" },
+    { "activity": "모둠별로 음악 줄넘기 작품 구성을 짜서 발표하기", "competencyId": "pe-4", "codes": ["9체04-03"], "focus": "change", "from": "2022-체육-03-1" },
+    { "activity": "탈춤의 팔사위와 기본 걸음걸이 박자 맞춰 익히기", "competencyId": "pe-1", "codes": ["9체04-05", "9체04-06"], "focus": "stuck", "from": "2022-체육-03-1" },
+    { "activity": "강강술래 대형 바꾸기를 모둠 움직임으로 창작하기", "competencyId": "pe-4", "codes": ["9체04-07", "9체04-08"], "focus": "choice", "from": "2022-체육-03-1" },
+    { "activity": "일상 움직임이나 자연 모습을 팔과 몸 동작으로 표현하기", "competencyId": "pe-4", "codes": ["9체04-09", "9체04-10"], "focus": "choice", "from": "2022-체육-03-1" },
+    { "activity": "모둠 창작 댄스에서 대형과 박자 연결해 완성하기", "competencyId": "pe-3", "codes": ["9체04-11"], "focus": "change", "from": "2022-체육-03-1" },
+    { "activity": "친구 모둠의 표현 발표를 보고 동작과 구성 평하기", "competencyId": "pe-6", "codes": ["9체04-12"], "focus": "change", "from": "2022-체육-03-1" }
+   ]
+  },
+  {
+   "unitId": "2015-체육-05-1",
+   "activities": [
+    { "activity": "풋살이나 피구 전에 준비 운동과 경기 안전 지키기", "competencyId": "pe-6", "codes": ["9체05-01", "9체05-04", "9체05-06"], "focus": "change", "from": "2022-체육-01-1" },
+    { "activity": "발목 삠이나 찰과상이 났을 때 응급 처치 연습하기", "competencyId": "pe-6", "codes": ["9체05-02", "9체05-03"], "focus": "choice" },
+    { "activity": "모형에 심폐소생술 가슴 압박 박자를 맞춰 연습하기", "competencyId": "pe-6", "codes": ["9체05-03", "9체05-08", "9체05-09"], "focus": "stuck", "from": "2022-체육-01-1" },
+    { "activity": "학교 운동장이나 둘레길 걷기 코스 안전 점검하기", "competencyId": "pe-6", "codes": ["9체05-05", "9체05-07"], "focus": "stuck", "from": "2022-체육-02-1" },
+    { "activity": "계절 야외 스포츠 전 보호 장비와 기상 조건 살피기", "competencyId": "pe-6", "codes": ["9체05-05", "9체05-07"], "focus": "choice" }
+   ]
+  }
+ ]
+}
