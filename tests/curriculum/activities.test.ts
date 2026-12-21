@@ -1,0 +1,77 @@
+/** 직접 쓴 활동 문항(src/curriculum/activities)과 그것을 만드는 검사기(scripts/activity-build.mjs) */
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { type ActivityDrafts, type ActivityNames, buildActivities, draftOf } from '../../scripts/activity-runner';
+import { unitsOf } from '../../src/curriculum';
+import type { ActivityBank } from '../../src/curriculum/activities';
+import { templateOf } from '../../src/forms/templates';
+
+const DIR = resolve('src/curriculum/activities');
+const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith('.json')) : [];
+const read = <T>(path: string): T => JSON.parse(readFileSync(resolve(path), 'utf8')) as T;
+
+describe('활동 문항', () => {
+  it('문항이 있는 과목은 이름 파일도 있음', () => expect(files.filter((f) => !existsSync(resolve('scripts/activity-names', f)))).toEqual([]));
+
+  for (const file of files) {
+    it(file, () => {
+      const bank = read<ActivityBank>(`src/curriculum/activities/${file}`);
+      const names = read<ActivityNames>(`scripts/activity-names/${file}`);
+      expect(file).toBe(`${bank.revision}-${bank.subject}.json`);
+      for (const u of names.units) expect(bank.items.filter((x) => x.unitId === u.unitId).length, u.unitId).toBeGreaterThanOrEqual(4);
+      const back: ActivityDrafts = { subject: bank.subject, revision: bank.revision, items: bank.items.map(draftOf) };
+      const { items, problems } = buildActivities(names, back, unitsOf(bank.subject, bank.revision)!, templateOf(bank.subject)!.items);
+      expect(problems).toEqual([]);
+      // 이름과 하나씩 맞고, 손으로 고친 자리가 없음
+      expect(bank.items).toEqual(items);
+      // 문항 파일을 고치고 다시 만들지 않은 일이 없게 함
+      expect(read<ActivityDrafts>(`scripts/activity-drafts/${file}`).items).toEqual(back.items);
+    });
+  }
+});
+
+describe('활동 문항 검사기', () => {
+  const data = unitsOf('국어', '2022')!;
+  const unitId = data.units[0]!.id;
+  const names: ActivityNames = {
+    subject: '국어', revision: '2022',
+    units: [{ unitId, activities: [{ activity: '학급 문제의 해결 방안을 모둠 토의로 정하기', competencyId: 'korean-4', codes: ['9국01-07'], focus: 'change' }] }],
+  };
+  const good = {
+    unitId, activity: names.units[0]!.activities[0]!.activity,
+    pick: '학급 문제를 두고 모둠 토의를 할 때 내가 한 일은 무엇인가요?',
+    options: ['불편한 점을 쪽지에 적어 모아 봄', '친구가 낸 방안의 비용을 셈해 봄', '반대하는 친구에게 걱정되는 점을 물어봄', '두 방안을 합쳐 새 방안을 내놓음'],
+    write: '토의를 하기 전에는 어떤 방안이 가장 낫다고 보았나요? 누구의 어떤 말을 듣고 그 생각이 달라졌는지도 써 주세요.',
+    example: '청소 당번을 번호대로 돌리면 된다고 생각했어요. 동아리가 있는 날은 못 한다는 말을 듣고, 요일을 골라 맡는 쪽으로 의견을 바꿨어요.',
+  };
+  const build = (items: ActivityDrafts['items'], n = names) => buildActivities(n, { subject: '국어', revision: '2022', items }, data, templateOf('국어')!.items);
+
+  it('맞는 문항은 앱 자료로 만듦', () => {
+    const { items, problems } = build([good]);
+    expect(problems).toEqual([]);
+    expect(items[0]).toMatchObject({ id: `${unitId}-a1`, unitId, activity: good.activity, codes: ['9국01-07'], focus: 'change', competency: '경청과 의견 조정' });
+    expect(items[0]!.choice.options).toHaveLength(5);
+    expect(items[0]!.teacherHint).toContain('실제로 한 활동');
+  });
+
+  it('빠진 활동, 모르는 활동, 두 번 쓴 문항을 알림', () => {
+    expect(build([]).problems[0]!.problems).toEqual(['문항이 없음']);
+    expect(build([good, { ...good, activity: '다른 활동' }]).problems[0]!.problems).toEqual(['이름 파일에 없는 활동']);
+    expect(build([good, good]).problems[0]!.problems).toEqual(['같은 활동의 문항이 두 개']);
+  });
+
+  it('묻는 일이 다르거나 부호가 틀리면 알림', () => {
+    const with1 = (x: object): ActivityNames => ({ ...names, units: [{ unitId, activities: [{ ...names.units[0]!.activities[0]!, ...x }] }] });
+    expect(build([good], with1({ focus: 'stuck' })).problems).toHaveLength(1);
+    expect(build([good], with1({ codes: ['9국02-01'] })).problems[0]!.problems[0]).toContain('부호');
+  });
+
+  it('같은 단원의 문항끼리 질문이 겹치면 알림', () => {
+    const second = { ...names.units[0]!.activities[0]!, activity: '교실에서 지킬 약속을 모둠 토의로 정하기' };
+    const two: ActivityNames = { ...names, units: [{ unitId, activities: [...names.units[0]!.activities, second] }] };
+    const { problems } = build([good, { ...good, activity: second.activity }], two);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({ activity: second.activity });
+  });
+});
