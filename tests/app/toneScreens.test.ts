@@ -267,7 +267,7 @@ describe('말투 확인', () => {
   });
   it('화면에 만드는 쪽 말이 없음', async () => {
     await decided();
-    expect($('.tc')!.textContent).not.toMatch(/AI|축|확신|토큰|모델|까닭/);
+    expect($('.tc')!.textContent).not.toMatch(/AI|축|확신|토큰|모델/);
   });
 });
 

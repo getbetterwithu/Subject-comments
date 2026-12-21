@@ -94,13 +94,13 @@ describe('문장 다듬기: 요청 누적', () => {
 });
 
 describe('문장 다듬기: 받지 않고 다시 요청', () => {
-  it('반영표에 false가 있으면 받지 않고 한 번 더 요청, 까닭을 붙여 보냄', async () => {
+  it('반영표에 false가 있으면 받지 않고 한 번 더 요청, 이유를 붙여 보냄', async () => {
     const r = ['더 짧게', '끝을 「드러남」으로'];
     const good = pair('실험 결과를 그래프로 나타내고 변화의 이유을 설명하는 모습이 드러남.', '실험 결과를 그래프로 나타내고 그 변화의 이유을 설명하는 힘이 드러남.', r);
     const p = seqProvider([pair(base, `${base} 또`, r, false), good]);
     const res = await runTask(p, sentencePairTask, input({ requests: r }));
     expect(p.calls).toHaveLength(2);
-    expect(p.calls[1]!.user).toContain('앞 응답을 받지 않은 까닭');
+    expect(p.calls[1]!.user).toContain('앞 응답을 받지 않은 이유');
     expect(p.calls[1]!.user).toContain('요청을 지키지 않음: 끝을 「드러남」으로');
     expect(res.data).toEqual(good);
     expect(res.usage.inputTokens).toBe(2);

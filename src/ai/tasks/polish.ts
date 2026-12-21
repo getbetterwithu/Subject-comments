@@ -5,6 +5,7 @@ import {
   type Question, type StudentResponses, type TaskDef, type WritingMode,
   cleanList, clubBodyProblems, modeName, modeTerms, obj, renderQuestions, renderStudent, str, strArr,
 } from './common';
+import { plainWords } from '../../rules/bannedWords';
 import { checkText, niceBytes, sentenceSpans, type CustomBanned, type RecordKind } from '../../rules/check';
 import { wordSimilarity } from '../../rules/overlap';
 import { checkQuality } from '../../rules/qualityRules';
@@ -106,6 +107,7 @@ function renderPolishIssues(input: PolishInput): string {
 
 export const polishTask: TaskDef<PolishInput, PolishOutput> = {
   name: 'polish',
+  clean: (o) => ({ ...o, polished: plainWords(o.polished), changes: o.changes.map((c) => ({ ...c, after: plainWords(c.after), reason: plainWords(c.reason) })) }),
   retryOnCheck: 1,
   build: (input) => {
     const maxChars = Math.floor(input.maxBytes / 3);
@@ -128,7 +130,7 @@ export const polishTask: TaskDef<PolishInput, PolishOutput> = {
 7. **활동 반영 지적(1번의 좁은 예외)**: 「활동 반영」 지적이 있으면 응답과 이어지는 문장 하나를 골라 그 장면을 체크된 활동에서 한 일로 바꿔 쓴다(예: 「…을 정리함」 → 「…을 보고서로 정리해 제출함」). 활동 이름과 그에 붙는 말만 더하고, 응답에 없는 발표 주제·보고서 내용·결과는 넣지 않는다. 이미 쓴 활동은 빼지 않는다.
 8. **선생님 기준**: 속마음을 옮겨 적은 서술(「흥미를 보이며」, 「알게 되었다고 정리함」, 「알게 된 내용」, 「이해함」)은 교사가 본 행동으로 바꾸고, 교사를 높인 말(「선생님께」, 「말씀드림」)은 「교사에게」처럼 높이지 않는다.
    - 수단(발표·보고서)은 문장 한가운데 끼우지 않고 문장 끝을 「~을 발표함」, 「~을 정리하여 보고서로 제출함」으로 맺는다. 「생각을 정리함」은 「~라고 생각했다고 발표함」, 「생각을 정리하여 보고서를 제출함」으로 고친다.
-   - 「까닭」은 「이유」, 「원인」으로 바꾼다. 「배운 반응」은 「배운 내용」으로 바꾼다.
+   - 「배운 반응」은 「배운 내용」으로 바꾼다.
    - 성적, 점수, 등급과 그 변화를 쓴 구절은 학습 행동으로 바꾸거나 뺀다(이때는 내용 삭제를 허용함).
    - 「짧은 문장」 지적이 있으면 바로 앞이나 뒤 문장과 이어지는 일일 때 합쳐 「~하고 ~함」으로 쓴다. 상관없는 두 일은 잇지 않고 그대로 둔다.
    - 체크된 활동은 선생님이 확인한 참여 사실이므로, 검수가 「응답에 없음」이라 해도 활동 이름을 빼지 않는다.

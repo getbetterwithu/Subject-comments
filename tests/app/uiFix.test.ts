@@ -1,4 +1,4 @@
-// 화면 확인·검토 후속 수정: 이전 단계 버튼, 확정 뒤 안내, 전체 초안 숫자 기준, 잠긴 단계 까닭 한 줄,
+// 화면 확인·검토 후속 수정: 이전 단계 버튼, 확정 뒤 안내, 전체 초안 숫자 기준, 잠긴 단계 이유 한 줄,
 // 작업 모두 지우기 대상, 활동 이름 가림, 가짜 AI 문장, 지금 단계 완료 표시. 합성 자료만 씀.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import '../../src/app/screens/upload';
@@ -86,7 +86,7 @@ describe('확정하면 다음 화면 위에 한 줄 안내', () => {
   });
 });
 
-describe('단계 막대: 잠긴 단계 까닭 한 줄, 지금 단계 완료 표시', () => {
+describe('단계 막대: 잠긴 단계 이유 한 줄, 지금 단계 완료 표시', () => {
   it('역량 순서가 없으면 막대 아래에 문장 고르기이 언제 열리는지 보임', async () => {
  show('work');
  expect(($('#steps [data-go="pairs"]') as HTMLButtonElement).disabled).toBe(true);
@@ -102,7 +102,7 @@ describe('단계 막대: 잠긴 단계 까닭 한 줄, 지금 단계 완료 표�
 });
 
 describe('작업 표 「전체 초안 만들기」 숫자 기준', () => {
-  it('「초안 없는 n명」과 빠지는 까닭 한 줄', () => {
+  it('「초안 없는 n명」과 빠지는 이유 한 줄', () => {
     update((w) => {
       w.survey = survey(3);
       student(w, 0).draft = '이미 쓴 초안임.';
@@ -169,8 +169,8 @@ describe('가짜 AI 표현 문장(데모)', () => {
   });
 });
 
-describe('2차: 잠긴 단계로 가는 버튼(이름은 그대로, 꺼지고 옆에 까닭)', () => {
-  it('역량 순서가 없으면 작업 표의 「이전 단계: 문장 고르기」은 꺼지고 까닭이 보임', () => {
+describe('2차: 잠긴 단계로 가는 버튼(이름은 그대로, 꺼지고 옆에 이유)', () => {
+  it('역량 순서가 없으면 작업 표의 「이전 단계: 문장 고르기」은 꺼지고 이유가 보임', () => {
     show('work');
     const b = $('.task-nav [data-nav="prev"]') as HTMLButtonElement;
     expect(b.textContent).toBe('이전 단계: 말투 확인');

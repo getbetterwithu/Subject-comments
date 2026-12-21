@@ -1,5 +1,6 @@
 // 2. 가상 학생 만들기: 서로 다른 역량 조합의 가상 학생 3명. 여러 학생 응답을 섞되 한 학생 응답을 통째로 쓰지 않음.
 
+import { plainWords } from '../../rules/bannedWords';
 import {
   type Question, type StudentResponses, type TaskDef, type WritingMode,
   compName, int, modeFocus, modeName, normalize, obj, renderQuestions, renderStudents, str, strArr,
@@ -63,6 +64,7 @@ export const virtualStudentsSchema = obj({
 
 export const virtualStudentsTask: TaskDef<VirtualStudentsInput, VirtualStudentsOutput> = {
   name: 'virtualStudents',
+  clean: (o) => ({ students: o.students.map((s) => ({ ...s, answers: s.answers.map((a) => ({ ...a, text: plainWords(a.text) })) })) }),
   build: (input) => {
     const k = perStudentMax(input.competencyOrder);
     return {

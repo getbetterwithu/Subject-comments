@@ -1,6 +1,7 @@
 // 6. 검수 2·3단계: 2단계 기재요령 위반(조항), 3단계 응답 근거 대조(응답에 없는 사실·부풀린 정도).
 // 1단계(바이트, 명사형 어미, 특수문자, 금지어)는 코드 검사(src/rules)가 함.
 
+import { plainWords } from '../../rules/bannedWords';
 import {
   type Question, type StudentResponses, type TaskDef, type WritingMode,
   modeFocus, modeName, modeTerms, obj, renderQuestions, renderStudent, str,
@@ -36,6 +37,10 @@ export const reviewSchema = obj({
 
 export const reviewTask: TaskDef<ReviewInput, ReviewOutput> = {
   name: 'review',
+  clean: (o) => ({
+    violations: o.violations.map((v) => ({ ...v, reason: plainWords(v.reason), suggestion: plainWords(v.suggestion) })),
+    evidenceIssues: o.evidenceIssues.map((v) => ({ ...v, reason: plainWords(v.reason), suggestion: plainWords(v.suggestion) })),
+  }),
   build: (input) => {
     const mt = modeTerms(input.mode);
     return {
@@ -62,7 +67,7 @@ export const reviewTask: TaskDef<ReviewInput, ReviewOutput> = {
 - 응답보다 정도를 부풀린 곳(「조금」을 「깊이」로, 한 번을 「꾸준히」로, 근거 없는 「탁월함」 등)은 type을 exaggerated로 표시한다.
 - quote는 초안 원문 그대로 적는다.
 - suggestion은 단순 문자열 치환용이 아니라 교정 단계 참고용으로, 응답 근거에 맞추어 쓰되 상대 시간어(올해·올겨울·요즘·최근·이번·현재·1~12월), 강한 구어체(오락가락·헷갈려·생각보다 등), 어색한 종결(「~하게 됨」 등)을 넣지 않는다.
-- suggestion도 선생님 기준을 지킨다: 「이해함」, 「알게 됨」, 「알게 된 내용」, 「생각함」, 「느낌」, 「관심을 보임」, 「생각을 정리함」 같은 속마음 서술로 바꾸라고 제안하지 않고, 교사가 본 행동이나 체크된 수단(「~을 발표함」, 「~을 보고서로 제출함」)으로 제안한다. 「까닭」은 쓰지 않고 「이유」, 「원인」으로 쓴다. 체크된 활동을 빼라고 제안하지 않는다.
+- suggestion도 선생님 기준을 지킨다: 「이해함」, 「알게 됨」, 「알게 된 내용」, 「생각함」, 「느낌」, 「관심을 보임」, 「생각을 정리함」 같은 속마음 서술로 바꾸라고 제안하지 않고, 교사가 본 행동이나 체크된 수단(「~을 발표함」, 「~을 보고서로 제출함」)으로 제안한다. 체크된 활동을 빼라고 제안하지 않는다.
 - reason은 쌍점이나 기호로 시작하지 않는다.${modeFocus(input.mode, 'review', input.questions)}`,
     user: `## 문항\n${renderQuestions(input.questions)}\n\n## 학생 응답\n${renderStudent(input.student)}\n\n## 선생님이 확인한 참여 활동\n${(input.classActivities ?? []).map((a) => a.trim()).filter(Boolean).map((a) => `- ${a}`).join('\n') || '(없음)'}\n\n## 초안\n${input.draft}`,
     };

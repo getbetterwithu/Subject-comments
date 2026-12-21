@@ -3,6 +3,7 @@
 // 앞 학생들에게서 이어지는 요청·고른 문장, 응답 원문을 함께 보냄.
 // 받은 뒤: 요청별 반영 확인표에 하나라도 어긴 것이 있거나, 다듬기인데 고른 글과 너무 달라졌으면 받지 않고 최대 두 번 더 요청.
 
+import { plainWords } from '../../rules/bannedWords';
 import { wordSimilarity, words } from '../../rules/overlap';
 import { checkQuality } from '../../rules/qualityRules';
 import {
@@ -390,6 +391,7 @@ export const sentencePairReviewTask: TaskDef<SentencePairReviewInput, SentencePa
 
 export const sentencePairTask: TaskDef<SentencePairInput, SentencePairOutput> = {
   name: 'sentencePair',
+  clean: (o) => ({ ...o, options: o.options.map((x) => ({ ...x, text: plainWords(x.text) })) }),
   retryOnCheck: 2,
   failMessage: requestFailMessage,
   build: (input) => {

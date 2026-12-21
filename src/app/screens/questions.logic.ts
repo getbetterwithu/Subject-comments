@@ -41,7 +41,7 @@ export function issuesOf(t: SurveyTemplate): FormIssue[] {
   return out;
 }
 
-/** 다음 단계 단추 옆 까닭 한 줄(문제가 없으면 null) */
+/** 다음 단계 단추 옆 이유 한 줄(문제가 없으면 null) */
 export function nextWhy(issues: FormIssue[]): string | null {
   if (!issues.length) return null;
   return issues.length === 1 ? issues[0]!.why : `${issues[0]!.why} 외 ${issues.length - 1}건`;

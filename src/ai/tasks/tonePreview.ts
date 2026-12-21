@@ -1,6 +1,7 @@
 // 말투 미리보기(접수19): 결정한 말투로 쓴 짧은 글 한 편. 선생님이 「이대로」라고 하거나 말로 고침.
 // 고친 말은 addToneRequest로 쌓아 toneDecision을 다시 돌림. 요청 원문은 결정에 그대로 남아 다음에 다시 결정해도 없어지지 않음.
 
+import { plainWords } from '../../rules/bannedWords';
 import { niceBytes } from '../../rules/check';
 import { checkQuality } from '../../rules/qualityRules';
 import { flowProblems, ungroundedTelling } from '../../rules/naturalFlow';
@@ -35,6 +36,7 @@ export function addToneRequest(requests: readonly string[] | undefined, text: st
 
 export const tonePreviewTask: TaskDef<TonePreviewInput, TonePreviewOutput> = {
   name: 'tonePreview',
+  clean: (o) => ({ ...o, sentences: o.sentences.map((s) => plainWords(s)) }),
   retryOnCheck: 1,
   build: (input) => {
     const mt = modeTerms(input.mode);
@@ -55,7 +57,7 @@ export const tonePreviewTask: TaskDef<TonePreviewInput, TonePreviewOutput> = {
 - ${material.length
     ? '「담을 사실」에 있는 것을 빠짐없이 담고, 없는 사실은 더하지 않는다. 말투가 달라져도 담는 사실은 같아야 한다. 역량을 말로 밝히는 말투여도 사실이 뒷받침하는 만큼만 쓴다.'
     : `담을 사실은 ${mt.scene}에서 흔히 볼 수 있는 활동 두 가지로 지어낸다. 누구나 알아볼 수 있는 평범한 활동으로 하고 교과 내용은 사실에 맞게 쓴다.`}
-- 한 문장이 홀로 읽어도 말이 되게 쓴다. 「까닭」, 성적과 점수, 가족, 뉴스와 유튜브는 쓰지 않는다. 「이해함」, 「알게 됨」은 그것을 알게 한 활동이 같은 문장에 있을 때만 쓰고, 「생각함」, 「느낌」으로 맺지 않는다.
+- 한 문장이 홀로 읽어도 말이 되게 쓴다. 성적과 점수, 가족, 뉴스와 유튜브는 쓰지 않는다. 「이해함」, 「알게 됨」은 그것을 알게 한 활동이 같은 문장에 있을 때만 쓰고, 「생각함」, 「느낌」으로 맺지 않는다.
 - 발표나 보고서 같은 수단은 담을 사실에 있을 때만 쓰고, 문장 가운데 끼우지 않고 문장 끝을 「~을 발표함」, 「~을 보고서로 제출함」처럼 맺는다.
 - sentences에 한 문장씩 차례로 넣는다.
 
@@ -81,7 +83,7 @@ ${NATURAL_FIRST}`,
     }
     const firm = compareToneTargets(toneTargets(input.tone), ss);
     fix.push(...flowProblems(ss));
-    // 지어낸 활동으로 쓰는 미리보기에는 견줄 자료가 없음
+    // 지어낸 활동으로 쓰는 미리보기에는 비교할 자료가 없음
     if (cleanList(input.material).length) fix.push(...ungroundedTelling(ss, cleanList(input.material)));
     fix.push(...firm.fix);
     note.push(...firm.note, `분량 ${Array.from(text).length}자, ${niceBytes(text)}바이트`);

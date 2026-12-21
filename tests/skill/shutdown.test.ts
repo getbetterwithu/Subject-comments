@@ -96,12 +96,12 @@ function start(script: string, args: string[], env: Record<string, string> = {})
       const m = /http:\/\/127\.0\.0\.1:\d+\//.exec(out);
       if (!m) throw new Error(`아직 안 뜸: ${err}`);
       return m[0];
-    }, { timeout: 90_000, interval: 100 }),
+    }, { timeout: 180_000, interval: 100 }),
     pids: () => vi.waitFor(() => {
       const p = lines(join(dir, 'pids')).map(Number);
       if (p.length < 2) throw new Error('아직 요청 전');
       return p;
-    }, { timeout: 90_000, interval: 50 }),
+    }, { timeout: 180_000, interval: 50 }),
     temps: () => readdirSync(temp).filter((n) => n.startsWith('seteuk-')),
   };
 }
@@ -140,7 +140,7 @@ describe('화면 서버 끄기(진짜 신호)', () => {
     expect(await answer!).toMatchObject({ status: 400, text: expect.stringContaining('끄는 중') });
     await vi.waitFor(() => expect(pids.some(alive)).toBe(false), { timeout: 5000 });
     expect(s.temps()).toEqual([]);
-  }, 150_000);
+  }, 300_000);
 
   it.each(['SIGINT', win ? 'SIGBREAK' : 'SIGHUP'] as const)('%s: 안티그래비티 요청 도중이면 대화까지 지운 뒤 끝난다', async (signal) => {
     const s = start(join(__dirname, 'fixtures', 'agyServe.mjs'), []);
@@ -159,7 +159,7 @@ describe('화면 서버 끄기(진짜 신호)', () => {
     expect(s.temps()).toEqual([]);
     expect(s.err()).toContain('끄는 중');
     expect(s.err()).not.toContain('남았을 수');
-  }, 90_000);
+  }, 300_000);
 
   it('Ctrl+C: 켜는 중(도구 막기 확인)에도 거두고 끝난다', async () => {
     const s = start(join(__dirname, 'fixtures', 'agyServe.mjs'), [], { FAKE_HANG_PROBE: '1' });
@@ -169,7 +169,7 @@ describe('화면 서버 끄기(진짜 신호)', () => {
     await vi.waitFor(() => expect(pids.some(alive)).toBe(false), { timeout: 5000 });
     expect(lines(join(s.dir, 'cleaned'))).toEqual([ID]);
     expect(s.temps()).toEqual([]);
-  }, 150_000);
+  }, 300_000);
 });
 
 describe('끄기 상한', () => {

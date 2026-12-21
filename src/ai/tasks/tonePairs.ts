@@ -3,6 +3,7 @@
 // - 받은 쌍은 축마다 「정말 그 한 가지만 다른가」를 코드로 검사하고, 끝내 안 맞는 문제만 미리 써 둔 쌍으로 바꿈.
 //   그래서 선생님은 늘 10문제를 다 받고, 다시 부르는 횟수는 한 번을 넘지 않음.
 
+import { plainWords } from '../../rules/bannedWords';
 import { countModifiers, endingClass, namesTrait, sentenceLength } from '../../rules/toneMatch';
 import { checkQuality } from '../../rules/qualityRules';
 import {
@@ -246,6 +247,7 @@ export const MAX_BANK_WITHOUT_RETRY = 2;
 
 export const tonePairsTask: TaskDef<TonePairsInput, TonePairsOutput> = {
   name: 'tonePairs',
+  clean: (o) => ({ ...o, pairs: o.pairs.map((p) => ({ ...p, first: plainWords(p.first), second: plainWords(p.second) })) }),
   retryOnCheck: 1,
   build: (input) => {
     const plan = planTonePairs(input.seed);
@@ -261,11 +263,11 @@ export const tonePairsTask: TaskDef<TonePairsInput, TonePairsOutput> = {
 
 ## 두 문장 모두에 해당하는 규칙
 - 한 문제에서 다른 것은 그 문제에 정해 준 축 하나뿐이다. 사실, 숫자, 뜻은 같고 나머지 낱말과 순서도 그대로 둔다. 두 가지가 함께 달라지면 무엇 때문에 골랐는지 알 수 없다.
-- 둘 다 경험 많은 교사가 실제로 쓸 만한 자연스러운 ${mt.record} 문장이어야 한다. 한쪽이 어색하거나 허술하거나 더 훌륭해 보이면 안 된다. 다 쓴 뒤 둘을 견주어 읽고, 한쪽만 좋아 보이면 소재를 바꾸어 다시 쓴다.
+- 둘 다 경험 많은 교사가 실제로 쓸 만한 자연스러운 ${mt.record} 문장이어야 한다. 한쪽이 어색하거나 허술하거나 더 훌륭해 보이면 안 된다. 다 쓴 뒤 둘을 비교하여 읽고, 한쪽만 좋아 보이면 소재를 바꾸어 다시 쓴다.
 - 순서를 바꾸는 문제에서는 바꾼 뒤에도 조사와 호응이 맞고, 무엇이 무엇을 꾸미는지 헷갈리지 않는 소재만 쓴다. 한 일 덩어리는 「~하여」, 「~하며」로 끝낸다.
 - 길이는 한 문장에 45~85자(잇기 문제는 전체 75~110자)로 하고, 두 문장의 길이 차이는 10자 안으로 한다. 끝맺음, 역량, 꾸미는 말 문제는 16자 안.
 - 이어 주는 말(「~하고」, 「~하며」, 「~하여」)은 한 문장에 두 번까지만 쓴다.
-- 학생이 한 행동(비교, 측정, 조사, 발표, 설명, 작성)이 보이게 쓴다. 속마음(「이해함」, 「느낌」)만으로 맺지 않는다. 「까닭」, 성적과 점수, 가족, 뉴스와 유튜브, 「올해」처럼 때를 가리키는 말, 구어체는 쓰지 않는다.
+- 학생이 한 행동(비교, 측정, 조사, 발표, 설명, 작성)이 보이게 쓴다. 속마음(「이해함」, 「느낌」)만으로 맺지 않는다. 성적과 점수, 가족, 뉴스와 유튜브, 「올해」처럼 때를 가리키는 말, 구어체는 쓰지 않는다.
 - 발표나 보고서 같은 수단은 문장 가운데 끼우지 않는다(「발표로 설명함」은 쓰지 않음).
 - 꾸미는 말 문제가 아니면 「꼼꼼히」, 「스스로」, 「구체적으로」 같은 꾸미는 말을 쓰지 않는다. 역량 문제가 아니면 「분석력」, 「능력」, 「태도」 같은 역량이나 태도의 이름을 쓰지 않는다.
 

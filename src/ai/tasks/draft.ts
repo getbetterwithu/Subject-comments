@@ -1,5 +1,6 @@
 // 5. 학생 초안: 근거 있는 역량 전부 찾기 → 역량 순서대로 분량이 허용하는 만큼 앞에서부터 → 샘플 말투·분량에 맞춘 초안, 문장별 근거 문항과 근거 인용.
 
+import { plainWords } from '../../rules/bannedWords';
 import { niceBytes } from '../../rules/check';
 import { evidenceFindings } from '../../rules/evidence';
 import { activityMissingReason, MAX_ACTIVITIES_PER_DRAFT, meansProblems, renderMeansPlan, sizeFixable, sizeRange, sizeReason, usedActivities, type MeansPlan } from '../../rules/activityUse';
@@ -68,7 +69,7 @@ export interface DraftSentence {
 
 export interface DraftOutput {
   status: 'ok' | 'insufficient';
-  /** reason: 이 역량으로 본 까닭 한 줄(응답 속 장면). */
+  /** reason: 이 역량으로 본 이유 한 줄(응답 속 장면). */
   evidencedCompetencies: { name: string; reason: string; questionNos: number[] }[];
   selected: string[];
   sentences: DraftSentence[];
@@ -175,7 +176,7 @@ export function rankProblems(out: DraftOutput, input: DraftInput): string[] {
     const full = bytes >= input.maxBytes * 0.85 || bytes >= input.targetBytes * 0.9;
     return [
       `selected가 순위순이 아님: 근거 있는 역량 중 순위가 앞선 ${top.length}개는 ${top.join(', ')}인데 ${out.selected.join(', ')}를 골랐음 — ${
-        full ? `분량 한도(${bytes}/${input.maxBytes}바이트) 때문이면 허용` : `분량 여유(${bytes}/${input.targetBytes}바이트)가 있어 앞순위를 건너뛸 까닭이 없음`
+        full ? `분량 한도(${bytes}/${input.maxBytes}바이트) 때문이면 허용` : `분량 여유(${bytes}/${input.targetBytes}바이트)가 있어 앞순위를 건너뛸 이유가 없음`
       }`,
     ];
   }
@@ -325,15 +326,15 @@ export function draftRetryNote(prev: DraftOutput, problems: string[]): string {
   const lines = prev.sentences.map((s, i) => `${i + 1}. ${s.text.trim()} [근거 인용: ${(s.evidence ?? '').trim() || '없음'}]`);
   const flagged = new Set<number>();
   for (const p of problems) for (const m of p.matchAll(/문장 (\d+)/g)) flagged.add(Number(m[1]));
-  const which = flagged.size ? `문장 ${[...flagged].sort((a, b) => a - b).join(', ')}` : '위 까닭이 가리키는 문장';
+  const which = flagged.size ? `문장 ${[...flagged].sort((a, b) => a - b).join(', ')}` : '위 이유가 가리키는 문장';
   return [
-    '## 앞 응답의 문장(번호는 위 까닭의 문장 번호와 같음)',
+    '## 앞 응답의 문장(번호는 위 이유의 문장 번호와 같음)',
     lines.join('\n') || '(문장 없음)',
     problems.some((p) => /둘로 나눌 것|앞뒤 문장과 이을 것|합치거나|합칠 것|문장을 나눌 것|두 문장으로 나눌 것/.test(p))
       ? `- 고칠 곳은 ${which}과 나누거나 이을 때 맞닿는 문장뿐이다. 나머지 문장은 글자 그대로 두고, 전체 순서와 분량은 바꾸지 않는다.`
       : `- 고칠 곳은 ${which}뿐이다. 나머지 문장은 글자 그대로 두고, 문장 수와 순서도 바꾸지 않는다.`,
     '- 고친 문장은 evidence를 학생 응답 원문에서 다시 그대로 따오고, 응답에 없는 내용은 빼서 응답이 말한 크기만큼만 쓴다.',
-    '- 나머지 항목(status, evidencedCompetencies, selected, compliance)은 까닭에서 지적하지 않았다면 앞 응답 그대로 낸다.',
+    '- 나머지 항목(status, evidencedCompetencies, selected, compliance)은 이유에서 지적하지 않았다면 앞 응답 그대로 낸다.',
   ].join('\n');
 }
 
@@ -342,7 +343,7 @@ const TONE_PRIORITY = `## 말투의 우선순위
 공통 작성 규칙과 소유자 문장 규칙 > 선생님이 말로 고친 것 > 자연스러운 우리말 > 정한 규칙 > 가볍게 따를 것 순으로 따른다. 앞 순위와 부딪치면 뒤 순위를 따르지 않는다.
 - 「이 선생님의 말투」는 선생님이 두 문장 가운데 하나씩 골라 정한 것이다. 모든 학생의 글이 한 선생님이 쓴 것처럼 읽히게 한다.
 - 정한 규칙마다 응답에 잘 맞는 자리를 골라 한 번은 드러낸다. 응답에 맞는 자리가 전혀 없는 규칙만 뺀다.
-- 규칙마다 붙은 고른 문장과 버린 문장을 견주어 무엇이 다른지 읽는다. 본보기 문장의 내용(소재, 활동, 역량 이름)은 가져오지 않는다.
+- 규칙마다 붙은 고른 문장과 버린 문장을 비교하여 무엇이 다른지 읽는다. 본보기 문장의 내용(소재, 활동, 역량 이름)은 가져오지 않는다.
 - 말투는 같은 사실을 어떻게 쓰느냐의 문제다. 말투를 맞추려고 응답에 없는 사실, 정도, 역량을 더하지 않는다.
 - 문장을 여는 순서가 어느 쪽이든 발표나 보고서 같은 수단은 문장 끝에 둔다. 한 일로만 쓰는 말투이면 짜임의 「드러난 특성」을 역량 이름으로 쓰지 않고 한 일로 보여 준다.
 - 「정하지 않은 것」은 한쪽으로 몰지 않는다. 거기에 적히지 않은 버릇을 새로 만들지도 않는다.
@@ -376,6 +377,11 @@ function renderSplit(input: DraftInput): string {
 
 export const draftTask: TaskDef<DraftInput, DraftOutput> = {
   name: 'draft',
+  clean: (o) => ({
+    ...o,
+    evidencedCompetencies: o.evidencedCompetencies.map((c) => ({ ...c, reason: plainWords(c.reason) })),
+    sentences: o.sentences.map((s) => ({ ...s, text: plainWords(s.text) })),
+  }),
   retryOnCheck: 2,
   failMessage: requestFailMessage,
   build: (input) => {
@@ -394,7 +400,7 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
       system: `# 작업: 한 학생의 ${modeName(input.mode, input.subjectName)} 초안
 
 순서대로 한다.
-1. 이 학생 응답에서 근거가 있는 역량을 역량 순서 목록에서 모두 찾는다(evidencedCompetencies). 역량마다 reason에 그렇게 본 까닭을 응답 속 장면으로 한 줄(40자 안팎, 명사형 어미) 쓰고, questionNos에 근거 문항 번호를 적는다. 목록에 없는 역량은 쓰지 않는다.
+1. 이 학생 응답에서 근거가 있는 역량을 역량 순서 목록에서 모두 찾는다(evidencedCompetencies). 역량마다 reason에 그렇게 본 이유를 응답 속 장면으로 한 줄(40자 안팎, 명사형 어미) 쓰고, questionNos에 근거 문항 번호를 적는다. 목록에 없는 역량은 쓰지 않는다.
 2. 근거가 있는 역량 전부를 역량 순서가 앞선 것부터 차례로 고른다(selected). 개수 상한을 고정하지 않으며, 분량(바이트) 한도가 허용하는 만큼 앞순위 역량부터 본문에 담아낸다. 분량이 부족할 때만 뒤순위 역량부터 줄이고 앞순위 역량은 건너뛰지 않는다.
 3. 고른 역량이 응답 속 실제 장면으로 드러나게 초안을 쓴다(sentences). 문장마다 근거 문항 번호(questionNos)와 근거 인용(evidence)을 적는다.
 
@@ -427,7 +433,6 @@ ${input.tone ? TONE_PRIORITY : `## 말투의 우선순위
 - 활동에서 무엇을 했는지(발표 주제, 보고서 내용, 결과)는 응답에 있는 내용으로만 쓴다. 응답에 없는 내용을 지어내지 않는다.
 
 ## 소유자 문장 규칙
-- 「까닭」은 쓰지 않는다. 「이유」, 「원인」으로 쓴다.
 - 성적, 점수, 등급과 그 변화(「30점대에서 40점대로」, 「성적이 향상됨」)는 쓰지 않는다. 응답에 있어도 학습 행동으로 바꾸거나 뺀다.
 - 「생각을 정리함」, 「소감을 밝힘」처럼 교사가 알 수 없는 끝맺음을 쓰지 않는다. 「~해야 한다고 생각했다고 발표함」, 「~에 대한 생각을 정리하여 보고서로 제출함」처럼 교사가 본 수단으로 맺는다.
 - 짧은 문장(공백 포함 ${SHORT_SENTENCE_CHARS}자 미만)은 바로 앞이나 뒤 문장과 이어지는 일일 때 합쳐 「~하고 ~함」으로 쓴다. 상관없는 두 일은 잇지 않는다.
@@ -441,7 +446,7 @@ ${input.tone ? TONE_PRIORITY : `## 말투의 우선순위
 
 ## 요청 목록
 ${CUMULATIVE_REQUEST_RULES}
-- 표현 고르기에서 받은 요청이 이 학생 응답에 해당하는 장면이 없어 적용할 곳이 없으면 kept를 true로 쓰고 how에 그 까닭을 쓴다.
+- 표현 고르기에서 받은 요청이 이 학생 응답에 해당하는 장면이 없어 적용할 곳이 없으면 kept를 true로 쓰고 how에 그 이유를 쓴다.
 - 요청이 없으면 compliance는 빈 목록. insufficient일 때도 compliance는 빈 목록.`,
       user: [
         `## 역량 순서(1위부터)\n${input.competencyOrder.map((c, i) => `${i + 1}. ${compName(c)}`).join('\n')}`,

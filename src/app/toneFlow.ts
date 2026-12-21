@@ -110,7 +110,7 @@ export async function decideTone(t: Tab, redraw: () => void): Promise<void> {
   }
 }
 
-/** 짧은 글 쓰기. 앞 글이 있으면 같은 내용으로 써서 말투만 견줄 수 있게 함 */
+/** 짧은 글 쓰기. 앞 글이 있으면 같은 내용으로 써서 말투만 비교할 수 있게 함 */
 async function writePreview(t: Tab, w: Work, material: string[]): Promise<void> {
   const d = w.pairs?.decision;
   if (!d) return;

@@ -36,7 +36,7 @@ function toneNext(): StepNext {
   return { onNext: goNext };
 }
 
-/** 다음 단계로(잠겨 있으면 움직이지 않음: 버튼이 꺼져 있고 옆에 까닭이 보임) */
+/** 다음 단계로(잠겨 있으면 움직이지 않음: 버튼이 꺼져 있고 옆에 이유가 보임) */
 function goNext(): void {
   const n = nextStep('tone');
   if (n && !stepLock(n)) show(n);

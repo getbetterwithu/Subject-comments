@@ -1,5 +1,6 @@
 // 4. 말투 지침: 고른 샘플 문장 + 예전 세특 + 다듬기 요청 → 모든 학생에게 적용할 말투 지침.
 
+import { plainWords } from '../../rules/bannedWords';
 import { type TaskDef, type WritingMode, cleanList, modeFocus, modeName, obj, renderRequests, str, strArr } from './common';
 
 export interface StyleGuideInput {
@@ -33,6 +34,7 @@ export const styleGuideSchema = obj({
 
 export const styleGuideTask: TaskDef<StyleGuideInput, StyleGuideOutput> = {
   name: 'styleGuide',
+  clean: (o) => ({ ...o, text: plainWords(o.text, true) }),
   build: (input) => ({
     effort: 'medium',
     maxTokens: 4000,

@@ -24,7 +24,7 @@ function provider(task: string): Provider {
     model: MODEL,
     async generateJSON<T>(p: Parameters<Provider['generateJSON']>[0]) {
       if (callCount() >= MAX) throw new Error(`부르는 횟수가 ${MAX}번에 닿아 멈춤`);
-      if (LOG) appendFileSync(LOG, `${JSON.stringify({ at: new Date().toISOString(), task, effort: p.effort, again: /## 앞 응답을 받지 않은 까닭[^\n]*\n([\s\S]*?)(?:\n\n##|$)/.exec(p.user)?.[1] })}\n`);
+      if (LOG) appendFileSync(LOG, `${JSON.stringify({ at: new Date().toISOString(), task, effort: p.effort, again: /## 앞 응답을 받지 않은 이유[^\n]*\n([\s\S]*?)(?:\n\n##|$)/.exec(p.user)?.[1] })}\n`);
       const text = await claudeBackend.run({
         model: MODEL, system: `${p.cacheable}\n\n${p.system}`, user: p.user, schema: p.schema, effort: p.effort, timeoutMs: 10 * 60_000,
       });

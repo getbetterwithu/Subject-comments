@@ -101,7 +101,6 @@ describe('7-5 체크된 활동이 문장에 쓰였는지', () => {
     expect(sys).toContain('선생님이 확인한 참여 사실이라 응답에 활동 이야기가 없어도 쓸 수 있다');
     expect(sys).toContain('수단은 문장 한가운데 끼우지 않는다');
     expect(sys).toContain('응답에 없는 내용을 지어내지 않는다');
-    expect(sys).toContain('「까닭」은 쓰지 않는다');
   });
 
   it('체크된 활동이 하나도 안 쓰이면 다시 쓰게 하고(fix), 쓰였거나 체크가 없으면 걸지 않음', () => {
@@ -219,7 +218,7 @@ describe('7-6 자동 수정 → 재검수 순환(workLogic)', () => {
     expect(student(w, 0).review!.some((r) => r.quote === '완벽하게' && r.status === 'applied')).toBe(true);
     // 7-9: 자동 수정 수는 처음과 마지막 초안을 비교해 바뀐 문장 수(한 문장 초안이라 1)
     expect(reviewSummaryNoSize('subj', w, 0, false)).toMatchObject({ state: 'pass', autoFixed: 1 });
-    // 7-3 수정 이력: 처음 초안 → 자동 수정 → 자동 수정(사유는 교정이 적은 까닭)
+    // 7-3 수정 이력: 처음 초안 → 자동 수정 → 자동 수정(사유는 교정이 적은 이유)
     syncHistoryAfterRun(student(w, 0), { beforeDraft: '', beforeLen: 0, hadDraft: false, request: '' }, 't');
     expect(student(w, 0).history!.map((h) => [h.kind, h.draft, h.request])).toEqual([
       ['initial', d0, ''],
@@ -247,12 +246,12 @@ describe('7-6 자동 수정 → 재검수 순환(workLogic)', () => {
     expect(sum.items[0]!.reason).toContain('교사 높임');
   });
 
-  it('교정이 처음에 없던 위반을 만들면 받지 않고 그 까닭을 다음 교정에 넘김', async () => {
+  it('교정이 처음에 없던 위반을 만들면 받지 않고 그 이유를 다음 교정에 넘김', async () => {
     const w = makeWork();
     const d0 = '철이 산소와 결합해 녹스는 산화 반응을 깊이 관찰하고 전자 이동 원리를 표로 정리함.';
     setRealAi(stubAi(d0, (d) => (d.includes('깊이') ? [{ stage: 3, quote: '깊이 관찰하고', message: '부풀림: 정도어' }] : [])));
     const polish = vi.fn<PolishRunner>(async (a) => ({
-      polished: a.codeIssues.some((c) => c.startsWith('앞 교정을 받지 않은 까닭')) ? NO_ACT : `올겨울 ${NO_ACT}`,
+      polished: a.codeIssues.some((c) => c.startsWith('앞 교정을 받지 않은 이유')) ? NO_ACT : `올겨울 ${NO_ACT}`,
       changes: [{ before: '깊이 관찰하고', after: '관찰하고', reason: '부풀림 완화' }],
       factSuspects: [],
       unresolved: [],

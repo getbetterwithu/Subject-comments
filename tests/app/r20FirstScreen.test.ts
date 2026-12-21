@@ -335,9 +335,13 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     await refreshAiStatus(true);
     show('start');
     expect(document.body.textContent).toContain('함께 쓸 AI를 골라 주세요');
+    expect($('.ai-picker')!.textContent).toContain('클로드는 무료 계정으로는 쓸 수 없습니다');
 
     $('[data-ai-choose="codex"]')!.click();
     await flush();
+    // 단추가 이 컴퓨터 프로그램의 진짜 주소에 닿음(그 주소가 하는 일은 tests/skill/aiChoice.test.ts)
+    expect(aiCalls).toContain('POST /api/choose');
+    expect(aiCalls).not.toContain('POST /api/login');
     expect($('#aiBadgeText')?.textContent).toBe('GPT');
     expect(document.body.textContent).toContain('어느 과목을 가르치시나요?');
 
@@ -362,6 +366,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect($('#screen [data-p="ai"] .ai-picker')).not.toBeNull();
     $('[data-ai-login="claude"]')!.click();
     await flush();
+    expect(aiCalls).toContain('POST /api/login');
     $('[data-ai-choose="claude"]')!.click();
     await flush();
     expect($('#aiBadgeText')?.textContent).toBe('클로드');

@@ -66,7 +66,7 @@ export interface ColumnInfo {
   metaKind?: MetaKind;
   /** 역할을 정한 곳(없으면 code) */
   source?: RoleSource;
-  /** AI가 판단한 까닭 한 줄(있으면 화면에 함께 보임) */
+  /** AI가 판단한 이유 한 줄(있으면 화면에 함께 보임) */
   reason?: string;
 }
 

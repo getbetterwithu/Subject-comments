@@ -4,6 +4,7 @@
  * 나쁜 예 1개 + 좋은 예 3개를 함께 보유한다(좋은 예 3개가 모두 통과해야 block 유지).
  * 어미(예: ~느낌)·문장 길이 취향은 2층 말투(표현 월드컵) 영역이므로 여기서 막지 않는다.
  */
+import { BANNED_BASIS, BANNED_EXAMPLE, BANNED_REASON, hasBanned } from './bannedWords';
 import { findRatioColons, sentenceSpans } from './check';
 import {
   findConceptConflicts,
@@ -371,9 +372,6 @@ function detectTeacherHonorific(sentences: readonly string[]): QualityRuleMatch[
 
 /* ───── 접수 7-9 소유자 규칙(1회차 코멘트) ───── */
 
-/** (나) 「까닭」은 쓰지 않음(이유·원인으로) */
-const KKADAK_RE = /까닭/;
-
 /**
  * (가) 수단(발표·보고서)이 문장 한가운데 끼어듦: 「원리를 발표로 설명함」「보고서로 정리해 제출함」.
  * 내용을 서술한 뒤 문장 끝을 「~을 발표함」「~을 보고서로 제출함」으로 맺어야 함. 「보고서로 제출함」은 허용
@@ -392,7 +390,7 @@ export const SHORT_SENTENCE_CHARS = 48;
 function detectOwnerRules(sentences: readonly string[]): QualityRuleMatch[] {
   const out: QualityRuleMatch[] = [];
   sentences.forEach((s, idx) => {
-    if (KKADAK_RE.test(s)) out.push({ sentenceNo: idx + 1, reason: '「까닭」은 쓰지 않음 — 「이유」나 「원인」으로 쓸 것.' });
+    if (hasBanned(s)) out.push({ sentenceNo: idx + 1, reason: BANNED_REASON });
   });
   return out;
 }
@@ -957,8 +955,8 @@ export const QUALITY_RULES: readonly QualityRule[] = [
     category: '낱말·소유자 규칙',
     method: 'dictionary',
     level: 'block',
-    basis: '접수 7-9(나) 소유자 규칙: 「까닭」은 절대 쓰지 않고 「이유」「원인」으로 쓴다.',
-    badExample: '멸종위기종을 보호하는 까닭을 정리해 보고서로 제출함.',
+    basis: BANNED_BASIS,
+    badExample: BANNED_EXAMPLE,
     goodExamples: [
       '멸종위기종이 사라지면 생태계가 무너지는 이유를 정리해 보고서로 제출함.',
       '엘니뇨가 생기는 원인을 바람과 해류의 변화로 설명함.',

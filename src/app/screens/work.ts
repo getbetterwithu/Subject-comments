@@ -376,7 +376,7 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
       : '';
     right = html`<div class="sec"><div class="label"><span>초안</span><span class="bytes ${i.over ? 'over' : ''}" id="drb">${bytesHtml(i)}</span></div>
         <p class="batch-why" id="checkNotice">${CHECK_NOTICE}</p>
-        ${isUnpolished(st) ? html`<p class="typo-fix" id="unpolished" role="status">다시 다듬지 못한 초안입니다. 다듬는 중에 AI가 멈춰 먼저 받은 글을 남겼습니다. 학생 응답과 견주어 읽어 보고, 필요하면 「다시 만들기」를 눌러 주세요.</p>` : ''}
+        ${isUnpolished(st) ? html`<p class="typo-fix" id="unpolished" role="status">다시 다듬지 못한 초안입니다. 다듬는 중에 AI가 멈춰 먼저 받은 글을 남겼습니다. 학생 응답과 비교하여 읽어 보고, 필요하면 「다시 만들기」를 눌러 주세요.</p>` : ''}
         <textarea class="draft" id="dr" aria-label="초안" spellcheck="false">${st.draft}</textarea></div>
       <div class="sec redo-sec">${st.error ? html`<p class="err" style="margin-bottom:10px">${st.error}</p>` : ''}
         <div class="label"><label for="inst">다시 만들기 지시</label><span class="opt-tag">선택</span></div>

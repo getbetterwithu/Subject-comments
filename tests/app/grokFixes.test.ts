@@ -75,8 +75,8 @@ describe('3. 근거 밖 역량은 하드 검사, 앞순위 건너뜀은 분량�
   it('근거 안의 역량만이면 check에 걸리지 않음', () => {
     expect(draftTask.check!(out(['가', '나']), input(600, 900)).join()).not.toContain('근거 있는 역량');
   });
-  it('앞순위(가)를 건너뛰었는데 분량 여유가 있으면 「까닭이 없음」 경고', () => {
-    expect(draftTask.softCheck!(out(['나']), input(600, 900)).note.join()).toContain('앞순위를 건너뛸 까닭이 없음');
+  it('앞순위(가)를 건너뛰었는데 분량 여유가 있으면 「이유가 없음」 경고', () => {
+    expect(draftTask.softCheck!(out(['나']), input(600, 900)).note.join()).toContain('앞순위를 건너뛸 이유가 없음');
   });
   it('분량이 한도에 닿았으면 「분량 한도 때문이면 허용」 경고', () => {
     const long = '철가루로 자기장 모양을 관찰하고 정리함.';

@@ -113,7 +113,7 @@ describe('문항 고치기', () => {
     expect(ids().length).toBe(n);
   });
 
-  it('보기를 더하면 「해당 없음」 앞에 들어가고, 빈 보기는 다음 단계를 막고 까닭을 보임', () => {
+  it('보기를 더하면 「해당 없음」 앞에 들어가고, 빈 보기는 다음 단계를 막고 이유를 보임', () => {
     const r = withForm();
     const before = state().forms![0]!.template.items[0]!.choice.options.length;
     q(r, '[data-addo="0"]').click();

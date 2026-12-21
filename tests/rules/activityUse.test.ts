@@ -12,7 +12,7 @@ describe('활동이 글에 쓰였는가', () => {
     expect(activityUsed('인터뷰 영상을 핵심 단어 위주로 적으며 듣고 큰 줄기를 파악함.', '듣기 평가')).toBe(false);
     expect(activityUsed('듣기 평가에서 놓친 숫자를 다시 확인함.', '듣기 평가')).toBe(true);
     expect(activityUsed('영어 글을 읽고 중심 내용을 찾음.', '영어 일기')).toBe(false);
-    expect(activityUsed('비슷한 사례를 모아 견줌.', '사례 발표')).toBe(false);
+    expect(activityUsed('비슷한 사례를 모아 비교함.', '사례 발표')).toBe(false);
     expect(activityUsed('물 절약을 주제로 한 토의에서 의견을 냄.', '과학 토의')).toBe(true);
     expect(activityUsed('친구의 말을 듣고 고침.', '듣기')).toBe(false);
   });

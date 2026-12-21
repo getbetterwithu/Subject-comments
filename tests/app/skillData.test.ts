@@ -15,6 +15,7 @@ import {
   runSkillValidate,
 } from '../../scripts/skill-runner';
 import { draftTask } from '../../src/ai/tasks/draft';
+import { BANNED_EXAMPLE } from '../../src/rules/bannedWords';
 import { QUALITY_RULES } from '../../src/rules/qualityRules';
 import { MAX_FIX_ROUNDS, MAX_AI_CALLS_PER_STUDENT } from '../../src/app/workLogic';
 
@@ -149,9 +150,9 @@ describe('스킬 실행 진입점(scripts/skill-run)', () => {
     expect(built.cacheable).toContain('기재요령');
   });
 
-  it('check가 규칙 위반(까닭·활동 미반영)을 잡고 정상 초안은 통과시킴', () => {
+  it('check가 규칙 위반(쓰지 않는 말·활동 미반영)을 잡고 정상 초안은 통과시킴', () => {
     const bad = runSkillCheck({
-      text: '산화 반응의 까닭을 정리함.',
+      text: BANNED_EXAMPLE,
       mode: 'subject',
       activities: ['발표'],
     });
