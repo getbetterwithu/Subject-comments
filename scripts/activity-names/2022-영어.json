@@ -5,10 +5,10 @@
   {
    "unitId": "2022-영어-01-1",
    "activities": [
-    { "activity": "짝이 읽어 주는 일정표를 듣고 빈칸 채워 맞추기", "competencyId": "english-1", "codes": ["9영01-01", "9영01-02"], "focus": "stuck" },
+    { "activity": "짝이 영어로 읽어 주는 일정표를 듣고 빈칸 채우기", "competencyId": "english-1", "codes": ["9영01-01", "9영01-02"], "focus": "stuck" },
     { "activity": "안내 방송이나 뉴스 영상을 보고 주제 한 줄로 쓰기", "competencyId": "english-2", "codes": ["9영01-03", "9영01-08"], "focus": "choice" },
-    { "activity": "섞인 영어 일기 문단을 사건 순서대로 짝과 맞추기", "competencyId": "english-2", "codes": ["9영01-04"], "focus": "change" },
-    { "activity": "짝과 감정 카드를 뽑아 역할 대화 듣고 기분 맞히기", "competencyId": "english-1", "codes": ["9영01-05"], "focus": "choice" },
+    { "activity": "뒤섞인 영어 일기 문단을 일어난 순서대로 맞추기", "competencyId": "english-2", "codes": ["9영01-04"], "focus": "change" },
+    { "activity": "영어 대화를 듣고 말하는 사람의 기분 짐작하기", "competencyId": "english-1", "codes": ["9영01-05"], "focus": "choice" },
     { "activity": "영어 광고나 안내문을 읽고 글쓴이 목적 찾기", "competencyId": "english-2", "codes": ["9영01-06"], "focus": "change" },
     { "activity": "모르는 영어 어구의 숨은 뜻을 앞뒤 문맥으로 풀기", "competencyId": "english-3", "codes": ["9영01-07"], "focus": "stuck" },
     { "activity": "찬반이 나뉜 영어 대화를 듣고 서로의 주장 정리하기", "competencyId": "english-1", "codes": ["9영01-09"], "focus": "stuck" },
@@ -21,11 +21,11 @@
     { "activity": "짝과 요즘 기분을 묻고 답하는 역할 대화 연습하기", "competencyId": "english-4", "codes": ["9영02-01", "9영02-02"], "focus": "stuck" },
     { "activity": "짝과 길 묻고 답하는 대화를 만들어 연기하기", "competencyId": "english-6", "codes": ["9영02-03"], "focus": "choice" },
     { "activity": "방학 계획이나 지난 체험을 영어로 쓰고 짝과 묻기", "competencyId": "english-5", "codes": ["9영02-04"], "focus": "change" },
-    { "activity": "좋아하는 급식이나 학교 규칙을 두고 이유 말하기", "competencyId": "english-4", "codes": ["9영02-05", "9영02-06"], "focus": "choice" },
+    { "activity": "학교 규칙에 대한 내 의견을 영어로 이유 들어 말하기", "competencyId": "english-4", "codes": ["9영02-05", "9영02-06"], "focus": "choice" },
     { "activity": "읽은 짧은 영어 글의 줄거리를 네 문장으로 줄이기", "competencyId": "english-5", "codes": ["9영02-07"], "focus": "change" },
     { "activity": "친구에게 고마움을 전하는 영어 감사 편지 쓰기", "competencyId": "english-5", "codes": ["9영02-08", "9영02-11"], "focus": "stuck" },
     { "activity": "출처를 밝혀 동아리 홍보 포스터 영어로 만들기", "competencyId": "english-5", "codes": ["9영02-09"], "focus": "change" },
-    { "activity": "모르는 영어 낱말을 쉬운 말로 바꿔 설명해 맞히기", "competencyId": "english-6", "codes": ["9영02-10"], "focus": "stuck" }
+    { "activity": "낱말을 쉬운 영어로 돌려 말해 짝이 맞히게 하기", "competencyId": "english-6", "codes": ["9영02-10"], "focus": "stuck" }
    ]
   }
  ]

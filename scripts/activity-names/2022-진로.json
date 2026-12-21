@@ -9,7 +9,7 @@
     { "activity": "흥미 검사를 해 보고 수업 중 잘한 일과 짝짓기", "competencyId": "career-1", "codes": ["9진로01-02"], "focus": "stuck" },
     { "activity": "모둠 활동에서 친구가 본 나의 강점 듣고 정리하기", "competencyId": "career-1", "codes": ["9진로01-02"], "focus": "change" },
     { "activity": "직업 소개 글에서 협력과 책임감 사례 찾아 발표하기", "competencyId": "career-2", "codes": ["9진로01-03"], "focus": "choice" },
-    { "activity": "일과 여가가 어울리는 주간 시간표 그려 비교하기", "competencyId": "career-4", "codes": ["9진로01-04"], "focus": "change" }
+    { "activity": "일과 여가가 어울리는 한 주 시간표를 그려 비교하기", "competencyId": "career-4", "codes": ["9진로01-04"], "focus": "change" }
    ]
   },
   {

@@ -5,11 +5,11 @@
   {
    "unitId": "2022-체육-01-1",
    "activities": [
-    { "activity": "줄넘기와 플랭크 횟수를 내 수준에 맞춰 늘려 가기", "competencyId": "pe-1", "codes": ["9체01-01", "9체01-02"], "focus": "stuck" },
+    { "activity": "줄넘기 횟수와 플랭크 시간을 내 수준에 맞춰 늘리기", "competencyId": "pe-1", "codes": ["9체01-01", "9체01-02"], "focus": "stuck" },
     { "activity": "왕복오래달리기를 하고 주간 유산소 운동 계획 세우기", "competencyId": "pe-5", "codes": ["9체01-03", "9체01-04"], "focus": "choice" },
     { "activity": "줄넘기 뒤 심박수를 재어 목표 운동 강도 맞추기", "competencyId": "pe-5", "codes": ["9체01-05", "9체01-06"], "focus": "change" },
     { "activity": "바른 걸음걸이 자세를 짝과 보고 팔 흔들기 고치기", "competencyId": "pe-1", "codes": ["9체01-07", "9체01-08"], "focus": "change" },
-    { "activity": "앉아 윗몸 앞으로 굽히기와 정적 스트레칭 익히기", "competencyId": "pe-1", "codes": ["9체01-08", "9체01-13"], "focus": "stuck" },
+    { "activity": "앉아 윗몸 앞으로 굽히기 기록을 스트레칭으로 늘리기", "competencyId": "pe-1", "codes": ["9체01-08", "9체01-13"], "focus": "stuck" },
     { "activity": "복식 호흡과 어깨 이완 요가 동작 따라 해 보기", "competencyId": "pe-5", "codes": ["9체01-09", "9체01-10"], "focus": "stuck" },
     { "activity": "모형에 심폐소생술 가슴 압박 박자를 맞춰 연습하기", "competencyId": "pe-6", "codes": ["9체01-11", "9체01-12"], "focus": "stuck" },
     { "activity": "풋살이나 피구 전에 준비 운동과 경기 안전 지키기", "competencyId": "pe-6", "codes": ["9체01-13", "9체01-14"], "focus": "change" }
