@@ -25,7 +25,7 @@ import { formScreen } from './units.logic';
 import { templateOf } from '../../forms/templates';
 
 type DoorView = 'gate' | 'seteuk';
-type JobFilter = 'all' | 'waiting' | 'writing' | 'done' | 'demo';
+type JobFilter = 'all' | 'form' | 'waiting' | 'writing' | 'done' | 'demo';
 
 const SETEUK_HERO_SVG = raw(`<svg viewBox="0 0 340 270" fill="none" xmlns="http://www.w3.org/2000/svg">
   <circle cx="192" cy="134" r="108" fill="rgba(220,240,238,0.10)"/>
@@ -140,7 +140,8 @@ function isSkillLocal(): boolean {
 
 function statusKeyOf(j: JobMeta): Exclude<JobFilter, 'all'> {
   if (j.kind === 'demo') return 'demo';
-  if (j.stage === 'waiting' || j.stage === 'form') return 'waiting';
+  if (j.stage === 'form') return 'form';
+  if (j.stage === 'waiting') return 'waiting';
   if (j.stage === 'done' || (j.students > 0 && j.drafted >= j.students)) return 'done';
   return 'writing';
 }
@@ -280,12 +281,13 @@ registerScreen({
       const ordered = groupJobsForList(jobs);
 
       const counts = {
+        form: jobs.filter((j) => statusKeyOf(j) === 'form').length,
         waiting: jobs.filter((j) => statusKeyOf(j) === 'waiting').length,
         writing: jobs.filter((j) => statusKeyOf(j) === 'writing').length,
         done: jobs.filter((j) => statusKeyOf(j) === 'done').length,
         demo: jobs.filter((j) => statusKeyOf(j) === 'demo').length,
       };
-      const waitingWithQr = jobs.find((j) => !!j.formUrl);
+      const waitingWithQr = ordered.find(({ job }) => !!job.formUrl)?.job;
 
       const gateBody = html`
         <div class="door-hero-head">
@@ -296,6 +298,7 @@ registerScreen({
           ${hasAnything ? html`<div class="door-hero-meta num">
             ${counts.writing ? html`<span class="chip ok">쓰는 중 ${counts.writing}</span>` : ''}
             ${counts.waiting ? html`<span class="chip warn">응답 대기 ${counts.waiting}</span>` : ''}
+            ${counts.form ? html`<span class="chip warn">설문 작성 중 ${counts.form}</span>` : ''}
             ${counts.demo ? html`<span class="chip demo">체험 ${counts.demo}</span>` : ''}
             ${counts.done ? html`<span class="chip">다 됨 ${counts.done}</span>` : ''}
           </div>` : ''}
@@ -355,6 +358,12 @@ registerScreen({
               <button type="button" class="btn sm" data-door-view="seteuk">전체 흐름 보기</button>
             </div>
             <div class="job-list">${ordered.slice(0, 3).map(({ job, older }) => jobRow(job, older, showSubject, editingId))}</div>
+            ${jobs.length > 3
+              ? html`<div class="door-more-row">
+                  <span>최근 3건만 보이고 있습니다. 외 ${jobs.length - 3}건이 더 있습니다.</span>
+                  <button type="button" class="btn sm" data-door-view="seteuk">전체 ${jobs.length}건 보기</button>
+                </div>`
+              : ''}
           `
           : html`
             <div class="door-empty-strip">
@@ -370,6 +379,7 @@ registerScreen({
       const filtered = filter === 'all' ? ordered : ordered.filter(({ job }) => statusKeyOf(job) === filter);
       const filterTabs: [JobFilter, string][] = [
         ['all', '전체'],
+        ['form', '설문 작성 중'],
         ['waiting', '응답 대기'],
         ['writing', '쓰는 중'],
         ['done', '다 됨'],
@@ -407,7 +417,12 @@ registerScreen({
             </div>
             <div class="door-stage-foot">
               <button type="button" class="btn primary" data-act="newForm">새 설문 만들기</button>
-              ${waitingWithQr ? html`<button type="button" class="btn sm" data-job-qr="${waitingWithQr.id}">QR 보기</button>` : ''}
+              ${waitingWithQr
+                ? html`<div class="door-stage-qr">
+                    <button type="button" class="btn sm" data-job-qr="${waitingWithQr.id}">QR 보기</button>
+                    <span class="door-stage-qr-name">${waitingWithQr.name}</span>
+                  </div>`
+                : ''}
             </div>
           </article>
 

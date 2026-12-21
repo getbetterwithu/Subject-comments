@@ -1,5 +1,6 @@
 /** 직접 시험판(r20-ui): 1안 목록형 · 날짜·차수·새 차수 · 과목 고르기 · AI 고르기 · QR 생성/복호화 · 체험 제한 검증. */
 import 'fake-indexeddb/auto';
+import fs from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import jsQR from 'jsqr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -850,5 +851,90 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     }
     const mismatches = [...byLabel.entries()].filter(([, s]) => s.size > 1);
     expect(mismatches).toEqual([]);
+  });
+
+  it('158: 설문 작성 중/응답 대기 분리, QR 대상 작업명 표시, 4건 이상 나머지 안내, 두 열 같은 너비·모바일 스타일', async () => {
+    const fJob = await createJob({ subject: '과학' });
+    update((_w, s) => {
+      s.forms = [{
+        id: 'f_draft',
+        createdAt: '2026-12-22T00:00:00.000Z',
+        template: { subject: '과학', title: '초안 설문', intro: '', items: [] },
+        made: null,
+      }];
+    });
+    const wJob = await createJob({ subject: '과학' });
+    update((_w, s) => {
+      s.forms = [{
+        id: 'f_wait',
+        createdAt: '2026-12-22T00:00:00.000Z',
+        template: { subject: '과학', title: '배포 설문', intro: '', items: [] },
+        made: { formId: 'fid1', editUrl: 'https://docs.google.com/forms/d/e/1/edit', shareUrl: 'https://docs.google.com/forms/d/e/1/viewform', at: '2026-12-22T00:00:00.000Z' },
+      }];
+    });
+    const j3 = await createJob({ subject: '과학' });
+    update((w) => {
+      w.survey = {
+        fileName: 's3.xlsx',
+        table: { sheetName: 's', sheetNames: ['s'], headers: ['학번', '이름', '질문'], rows: [['10101', '학생가', '실험']] },
+        detected: {
+          columns: [],
+          questions: [{ no: 1, col: 2, title: '질문', short: false }],
+          students: [{ row: 0, studentId: '10101', name: '학생가', answers: { 1: '실험' } }],
+          missingIdentity: false,
+        },
+        useQuestions: [1],
+        title: '과학',
+        common: false,
+        firstSemester: '',
+      } as never;
+    });
+    const j4 = await createJob({ subject: '과학' });
+    update((w) => {
+      w.survey = {
+        fileName: 's4.xlsx',
+        table: { sheetName: 's', sheetNames: ['s'], headers: ['학번', '이름', '질문'], rows: [['10101', '학생가', '관찰']] },
+        detected: {
+          columns: [],
+          questions: [{ no: 1, col: 2, title: '질문', short: false }],
+          students: [{ row: 0, studentId: '10101', name: '학생가', answers: { 1: '관찰' } }],
+          missingIdentity: false,
+        },
+        useQuestions: [1],
+        title: '과학',
+        common: false,
+        firstSemester: '',
+      } as never;
+    });
+    await renameJob(wJob.id, '2학년 대기 설문');
+
+    show('start');
+    // 상단 칩: 설문 작성 중과 응답 대기가 따로 세어짐
+    const metaText = $('.door-hero-meta')?.textContent ?? '';
+    expect(metaText).toContain('설문 작성 중 1');
+    expect(metaText).toContain('응답 대기 1');
+    expect(metaText).toContain('쓰는 중 2');
+    expect([j3.id, j4.id]).toHaveLength(2);
+    // 4건 이상 안내와 전체 보기 단추
+    const more = $('.door-more-row')?.textContent ?? '';
+    expect(more).toContain('외 1건');
+    expect(more).toContain('전체 4건 보기');
+
+    // 세특 작성 화면: 필터 분리 & 1단계 QR 대상 작업명 표시
+    $('[data-door-view="seteuk"]')!.click();
+    $('[data-door-filter="form"]')!.click();
+    expect([...document.querySelectorAll('.job-row')].map((el) => el.getAttribute('data-job-id'))).toEqual([fJob.id]);
+    $('[data-door-filter="waiting"]')!.click();
+    expect([...document.querySelectorAll('.job-row')].map((el) => el.getAttribute('data-job-id'))).toEqual([wJob.id]);
+    expect($('.door-stage-qr-name')?.textContent).toBe('2학년 대기 설문');
+
+    // CSS 핵심 규칙 점검
+    const css = fs.readFileSync('src/app/screens/start.css', 'utf8');
+    expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
+    expect(css).toMatch(/\.door-flow-board\s*\{[^}]*minmax\(0,\s*1fr\)\s+minmax\([^)]+\)\s+minmax\(0,\s*1fr\)/);
+    expect(css).toMatch(/\.door-bridge-note\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+    expect(css).toMatch(/\.door-bridge-card\s+\.btn\.demo\s*\{[^}]*white-space:\s*nowrap/);
+    expect(css).toMatch(/\.door-page\s+\.quiet-links\s+\.sc-drive\s*\{[^}]*flex-wrap:\s*nowrap/);
+    expect(css).toMatch(/\.door-stage-foot\s+\.btn\[data-job-qr\]\s*\{[^}]*width:\s*auto/);
   });
 });
