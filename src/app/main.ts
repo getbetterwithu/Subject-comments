@@ -3,8 +3,9 @@ import './styles.claude.css';
 import './styles.codex.css';
 import './styles.studio.css';
 import './screens/start';
-// 새 화면(과목 고르기 · 문항 고치기 · 설문 만들기 · 문장 고르기 · 말투 확인) 연결 자리:
+// 새 화면(과목 고르기 · 단원 고르기 · 문항 고치기 · 설문 만들기 · 문장 고르기 · 말투 확인) 연결 자리:
 import './screens/subject';
+import './screens/units';
 import './screens/questions';
 import './screens/formMake';
 import './screens/upload';

@@ -7,12 +7,48 @@ import type { PolishChange, PolishFactSuspect } from './ai/tasks/polish';
 import type { QualityIssue } from './rules/qualityRules';
 import type { ToneDecision, TonePair, TonePick } from './ai/tasks/tone';
 import type { TypoFix } from './rules/typo';
-import type { SurveyTemplate } from './forms/types';
+import type { SurveyItem, SurveyTemplate } from './forms/types';
+import type { BankItem } from './curriculum/bank';
+import type { Revision } from './curriculum/types';
 
 export type Tab = 'subj' | 'club';
 
 /** 설문 만들기: subject → questions → formMake. 세특 쓰기: upload → cup → pairs → toneCheck → work → export. tone·expr는 예전 저장본에만 있음 */
-export type ScreenId = 'start' | 'subject' | 'questions' | 'formMake' | 'upload' | 'cup' | 'pairs' | 'toneCheck' | 'tone' | 'expr' | 'work' | 'export' | 'settings';
+export type ScreenId = 'start' | 'subject' | 'units' | 'questions' | 'formMake' | 'upload' | 'cup' | 'pairs' | 'toneCheck' | 'tone' | 'expr' | 'work' | 'export' | 'settings';
+
+/** 담은 단원 하나 */
+export interface UnitPick {
+  /** 단원의 id(src/curriculum) */
+  id: string;
+  /** 고른 성취기준 부호. 없으면 그 단원의 것 전부 */
+  codes?: string[];
+  /** 수업에서 실제로 한 활동 */
+  activity?: string;
+}
+
+/** 단원 고르기에서 정한 것. 선생님 화면에만 쓰고 구글 설문에는 보내지 않음 */
+export interface FormUnits {
+  grade?: 1 | 2 | 3;
+  /** 담은 단원의 교육과정 개정 */
+  revision?: Revision;
+  picked: UnitPick[];
+  /** 담은 단원에서 꺼내 보인 문항(아직 설문에 넣지 않음). 다시 그려도 같은 문항이 보이게 함 */
+  shown?: { sel: string; source: BankItem[] };
+  /** 설문에 넣은 때의 모습. 없으면 아직 넣지 않음. key가 비면 기본 문항으로 시작한 것 */
+  used?: {
+    key: string;
+    sel: string;
+    /** 미리 만든 문항 */
+    source: BankItem[];
+    /** 설문에 넣은 문항(되돌릴 때 씀) */
+    items: SurveyItem[];
+    /** 활동에 맞게 고친 문항의 id → 그 활동 */
+    made: Record<string, string>;
+    picked: UnitPick[];
+    grade?: 1 | 2 | 3;
+    revision?: Revision;
+  };
+}
 
 /** 만들고 있거나 응답을 기다리는 설문 하나 */
 export interface FormJob {
@@ -21,6 +57,8 @@ export interface FormJob {
   template: SurveyTemplate;
   /** 처음 만든 시각(ISO) */
   createdAt: string;
+  /** 고른 학년·단원·활동. 예전 저장본과 목록에 없는 과목에는 없음 */
+  units?: FormUnits;
   /** 선생님 구글 계정에 만든 설문. 만들기 전에는 없음 */
   made?: { formId: string; editUrl: string; shareUrl: string; at: string };
 }

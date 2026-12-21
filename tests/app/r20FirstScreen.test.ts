@@ -5,6 +5,7 @@ import jsQR from 'jsqr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/app/screens/start';
 import '../../src/app/screens/subject';
+import '../../src/app/screens/units';
 import '../../src/app/screens/questions';
 import '../../src/app/screens/formMake';
 import '../../src/app/screens/upload';
@@ -660,7 +661,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect(listJobs()).toHaveLength(2);
     expect(currentJob()?.id).not.toBe(j1.id);
     expect(currentJob()?.subject).toBe('영어');
-    expect(state().screen).toBe('questions');
+    expect(state().screen).toBe('units');
 
     // 6: exportBase() 동작 확인
     expect(exportBase()).toMatch(/^세특_영어_\d{8}_1차$/);
@@ -682,9 +683,9 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     await flush();
     expect(listJobs()).toHaveLength(2);
     expect(currentJob()?.id).not.toBe(keepJob.id);
-    // 과목을 이미 골랐으면 그 과목의 설문 문항부터 고침
-    expect(currentJob()).toMatchObject({ subject: mySubject(), screen: 'questions' });
-    expect(state().screen).toBe('questions');
+    // 과목을 이미 골랐으면 그 과목의 단원부터 고름
+    expect(currentJob()).toMatchObject({ subject: mySubject(), screen: 'units' });
+    expect(state().screen).toBe('units');
   });
 
   it('화면 고침 둘째(3·4·5): 뒤로 가기 작업 불일치 시 첫 화면, 체험 직전 작업 복귀, 과목·QR 저장 실패 안내', async () => {

@@ -91,8 +91,8 @@ describe('새 흐름 2안 앱 틀', () => {
 
   it('두 묶음 단계 막대: 속한 묶음만 보이고 상단 전환 길과 응답 올리기 바로 가기 제공', () => {
     show('subject');
-    expect(stepsFor('form').map((s) => s.id)).toEqual(['subject', 'questions', 'formMake']);
-    expect($$('#steps .step').map((b) => b.dataset.go)).toEqual(['subject', 'questions', 'formMake']);
+    expect(stepsFor('form').map((s) => s.id)).toEqual(['subject', 'units', 'questions', 'formMake']);
+    expect($$('#steps .step').map((b) => b.dataset.go)).toEqual(['subject', 'units', 'questions', 'formMake']);
     expect($('.group-tabs [data-group="form"]')?.classList.contains('on')).toBe(true);
     expect($('.quick-upload-btn')).not.toBeNull();
 

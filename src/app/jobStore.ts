@@ -12,6 +12,7 @@ import type { DetectedSurvey } from '../survey/types';
 import { idbTx } from './storage';
 import { activeFormJob, lockReason, stepState, WRITE_STEPS, FORM_STEPS } from './steps.logic';
 import { matchSurveyTemplate } from './screens/upload.logic';
+import { formScreen } from './screens/units.logic';
 
 export type JobStage = 'form' | 'waiting' | 'order' | 'tone' | 'write' | 'done';
 export interface JobMeta {
@@ -71,7 +72,7 @@ export function stageOf(s: AppState, last: ScreenId | null): { stage: JobStage; 
     const job = activeFormJob(s) ?? s.forms?.[0];
     if (job?.made || last === 'upload') return { stage: 'waiting', screen: 'upload' };
     if (!job) return { stage: 'form', screen: 'subject' };
-    return { stage: 'form', screen: last && last !== 'subject' && FORM_STEPS.some((x) => x.id === last) && !lockReason(w, last, 'subj', s) ? last : 'questions' };
+    return { stage: 'form', screen: last && last !== 'subject' && FORM_STEPS.some((x) => x.id === last) && !lockReason(w, last, 'subj', s) ? last : formScreen(job) };
   }
   const done = (id: ScreenId): boolean => stepState(w, id, s) !== 'todo';
   if (done('work')) return { stage: 'done', screen: last === 'work' ? 'work' : 'export' };
@@ -262,7 +263,7 @@ export function splitOld({ state: old, empty, hasWork }: OldParts): { id: string
     const s = empty();
     s.forms = [f];
     s.formId = f.id;
-    s.screen = f === active && !sv ? old.screen : f.made ? 'formMake' : 'questions';
+    s.screen = f === active && !sv ? old.screen : f.made ? 'formMake' : formScreen(f);
     s.works.subj.mask = s.works.club.mask = old.works.subj.mask;
     out.push({ id: `old-${f.id}`, state: s });
   }

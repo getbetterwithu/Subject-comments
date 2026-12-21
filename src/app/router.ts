@@ -8,7 +8,7 @@ import { exitDemoToPreviousJob, runJobAction } from './jobAction';
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
 import { state, update, hasSurvey, hasAnyWork, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
 import {
-  FORM_STEPS, WRITE_STEPS, activeFormJob, lockNotes, lockReason, stepGroupOf, stepState, todoLine,
+  FORM_STEPS, WRITE_STEPS, activeFormJob, formSteps, lockNotes, lockReason, stepGroupOf, stepState, todoLine,
   type StepGroup,
 } from './steps.logic';
 import { mountManage } from './screens/manage';
@@ -54,10 +54,10 @@ let histReady = false;
 
 /** 지금 화면 또는 지정한 묶음의 단계 목록 */
 export function stepsFor(target?: Tab | StepGroup): { id: ScreenId; label: string }[] {
-  if (target === 'form') return FORM_STEPS;
+  if (target === 'form') return formSteps(state());
   if (target === 'write') return WRITE_STEPS;
   const curGroup = stepGroupOf(state().screen) ?? lastGroup;
-  if (curGroup === 'form') return FORM_STEPS;
+  if (curGroup === 'form') return formSteps(state());
   const t = target ?? tab();
   const cupTitle = copyOf(t).cupTitle;
   return WRITE_STEPS.map((s) => (s.id === 'cup' ? { ...s, label: cupTitle } : s));
@@ -70,7 +70,7 @@ function activeGroup(): StepGroup {
 /** 열 수 있는 화면인지 */
 export function canOpen(id: ScreenId): boolean {
   if (id === 'start' || id === 'settings' || id === 'subject' || id === 'upload') return true;
-  if (id === 'questions' || id === 'formMake') return lockReason(work(), id, tab(), state()) === null;
+  if (id === 'units' || id === 'questions' || id === 'formMake') return lockReason(work(), id, tab(), state()) === null;
   if (!hasSurvey()) return false;
   return WRITE_STEPS.some((s) => s.id === id) && lockReason(work(), id, tab(), state()) === null;
 }
@@ -404,7 +404,9 @@ export function show(id: ScreenId): void {
   if (id === 'tone' || id === 'expr') id = 'pairs';
   if (!canOpen(id) || !screens.has(id)) {
     const g = stepGroupOf(id);
-    if (g === 'form') id = screens.has('subject') ? 'subject' : 'start';
+    // 단원을 담다 만 설문은 단원 고르기로 돌아감
+    if (g === 'form' && screens.has('units') && !canOpen('questions') && canOpen('units')) id = 'units';
+    else if (g === 'form') id = screens.has('subject') ? 'subject' : 'start';
     else id = !hasSurvey() ? 'upload' : screens.has('work') ? 'work' : 'upload';
   }
   const g = stepGroupOf(id);
