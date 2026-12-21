@@ -82,10 +82,20 @@ for (const dir of [app, download]) {
   writeFileSync(join(dir, 'setup.sh'), text(join(setup, 'setup.sh')), { mode: 0o755 });
 }
 writeFileSync(join(download, 'install.md'), guide);
-writeFileSync(join(app, 'licenses.txt'), ['@anthropic-ai/sdk', '@google/genai', 'xlsx'].map((name) => {
+const MIT = `Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
+writeFileSync(join(app, 'licenses.txt'), ['@anthropic-ai/sdk', '@google/genai', 'qrcode-generator', 'xlsx'].map((name) => {
   const dir = join(root, 'node_modules', name);
   const file = readdirSync(dir).find((f) => /^licen[sc]e/i.test(f));
-  return `===== ${name} =====\n${file ? text(join(dir, file)) : JSON.parse(text(join(dir, 'package.json'))).license}\n`;
+  if (file) return `===== ${name} =====\n${text(join(dir, file))}\n`;
+  // 이용 허락 파일이 없는 것(qrcode-generator)은 코드 맨 앞의 저작권 표시를 옮김
+  const info = JSON.parse(text(join(dir, 'package.json')));
+  const head = /^(?:\/\/.*\r?\n)+/.exec(text(join(dir, info.main)))?.[0].replace(/^\/\/-*[ \t]?/gm, '').trim() ?? '';
+  if (!/copyright/i.test(head)) throw new Error(`${name}의 저작권 표시를 찾지 못했습니다.`);
+  return `===== ${name} =====\n${head}\n\n${info.license === 'MIT' ? MIT : info.license}\n`;
 }).join('\n'));
 const info = { app: 'seteuk-studio', version, builtAt: builtAt.toISOString(), node: '22.12.0' };
 writeFileSync(join(app, 'version.json'), JSON.stringify(info, null, 1));

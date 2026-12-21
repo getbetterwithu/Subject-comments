@@ -17,7 +17,7 @@ import '../../src/app/screens/settings';
 import { mountShell, show } from '../../src/app/router';
 import { clearAll, emptyState, loadSaved, replaceState, saveBlock, saveNow, setMemoryOnly, state, student, unblockSave, update, work } from '../../src/app/store';
 import { idbGet, idbSet } from '../../src/app/storage';
-import { _resetJobsForTest, createJob, DEMO_DRAFT_LIMIT, listJobs, mySubject, newVersion, openJob, removeJob, renameJob, restoreJob, restartDemo, setMySubject, startDemo } from '../../src/app/jobs';
+import { createJob, currentJob, DEMO_DRAFT_LIMIT, listJobs, mySubject, newVersion, openJob, removeJob, renameJob, restoreJob, restartDemo, setMySubject, startDemo } from '../../src/app/jobs';
 
 const origJobs = vi.hoisted(() => ({ current: null as null | typeof import('../../src/app/jobs') }));
 vi.mock('../../src/app/jobs', async (importOriginal) => {
@@ -35,17 +35,30 @@ vi.mock('../../src/app/jobs', async (importOriginal) => {
     renameJob: vi.fn((...a: Parameters<typeof mod.renameJob>) => mod.renameJob(...a)),
   };
 });
-import { _setAiStatusForTest, type AiStatus } from '../../src/app/aiChoice';
+import type { AiStatus } from '../../src/app/aiChoice';
 import { refreshAiStatus, resetAiPickerForTest } from '../../src/app/screens/aiPicker';
+import { fidelityOf } from '../../src/app/workLogic';
+import { shouldSkipDraft } from '../../src/survey';
 import { setMock } from '../../src/app/ai';
 import { renderFormMake } from '../../src/app/screens/formMake';
+import { jobFrom } from '../../src/app/screens/subject.logic';
+import { TEMPLATES } from '../../src/forms/templates';
 import { buildQrPng } from '../../src/app/screens/qr';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
 const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
+/** 누른 단추의 일이 끝날 때까지. 작업 함수는 차례대로 돌므로, 없는 작업을 되살리는 일이 끝나면 앞의 것도 끝난 것 */
 const flush = async (n = 4) => {
   for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
+  await origJobs.current!.restoreJob('없는 작업').catch(() => undefined);
+  for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
 };
+/** 지금 작업에서 그 과목의 설문을 만들기 시작함(과목 화면에서 고른 것과 같음) */
+const pickForm = (subject: string) => update((_w, s) => {
+  const f = jobFrom(TEMPLATES.find((t) => t.subject === subject)!);
+  s.forms = [f];
+  s.formId = f.id;
+});
 
 const origLoc = window.location;
 function setHostname(hostname: string): void {
@@ -53,6 +66,37 @@ function setHostname(hostname: string): void {
     value: { ...origLoc, hostname, protocol: hostname === '127.0.0.1' ? 'http:' : 'https:', origin: hostname === '127.0.0.1' ? 'http://127.0.0.1:4780' : 'https://seteuk.example.org', pathname: '/' },
     configurable: true,
   });
+}
+
+/** 이 컴퓨터에 설치한 작업실 흉내: 그 서버가 넣는 접속 정책과 AI 고르기 주소 셋. null이면 공개 웹사이트 */
+const origFetch = globalThis.fetch;
+const aiCalls: string[] = [];
+function setLocalServer(st: AiStatus | null): void {
+  document.querySelectorAll('meta[data-test-local]').forEach((m) => m.remove());
+  aiCalls.length = 0;
+  globalThis.fetch = origFetch;
+  if (!st) return;
+  const meta = document.createElement('meta');
+  meta.httpEquiv = 'Content-Security-Policy';
+  meta.content = "connect-src https://127.0.0.1 'self'";
+  meta.dataset.testLocal = '';
+  document.head.append(meta);
+  let now = structuredClone(st);
+  globalThis.fetch = (async (u: RequestInfo | URL, o?: RequestInit) => {
+    const path = String(u).split('?')[0]!;
+    aiCalls.push(`${o?.method ?? 'GET'} ${path}`);
+    const id = o?.body ? (JSON.parse(String(o.body)) as { id: string }).id : '';
+    const ai = now.list.find((x) => x.id === id);
+    if (path === '/api/choose') {
+      if (ai?.state !== 'ready') return new Response(JSON.stringify({ error: '아직 쓸 수 없습니다.' }), { status: 400 });
+      now = { ...now, chosen: ai.id };
+    } else if (path === '/api/login') {
+      // 새 창에서 로그인을 마친 것으로 봄
+      if (ai) ai.state = 'ready';
+      return new Response('{}');
+    } else if (path !== '/api/status') return new Response('{}', { status: 404 });
+    return new Response(JSON.stringify(now));
+  }) as typeof fetch;
 }
 
 function decodePngToRgba(png: Uint8Array): { width: number; height: number; rgba: Uint8ClampedArray } {
@@ -115,8 +159,8 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
       vi.mocked(renameJob).mockReset().mockImplementation((...a) => mod.renameJob(...a));
     }
     setHostname('seteuk.example.org');
-    _resetJobsForTest();
-    _setAiStatusForTest(null);
+    localStorage.removeItem('seteuk.subject');
+    setLocalServer(null);
     resetAiPickerForTest();
     setMock(true);
     unblockSave();
@@ -129,8 +173,8 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
 
   afterEach(() => {
     setHostname(origLoc.hostname || 'localhost');
-    _resetJobsForTest();
-    _setAiStatusForTest(null);
+    localStorage.removeItem('seteuk.subject');
+    setLocalServer(null);
     resetAiPickerForTest();
     document.querySelector('#qrModal')?.remove();
     document.querySelector('#subjModal')?.remove();
@@ -154,8 +198,14 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     unblockSave();
     replaceState(emptyState());
     await saveNow();
-    const mine = (await idbGet<{ savedAt: string }>('state'))!;
-    await idbSet('state', { ...mine, savedAt: new Date(Date.now() + 60_000).toISOString() });
+    // 다른 창에서 같은 작업을 더 새로 저장함
+    await createJob({ subject: '한문' });
+    pickForm('한문');
+    await saveNow();
+    const key = `meta:${currentJob()!.id}`;
+    const mine = (await idbGet<{ saved: string }>(key))!;
+    expect(mine.saved).toBeTruthy();
+    await idbSet(key, { ...mine, saved: new Date(Date.now() + 60_000).toISOString() });
     update((w) => void (w.mask = !w.mask));
     await saveNow();
     expect(saveBlock()).toBe('newer');
@@ -188,6 +238,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     });
 
     const job2 = await createJob({ subject: '한문' });
+    pickForm('한문');
     update((_w, s) => {
       s.forms![0]!.made = { formId: 'gf-w', editUrl: 'https://docs.google.com/forms/d/gf-w/edit', shareUrl: 'https://docs.google.com/forms/d/e/gf-w/viewform', at: '2026-12-21T00:00:00.000Z' };
     });
@@ -211,7 +262,9 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     // 새 차수로 다시 쓰기: 2차가 새 행으로 생기고 1차는 아래 작은 줄로 남으며 초안은 비워짐
     $(`[data-job-new-ver="${job1.id}"]`)!.click();
     await flush();
-    expect(state().screen).toBe('work');
+    // 이 작업은 역량 순서를 정하지 않았으므로 그 단계부터 이어 함
+    expect(state().screen).toBe('cup');
+    expect(currentJob()).toMatchObject({ version: 2, groupId: job1.groupId });
     expect(student(work(), 0).draft).toBe('');
 
     // 2차에 초안을 쓰고 내보내기 파일 이름 확인
@@ -274,7 +327,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
         { id: 'antigravity', label: '구글', state: 'install', hint: '설치가 필요합니다.' },
       ],
     };
-    _setAiStatusForTest(st);
+    setLocalServer(st);
     await refreshAiStatus(true);
     show('start');
     expect(document.body.textContent).toContain('함께 쓸 AI를 골라 주세요');
@@ -349,14 +402,17 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
   it('체험: 과목 고르기에서 시작하고 위 막대 표시 · 3명 제한 · 내 작업 복귀가 동작한다', async () => {
     await setMySubject('한문');
     const real = await createJob({ subject: '한문' });
+    pickForm('한문');
     show('subject');
     expect($('#sj-try-demo')).not.toBeNull();
     $('#sj-try-demo')!.click();
     await flush();
 
-    expect(state().screen).toBe('work');
+    // 응답이 올라온 상태로 시작하므로 다음 할 일은 과목 역량 순서 정하기
+    expect(state().screen).toBe('cup');
     expect($('#demoTopBadge')?.classList.contains('hide')).toBe(false);
     expect($('#exitDemoBtn')?.classList.contains('hide')).toBe(false);
+    show('work');
     expect($('#demoBanner')?.textContent).toContain(`${DEMO_DRAFT_LIMIT}명까지만`);
 
     const rows = work().survey!.detected.students.slice(0, DEMO_DRAFT_LIMIT).map((x) => x.row);
@@ -367,6 +423,10 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     show('work');
     expect(($('[data-act="draft"]') as HTMLButtonElement).disabled).toBe(true);
     expect($('#demoLimitWhy')?.textContent).toContain(`${DEMO_DRAFT_LIMIT}명까지만`);
+    // 세 명 제한으로 빠진 학생을 「근거 부족」으로 세지 않음
+    expect(($('#batchBtn') as HTMLButtonElement).title).toMatch(/체험은 3명까지/);
+    const thinNow = work().survey!.detected.students.filter((x) => shouldSkipDraft(fidelityOf(work(), x)) && !work().students[String(x.row)]?.draft).length;
+    expect(/근거 부족 (\d+)명/.exec(($('#batchBtn') as HTMLButtonElement).title)?.[1] ?? '0').toBe(String(thinNow));
 
     $('#exitDemoBtn')!.click();
     await flush();
@@ -427,6 +487,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
 
   it('작은 고침 2: 주소 복사는 성공 시 「복사됨」, 실패·미지원 시 「복사 실패」를 보인다', async () => {
     const j = await createJob({ subject: '한문' });
+    pickForm('한문');
     update((_w, s) => {
       s.forms![0]!.made = {
         formId: 'gf-copy',

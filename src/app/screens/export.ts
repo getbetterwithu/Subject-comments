@@ -1,6 +1,6 @@
 /** 내보내기 화면 (Opus A 담당). 규칙은 docs/UI.md */
 import { registerScreen, show } from '../router';
-import { currentJob } from '../jobs';
+import { currentJob, exportBase } from '../jobs';
 import { html, on, download, flash } from '../ui';
 import { work, tab, update } from '../store';
 import { exportXlsx } from '../../export/xlsx';
@@ -75,16 +75,7 @@ registerScreen({
       try {
         const { fileName, data } = exportXlsx(s.input);
         const job = currentJob();
-        const clean = (v: string): string => v.replace(/[\\/:*?"<>|\s\r\n]+/g, '').trim();
-        let outName = fileName;
-        if (job && t !== 'club') {
-          const d = s.input.date ?? new Date();
-          const p = (n: number) => String(n).padStart(2, '0');
-          const ymd = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
-          const subj = clean(job.subject || s.input.subjectName) || '과목';
-          const cls = clean(job.classLabel);
-          outName = ['세특', subj, ...(cls ? [cls] : []), ymd, `${job.version}차`].join('_') + '.xlsx';
-        }
+        const outName = job && t !== 'club' ? `${exportBase()}.xlsx` : fileName;
         download(outName, new Blob([data as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
         const msg = root.querySelector<HTMLElement>('#exportMsg');
         const skipped = skippedText(s);

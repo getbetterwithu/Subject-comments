@@ -129,6 +129,23 @@ describe('fidelity', () => {
     expect(rep.flags.filter((f) => f.kind === '반복').length).toBe(4);
     expect(rep.level).toBe('부족');
   });
+
+  it('짧게 쓴 학생: 직접 쓴 답 가운데 15자 이상이 둘이면 쓰고, 하나뿐이거나 고르는 문항만 채웠으면 막음', () => {
+    const qs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((no) => ({ no, col: no, title: `문항 ${no}`, short: false, choice: no % 2 === 1 }));
+    const skip = (a: Record<number, string>): boolean => shouldSkipDraft(assessFidelity(a, qs));
+    const picked = { 1: '제목과 단위부터 확인함', 3: '두 자료를 비교함', 5: '질문을 하나로 좁혀서 다시 정함', 7: '사례를 들어 말함', 9: '선택지를 모두 적고 비교함' };
+    const one = '키가 작은 콩이 더 빨리 자랐다';
+    expect([...one].length).toBeGreaterThanOrEqual(15);
+    expect(skip(picked)).toBe(true);
+    expect(skip({ 1: '비교함', 2: one })).toBe(true);
+    expect(skip({ 2: one, 4: '물을 줬다' })).toBe(true);
+    expect(skip({ 2: one, 4: '물을 매일 주니 뿌리가 썩었다' })).toBe(false);
+    // 되풀이한 답, 없음류, 뜻 없는 답, 문항을 옮겨 적은 답은 세지 않음
+    expect(skip({ 2: one, 4: one })).toBe(true);
+    expect(skip({ 2: one, 4: '없음', 6: 'ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ' })).toBe(true);
+    const long = '콩을 키우며 알게 된 것 한 가지를 쓰세요';
+    expect(shouldSkipDraft(assessFidelity({ 2: one, 4: long }, qs.map((q) => (q.no === 4 ? { ...q, title: long } : q))))).toBe(true);
+  });
 });
 
 describe('학번·이름 칸 판별 보강', () => {

@@ -99,6 +99,21 @@ describe('작업 여러 개', () => {
     expect(state().works.subj).toBe(wa);
   });
 
+  it('바꾸려고 저장하는 동안 글이 또 들어와도 저장 실패로 보지 않고, 늦게 들어온 글도 앞 작업에 저장됨', async () => {
+    const a = await jobs.createJob();
+    update((w) => void (w.survey = survey()));
+    const wa = state().works.subj;
+    const b = jobs.createJob();
+    // 저장이 시작된 뒤 여러 번 끼어듦
+    for (let i = 0; i < 40; i++) {
+      update(() => void (student(wa, 0).draft = `늦은 글 ${i}`));
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    expect((await b).id).not.toBe(a.id);
+    await saveNow();
+    expect((await raw(a.id))!.works.subj.students['0']!.draft).toBe('늦은 글 39');
+  });
+
   it('저장하지 못하면 작업을 바꾸지 않음', async () => {
     const a = await jobs.createJob();
     update((w) => void (w.survey = survey()));

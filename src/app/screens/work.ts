@@ -5,13 +5,14 @@ import { SHOW_BATCH_DRAFT } from '../features';
 import { currentJob, DEMO_DRAFT_LIMIT, isDemo, listJobs, openJob, restartDemo } from '../jobs';
 import { runJobAction } from '../jobAction';
 import { registerScreen, show, canOpen } from '../router';
+import { DEMO_LIMIT_MESSAGE } from '../demoLimit';
 import { bindArchive, driveSave, message } from './archive';
 import { CHECK_NOTICE } from './rank.logic';
 import { work, tab, update, student } from '../store';
 import { html, on, raw, aiLoad, aiParts, ICON, type Safe } from '../ui';
 import {
   usedQuestions, fidelityOf, compOrder, isLoading, loadInfo, batchOf, onWorkChange, type LoadWhat,
-  runDraft, runReview, runBatch, batchTargets, restoreDraft, canRestoreDraft, clearRestoreCursor,
+  runDraft, runReview, runBatch, batchTargets, demoBlocked, restoreDraft, canRestoreDraft, clearRestoreCursor,
   clubNameMissing, commonActivities, reviewSummary, toneOf, isDraftStale, isUnpolished, clearUnpolished,
 } from '../workLogic';
 import {
@@ -115,8 +116,10 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
   batchBtn.textContent = targets.length > 0 ? `전체 초안 만들기 (초안 없는 ${targets.length}명)` : '전체 초안 만들기';
   const skipped = infos.length - targets.length;
   const drafted = infos.filter((x) => x.draft).length;
-  const thin = Math.max(0, skipped - drafted);
-  const why = [drafted ? `이미 초안 있음 ${drafted}명` : '', thin ? `근거 부족 ${thin}명` : ''].filter(Boolean).join(' · ');
+  // 체험은 세 명까지만 쓰므로, 빠진 학생을 「근거 부족」으로 세지 않음
+  const limited = isDemo() ? infos.filter((x) => !x.draft && !x.thin && !targets.includes(x.s.row)).length : 0;
+  const thin = Math.max(0, skipped - drafted - limited);
+  const why = [drafted ? `이미 초안 있음 ${drafted}명` : '', thin ? `근거 부족 ${thin}명` : '', limited ? `체험은 ${DEMO_DRAFT_LIMIT}명까지` : ''].filter(Boolean).join(' · ');
   batchBtn.title = skipped > 0 && why ? `제외: ${why}` : '';
   const whyEl = root.querySelector('#batchWhy') as HTMLElement | null;
   if (whyEl) whyEl.textContent = targets.length > 0 && skipped > 0 && why ? `제외: ${why}` : '';
@@ -347,9 +350,8 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
   } else if (i.status === '한도 없음') {
     right = html`<div class="sec"><div class="label">초안 만들지 않음</div><div class="empty"><div class="chips"><span class="chip warn">한도 없음</span></div></div></div>`;
   } else if (!st?.draft) {
-    const demoDrafted = isDemo() ? infos.filter((x) => !!x.draft).length : 0;
-    const demoLimitHit = isDemo() && demoDrafted >= DEMO_DRAFT_LIMIT;
-    right = html`<div class="sec">${st?.error ? html`<p class="err">${st.error}</p>` : ''}<div class="btns" style="justify-content:flex-start"><button type="button" class="btn primary" data-act="draft" ${off(running || noName || demoLimitHit)}>초안 만들기</button></div>${demoLimitHit ? html`<p class="batch-why" id="demoLimitWhy">체험에서는 ${DEMO_DRAFT_LIMIT}명까지만 초안을 쓸 수 있습니다.</p>` : ''}</div>`;
+    const demoLimitHit = demoBlocked(w, i.s.row);
+    right = html`<div class="sec">${st?.error ? html`<p class="err">${st.error}</p>` : ''}<div class="btns" style="justify-content:flex-start"><button type="button" class="btn primary" data-act="draft" ${off(running || noName || demoLimitHit)}>초안 만들기</button></div>${demoLimitHit ? html`<p class="batch-why" id="demoLimitWhy">${DEMO_LIMIT_MESSAGE}</p>` : ''}</div>`;
   } else {
     const histEntries = draftHistoryOf(st);
     const showHist = histEntries.length >= 2 || (histEntries.length === 1 && histEntries[0]!.kind !== 'initial');

@@ -528,7 +528,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
     listener(w, row);
     return true;
   }
-  if (!demoCanDraft(w, row, loadingRows.get(w) ?? new Set())) {
+  if (demoBlocked(w, row)) {
     update(() => void (student(w, row).error = DEMO_LIMIT_MESSAGE));
     listener(w, row);
     return true;
@@ -1044,6 +1044,9 @@ export function restoreDraft(w: Work, row: number): void {
   });
   listener(w, row);
 }
+
+/** 체험의 세 명 제한 때문에 이 학생의 초안을 쓸 수 없는지 */
+export const demoBlocked = (w: Work, row: number): boolean => !demoCanDraft(w, row, loadingRows.get(w) ?? new Set());
 
 /** 전체 초안에 들어갈 학생: 아직 초안이 없고 근거 부족이 아닌 학생 */
 export function batchTargets(w: Work, kind?: Tab): number[] {

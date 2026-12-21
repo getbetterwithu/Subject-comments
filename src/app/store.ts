@@ -61,6 +61,8 @@ export interface Session {
   force: boolean;
   /** 저장하지 않은 고친 것이 있는지 */
   dirty: boolean;
+  /** 마지막 저장이 실패했는지 */
+  failed: boolean;
   /** 마지막으로 저장한 내용(뒤에 있는 작업이 바뀌었는지 볼 때) */
   text: string | null;
   /** 옛 저장본을 옮기지 못해 옛 자리(state)에 그대로 읽고 쓰는 중 */
@@ -75,7 +77,7 @@ export interface Session {
 export type SaveBlock = 'load' | 'newer' | null;
 
 export function newSession(state: AppState, o: Partial<Pick<Session, 'id' | 'kind' | 'seed' | 'known' | 'old'>> = {}): Session {
-  return { id: o.id ?? newId(), kind: o.kind ?? 'real', seed: o.seed ?? '', state, known: o.known ?? null, blocked: null, force: false, dirty: false, text: null, old: o.old ?? false };
+  return { id: o.id ?? newId(), kind: o.kind ?? 'real', seed: o.seed ?? '', state, known: o.known ?? null, blocked: null, force: false, dirty: false, failed: false, text: null, old: o.old ?? false };
 }
 
 let cur: Session = newSession(emptyState());
@@ -127,9 +129,15 @@ export function switchSession(next: Session): void {
 /** 다른 작업으로 옮기기 전에 지금 작업을 저장. 저장하지 못했으면 false */
 export async function flushCurrent(): Promise<boolean> {
   const s = cur;
-  if (s.dirty) await saveNow();
-  else await pending;
-  return !s.dirty;
+  await pending;
+  // 저장하는 동안 또 바뀌면(뒤에서 도는 AI 등) 저장에 실패한 것이 아니므로 다시 저장함.
+  // 계속 바뀌면 그만두고 떠남: 남은 것은 뒤에 있는 작업으로 저장됨
+  for (let n = 0; s.dirty && n < 3; n++) {
+    s.failed = false;
+    await saveNow();
+    if (s.failed) return false;
+  }
+  return !s.blocked;
 }
 /** 지금 연 작업의 목록 정보(저장을 기다리지 않은 최신). 아직 작업이 아니면 null */
 export function liveMeta(s: Session = cur): StoredMeta | null {
@@ -290,6 +298,7 @@ function save(s: Session): Promise<void> {
       },
       () => {
         s.dirty = true;
+        s.failed = true;
         tell(null);
       },
     );
