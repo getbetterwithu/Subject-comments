@@ -461,6 +461,26 @@ export function startServer(html: string, bridge: LocalBridge, roster: Roster, p
   });
 }
 
+/**
+ * 자리(포트)를 다른 프로그램이 쓸 때의 안내. 설치 안내(INSTALL-PLAN.md)와 같은 차례:
+ * 그 프로그램을 닫고 다시 켜기 → 닫을 수 없으면 다른 자리로 켜기(그때는 구글 로그인이 되지 않음)
+ */
+export function busyMessage(port: number, appDir: string, platform: NodeJS.Platform): string {
+  const other = port === 4780 ? 4781 : port + 1;
+  const sep = platform === 'win32' ? '\\' : '/';
+  const starter = `"${appDir}${sep}${platform === 'win32' ? 'start.cmd' : 'start.sh'}" --port ${other}`;
+  return [
+    '세특 작업실을 켜지 못했습니다.',
+    `다른 프로그램이 같은 자리(${port}번)를 쓰고 있습니다.`,
+    '',
+    '1. 그 프로그램을 닫은 뒤 「세특 작업실」을 다시 눌러 주세요. 무엇인지 모르면 컴퓨터를 다시 켠 뒤 눌러 주세요.',
+    `2. 닫을 수 없을 때만 아래 명령으로 다른 자리(${other}번)에서 켭니다.`,
+    `   ${starter}`,
+    '   이때는 구글 로그인이 되지 않아, 설문은 설문 만들기 화면의 글을 복사해 직접 만들어야 하고',
+    `   구글 드라이브 저장·불러오기도 쓸 수 없습니다. ${port}번에서 하던 작업도 보이지 않습니다.`,
+  ].join('\n');
+}
+
 /* ───── 명령 ───── */
 
 export interface ServeOptions {

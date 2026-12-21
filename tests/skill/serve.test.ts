@@ -10,6 +10,7 @@ import type { Server } from 'node:http';
 import {
   LocalBridge, Roster, bootScript, localizeHtml, parseServeArgs, rosterIds, serve, startServer, type Adapter, type RunInput,
 } from '../../skills/seteuk-studio/scripts/serve';
+import { busyMessage } from '../../skills/seteuk-studio/scripts/serve';
 import { parseSurveyFile, detectSurvey } from '../../src/survey';
 import { readFileSync } from 'node:fs';
 import { createAnthropicProvider, KeyRing } from '../../src/ai';
@@ -593,5 +594,18 @@ describe('명령', () => {
 
   it('쓸 도구가 없으면 시작하지 않음', async () => {
     await expect(serve([], { build: async () => fakeBuilt(), pick: async () => { throw new Error('로그인된 도구가 없습니다.'); } })).rejects.toThrow('로그인된 도구가 없습니다.');
+  });
+});
+
+describe('자리(포트)를 다른 프로그램이 쓸 때의 안내', () => {
+  it('설치 안내와 같은 차례: 닫고 다시 켜기 → 못 닫으면 4781번, 그때 안 되는 것', () => {
+    const w = busyMessage(4780, 'C:\\세특\\app', 'win32');
+    expect(w).toContain('같은 자리(4780번)');
+    expect(w).toContain('그 프로그램을 닫은 뒤');
+    expect(w).toContain('"C:\\세특\\app\\start.cmd" --port 4781');
+    expect(w).toContain('구글 로그인이 되지 않아');
+    expect(w).toContain('드라이브 저장·불러오기도 쓸 수 없습니다');
+    expect(w.indexOf('닫은 뒤')).toBeLessThan(w.indexOf('--port 4781'));
+    expect(busyMessage(4780, '/앱', 'darwin')).toContain('"/앱/start.sh" --port 4781');
   });
 });

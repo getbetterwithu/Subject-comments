@@ -41,7 +41,8 @@ describe('통합과학 설문', () => {
     const noName = s.students.filter((x) => x.name === '').length;
     expect(s.students.every((x) => x.name === '' || /^[가-힣]{2,5}$/.test(x.name))).toBe(true);
     console.log('[통합과학] 이름 없이 학번만 쓴 학생', noName, '명');
-    console.log('[통합과학] 학번 앞 3자리', [...new Set(s.students.map((x) => x.studentId.slice(0, 3)))].join(','));
+    // 학번은 출력하지 않고 학년·반 묶음 수만 셈
+    console.log('[통합과학] 학년·반 묶음', new Set(s.students.map((x) => x.studentId.slice(0, 3))).size, '개');
   });
 
   it('가리기 뒤 원래 이름·학번이 남지 않음, 되돌림 표로 복원', () => {
@@ -69,18 +70,19 @@ describe('통합과학 설문', () => {
     expect(leftGiven).toBe(0);
     // 되돌림
     const label = m.students[0].label;
-    expect(unmaskText(`${label}은 성실함.`, m.table)).toBe(`${s.students[0].name}은 성실함.`);
+    // 떨어져도 이름이 출력에 나오지 않게 참/거짓으로 비교
+    expect(unmaskText(`${label}은 성실함.`, m.table) === `${s.students[0].name}은 성실함.`).toBe(true);
   });
 
   it('충실도 분포', () => {
     const dist: Record<string, number> = { 충실: 0, 보통: 0, 부족: 0 };
-    const poorIds: string[] = [];
+    let poor = 0;
     for (const st of s.students) {
       const r = assessFidelity(st.answers, s.questions);
       dist[r.level]++;
-      if (r.level === '부족') poorIds.push(st.studentId.slice(0, 3) + '**');
+      if (r.level === '부족') poor++;
     }
-    console.log('[통합과학] 충실도', JSON.stringify(dist), '부족 학번', poorIds.join(','));
+    console.log('[통합과학] 충실도', JSON.stringify(dist), '부족', poor, '명');
     expect(dist['충실'] + dist['보통'] + dist['부족']).toBe(rows);
   });
 });

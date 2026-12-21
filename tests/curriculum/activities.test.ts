@@ -1,8 +1,8 @@
 /** 직접 쓴 활동 문항(src/curriculum/activities)과 그것을 만드는 검사기(scripts/activity-build.mjs) */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { type ActivityDrafts, type ActivityNames, buildActivities, draftOf, pickSubjects } from '../../scripts/activity-runner';
+import { describe, expect, it, vi } from 'vitest';
+import { type ActivityDrafts, type ActivityNames, buildActivities, draftOf, main, pickSubjects } from '../../scripts/activity-runner';
 import { unitsOf } from '../../src/curriculum';
 import { type StoredBank, fillBank, loadActivityBank } from '../../src/curriculum/activities';
 import { templateOf } from '../../src/forms/templates';
@@ -148,5 +148,15 @@ describe('다시 만들 과목 고르기', () => {
   it('지금 저장소에서 앱 자료가 있는 과목은 모두 다시 만듦', () => {
     const list = (d: string): string[] => (existsSync(resolve(d)) ? readdirSync(resolve(d)) : []);
     for (const rev of ['2015', '2022']) expect(pickSubjects(rev, [], list('scripts/activity-drafts'), list('scripts/activity-names'), files).skipped).toEqual([]);
+  });
+});
+
+describe('다시 만들기 개정 값', () => {
+  it('--revision이 2015·2022가 아니면 아무것도 쓰지 않고 바로 알리고 끝냄', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(main(['--revision', '2016'], resolve('.'))).toBe(1);
+    expect(main(['--revision'], resolve('.'))).toBe(1);
+    expect(err.mock.calls.map((c) => String(c[0]))).toEqual([expect.stringContaining('2015 또는 2022만'), expect.stringContaining('2015 또는 2022만')]);
+    err.mockRestore();
   });
 });

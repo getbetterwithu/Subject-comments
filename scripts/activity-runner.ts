@@ -99,7 +99,9 @@ export function pickSubjects(revision: string, asked: readonly string[], draftFi
 
 export function main(argv: string[], root: string): number {
   const at = argv.indexOf('--revision');
-  const revision = (at < 0 ? '2022' : argv[at + 1]) as Revision;
+  const given = at < 0 ? '2022' : argv[at + 1];
+  if (given !== '2022' && given !== '2015') { console.error(`--revision은 2015 또는 2022만 됩니다(받은 값: ${given ?? '없음'}).`); return 1; }
+  const revision: Revision = given;
   const asked = argv.filter((_, i) => at < 0 || (i !== at && i !== at + 1));
   const draftDir = join(root, 'scripts/activity-drafts');
   const nameDir = join(root, 'scripts/activity-names');

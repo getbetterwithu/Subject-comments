@@ -8,7 +8,7 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'n
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AiChoice, BACKENDS, extendCliPath, fileStore, openLoginWindow, pickBackend, shutdownBackends } from './backends';
-import { installStop, serve } from './serve';
+import { busyMessage, installStop, serve } from './serve';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 const VERSION_URL = 'https://getbetterwithu.github.io/Subject-comments/download/version.json';
@@ -116,7 +116,7 @@ async function main(): Promise<void> {
     if ((e as { name?: unknown } | null)?.name !== 'StudioError') throw e;
     // 아이콘을 잇달아 눌러 먼저 켜진 쪽이 있으면 그 화면을 연다.
     if (await studioAt(url)) return already();
-    say(`세특 작업실을 켜지 못했습니다.\n다른 프로그램이 같은 자리(${args.port}번)를 쓰고 있습니다.\n컴퓨터를 다시 켠 뒤 「세특 작업실」을 다시 눌러 주세요.`);
+    say(busyMessage(args.port, APP, process.platform));
     log(`켜지 못함: ${args.port}번 자리를 다른 프로그램이 씀`);
     process.exitCode = 1;
     return;
