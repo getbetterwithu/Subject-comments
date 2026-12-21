@@ -11,6 +11,17 @@ const BOOKS = [
   { subject: '수학', revision: '2022' as const, file: '2022/[별책8] 수학과 교육과정.txt', code: /\[(9수\d{2}-\d{2})\]/g },
   { subject: '과학', revision: '2022' as const, file: '2022/[별책9] 과학과 교육과정.txt', code: /\[(9과\d{2}-\d{2})\]/g },
   { subject: '한문', revision: '2022' as const, file: '2022/[별책17] 한문과 교육과정.txt', code: /\[(9한\d{2}-\d{2})\]/g },
+  { subject: '국어', revision: '2022' as const, file: '2022/[별책5] 국어과 교육과정.txt', code: /\[(9국\d{2}-\d{2})\]/g },
+  { subject: '도덕', revision: '2022' as const, file: '2022/[별책6] 도덕과 교육과정.txt', code: /\[(9도\d{2}-\d{2})\]/g },
+  { subject: '사회', revision: '2022' as const, file: '2022/[별책7] 사회과 교육과정.txt', code: /\[(9사\([^)]+\)\d{2}-\d{2})\]/g },
+  { subject: '역사', revision: '2022' as const, file: '2022/[별책7] 사회과 교육과정.txt', code: /\[(9역\d{2}-\d{2})\]/g },
+  { subject: '영어', revision: '2022' as const, file: '2022/[별책14] 영어과 교육과정.txt', code: /\[(9영\d{2}-\d{2})\]/g },
+  { subject: '음악', revision: '2022' as const, file: '2022/[별책12] 음악과 교육과정.txt', code: /\[(9음\d{2}-\d{2})\]/g },
+  { subject: '미술', revision: '2022' as const, file: '2022/[별책13] 미술과 교육과정.txt', code: /\[(9미\d{2}-\d{2})\]/g },
+  { subject: '체육', revision: '2022' as const, file: '2022/[별책11] 체육과 교육과정.txt', code: /\[(9체\d{2}-\d{2})\]/g },
+  { subject: '기술가정', revision: '2022' as const, file: '2022/[별책10] 실과(기술가정)정보과 교육과정(제2022-33호).txt', code: /\[(9기가\d{2}-\d{2})\]/g },
+  { subject: '정보', revision: '2022' as const, file: '2022/[별책10] 실과(기술가정)정보과 교육과정(제2022-33호).txt', code: /\[(9정\d{2}-\d{2})\]/g },
+  { subject: '진로', revision: '2022' as const, file: '2022/[별책18] 중학교 선택 교과 교육과정.txt', code: /\[(9진로\d{2}-\d{2})\]/g },
 ];
 
 const TAIL = ['으로부터', '에서', '으로', '에게', '까지', '부터', '와', '과', '을', '를', '이', '가', '은', '는', '의', '에', '로', '도'];
@@ -47,7 +58,7 @@ describe('단원 자료', () => {
   });
 
   it('없는 과목이나 개정은 없다', () => {
-    expect(unitsOf('국어', '2022')).toBeNull();
+    expect(unitsOf('보건', '2022')).toBeNull();
     expect(unitsOf('수학', '2015')).toBeNull();
   });
 
@@ -64,7 +75,7 @@ describe('단원 자료', () => {
     expect(new Set([...raw.matchAll(code)].map((m) => m[1])).size).toBe(codes.length);
     expect(doc.units.every((u) => u.standards.length > 0 && u.area && u.name)).toBe(true);
     for (const unit of doc.units) {
-      expect(unit.id).toMatch(/^2022-.+-\d{2}-\d+$/);
+      expect(unit.id).toMatch(new RegExp(`^${revision}-.+-\\d{2}-\\d+$`));
       expect(unit.grade).toBeUndefined();
       expect(hasBanned(unit.area) || hasBanned(unit.name)).toBe(false);
       expect(flat.includes(unit.area.replace(/\s+/g, ''))).toBe(true);
