@@ -183,7 +183,11 @@ describe('말투 확인', () => {
   it('이대로 쓰기 뒤에만 다음 단계가 켜지고, 확정 전에는 건너뛰기 단추로 작업 표로 갈 수 있음', async () => {
     await decided();
     expect(work().pairs!.confirmed).toBe(false);
-    expect($('[data-act="skip-tone"]')).not.toBeNull();
+    const skip = $('[data-act="skip-tone"]')!;
+    expect(skip).not.toBeNull();
+    expect(skip.classList.contains('sm')).toBe(true);
+    expect(skip.classList.contains('tc-wide')).toBe(false);
+    expect($('[data-act="confirm"]')!.classList.contains('primary')).toBe(true);
     $('[data-act="confirm"]')!.click();
     expect(work().pairs!.confirmed).toBe(true);
     expect($('[data-act="go"]')).not.toBeNull();

@@ -128,8 +128,9 @@ export function classOf(rows: readonly (readonly string[])[], d: DetectedSurvey)
   return g || `${keys.length}개 반`;
 }
 
-/** 「12월 21일 · 1차」. 해가 바뀌면 「2026년 12월 21일 · 1차」. 날짜는 이 컴퓨터의 날짜 */
-export function autoNameOf(createdAt: string, version: number, now = new Date()): string {
+/** 「12월 21일 · 1차」. 해가 바뀌면 「2026년 12월 21일 · 1차」. 체험은 「체험 · 한문」 */
+export function autoNameOf(createdAt: string, version: number, now = new Date(), kind: JobMeta['kind'] = 'real', subject = ''): string {
+  if (kind === 'demo') return subject.trim() ? `체험 · ${subject.trim()}` : '체험 작업';
   const d = new Date(createdAt);
   const day = `${d.getMonth() + 1}월 ${d.getDate()}일`;
   return `${d.getFullYear() === now.getFullYear() ? '' : `${d.getFullYear()}년 `}${day} · ${version}차`;
@@ -160,12 +161,13 @@ export function makeMeta(x: MetaInput, prev?: StoredMeta): StoredMeta {
   const form = activeFormJob(s) ?? s.forms?.[0];
   const sv = s.works.subj.survey ?? s.works.club.survey;
   const rows = s.works.subj.survey?.detected.students ?? [];
+  const subj = subjectOf(s, x.seed);
   return {
     id: x.id,
-    name: autoName ? autoNameOf(createdAt, version) : prev!.name,
+    name: autoName ? autoNameOf(createdAt, version, undefined, x.kind, subj) : prev!.name,
     autoName,
     kind: x.kind,
-    subject: subjectOf(s, x.seed),
+    subject: subj,
     ...stageOf(s, last),
     formId: form?.id ?? null,
     formUrl: form?.made?.shareUrl ?? null,

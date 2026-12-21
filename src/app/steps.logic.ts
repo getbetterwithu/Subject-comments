@@ -97,13 +97,16 @@ export function stepState(w: Work, id: ScreenId, s?: AppState): StepState {
   }
 }
 
+const hasAnyDraft = (w: Work): boolean => Object.values(w.students).some((st) => !!st.draft.trim());
+
 /**
  * 이 단계를 열 수 없는 이유(열 수 있으면 null).
  * - 과목 고르기(subject), 응답 올리기(upload), 시작·설정은 늘 열림.
  * - 문항 고치기·설문 만들기는 고른 설문(FormJob)이 있어야 열림.
- * - 역량 순서 정하기·작업 표·내보내기는 응답 파일(w.survey)이 있어야 열림(말투를 정하지 않아도 작업 표는 열림).
+ * - 역량 순서 정하기(cup)는 응답 파일(w.survey)이 있어야 열림.
  * - 문장 고르기(pairs)는 역량 순서가 있어야 열림.
  * - 말투 확인(toneCheck)은 문장 고르기를 다 골라야 열림.
+ * - 작업 표(work)·내보내기(export)는 역량 순서가 있거나 이미 쓴 초안이 있어야 열림(말투를 정하지 않아도 열림).
  */
 export function lockReason(w: Work, id: ScreenId, kind: Tab = 'subj', s?: AppState): string | null {
   if (id === 'start' || id === 'settings' || id === 'subject' || id === 'upload') return null;
@@ -121,6 +124,9 @@ export function lockReason(w: Work, id: ScreenId, kind: Tab = 'subj', s?: AppSta
     if (!cupDone(w)) return `${copyOf(kind).cupTitle}에서 순서를 먼저 확정해 주세요`;
     if (!pairsDone(w)) return '문장 고르기에서 문장을 모두 골라 주세요';
     return null;
+  }
+  if (id === 'work' || id === 'export') {
+    return cupDone(w) || hasAnyDraft(w) ? null : `${copyOf(kind).competency} 순서를 정하면 열립니다`;
   }
   return null;
 }
@@ -166,7 +172,7 @@ export function lockNotes(w: Work, hasSurvey: boolean, kind: Tab = 'subj', group
   if (!hasSurvey) return ['응답 파일을 올리면 다음 단계가 열립니다'];
   const out: string[] = [];
   if (lockReason(w, 'pairs', kind)) {
-    out.push(`문장 고르기는 ${copyOf(kind).cupTitle}에서 순서를 확정하면 열립니다`);
+    out.push(`문장 고르기 · 작업 표 · 내보내기는 ${copyOf(kind).cupTitle}에서 순서를 확정하면 열립니다`);
   } else if (lockReason(w, 'toneCheck', kind)) {
     out.push('말투 확인은 문장 고르기를 모두 마치면 열립니다');
   }

@@ -125,12 +125,14 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
   });
 }
 
+export const THIN_LABEL = '답이 모자람';
+
 export type FilterId = 'all' | 'rv' | 'over' | 'thin' | 'unseen';
 export const FILTERS: { id: FilterId; label: string; test: (i: StudentInfo) => boolean }[] = [
   { id: 'all', label: '전체', test: () => true },
   { id: 'rv', label: '확인할 학생', test: (i) => i.kinds.some((k) => k !== ISSUE_NAME.bytes) },
   { id: 'over', label: '바이트 초과', test: (i) => i.over },
-  { id: 'thin', label: '근거 부족', test: (i) => i.thin },
+  { id: 'thin', label: THIN_LABEL, test: (i) => i.thin },
   { id: 'unseen', label: '확인 전', test: (i) => !i.seen },
 ];
 

@@ -336,6 +336,8 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     show('start');
     expect(document.body.textContent).toContain('함께 쓸 AI를 골라 주세요');
     expect($('.ai-picker')!.textContent).toContain('클로드는 무료 계정으로는 쓸 수 없습니다');
+    // 14번: GPT(ready) 카드에는 칩 외에 본문에 「바로 쓸 수 있습니다」가 중복되지 않음
+    expect($('[data-ai-id="codex"] .ai-hint')).toBeNull();
 
     $('[data-ai-choose="codex"]')!.click();
     await flush();
@@ -435,7 +437,15 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     // 세 명 제한으로 빠진 학생을 「근거 부족」으로 세지 않음
     expect(($('#batchBtn') as HTMLButtonElement).title).toMatch(/체험은 3명까지/);
     const thinNow = work().survey!.detected.students.filter((x) => shouldSkipDraft(fidelityOf(work(), x)) && !work().students[String(x.row)]?.draft).length;
-    expect(/근거 부족 (\d+)명/.exec(($('#batchBtn') as HTMLButtonElement).title)?.[1] ?? '0').toBe(String(thinNow));
+    expect(/답이 모자람 (\d+)명/.exec(($('#batchBtn') as HTMLButtonElement).title)?.[1] ?? '0').toBe(String(thinNow));
+
+    // 8번: 작업 목록으로 나가면 위 막대의 「체험」·「내 작업으로 돌아가기」를 숨김
+    show('start');
+    expect($('#demoTopBadge')?.classList.contains('hide')).toBe(true);
+    expect($('#exitDemoBtn')?.classList.contains('hide')).toBe(true);
+    // 15번: 이름 고치기 단추에 「이름」 글자가 보임
+    expect($(`[data-job-edit="${real.id}"]`)?.textContent).toContain('이름');
+    show('work');
 
     $('#exitDemoBtn')!.click();
     await flush();

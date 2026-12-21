@@ -75,12 +75,15 @@ function aiCard(info: AiInfo, chosen: AiId | null): Safe {
   } else {
     action = html`<button type="button" class="btn" disabled>확인 중</button>`;
   }
+  const hintText = info.state === 'ready'
+    ? info.hint.replace(/^바로 쓸 수 있습니다\.\s*/, '').trim()
+    : info.hint;
   return html`<article class="ai-card ${isChosen ? 'chosen' : ''}" data-ai-id="${info.id}">
     <div class="ai-card-head">
       <h3>${info.label}</h3>
       <span class="chip ${badge.cls}">${badge.text}</span>
     </div>
-    <p class="ai-hint">${info.hint}</p>
+    ${hintText ? html`<p class="ai-hint">${hintText}</p>` : ''}
     <div class="ai-card-foot">${action}</div>
   </article>`;
 }
