@@ -12,11 +12,14 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
     "@google/genai": "^3.10.0",
+    "qrcode-generator": "^2.0.4",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@types/qrcode-generator": "^0.0.16",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^29.1.1",
+    "jsqr": "^1.4.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vitest": "^4.1.12"

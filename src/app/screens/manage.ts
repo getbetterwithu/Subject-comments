@@ -1,13 +1,16 @@
 import { copyOf } from '../copy';
+import { currentJob } from '../jobs';
 import { isDirty, onSaved, saveBlock, state, tab, work } from '../store';
 import { html } from '../ui';
 import { icon, rememberStep } from './archive';
 import { shownFileName } from './upload.logic';
 
-/** 지금 작업 이름(설문 제목 → 파일 이름 → 기록 종류) */
+/** 지금 작업 이름(연 작업 이름 → 설문 제목 → 파일 이름 → 기록 종류) */
 export function workTitle(): string {
+  const job = currentJob();
+  if (job && !job.autoName && job.name.trim()) return job.name.trim();
   const survey = work().survey;
-  return survey?.title.trim() || (survey ? shownFileName(survey.fileName) : '') || copyOf(tab()).tabName;
+  return survey?.title.trim() || (survey ? shownFileName(survey.fileName) : '') || job?.name.trim() || copyOf(tab()).tabName;
 }
 
 function savedLabel(): string {

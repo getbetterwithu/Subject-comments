@@ -1,12 +1,16 @@
 /** 공통 레이아웃(위 막대·두 묶음 전환·단계 막대·지금 할 일)과 화면 이동. */
 import type { ScreenId, Tab } from '../types';
 import { copyOf } from './copy';
+import { demoSubjects, isDemo, listJobs, mySubject, onJobs, openJob, setMySubject } from './jobs';
+import { runJobAction } from './jobAction';
+import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
 import { state, update, hasSurvey, hasAnyWork, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
 import {
   FORM_STEPS, WRITE_STEPS, activeFormJob, lockNotes, lockReason, stepGroupOf, stepState, todoLine,
   type StepGroup,
 } from './steps.logic';
 import { mountManage } from './screens/manage';
+import schoolMarkUrl from './assets/school-mark.png';
 import { html, on, raw, ICON, type Safe } from './ui';
 
 export interface Screen {
@@ -92,8 +96,13 @@ export function mountShell(el: HTMLElement): void {
   el.innerHTML = html`<div class="app app-top">
     <header class="topbar">
       <button type="button" class="brand" data-go="start">${raw(ICON.mark)}<span class="brand-name">${copyOf('subj').appName}</span></button>
+      <button type="button" class="btn sm nav-jobs-btn" id="jobsBtn" data-go="start">작업 목록</button>
+      <button type="button" class="subj-pill hide" id="mySubjectBtn" data-act="pick-my-subject" title="내 과목 바꾸기"></button>
       <div class="tabs group-tabs" id="tabs" role="group" aria-label="작업 묶음"></div>
       <span class="topbar-gap"></span>
+      <span class="chip demo hide" id="demoTopBadge">체험</span>
+      <button type="button" class="btn sm hide" id="exitDemoBtn" data-act="exit-demo">내 작업으로 돌아가기</button>
+      <button type="button" class="ai-pill hide" id="aiBadge" data-go="settings" data-pane="ai" title="쓰고 있는 AI 바꾸기"><span class="ai-dot" aria-hidden="true"></span><span id="aiBadgeText"></span></button>
       <span class="saved hide" id="saved" aria-hidden="true"></span>
       <div class="manage-slot" id="manage"></div>
       <button type="button" class="btn" id="setBtn" data-go="settings">설정</button>
@@ -103,7 +112,13 @@ export function mountShell(el: HTMLElement): void {
       <div class="taskbar" id="todo"></div>
       <div class="mstep" id="mstep"></div>
     </div>
-    <div class="sheet"><div id="screen"></div></div>
+    <div class="sheet">
+      <div id="screen"></div>
+      <footer class="app-footer" id="appFooter">
+        <img class="school-mark" src="${schoolMarkUrl}" alt="" aria-hidden="true">
+        <span class="school-copy">© 2026 서울대학교사범대학부설중학교. <span class="copy-tail">All rights reserved.</span></span>
+      </footer>
+    </div>
   </div>`.s;
 
   on(el, 'click', '[data-nav]', (b) => {
@@ -139,13 +154,33 @@ export function mountShell(el: HTMLElement): void {
     show(target);
   });
 
+  on(el, 'click', '[data-act="exit-demo"]', (b) => {
+    const real = listJobs().find((j) => j.kind === 'real');
+    if (real) {
+      void runJobAction({
+        key: 'job:switch',
+        trigger: b,
+        errorText: '내 작업으로 돌아가지 못했습니다. 다시 눌러 주세요.',
+        run: () => openJob(real.id),
+        onSuccess: (screen) => show(screen),
+      });
+    } else {
+      show('start');
+    }
+  });
+
+  on(el, 'click', '[data-act="pick-my-subject"]', () => openSubjectModal());
+
   el.addEventListener('mousedown', (e) => {
     if ((e.target as Element | null)?.closest?.('#steps [data-go]')) e.preventDefault();
   });
 
   onSaved(drawSaved);
+  onAiPickerChange(() => drawChrome());
+  onJobs(() => drawChrome());
   drawSaved(state().savedAt);
   show(state().screen);
+  void refreshAiStatus();
 
   history.replaceState({ ...(history.state ?? {}), screen: state().screen }, '');
   window.addEventListener('popstate', (e) => {
@@ -243,6 +278,28 @@ function drawChrome(): void {
 
   const slot = host.querySelector('#manage') as HTMLElement | null;
   if (slot) mountManage(slot);
+
+  const jobsBtn = host.querySelector('#jobsBtn') as HTMLElement | null;
+  if (jobsBtn) jobsBtn.classList.toggle('on', s.screen === 'start');
+
+  const subj = mySubject();
+  const subjBtn = host.querySelector('#mySubjectBtn') as HTMLElement | null;
+  if (subjBtn) {
+    subjBtn.classList.toggle('hide', !subj);
+    subjBtn.textContent = subj;
+  }
+
+  const demo = isDemo();
+  host.querySelector('#demoTopBadge')?.classList.toggle('hide', !demo);
+  host.querySelector('#exitDemoBtn')?.classList.toggle('hide', !demo);
+
+  const aiLabel = activeAiLabel();
+  const aiBadge = host.querySelector('#aiBadge') as HTMLElement | null;
+  const aiBadgeText = host.querySelector('#aiBadgeText') as HTMLElement | null;
+  if (aiBadge && aiBadgeText) {
+    aiBadge.classList.toggle('hide', !aiLabel);
+    aiBadgeText.textContent = aiLabel ?? '';
+  }
 
   const setBtn = host.querySelector('#setBtn') as HTMLElement | null;
   if (setBtn) {
@@ -365,6 +422,61 @@ export function refresh(): void {
 export function refreshNav(n: StepNext): void {
   stepNext = n;
   if (host) drawChrome();
+}
+
+function openSubjectModal(): void {
+  const prev = document.activeElement as HTMLElement | null;
+  document.querySelector('#subjModal')?.remove();
+  const cur = mySubject();
+  const wrap = document.createElement('div');
+  wrap.className = 'qr-modal-backdrop';
+  wrap.id = 'subjModal';
+  wrap.setAttribute('role', 'dialog');
+  wrap.setAttribute('aria-modal', 'true');
+  wrap.setAttribute('aria-labelledby', 'subjModalTitle');
+  wrap.innerHTML = html`<div class="qr-modal subj-modal">
+    <div class="qr-modal-head">
+      <h2 class="qr-modal-title" id="subjModalTitle">내 과목 바꾸기</h2>
+      <button type="button" class="btn sm" id="subjModalClose">닫기</button>
+    </div>
+    <p class="dim" style="margin-bottom:12px;">새 작업·체험·설문 만들기는 여기서 고른 과목으로 바로 시작합니다.</p>
+    <div class="subj-modal-grid">${demoSubjects().map((s) => html`<button type="button" class="btn sm ${s === cur ? 'primary' : ''}" data-choose-subj="${s}">${s}</button>`)}</div>
+    <form class="subj-modal-custom" id="subjModalForm">
+      <input class="input" id="subjModalIn" type="text" maxlength="20" placeholder="다른 과목 이름" value="${demoSubjects().includes(cur) ? '' : cur}" aria-label="다른 과목 이름">
+      <button type="submit" class="btn sm primary">정하기</button>
+    </form>
+  </div>`.s;
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    wrap.remove();
+    prev?.focus?.();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    }
+  };
+  const apply = (val: string) => {
+    const trimmed = val.trim();
+    if (!trimmed) return;
+    close();
+    void setMySubject(trimmed).then(() => {
+      if (state().screen === 'start') refresh();
+    });
+  };
+  document.addEventListener('keydown', onKey);
+  on(wrap, 'click', '#subjModalClose', close);
+  on(wrap, 'click', '[data-choose-subj]', (b) => apply(b.dataset.chooseSubj ?? ''));
+  on(wrap, 'submit', '#subjModalForm', (_f, ev) => {
+    ev.preventDefault();
+    apply((wrap.querySelector('#subjModalIn') as HTMLInputElement | null)?.value ?? '');
+  });
+  wrap.addEventListener('click', (e) => {
+    if (e.target === wrap) close();
+  });
+  document.body.appendChild(wrap);
+  wrap.querySelector<HTMLElement>('#subjModalClose')?.focus();
 }
 
 /** 하위 호환용: 동아리 탭은 화면에서 쓰지 않지만 호출부가 있으면 과목으로 유지 */
