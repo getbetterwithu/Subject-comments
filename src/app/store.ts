@@ -124,10 +124,13 @@ export function switchSession(next: Session): void {
   if (before.dirty) scheduleTimer();
   savedListeners.forEach((f) => f(next.state.savedAt));
 }
+const hasBgDirty = (): boolean =>
+  [...opened.values()].some((s) => s !== cur && !s.blocked && (s.dirty || (s.text !== null && s.text !== textOf(s.state))));
+
 /** 다른 작업으로 옮기기 전에 지금 작업을 저장. 저장하지 못했으면 false */
 export async function flushCurrent(): Promise<boolean> {
   const s = cur;
-  if (s.dirty) await saveNow();
+  if (s.dirty || hasBgDirty()) await saveNow();
   else await pending;
   return !s.dirty;
 }
@@ -231,7 +234,7 @@ function scheduleSave(): void {
 const textOf = (s: AppState): string => JSON.stringify({ ...s, savedAt: null });
 
 /** 바로 저장(시험·창 닫기 직전). 뒤에 있는 작업도 바뀐 것이 있으면 저장 */
-export function saveNow(): Promise<void> {
+export async function saveNow(): Promise<void> {
   if (timer) {
     clearTimeout(timer);
     timer = null;
@@ -239,7 +242,8 @@ export function saveNow(): Promise<void> {
   for (const s of opened.values()) {
     if (s !== cur && !s.blocked && (s.dirty || (s.text !== null && s.text !== textOf(s.state)))) void save(s);
   }
-  return save(cur);
+  await save(cur);
+  await pending;
 }
 
 function save(s: Session): Promise<void> {
@@ -480,7 +484,7 @@ export function importJson(text: string, maskDefault = true): void {
   }
   const next = normalize(v, maskDefault);
   const kind = next.works.subj.survey?.table?.sheetName === DEMO_SHEET ? 'demo' : 'real';
-  if (hasAnyWork() || cur.kind !== kind) {
+  if (hasAnyWork() || cur.kind !== kind || !!cur.blocked) {
     if (cur.dirty) void saveNow();
     switchSession(newSession(next, { kind }));
   } else {

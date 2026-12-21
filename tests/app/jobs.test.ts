@@ -327,6 +327,94 @@ describe('창 두 개', () => {
     expect(state().works.subj.students['0']!.draft).toBe('둘째 창 글');
   });
 
+  it('결함 1: removeJob은 뒤에서 쓰던 작업도 먼저 저장하고, 현재 작업 저장이 실패하면 비우지 않으며, newer 멈춤 작업은 버릴 수 있음', async () => {
+    const a = await jobs.createJob();
+    update((w) => void (w.survey = survey()));
+    const wa = state().works.subj;
+    const b = await jobs.createJob();
+    update((w) => void (w.survey = survey('수학')));
+    await saveNow();
+    // 뒤에서 도는 작업 A가 끝난 직후 곧바로 A를 휴지통으로 보냄
+    update(() => void (student(wa, 0).draft = '뒤에서 쓴 글'));
+    await jobs.removeJob(a.id);
+    expect((await raw(a.id))!.works.subj.students['0']!.draft).toBe('뒤에서 쓴 글');
+
+    // 지금 연 작업(b) 저장이 실패하면 비우지 않고 오류를 던짐
+    update((w) => void (student(w, 0).draft = '저장 전 글'));
+    const putSpy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new Error('꽉 참'); });
+    await expect(jobs.removeJob(b.id)).rejects.toThrow('저장하지 못해');
+    expect(jobs.currentJob()?.id).toBe(b.id);
+    expect(student(state().works.subj, 0).draft).toBe('저장 전 글');
+    expect(jobs.listRemoved().some((m) => m.id === b.id)).toBe(false);
+    putSpy.mockRestore();
+
+    // 다른 창이 더 새로 저장해 멈춘(newer) 작업은 휴지통으로 버릴 수 있음
+    await saveNow();
+    const w2 = await otherWindow();
+    await w2.j.openJob(b.id);
+    w2.s.update((w) => void (w2.s.student(w, 0).draft = '둘째 창 글'));
+    await w2.s.saveNow();
+    update((w) => void (student(w, 0).draft = '늦은 글'));
+    await saveNow();
+    expect(store.saveBlock()).toBe('newer');
+    await jobs.removeJob(b.id);
+    expect(jobs.currentJob()).toBeNull();
+    expect(jobs.listRemoved().some((m) => m.id === b.id)).toBe(true);
+  });
+
+  it('결함 2: 지금 작업이 비었거나 멈춰 있어도 saveNow와 떠날 때 뒤 작업의 저장 완료를 기다림', async () => {
+    const a = await jobs.createJob();
+    update((w) => void (w.survey = survey()));
+    const wa = state().works.subj;
+    const b = await jobs.createJob();
+    update((w) => void (w.survey = survey('수학')));
+    await saveNow();
+
+    // 현재 작업을 휴지통에 넣어 빈 세션으로 만든 뒤 뒤 작업 변경 → saveNow()가 바로 기다림
+    await jobs.removeJob(b.id);
+    expect(jobs.currentJob()).toBeNull();
+    update(() => void (student(wa, 0).draft = '빈 세션 뒤 저장'));
+    await saveNow();
+    expect((await raw(a.id))!.works.subj.students['0']!.draft).toBe('빈 세션 뒤 저장');
+
+    // 현재 작업이 newer로 멈춘 뒤 뒤 작업 변경 → saveNow()와 leave(createJob) 모두 멈추지 않고 저장 완료
+    const c = await jobs.createJob();
+    update((w) => void (w.survey = survey('도덕')));
+    await saveNow();
+    const w2 = await otherWindow();
+    await w2.j.openJob(c.id);
+    w2.s.update((w) => void (w2.s.student(w, 0).draft = '남의 창 글'));
+    await w2.s.saveNow();
+    update((w) => void (student(w, 0).draft = '내 창 글'));
+    await saveNow();
+    expect(store.saveBlock()).toBe('newer');
+    update(() => void (student(wa, 1).draft = '멈춘 뒤 저장'));
+    await jobs.createJob({ subject: '영어' });
+    expect((await raw(a.id))!.works.subj.students['1']!.draft).toBe('멈춘 뒤 저장');
+  });
+
+  it('결함 3: importJson은 멈춘 상태(newer)에서 기존 작업을 덮지 않고 새 작업으로 엶', async () => {
+    const a = await jobs.createJob();
+    const w2 = await otherWindow();
+    await w2.j.openJob(a.id);
+    w2.s.update((w) => void (w.survey = survey('수학')));
+    await w2.s.saveNow();
+
+    // 창 1은 아무 work도 없지만 같은 id에 저장 시도로 blocked === 'newer'
+    update((_w, s) => void (s.screen = 'upload'));
+    await saveNow();
+    expect(store.saveBlock()).toBe('newer');
+    expect(store.hasAnyWork()).toBe(false);
+
+    const moral = store.emptyState();
+    moral.works.subj.survey = survey('도덕');
+    store.importJson(JSON.stringify(moral));
+    expect(store.currentSession().id).not.toBe(a.id);
+    expect(store.saveBlock()).toBeNull();
+    await saveNow();
+    expect((await raw(a.id))!.works.subj.survey!.title).toBe('수학');
+  });
+
   it('같은 때 저장해도 하나만 들어감', async () => {
     const a = await jobs.createJob();
     update((w) => void (w.survey = survey()));
