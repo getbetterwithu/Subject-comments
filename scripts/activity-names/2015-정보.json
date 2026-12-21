@@ -1,0 +1,54 @@
+{
+ "subject": "정보",
+ "revision": "2015",
+ "units": [
+  {
+   "unitId": "2015-정보-01-1",
+   "activities": [
+    { "activity": "사라지거나 새로 생긴 직업을 조사해 정리하기", "competencyId": "info-4", "codes": ["9정01-01"], "focus": "change", "from": "2022-정보-05-1" },
+    { "activity": "스마트폰 사용 시간을 기록하고 규칙 정하기", "competencyId": "info-4", "codes": ["9정01-03"], "focus": "choice", "from": "2022-정보-05-1" },
+    { "activity": "사이버 폭력 상황을 나누어 대처 순서 짜기", "competencyId": "info-1", "codes": ["9정01-03"], "focus": "stuck", "from": "2022-정보-05-1" },
+    { "activity": "게시글 속 개인 정보를 찾아 안전하게 고치기", "competencyId": "info-5", "codes": ["9정01-02"], "focus": "stuck", "from": "2022-정보-05-1" },
+    { "activity": "발표 자료에 쓸 사진의 저작권 표시 확인하기", "competencyId": "info-5", "codes": ["9정01-02"], "focus": "change", "from": "2022-정보-05-1" }
+   ]
+  },
+  {
+   "unitId": "2015-정보-02-1",
+   "activities": [
+    { "activity": "모눈 그림을 0과 1로 바꾸어 나타내기", "competencyId": "info-1", "codes": ["9정02-01"], "focus": "stuck", "from": "2022-정보-02-1" },
+    { "activity": "사진의 해상도를 바꾸며 화질과 용량 비교하기", "competencyId": "info-4", "codes": ["9정02-01"], "focus": "change", "from": "2022-정보-02-1" },
+    { "activity": "우리 반 설문을 만들어 응답 모으고 정리하기", "competencyId": "info-4", "codes": ["9정02-02"], "focus": "choice", "from": "2022-정보-02-1" },
+    { "activity": "공공 데이터에서 문제에 맞는 자료 골라 쓰기", "competencyId": "info-5", "codes": ["9정02-02"], "focus": "choice", "from": "2022-정보-02-1" },
+    { "activity": "동아리 정보를 표와 다이어그램으로 정리하기", "competencyId": "info-4", "codes": ["9정02-03"], "focus": "stuck", "from": "2022-정보-02-1" }
+   ]
+  },
+  {
+   "unitId": "2015-정보-03-1",
+   "activities": [
+    { "activity": "강 건너기 문제의 처음 상태와 목표 상태 정하기", "competencyId": "info-1", "codes": ["9정03-01"], "focus": "change", "from": "2022-정보-03-1" },
+    { "activity": "지하철 노선도처럼 필요한 정보만 남겨 길 찾기", "competencyId": "info-1", "codes": ["9정03-02"], "focus": "choice", "from": "2022-정보-03-1" },
+    { "activity": "숫자 카드를 정렬하는 여러 방법 비교하기", "competencyId": "info-1", "codes": ["9정03-03", "9정03-04"], "focus": "choice", "from": "2022-정보-03-1" },
+    { "activity": "숫자 맞히기 놀이에서 빨리 찾는 전략 세우기", "competencyId": "info-1", "codes": ["9정03-03", "9정03-04"], "focus": "change", "from": "2022-정보-03-1" }
+   ]
+  },
+  {
+   "unitId": "2015-정보-04-1",
+   "activities": [
+    { "activity": "리스트로 여러 점수의 평균 구하는 프로그램 만들기", "competencyId": "info-2", "codes": ["9정04-02", "9정04-03"], "focus": "stuck", "from": "2022-정보-03-1" },
+    { "activity": "조건문을 겹쳐 가위바위보 게임 만들기", "competencyId": "info-2", "codes": ["9정04-04"], "focus": "stuck", "from": "2022-정보-03-1" },
+    { "activity": "함수로 나누어 만든 계산기의 오류 고치기", "competencyId": "info-3", "codes": ["9정04-01", "9정04-03"], "focus": "stuck", "from": "2022-정보-03-1" },
+    { "activity": "모둠이 함께 학교생활을 돕는 프로그램 개발하기", "competencyId": "info-6", "codes": ["9정04-05"], "focus": "choice", "from": "2022-정보-03-1" }
+   ]
+  },
+  {
+   "unitId": "2015-정보-05-1",
+   "activities": [
+    { "activity": "생활 속 기기를 입력, 처리, 출력으로 나누어 보기", "competencyId": "info-1", "codes": ["9정05-01"], "focus": "choice", "from": "2022-정보-01-1" },
+    { "activity": "작업 관리자로 컴퓨터가 느려진 원인 찾기", "competencyId": "info-3", "codes": ["9정05-01"], "focus": "stuck", "from": "2022-정보-01-1" },
+    { "activity": "스마트 기기에 쓰인 센서와 하는 일 조사하기", "competencyId": "info-4", "codes": ["9정05-02"], "focus": "change", "from": "2022-정보-01-1" },
+    { "activity": "빛 센서로 어두워지면 켜지는 전등 만들기", "competencyId": "info-2", "codes": ["9정05-02"], "focus": "stuck", "from": "2022-정보-01-1" },
+    { "activity": "학교의 불편을 덜어 줄 자동 장치 구상하기", "competencyId": "info-1", "codes": ["9정05-02"], "focus": "choice", "from": "2022-정보-01-1" }
+   ]
+  }
+ ]
+}
