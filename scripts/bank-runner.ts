@@ -98,7 +98,7 @@ export async function main(argv: string[], unitsOf: (subject: string, revision: 
         const items = b.slots.flatMap((s, i): BankItem[] => {
           const id = bankItemId(b.key, s.no);
           if (lost.has(s.no)) { missed.push(`${id} ${s.competency.competency}: ${lost.get(s.no)!.join(' / ')}`); return []; }
-          return [{ ...res.items[i]!, id } as BankItem];
+          return [{ ...res.items[i]!, id, focus: s.focus } as BankItem];
         });
         bank.items.push(...items);
         saveBank(file, bank, plan);

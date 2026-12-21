@@ -35,11 +35,22 @@ export interface UnitSlot {
   unit: Unit;
   standards: Standard[];
   activity: string;
+  /** 쓰기 질문이 묻는 일 */
+  focus: Focus;
   /** 이미 있는 문항(질문 은행). 있으면 이것을 활동에 맞게 고쳐 쓰고, 끝내 안 되면 이것을 그대로 씀 */
   base?: SurveyItem;
 }
 
 export const UNIT_QUESTION_COUNT = 4;
+
+/** 쓰기 질문이 묻는 일. 모두 「막혔던 일」만 물으면 답이 비슷해지므로 문항마다 다르게 정함 */
+export type Focus = 'stuck' | 'choice' | 'change';
+const FOCUSES: readonly Focus[] = ['stuck', 'choice', 'change'];
+const FOCUS_TEXT: Record<Focus, string> = {
+  stuck: '막힌 일. 무엇을 다루다가 어디서 막혔거나 틀렸고, 무엇을 바꾸어 보았으며, 어떻게 되었는지',
+  choice: '고른 이유. 여러 방법이나 자료 가운데 무엇을 골랐고, 무엇을 보고 그것을 골랐으며, 해 보니 어땠는지. 막힌 일은 묻지 않음',
+  change: '생각이 달라진 일. 처음에는 어떻게 생각했고, 무엇을 보거나 해 보고 달라졌으며, 지금은 어떻게 설명하는지. 막힌 일은 묻지 않음',
+};
 
 // ───────── 짝 정하기(코드) ─────────
 
@@ -203,7 +214,7 @@ export function planUnitSlots(input: UnitQuestionsInput, bias: (competency: Comp
     });
   };
   walk(0, 0, []);
-  return slots.map((s, i) => ({ no: i + 1, competency: comps[best.pick[i]!]!, unit: s.p.unit, standards: s.standards, activity: s.activity }));
+  return slots.map((s, i) => ({ no: i + 1, competency: comps[best.pick[i]!]!, unit: s.p.unit, standards: s.standards, activity: s.activity, focus: FOCUSES[i % FOCUSES.length]! }));
 }
 
 // ───────── AI 일 ─────────
@@ -232,6 +243,7 @@ const NOTE_CHARS = 350;
 const renderSlot = (s: UnitSlot): string => [
   `### ${s.no}번 문항: ${s.competency.competency} × ${s.unit.name}`,
   `- 이 역량이 보이는 행동의 예: ${s.competency.choice.options.filter((o) => o !== NONE_OPTION).join(' / ')}`,
+  `- 쓰기 질문이 묻는 일: ${FOCUS_TEXT[s.focus]}`,
   `- 단원에서 배우는 것: ${s.standards.map((x) => x.text).join(' ')}`,
   ...s.standards.filter((x) => x.note).map((x) => `- 해설: ${x.note!.slice(0, NOTE_CHARS)}`),
   s.activity ? `- 수업에서 실제로 한 활동: ${s.activity}` : '- 수업에서 실제로 한 활동: (선생님이 적지 않음)',
@@ -259,13 +271,13 @@ export const unitQuestionsTask: TaskDef<UnitQuestionsTaskInput, UnitQuestionsOut
     }),
     system: `# 작업: 수업을 떠올리게 하는 설문 문항 만들기
 
-중학교 ${input.subject} 선생님이 학기 말에 학생에게 돌릴 설문이다. 선생님은 학생의 답을 읽고 그 학생만의 기록을 쓴다. 그래서 답에 「무엇을 다루다가, 어디서 막혔고, 어떻게 풀었는지」가 단원 내용과 함께 나와야 한다. 「열심히 했다」, 「재미있었다」만 나오는 문항은 쓸모가 없다.
+중학교 ${input.subject} 선생님이 학기 말에 학생에게 돌릴 설문이다. 선생님은 학생의 답을 읽고 그 학생만의 기록을 쓴다. 그래서 답에 그 학생이 실제로 다룬 것과 그때의 판단이 단원 내용과 함께 나와야 한다. 「열심히 했다」, 「재미있었다」만 나오는 문항은 쓸모가 없다.
 
 문항마다 역량과 단원이 정해져 있다. 짝은 바꾸지 않고 내용만 쓴다. 역량 이름은 문항에 그대로 쓰지 않고, 그 역량이 그 단원에서 어떤 행동으로 나타나는지를 묻는다.
 
 - pick(고르기 질문): 그 단원의 어느 대목에서 한 일을 고르게 하는 짧은 질문. 단원에서 배우는 말이 들어간다. 여러 개를 고를 수 있다. 70자 안.
 - options(보기 ${OPTION_COUNT}개): 그 대목에서 학생들이 저마다 다르게 했을 법한 행동. 네 개가 서로 다른 방법이어야 하고, 어느 것도 정답이나 오답처럼 보이지 않는다. 식, 물질, 글자, 자료처럼 그 단원에서 다루는 것이 보기 안에 들어간다. 「~해서 확인함」처럼 무엇을 어떻게 했는지가 보이게 쓰고, 실제로 틀린 방법이나 말이 안 되는 방법은 넣지 않는다. 다른 단원에 옮겨 놓으면 말이 안 되어야 좋은 보기다. 「~함」, 「~해 봄」으로 끝내고 35자 안으로 쓴다. 「${NONE_OPTION}」은 따로 붙으므로 쓰지 않는다.
-- write(쓰기 질문): 고른 일을 자세히 쓰게 하는 질문. 세 가지를 자연스럽게 이어 한 번에 묻는다. 무엇을 다루었는지(어떤 식, 어떤 물질, 어떤 글자처럼 짚어 묻는다), 어디서 막혔거나 예상과 달랐는지, 무엇을 바꿔 보았고 어떻게 되었는지. 두 문장, 50~120자. 한 문장에서 묻는 것은 둘까지로 하고 꾸밈말을 뺀다. 문항마다 막힐 만한 자리를 그 단원에 맞게 짚어 주고, 문항끼리 같은 틀을 되풀이하지 않는다. 쓰는 말은 중학생이 한 번 읽고 바로 그때를 떠올릴 만큼 쉽게 한다.
+- write(쓰기 질문): 고른 일을 자세히 쓰게 하는 질문. 문항마다 정해 준 「쓰기 질문이 묻는 일」의 세 가지를 자연스럽게 이어 한 번에 묻는다. 무엇을 다루었는지는 어떤 식, 어떤 물질, 어떤 글자처럼 짚어 묻는다. 두 문장, 50~120자. 한 문장에서 묻는 것은 둘까지로 하고 꾸밈말을 뺀다. 그 단원에서 정말 막히거나 고르거나 생각이 달라질 만한 자리를 짚어 주고, 「내가 ~한 ~은 무엇이었고」 같은 첫머리를 문항마다 되풀이하지 않는다. 쓰는 말은 중학생이 한 번 읽고 바로 그때를 떠올릴 만큼 쉽게 한다.
 - example(답의 예): 중학생이 쓴 듯한 두세 문장, 「~했어요」 말투, 60~140자. 그 단원의 실제 내용(식과 값, 물질과 변화, 글자와 뜻)을 넣고 세 가지에 모두 답한다. 내용은 교과서에 비추어 틀림이 없어야 한다. 쓰기 전에 값과 뜻을 하나씩 확인하고, 확실하지 않거나 교과서마다 답이 갈리는 예(짜임이나 갈래를 다르게 보는 낱말, 해석이 나뉘는 사건)는 버리고 누구나 같은 답을 하는 예를 쓴다. 질문의 말을 되풀이하지 않는다.
 
 지킬 것
@@ -329,6 +341,16 @@ const QUIZ = /구하시오|쓰시오|고르시오|설명하시오|정답|옳은 
 const ASSERTED = /(실험|발표|토의|토론|모둠 활동|조사|게임|역할극|만들기)(?:을|를)?\s*(?:할 때|하면서|하며|에서|했을 때|한 뒤|시간에|활동에서)/;
 const SYMBOLS = /[·･→*#]|「|」/;
 
+const CHANGED = /바꾸|바꿔|바꿨|바꾼|바뀌|고쳤|고치|고쳐|고친|다시|다르게|새로|해결|풀었|풀어|다른 (?:방법|말|식|글자)|그때|그 뒤|그다음|어떻게 (?:정|확인|알아)/;
+const FOCUS_CHECK: Record<Focus, [RegExp, string][]> = {
+  stuck: [
+    [/막혔|막힌|막히|헷갈|다르게 (?:나|보|줄|그려)|걸리|놓친|실수|고민|어느 (?:부분|단계|곳)|예상|생각과 (?:달|다)|어려웠|안 (?:맞|되|풀|나)|달랐|틀렸|틀린|어긋|어색|애매|망설|힘들|잘못|(?:맞|풀리|나오|보이|떠오르)지 않|못 /, '어디서 막혔거나 예상과 달랐는지를'],
+    [CHANGED, '무엇을 바꿔 보았는지를'],
+  ],
+  choice: [[/고른|골랐|고르|선택|정한|정했|택한|택했/, '무엇을 골랐는지를'], [/이유|왜|무엇을 보고|어떤 점|때문|근거/, '고른 이유를']],
+  change: [[/처음|원래|배우기 전|하기 전/, '처음 생각을'], [/달라|바뀌|바꾸|바꿨|바뀐|고쳤|고치|지금은|이제/, '생각이 어떻게 달라졌는지를']],
+};
+
 /** 문항 하나에서 걸린 곳. 없으면 빈 목록 */
 export function unitQuestionProblems(d: UnitQuestionDraft, slot: UnitSlot, others: readonly UnitQuestionDraft[] = []): string[] {
   const p: string[] = [];
@@ -365,8 +387,9 @@ export function unitQuestionProblems(d: UnitQuestionDraft, slot: UnitSlot, other
   });
   if (d.pick.length > 85) p.push(`고르기 질문이 김(${d.pick.length}자, 70자 안으로)`);
   if (d.write.length < 40 || d.write.length > 150) p.push(`쓰기 질문 길이 ${d.write.length}자(50~120자로)`);
-  if (!/막혔|막힌|막히|헷갈|다르게 (?:나|보|줄|그려)|걸리|놓친|실수|고민|어느 (?:부분|단계|곳)|예상|생각과 (?:달|다)|어려웠|안 (?:맞|되|풀|나)|달랐|틀렸|틀린|어긋|어색|애매|망설|힘들|잘못|(?:맞|풀리|나오|보이|떠오르)지 않|못 /.test(d.write)) p.push('쓰기 질문이 어디서 막혔거나 예상과 달랐는지를 묻지 않음');
-  if (!/바꾸|바꿔|바꿨|바꾼|바뀌|고쳤|고치|고쳐|고친|다시|다르게|새로|해결|풀었|풀어|다른 (?:방법|말|식|글자)|그때|그 뒤|그다음|어떻게 (?:정|확인|알아)/.test(d.write)) p.push('쓰기 질문이 무엇을 바꿔 보았는지를 묻지 않음');
+  const wrong = FOCUS_CHECK[slot.focus].find(([re]) => !re.test(d.write));
+  if (wrong) p.push(`쓰기 질문이 ${wrong[1]} 묻지 않음`);
+  if (slot.focus !== 'stuck' && /막혔|막힌|막히|헷갈/.test(d.write)) p.push('이 문항은 막힌 일을 묻는 문항이 아님. 정해 준 일을 물을 것');
   if (d.example.length < 50 || d.example.length > 180) p.push(`답의 예 길이 ${d.example.length}자(60~140자로)`);
   const n = splitSentences(d.example).length;
   if (n < 2 || n > 4) p.push(`답의 예는 두세 문장으로(지금 ${n}문장)`);
@@ -497,7 +520,7 @@ export const unitQuestionReviewTask: TaskDef<UnitReviewInput, UnitReviewOutput> 
 
 - 틀린 사실: 계산, 뜻, 현상, 인용, 연도, 작가나 작품이 틀림. 교과서마다 답이 갈리는 예. 중학교에서 다루지 않는 내용. 학생이 실제로 겪을 수 없는 결과.
 - 보기가 사실은 틀린 방법이거나, 네 개 가운데 둘이 같은 행동이거나, 하나만 정답처럼 보임.
-- 답의 예가 질문이 물은 것(다룬 것, 막힌 곳, 바꾼 뒤의 결과) 가운데 하나에 답하지 않음. 막힌 원인과 바꾼 방법이 이어지지 않음.
+- 답의 예가 질문이 물은 것 가운데 하나에 답하지 않음. 원인과 바꾼 방법, 고른 이유와 결과가 이어지지 않음.
 - 중학생이 한 번 읽고 무엇을 쓸지 알 수 없는 질문. 우리말이 어색하거나 앞뒤가 맞지 않는 문장.
 - 어느 단원에나 쓸 수 있는 문항.
 
