@@ -283,6 +283,8 @@ function activityGuideHtml(w: Work): Safe | '' {
 /** 초안 칸을 글 길이만큼 늘림(칸 안 스크롤 없이 페이지 스크롤 하나로 읽게) */
 export function fitDraft(ta: HTMLTextAreaElement | null | undefined): void {
   if (!ta) return;
+  // 라우터가 화면을 붙인 뒤 실제 폭으로 다시 잰다.
+  if (!ta.isConnected) queueMicrotask(() => { if (ta.isConnected) fitDraft(ta); });
   ta.style.height = 'auto';
   const b = ta.offsetHeight - ta.clientHeight;
   ta.style.height = `${ta.scrollHeight + Math.max(0, b)}px`;

@@ -2,7 +2,7 @@
 import type { SurveySlice, Tab, ToneWork, Work } from '../../types';
 import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, setStepNext, refreshNav, type StepNext } from '../router';
-import { html, on, raw, pickFile, flash, isBusy, setBusy, pressTwice, aiLoad, ICON, type Safe } from '../ui';
+import { html, on, raw, pickFile, flash, CONFIRM_MS, isBusy, setBusy, pressTwice, aiLoad, ICON, type Safe } from '../ui';
 import { state, update, work, tab, hasDrafts } from '../store';
 import { setActivities, setActivityCommon, commonActivities, ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA, activityPresetData } from '../workLogic';
 import { parseSurveyFile, detectSurvey } from '../../survey';
@@ -469,7 +469,7 @@ registerScreen({
           if (!el.dataset.armed) return;
           delete el.dataset.armed;
           meta.textContent = before;
-        }, 3000);
+        }, CONFIRM_MS);
         return;
       }
       delete el.dataset.armed;
