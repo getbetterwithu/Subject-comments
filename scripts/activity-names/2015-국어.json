@@ -1,0 +1,71 @@
+{
+ "subject": "국어",
+ "revision": "2015",
+ "units": [
+  {
+   "unitId": "2015-국어-01-1",
+   "activities": [
+    { "activity": "광고나 연설을 듣고 설득 전략을 찾아 따지기", "competencyId": "korean-1", "codes": ["9국01-09", "9국01-10"], "focus": "change", "from": "2022-국어-01-1" },
+    { "activity": "웃어른과 친구에게 같은 내용을 다르게 말해 보기", "competencyId": "korean-3", "codes": ["9국01-01"], "focus": "choice", "from": "2022-국어-01-1" },
+    { "activity": "고민 상담 역할극에서 공감하는 말로 답하기", "competencyId": "korean-4", "codes": ["9국01-02"], "focus": "stuck", "from": "2022-국어-01-1" },
+    { "activity": "관심 있는 일을 하는 분께 드릴 면담 질문 고치기", "competencyId": "korean-2", "codes": ["9국01-03"], "focus": "choice", "from": "2022-국어-01-1" },
+    { "activity": "모은 자료를 청중에 맞게 다시 엮어 발표하기", "competencyId": "korean-3", "codes": ["9국01-06", "9국01-07", "9국01-08", "9국01-11"], "focus": "stuck", "from": "2022-국어-01-1" },
+    { "activity": "학급 문제의 해결 방안을 모둠 토의로 정하기", "competencyId": "korean-4", "codes": ["9국01-04"], "focus": "change", "from": "2022-국어-01-1" },
+    { "activity": "찬반 토론에서 상대의 반론을 예상하고 반박하기", "competencyId": "korean-1", "codes": ["9국01-05"], "focus": "stuck", "from": "2022-국어-01-1" },
+    { "activity": "이야기 속 다툼 장면을 존중하는 말로 바꾸기", "competencyId": "korean-4", "codes": ["9국01-12"], "focus": "choice", "from": "2022-국어-01-1" }
+   ]
+  },
+  {
+   "unitId": "2015-국어-02-1",
+   "activities": [
+    { "activity": "한 책을 함께 읽고 모둠에서 독서 대화 나누기", "competencyId": "korean-4", "codes": ["9국02-08", "9국02-10"], "focus": "change", "from": "2022-국어-02-1" },
+    { "activity": "설명하는 글을 읽고 중심 내용을 골라 요약하기", "competencyId": "korean-1", "codes": ["9국02-03", "9국02-04"], "focus": "stuck", "from": "2022-국어-02-1" },
+    { "activity": "신문 칼럼에 드러나지 않은 글쓴이의 의도 추론하기", "competencyId": "korean-1", "codes": ["9국02-01", "9국02-02"], "focus": "change", "from": "2022-국어-02-1" },
+    { "activity": "기사에 실린 그래프와 사진이 믿을 만한지 따지기", "competencyId": "korean-6", "codes": ["9국02-07"], "focus": "change", "from": "2022-국어-02-1" },
+    { "activity": "논설문의 논증 방법을 찾고 근거가 타당한지 따지기", "competencyId": "korean-1", "codes": ["9국02-05"], "focus": "stuck", "from": "2022-국어-02-1" },
+    { "activity": "같은 화제를 다룬 글 두 편을 읽고 내 생각 세우기", "competencyId": "korean-1", "codes": ["9국02-06"], "focus": "change", "from": "2022-국어-02-1" },
+    { "activity": "진로나 관심 분야의 책을 골라 읽고 서평 쓰기", "competencyId": "korean-2", "codes": ["9국02-08", "9국02-10"], "focus": "choice", "from": "2022-국어-02-1" },
+    { "activity": "어려운 글을 읽다 막힌 곳을 찾아 다시 읽기", "competencyId": "korean-1", "codes": ["9국02-09"], "focus": "stuck", "from": "2022-국어-02-1" }
+   ]
+  },
+  {
+   "unitId": "2015-국어-03-1",
+   "activities": [
+    { "activity": "좋아하는 물건을 알맞은 설명 방법으로 소개하는 글 쓰기", "competencyId": "korean-2", "codes": ["9국03-02"], "focus": "choice", "from": "2022-국어-03-1" },
+    { "activity": "여러 자료를 모아 출처를 밝히며 안내하는 글 쓰기", "competencyId": "korean-2", "codes": ["9국03-06", "9국03-10"], "focus": "stuck", "from": "2022-국어-03-1" },
+    { "activity": "학교에 바라는 점을 근거를 들어 건의하는 글 쓰기", "competencyId": "korean-1", "codes": ["9국03-04"], "focus": "stuck", "from": "2022-국어-03-1" },
+    { "activity": "찬반이 갈리는 문제를 조사해 주장하는 글 쓰기", "competencyId": "korean-1", "codes": ["9국03-03", "9국03-04"], "focus": "change", "from": "2022-국어-03-1" },
+    { "activity": "학교생활에서 기억에 남는 일을 수필로 쓰기", "competencyId": "korean-2", "codes": ["9국03-05", "9국03-07"], "focus": "stuck", "from": "2022-국어-03-1" },
+    { "activity": "내 생각과 느낌을 담은 글을 써서 학급 문집에 싣기", "competencyId": "korean-2", "codes": ["9국03-01", "9국03-05"], "focus": "choice", "from": "2022-국어-03-1" },
+    { "activity": "사진과 도표를 골라 카드 뉴스의 글 짜기", "competencyId": "korean-6", "codes": ["9국03-08"], "focus": "choice", "from": "2022-국어-03-1" },
+    { "activity": "친구의 의견을 듣고 내 글의 초고 고쳐 쓰기", "competencyId": "korean-2", "codes": ["9국03-09"], "focus": "change", "from": "2022-국어-03-1" }
+   ]
+  },
+  {
+   "unitId": "2015-국어-04-1",
+   "activities": [
+    { "activity": "우리말의 자음과 모음을 소리 나는 자리로 나누기", "competencyId": "korean-1", "codes": ["9국04-02"], "focus": "stuck" },
+    { "activity": "안내문에서 틀린 맞춤법을 찾아 이유를 들어 고치기", "competencyId": "korean-2", "codes": ["9국04-03"], "focus": "stuck", "from": "2022-국어-04-1" },
+    { "activity": "광고 문구와 노랫말의 단어를 품사별로 나누기", "competencyId": "korean-1", "codes": ["9국04-04"], "focus": "stuck", "from": "2022-국어-04-1" },
+    { "activity": "새말의 짜임을 분석하고 우리 반 새말 만들기", "competencyId": "korean-1", "codes": ["9국04-05"], "focus": "choice", "from": "2022-국어-04-1" },
+    { "activity": "세대마다 다르게 쓰는 말을 조사해 발표하기", "competencyId": "korean-3", "codes": ["9국04-05", "9국04-07"], "focus": "change", "from": "2022-국어-04-1" },
+    { "activity": "짧은 문장을 이어 여러 가지 겹문장으로 바꾸어 쓰기", "competencyId": "korean-2", "codes": ["9국04-06"], "focus": "choice", "from": "2022-국어-04-1" },
+    { "activity": "훈민정음의 글자가 만들어진 원리를 찾아 설명하기", "competencyId": "korean-1", "codes": ["9국04-01", "9국04-08"], "focus": "stuck", "from": "2022-국어-04-1" },
+    { "activity": "남북한에서 다르게 쓰는 낱말을 조사해 정리하기", "competencyId": "korean-3", "codes": ["9국04-09"], "focus": "change" }
+   ]
+  },
+  {
+   "unitId": "2015-국어-05-1",
+   "activities": [
+    { "activity": "학교에서 겪은 일을 비유와 운율을 살려 시로 쓰기", "competencyId": "korean-2", "codes": ["9국05-02", "9국05-09"], "focus": "choice", "from": "2022-국어-05-1" },
+    { "activity": "소설 속 인물의 갈등이 풀리는 과정 정리하기", "competencyId": "korean-5", "codes": ["9국05-03"], "focus": "stuck", "from": "2022-국어-05-1" },
+    { "activity": "성장 소설을 읽고 주인공이 달라진 이유 찾기", "competencyId": "korean-5", "codes": ["9국05-10"], "focus": "change", "from": "2022-국어-05-1" },
+    { "activity": "소설의 서술자를 바꾸어 한 장면 다시 쓰기", "competencyId": "korean-5", "codes": ["9국05-04", "9국05-08"], "focus": "stuck", "from": "2022-국어-05-1" },
+    { "activity": "작품에 담긴 시대를 조사하며 소설 다시 읽기", "competencyId": "korean-5", "codes": ["9국05-05"], "focus": "change", "from": "2022-국어-05-1" },
+    { "activity": "같은 소재를 다룬 시와 소설을 함께 감상하기", "competencyId": "korean-5", "codes": ["9국05-01", "9국05-06"], "focus": "choice", "from": "2022-국어-05-1" },
+    { "activity": "시 한 편을 두고 서로 다른 해석의 근거 따지기", "competencyId": "korean-1", "codes": ["9국05-07"], "focus": "change", "from": "2022-국어-05-1" },
+    { "activity": "소설 속 인물에게 편지를 쓰며 처지 이해하기", "competencyId": "korean-5", "codes": ["9국05-06", "9국05-10"], "focus": "choice", "from": "2022-국어-05-1" }
+   ]
+  }
+ ]
+}

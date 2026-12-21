@@ -1,0 +1,252 @@
+{
+ "subject": "과학",
+ "revision": "2015",
+ "units": [
+  {
+   "unitId": "2015-과학-01-1",
+   "activities": [
+    { "activity": "지구 내부의 층을 모형으로 만들어 발표하기", "competencyId": "science-4", "codes": ["9과01-01"], "focus": "choice", "from": "2022-과학-09-1" },
+    { "activity": "조흔색, 굳기, 자성으로 광물 구별하기", "competencyId": "science-3", "codes": ["9과01-03"], "focus": "stuck", "from": "2022-과학-09-1" },
+    { "activity": "암석 표본을 관찰해 생성 과정에 따라 나누기", "competencyId": "science-3", "codes": ["9과01-02"], "focus": "stuck", "from": "2022-과학-09-1" },
+    { "activity": "크레파스로 암석의 순환 과정 나타내기", "competencyId": "science-4", "codes": ["9과01-02"], "focus": "change", "from": "2022-과학-09-1" },
+    { "activity": "각설탕을 흔들어 풍화 나타내기", "competencyId": "science-2", "codes": ["9과01-04"], "focus": "choice", "from": "2022-과학-09-1" },
+    { "activity": "지진대와 화산대를 판 경계 지도에 겹쳐 보기", "competencyId": "science-3", "codes": ["9과01-05"], "focus": "change", "from": "2022-과학-09-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-02-1",
+   "activities": [
+    { "activity": "용수철이 늘어난 길이로 물체의 무게 재기", "competencyId": "science-3", "codes": ["9과02-01"], "focus": "stuck", "from": "2022-과학-05-1" },
+    { "activity": "바닥의 재질을 바꾸며 마찰력의 크기 비교하기", "competencyId": "science-2", "codes": ["9과02-03"], "focus": "choice", "from": "2022-과학-05-1" },
+    { "activity": "물속에 넣은 추의 무게로 부력 알아보기", "competencyId": "science-1", "codes": ["9과02-04"], "focus": "change", "from": "2022-과학-05-1" },
+    { "activity": "부력이나 탄성력을 이용한 생활 장치 설계하기", "competencyId": "science-5", "codes": ["9과02-02", "9과02-04"], "focus": "choice", "from": "2022-과학-05-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-03-1",
+   "activities": [
+    { "activity": "바지락 껍데기의 무늬를 비교하며 변이 찾기", "competencyId": "science-3", "codes": ["9과03-01"], "focus": "change", "from": "2022-과학-02-1" },
+    { "activity": "생물 카드를 기준을 세워 다섯 계로 분류하기", "competencyId": "science-3", "codes": ["9과03-02"], "focus": "choice", "from": "2022-과학-02-1" },
+    { "activity": "같은 종과 다른 종을 번식 기준으로 나누어 보기", "competencyId": "science-3", "codes": ["9과03-02"], "focus": "stuck" },
+    { "activity": "우리 지역의 멸종위기 생물을 지킬 방법 제안하기", "competencyId": "science-5", "codes": ["9과03-03"], "focus": "choice", "from": "2022-과학-02-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-04-1",
+   "activities": [
+    { "activity": "향수 냄새가 퍼지는 모습을 입자로 나타내기", "competencyId": "science-4", "codes": ["9과04-01"], "focus": "change", "from": "2022-과학-04-1" },
+    { "activity": "전자저울에 올린 아세톤의 증발 관찰하기", "competencyId": "science-1", "codes": ["9과04-01"], "focus": "stuck", "from": "2022-과학-04-1" },
+    { "activity": "저울에 콩을 떨어뜨리며 기체의 압력 나타내기", "competencyId": "science-4", "codes": ["9과04-02"], "focus": "change", "from": "2022-과학-06-1" },
+    { "activity": "주사기를 눌러 기체의 압력과 부피 관계 찾기", "competencyId": "science-3", "codes": ["9과04-03"], "focus": "stuck", "from": "2022-과학-06-1" },
+    { "activity": "높은 산에서 부푼 과자 봉지를 입자로 설명하기", "competencyId": "science-4", "codes": ["9과04-03"], "focus": "change", "from": "2022-과학-06-1" },
+    { "activity": "스포이트 속 물방울로 온도와 기체 부피 관계 찾기", "competencyId": "science-1", "codes": ["9과04-04"], "focus": "stuck", "from": "2022-과학-06-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-05-1",
+   "activities": [
+    { "activity": "구슬로 고체, 액체, 기체의 입자 모형 만들기", "competencyId": "science-4", "codes": ["9과05-01"], "focus": "choice", "from": "2022-과학-04-1" },
+    { "activity": "비닐봉지 속 드라이아이스의 변화 설명하기", "competencyId": "science-4", "codes": ["9과05-02"], "focus": "change", "from": "2022-과학-04-1" },
+    { "activity": "물이 어는 동안의 온도 그래프에서 규칙 찾기", "competencyId": "science-3", "codes": ["9과05-03"], "focus": "stuck", "from": "2022-과학-04-1" },
+    { "activity": "물의 증발을 이용해 시원해지는 방법 찾기", "competencyId": "science-5", "codes": ["9과05-04"], "focus": "choice", "from": "2022-과학-04-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-06-1",
+   "activities": [
+    { "activity": "평면거울 속 물체의 위치를 빛의 길로 찾기", "competencyId": "science-4", "codes": ["9과06-01", "9과06-03"], "focus": "stuck", "from": "2022-과학-10-1" },
+    { "activity": "숟가락과 돋보기로 거울과 렌즈의 상 비교하기", "competencyId": "science-1", "codes": ["9과06-03"], "focus": "change", "from": "2022-과학-10-1" },
+    { "activity": "빨간빛, 초록빛, 파란빛을 겹쳐 여러 색 만들기", "competencyId": "science-1", "codes": ["9과06-02"], "focus": "change", "from": "2022-과학-10-1" },
+    { "activity": "조명의 색을 바꾸며 물체의 색 변화 살펴보기", "competencyId": "science-2", "codes": ["9과06-02"], "focus": "choice", "from": "2022-과학-10-1" },
+    { "activity": "용수철을 흔들어 횡파와 종파의 움직임 비교하기", "competencyId": "science-1", "codes": ["9과06-04"], "focus": "choice" },
+    { "activity": "스마트폰으로 여러 소리의 파형 비교하기", "competencyId": "science-3", "codes": ["9과06-04"], "focus": "choice", "from": "2022-과학-10-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-07-1",
+   "activities": [
+    { "activity": "과학과 관련된 직업인이 하는 일 조사해 발표하기", "competencyId": "science-6", "codes": ["9과07-01"], "focus": "change", "from": "2022-과학-23-1" },
+    { "activity": "과학기술의 발달로 생길 미래 직업 소개하기", "competencyId": "science-5", "codes": ["9과07-02"], "focus": "choice", "from": "2022-과학-23-1" },
+    { "activity": "관심 있는 직업에 쓰이는 과학 찾아보기", "competencyId": "science-6", "codes": ["9과07-02"], "focus": "change", "from": "2022-과학-23-1" },
+    { "activity": "내 진로에 맞춘 과학 학습 계획표 만들기", "competencyId": "science-6", "codes": ["9과07-01"], "focus": "stuck", "from": "2022-과학-23-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-08-1",
+   "activities": [
+    { "activity": "불꽃색과 선 스펙트럼을 관찰해 원소 구별하기", "competencyId": "science-3", "codes": ["9과08-01"], "focus": "stuck" },
+    { "activity": "바둑알로 원자 모형을 만들어 원소 구별하기", "competencyId": "science-4", "codes": ["9과08-02"], "focus": "change", "from": "2022-과학-11-1" },
+    { "activity": "분자 모형을 만들고 화학식으로 나타내기", "competencyId": "science-4", "codes": ["9과08-03"], "focus": "stuck", "from": "2022-과학-11-1" },
+    { "activity": "이온 음료의 성분표에서 이온 찾아보기", "competencyId": "science-6", "codes": ["9과08-04"], "focus": "change", "from": "2022-과학-11-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-09-1",
+   "activities": [
+    { "activity": "빨대를 문질러 정전기의 끌림과 밀림 관찰하기", "competencyId": "science-1", "codes": ["9과09-01"], "focus": "stuck", "from": "2022-과학-14-1" },
+    { "activity": "빈 알루미늄 캔을 정전기 유도로 끌어당기기", "competencyId": "science-4", "codes": ["9과09-01"], "focus": "change", "from": "2022-과학-14-1" },
+    { "activity": "전압을 바꾸며 전류를 재고 그래프 그리기", "competencyId": "science-3", "codes": ["9과09-02", "9과09-03"], "focus": "stuck", "from": "2022-과학-14-1" },
+    { "activity": "전구를 직렬과 병렬로 이어 밝기 비교하기", "competencyId": "science-2", "codes": ["9과09-03"], "focus": "change", "from": "2022-과학-14-1" },
+    { "activity": "코일과 자석으로 간단한 전동기 만들기", "competencyId": "science-1", "codes": ["9과09-04"], "focus": "stuck", "from": "2022-과학-14-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-10-1",
+   "activities": [
+    { "activity": "막대 그림자 각도로 지구의 크기 구하기", "competencyId": "science-3", "codes": ["9과10-01"], "focus": "stuck" },
+    { "activity": "지구본을 돌리며 별이 움직여 보이는 방향 찾기", "competencyId": "science-4", "codes": ["9과10-02"], "focus": "stuck", "from": "2022-과학-07-1" },
+    { "activity": "둥글게 서서 계절마다 보이는 별자리 알아보기", "competencyId": "science-4", "codes": ["9과10-02"], "focus": "change", "from": "2022-과학-07-1" },
+    { "activity": "공과 전등으로 달의 모양 변화와 일식 나타내기", "competencyId": "science-4", "codes": ["9과10-03"], "focus": "stuck", "from": "2022-과학-07-1" },
+    { "activity": "행성 자료를 비교해 두 무리로 나누기", "competencyId": "science-3", "codes": ["9과10-04"], "focus": "choice", "from": "2022-과학-07-1" },
+    { "activity": "태양 활동이 지구 생활에 주는 영향 조사하기", "competencyId": "science-5", "codes": ["9과10-05"], "focus": "change", "from": "2022-과학-07-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-11-1",
+   "activities": [
+    { "activity": "검정말의 기포로 광합성에 영향을 주는 조건 찾기", "competencyId": "science-2", "codes": ["9과11-01"], "focus": "choice", "from": "2022-과학-12-1" },
+    { "activity": "BTB 용액의 색 변화로 광합성 알아보기", "competencyId": "science-1", "codes": ["9과11-01"], "focus": "stuck", "from": "2022-과학-12-1" },
+    { "activity": "잎을 딴 가지와 둔 가지의 물 높이 비교하기", "competencyId": "science-1", "codes": ["9과11-02"], "focus": "stuck" },
+    { "activity": "시금치를 어두운 곳에 두고 호흡 확인하기", "competencyId": "science-1", "codes": ["9과11-03"], "focus": "stuck", "from": "2022-과학-12-1" },
+    { "activity": "낮과 밤에 식물이 주고받는 기체 그려 보기", "competencyId": "science-4", "codes": ["9과11-03"], "focus": "change", "from": "2022-과학-12-1" },
+    { "activity": "광합성으로 만든 양분의 이동을 모형으로 나타내기", "competencyId": "science-4", "codes": ["9과11-04"], "focus": "choice", "from": "2022-과학-12-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-12-1",
+   "activities": [
+    { "activity": "동물과 식물의 구성 단계를 카드로 배열하기", "competencyId": "science-4", "codes": ["9과12-01"], "focus": "stuck", "from": "2022-과학-02-1" },
+    { "activity": "침이 녹말을 분해하는지 실험으로 확인하기", "competencyId": "science-2", "codes": ["9과12-02"], "focus": "stuck", "from": "2022-과학-13-1" },
+    { "activity": "혈액이 온몸을 도는 길을 그림으로 발표하기", "competencyId": "science-4", "codes": ["9과12-03"], "focus": "stuck", "from": "2022-과학-13-1" },
+    { "activity": "페트병과 풍선으로 호흡 운동 모형 만들기", "competencyId": "science-4", "codes": ["9과12-04"], "focus": "change", "from": "2022-과학-13-1" },
+    { "activity": "콩팥에서 오줌이 만들어지는 과정 그리기", "competencyId": "science-4", "codes": ["9과12-05"], "focus": "change", "from": "2022-과학-13-1" },
+    { "activity": "운동 전후 몸의 변화를 네 기관계와 연결하기", "competencyId": "science-3", "codes": ["9과12-06"], "focus": "change", "from": "2022-과학-13-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-13-1",
+   "activities": [
+    { "activity": "가열 곡선으로 물과 소금물 구별하기", "competencyId": "science-3", "codes": ["9과13-01", "9과13-02"], "focus": "change", "from": "2022-과학-08-1" },
+    { "activity": "크기가 다른 금속 조각의 밀도를 재어 비교하기", "competencyId": "science-1", "codes": ["9과13-02"], "focus": "stuck", "from": "2022-과학-08-1" },
+    { "activity": "물과 에탄올 혼합물을 끓여 증류로 분리하기", "competencyId": "science-1", "codes": ["9과13-03"], "focus": "stuck" },
+    { "activity": "여러 액체를 층층이 쌓아 밀도 탑 만들기", "competencyId": "science-2", "codes": ["9과13-04"], "focus": "choice", "from": "2022-과학-08-1" },
+    { "activity": "온도에 따른 용해도 곡선을 그리고 비교하기", "competencyId": "science-3", "codes": ["9과13-02", "9과13-05"], "focus": "stuck", "from": "2022-과학-08-1" },
+    { "activity": "수성 사인펜의 색소를 크로마토그래피로 분리하기", "competencyId": "science-1", "codes": ["9과13-05"], "focus": "choice", "from": "2022-과학-08-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-14-1",
+   "activities": [
+    { "activity": "지구의 물을 컵에 나누어 담아 분포 나타내기", "competencyId": "science-4", "codes": ["9과14-01"], "focus": "change", "from": "2022-과학-18-1" },
+    { "activity": "지하수 개발을 두고 물의 가치 토론하기", "competencyId": "science-5", "codes": ["9과14-01"], "focus": "choice", "from": "2022-과학-18-1" },
+    { "activity": "깊이에 따른 바닷물 온도 그래프로 층 나누기", "competencyId": "science-3", "codes": ["9과14-02"], "focus": "stuck" },
+    { "activity": "바다마다 염분이 다른 이유를 자료에서 찾기", "competencyId": "science-3", "codes": ["9과14-02"], "focus": "change", "from": "2022-과학-18-1" },
+    { "activity": "우리나라 주변 해류의 수온 특징 정리하기", "competencyId": "science-3", "codes": ["9과14-03"], "focus": "choice" },
+    { "activity": "밀물과 썰물 시간표로 조석의 규칙 찾기", "competencyId": "science-3", "codes": ["9과14-03"], "focus": "change" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-15-1",
+   "activities": [
+    { "activity": "몸짓으로 전도, 대류, 복사의 차이 나타내기", "competencyId": "science-4", "codes": ["9과15-01"], "focus": "choice", "from": "2022-과학-03-1" },
+    { "activity": "얼음이 천천히 녹는 보온 용기 설계하기", "competencyId": "science-2", "codes": ["9과15-01"], "focus": "choice", "from": "2022-과학-03-1" },
+    { "activity": "따뜻한 물과 찬물의 온도 변화를 그래프로 그리기", "competencyId": "science-3", "codes": ["9과15-02"], "focus": "change", "from": "2022-과학-03-1" },
+    { "activity": "물과 식용유를 가열해 온도 변화 비교하기", "competencyId": "science-1", "codes": ["9과15-03"], "focus": "stuck", "from": "2022-과학-03-1" },
+    { "activity": "생활 속에서 비열과 열팽창이 쓰인 예 찾기", "competencyId": "science-5", "codes": ["9과15-03"], "focus": "change", "from": "2022-과학-03-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-16-1",
+   "activities": [
+    { "activity": "지진이나 태풍 사례에서 피해가 커진 원인 분석하기", "competencyId": "science-3", "codes": ["9과16-01"], "focus": "choice", "from": "2022-과학-22-1" },
+    { "activity": "감염병이 퍼지는 과정을 모의 활동으로 알아보기", "competencyId": "science-4", "codes": ["9과16-01"], "focus": "change", "from": "2022-과학-22-1" },
+    { "activity": "흔들림에 강한 건물 모형을 만들고 시험하기", "competencyId": "science-2", "codes": ["9과16-02"], "focus": "stuck", "from": "2022-과학-22-1" },
+    { "activity": "우리 학교의 재난 대피 계획 살펴보고 고치기", "competencyId": "science-5", "codes": ["9과16-02"], "focus": "choice", "from": "2022-과학-22-1" },
+    { "activity": "화학물질 누출 때 바람을 따져 대피 방향 정하기", "competencyId": "science-5", "codes": ["9과16-02"], "focus": "change", "from": "2022-과학-22-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-17-1",
+   "activities": [
+    { "activity": "마그네슘 리본으로 물리 변화와 화학 변화 구별하기", "competencyId": "science-3", "codes": ["9과17-01"], "focus": "change", "from": "2022-과학-16-1" },
+    { "activity": "블록으로 원자 수를 맞추어 화학 반응식 쓰기", "competencyId": "science-4", "codes": ["9과17-02"], "focus": "stuck", "from": "2022-과학-16-1" },
+    { "activity": "앙금이 생기는 반응의 앞뒤 질량 재어 보기", "competencyId": "science-1", "codes": ["9과17-03"], "focus": "stuck", "from": "2022-과학-16-1" },
+    { "activity": "구리와 산소의 질량 그래프에서 일정한 비 찾기", "competencyId": "science-3", "codes": ["9과17-04"], "focus": "change", "from": "2022-과학-16-1" },
+    { "activity": "수소와 산소 기체의 부피비를 모형으로 나타내기", "competencyId": "science-4", "codes": ["9과17-05"], "focus": "change", "from": "2022-과학-16-1" },
+    { "activity": "화학 반응의 열을 이용한 손난로 만들기", "competencyId": "science-2", "codes": ["9과17-06"], "focus": "choice", "from": "2022-과학-16-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-18-1",
+   "activities": [
+    { "activity": "투명한 덮개로 온실효과 모형 실험하기", "competencyId": "science-2", "codes": ["9과18-01"], "focus": "choice", "from": "2022-과학-17-1" },
+    { "activity": "지구 기온과 이산화 탄소 자료로 온난화 토의하기", "competencyId": "science-5", "codes": ["9과18-01"], "focus": "change", "from": "2022-과학-17-1" },
+    { "activity": "이슬점을 재어 교실의 상대습도 구하기", "competencyId": "science-3", "codes": ["9과18-02"], "focus": "stuck", "from": "2022-과학-17-1" },
+    { "activity": "페트병 속에 구름을 만들고 과정 설명하기", "competencyId": "science-1", "codes": ["9과18-02"], "focus": "stuck", "from": "2022-과학-17-1" },
+    { "activity": "낮과 밤 바닷가의 온도 차로 바람 방향 설명하기", "competencyId": "science-4", "codes": ["9과18-03"], "focus": "change" },
+    { "activity": "일기도의 기압과 전선을 보고 날씨 해석하기", "competencyId": "science-3", "codes": ["9과18-04"], "focus": "change", "from": "2022-과학-17-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-19-1",
+   "activities": [
+    { "activity": "걷는 모습을 시간에 따른 거리 그래프로 나타내기", "competencyId": "science-3", "codes": ["9과19-01"], "focus": "stuck", "from": "2022-과학-19-1" },
+    { "activity": "떨어지는 공의 영상에서 속력 변화 분석하기", "competencyId": "science-3", "codes": ["9과19-02"], "focus": "stuck", "from": "2022-과학-19-1" },
+    { "activity": "질량이 다른 물체를 함께 떨어뜨려 비교하기", "competencyId": "science-1", "codes": ["9과19-02"], "focus": "change", "from": "2022-과학-19-1" },
+    { "activity": "추의 높이를 바꾸며 위치 에너지 비교하기", "competencyId": "science-2", "codes": ["9과19-03"], "focus": "choice", "from": "2022-과학-19-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-20-1",
+   "activities": [
+    { "activity": "몸의 부위별로 두 점을 구별하는 거리 재기", "competencyId": "science-2", "codes": ["9과20-01"], "focus": "stuck", "from": "2022-과학-20-1" },
+    { "activity": "맹점을 찾으며 눈의 구조 알아보기", "competencyId": "science-1", "codes": ["9과20-01"], "focus": "change", "from": "2022-과학-20-1" },
+    { "activity": "떨어지는 자를 잡아 반응 시간 재기", "competencyId": "science-3", "codes": ["9과20-02"], "focus": "choice", "from": "2022-과학-20-1" },
+    { "activity": "자극이 반응으로 이어지는 길을 역할극으로 하기", "competencyId": "science-4", "codes": ["9과20-02"], "focus": "choice", "from": "2022-과학-20-1" },
+    { "activity": "식사 전후의 혈당량 그래프에서 호르몬 역할 찾기", "competencyId": "science-3", "codes": ["9과20-03"], "focus": "stuck", "from": "2022-과학-20-1" },
+    { "activity": "호르몬의 이상으로 생기는 질환 조사해 발표하기", "competencyId": "science-6", "codes": ["9과20-03"], "focus": "change", "from": "2022-과학-20-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-21-1",
+   "activities": [
+    { "activity": "우무 조각에 색이 스며든 정도로 세포 크기 따지기", "competencyId": "science-3", "codes": ["9과21-01"], "focus": "change", "from": "2022-과학-21-1" },
+    { "activity": "현미경으로 양파 뿌리 끝의 세포분열 관찰하기", "competencyId": "science-3", "codes": ["9과21-02"], "focus": "stuck", "from": "2022-과학-21-1" },
+    { "activity": "모루 철사로 염색체를 만들어 세포분열 나타내기", "competencyId": "science-4", "codes": ["9과21-02"], "focus": "stuck", "from": "2022-과학-21-1" },
+    { "activity": "점토로 수정란의 난할 과정 나타내기", "competencyId": "science-4", "codes": ["9과21-03"], "focus": "change", "from": "2022-과학-21-1" },
+    { "activity": "바둑알을 뽑아 멘델의 유전 비율 확인하기", "competencyId": "science-1", "codes": ["9과21-04"], "focus": "change", "from": "2022-과학-21-1" },
+    { "activity": "가계도를 보고 유전 형질이 전해진 길 추론하기", "competencyId": "science-3", "codes": ["9과21-05"], "focus": "stuck", "from": "2022-과학-21-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-22-1",
+   "activities": [
+    { "activity": "롤러코스터 길을 만들고 구슬의 움직임 예측하기", "competencyId": "science-4", "codes": ["9과22-01"], "focus": "choice", "from": "2022-과학-19-1" },
+    { "activity": "진자가 다시 올라올 높이를 예측하고 확인하기", "competencyId": "science-4", "codes": ["9과22-01"], "focus": "change", "from": "2022-과학-19-1" },
+    { "activity": "코일에 자석을 넣고 빼며 전류가 생기는 조건 찾기", "competencyId": "science-1", "codes": ["9과22-02"], "focus": "stuck" },
+    { "activity": "전기 기구의 소비 전력을 비교해 절약 방법 찾기", "competencyId": "science-5", "codes": ["9과22-03"], "focus": "choice", "from": "2022-과학-14-1" },
+    { "activity": "교실 속 전자기기의 에너지 전환을 표로 정리하기", "competencyId": "science-3", "codes": ["9과22-03"], "focus": "change" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-23-1",
+   "activities": [
+    { "activity": "두 눈을 번갈아 감으며 시차와 거리 알아보기", "competencyId": "science-4", "codes": ["9과23-01"], "focus": "change", "from": "2022-과학-15-1" },
+    { "activity": "별의 등급표로 보이는 밝기와 실제 밝기 비교하기", "competencyId": "science-3", "codes": ["9과23-01"], "focus": "stuck", "from": "2022-과학-15-1" },
+    { "activity": "우리은하 모형을 만들고 태양계 위치 표시하기", "competencyId": "science-4", "codes": ["9과23-02"], "focus": "choice", "from": "2022-과학-15-1" },
+    { "activity": "성운과 성단 사진을 특징에 따라 분류하기", "competencyId": "science-3", "codes": ["9과23-02"], "focus": "choice", "from": "2022-과학-15-1" },
+    { "activity": "풍선에 붙임딱지를 붙여 우주 팽창 나타내기", "competencyId": "science-4", "codes": ["9과23-03"], "focus": "change", "from": "2022-과학-15-1" },
+    { "activity": "우주 탐사로 생긴 생활 속 기술 조사하기", "competencyId": "science-5", "codes": ["9과23-04"], "focus": "change", "from": "2022-과학-15-1" }
+   ]
+  },
+  {
+   "unitId": "2015-과학-24-1",
+   "activities": [
+    { "activity": "인류의 생활을 바꾼 과학 발견을 연표로 정리하기", "competencyId": "science-3", "codes": ["9과24-01"], "focus": "change", "from": "2022-과학-01-1" },
+    { "activity": "인공지능이 바꿀 미래 생활을 조사해 발표하기", "competencyId": "science-6", "codes": ["9과24-01"], "focus": "change", "from": "2022-과학-01-1" },
+    { "activity": "탄소 배출을 줄일 과학기술을 두고 토의하기", "competencyId": "science-5", "codes": ["9과24-02"], "focus": "choice", "from": "2022-과학-01-1" },
+    { "activity": "우리 주변의 불편을 줄일 과학적 해결책 고안하기", "competencyId": "science-2", "codes": ["9과24-02"], "focus": "choice" }
+   ]
+  }
+ ]
+}
