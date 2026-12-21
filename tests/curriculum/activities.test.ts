@@ -4,8 +4,9 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type ActivityDrafts, type ActivityNames, buildActivities, draftOf } from '../../scripts/activity-runner';
 import { unitsOf } from '../../src/curriculum';
-import type { ActivityBank } from '../../src/curriculum/activities';
+import { type StoredBank, fillBank, loadActivityBank } from '../../src/curriculum/activities';
 import { templateOf } from '../../src/forms/templates';
+import { SAMPLES } from '../../src/samples';
 
 const DIR = resolve('src/curriculum/activities');
 const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith('.json')) : [];
@@ -15,8 +16,9 @@ describe('활동 문항', () => {
   it('문항이 있는 과목은 이름 파일도 있음', () => expect(files.filter((f) => !existsSync(resolve('scripts/activity-names', f)))).toEqual([]));
 
   for (const file of files) {
-    it(file, () => {
-      const bank = read<ActivityBank>(`src/curriculum/activities/${file}`);
+    it(file, async () => {
+      const bank = fillBank(read<StoredBank>(`src/curriculum/activities/${file}`), file.startsWith('2022') ? null : read<StoredBank>(`src/curriculum/activities/2022-${file.slice(5)}`));
+      expect(await loadActivityBank(bank.subject, bank.revision)).toEqual(bank);
       const names = read<ActivityNames>(`scripts/activity-names/${file}`);
       expect(file).toBe(`${bank.revision}-${bank.subject}.json`);
       for (const u of names.units) expect(bank.items.filter((x) => x.unitId === u.unitId).length, u.unitId).toBeGreaterThanOrEqual(4);
@@ -35,6 +37,17 @@ describe('활동 문항', () => {
       expect(bank.items).toEqual(built.items);
     });
   }
+});
+
+describe('체험 표본', () => {
+  // 활동 문항을 고치고 표본을 다시 맞추지 않은 일이 없게 함(node scripts/make-samples.mjs)
+  it.each(SAMPLES)('$subject 문항은 활동 문항과 글이 같음', async ({ subject, items, students }) => {
+    const bank = (await loadActivityBank(subject, '2022'))!;
+    for (const x of items) expect(bank.items.find((b) => b.id === x.id), x.id).toMatchObject(x);
+    for (const s of students) s.forEach((v, k) => {
+      if (typeof v !== 'string') for (const n of v) expect(items[k / 2]!.choice.options[n]).toBeTruthy();
+    });
+  });
 });
 
 describe('활동 문항 검사기', () => {

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFile
 import { join } from 'node:path';
 import { type CompetencyItem, type Focus, NONE_OPTION, type UnitQuestionDraft, type UnitSlot, itemOf, unitQuestionProblems } from '../src/ai/tasks/unitQuestions';
 import { unitsOf } from '../src/curriculum';
-import { type ActivityBank, type ActivityItem, activityId } from '../src/curriculum/activities';
+import { type ActivityItem, type StoredActivity, type StoredBank, activityId } from '../src/curriculum/activities';
 import type { Revision, SubjectUnits } from '../src/curriculum/types';
 import { templateOf } from '../src/forms/templates';
 
@@ -72,6 +72,17 @@ export function buildActivities(names: ActivityNames, drafts: ActivityDrafts, da
   return { items, problems };
 }
 
+/** 2022에 같은 이름의 활동이 있으면 다른 값만 남김(앱 파일을 줄이려고). 합치는 일은 앱의 fillBank가 함 */
+export function packItems(items: readonly ActivityItem[], base: readonly StoredActivity[]): StoredActivity[] {
+  return items.map((x) => {
+    const src = base.find((b) => b.activity === x.activity);
+    if (!src) return x;
+    const { id, unitId, codes, ...rest } = x;
+    const own = Object.fromEntries(Object.entries(rest).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(src[k as keyof typeof src])));
+    return { id, unitId, codes, from: src.id, ...own };
+  });
+}
+
 const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T;
 
 export function main(argv: string[], root: string): number {
@@ -116,7 +127,9 @@ export function main(argv: string[], root: string): number {
       continue;
     }
     const out = join(root, 'src/curriculum/activities', file);
-    const bank: ActivityBank = { subject, revision, items };
+    const baseFile = join(root, 'src/curriculum/activities', `2022-${subject}.json`);
+    const base = revision !== '2022' && existsSync(baseFile) ? read<StoredBank>(baseFile).items : [];
+    const bank: StoredBank = { subject, revision, items: packItems(items, base) };
     mkdirSync(join(root, 'src/curriculum/activities'), { recursive: true });
     writeFileSync(`${out}.tmp`, `${JSON.stringify(bank, null, 2)}\n`, 'utf8');
     renameSync(`${out}.tmp`, out);

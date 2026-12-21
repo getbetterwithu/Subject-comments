@@ -82,7 +82,7 @@ describe('단원 자료', () => {
     for (const { subject } of TEMPLATES) expect([subject, JSON.stringify(unitsOf(subject, revision)).match(/[･⋅‧・ㆍ∙]/g)]).toEqual([subject, null]);
   });
   it('문항 자료의 가운뎃점은 한 글자다', () => {
-    const files = import.meta.glob<string>('../../src/curriculum/questions/*.json', { query: '?raw', import: 'default', eager: true });
+    const files = import.meta.glob<string>('../../src/curriculum/activities/*.json', { query: '?raw', import: 'default', eager: true });
     expect(Object.keys(files).length).toBeGreaterThan(0);
     for (const [name, text] of Object.entries(files)) expect([name, text.match(/[･⋅‧・ㆍ∙]/g)]).toEqual([name, null]);
   });

@@ -37,8 +37,6 @@ export interface UnitSlot {
   activity: string;
   /** 쓰기 질문이 묻는 일 */
   focus: Focus;
-  /** 이미 있는 문항(질문 은행). 있으면 이것을 활동에 맞게 고쳐 쓰고, 끝내 안 되면 이것을 그대로 씀 */
-  base?: SurveyItem;
 }
 
 export const UNIT_QUESTION_COUNT = 4;
@@ -247,7 +245,6 @@ const renderSlot = (s: UnitSlot): string => [
   `- 단원에서 배우는 것: ${s.standards.map((x) => x.text).join(' ')}`,
   ...s.standards.filter((x) => x.note).map((x) => `- 해설: ${x.note!.slice(0, NOTE_CHARS)}`),
   s.activity ? `- 수업에서 실제로 한 활동: ${s.activity}` : '- 수업에서 실제로 한 활동: (선생님이 적지 않음)',
-  s.base ? `- 지금 문항(이 활동의 장면이 나오게 고쳐 씀): ${JSON.stringify({ pick: s.base.choice.question, options: s.base.choice.options.filter((o) => o !== NONE_OPTION), write: s.base.write.question, example: s.base.example })}` : '',
 ].filter(Boolean).join('\n');
 
 export const unitQuestionsTask: TaskDef<UnitQuestionsTaskInput, UnitQuestionsOutput> = {
@@ -414,12 +411,11 @@ export interface UnitQuestionsResult {
 }
 export type UnitQuestionsRunner = (task: TaskDef<UnitQuestionsTaskInput, UnitQuestionsOutput>, input: UnitQuestionsTaskInput) => Promise<UnitQuestionsOutput>;
 
-/** 짝과 쓴 내용으로 설문 문항을 만듦. 쓴 내용이 없으면 원래 문항(은행의 것, 없으면 과목 틀의 것) */
+/** 짝과 쓴 내용으로 설문 문항을 만듦. 쓴 내용이 없으면 과목 틀의 문항 */
 export const itemOf = (slot: UnitSlot, id: string, d: UnitQuestionDraft | null): SurveyItem => {
-  const base = slot.base ?? slot.competency;
-  const link = { id: slot.base?.id ?? id, competency: base.competency, unitId: slot.unit.id, codes: slot.standards.map((s) => s.code) };
+  const link = { id, competency: slot.competency.competency, unitId: slot.unit.id, codes: slot.standards.map((s) => s.code) };
   if (!d) {
-    const { common: _, ...rest } = structuredClone(base) as CompetencyItem;
+    const { common: _, ...rest } = structuredClone(slot.competency);
     return { ...rest, ...link };
   }
   return {
@@ -438,7 +434,7 @@ export interface MakeOptions {
   rewrites?: number;
   /** 걸린 곳을 알림(만드는 틀을 손볼 때 봄) */
   onProblems?: (no: number, problems: string[]) => void;
-  /** 코드 검사 뒤에 더 보는 검사(질문 은행을 만들 때 AI가 사실을 확인함). 문항 번호마다 걸린 곳. last면 더 고쳐 쓸 기회가 없으므로 사실이 틀린 것만 냄 */
+  /** 코드 검사 뒤에 더 보는 검사(AI가 사실을 확인함). 문항 번호마다 걸린 곳. last면 더 고쳐 쓸 기회가 없으므로 사실이 틀린 것만 냄 */
   review?: (drafts: UnitQuestionDraft[], slots: readonly UnitSlot[], last: boolean) => Promise<Map<number, string[]>>;
 }
 
@@ -491,14 +487,14 @@ export async function writeUnitQuestions(
   return { items, replaced, rewritten: again.size };
 }
 
-/** 질문 은행이 없을 때: 짝을 정하고 바로 만듦 */
+/** 짝을 정하고 바로 만듦 */
 export async function makeUnitQuestions(run: UnitQuestionsRunner, input: UnitQuestionsInput, opts: MakeOptions = {}): Promise<UnitQuestionsResult> {
   const slots = planUnitSlots(input);
   if (!slots.length) throw new Error('단원을 하나 이상 골라 주세요.');
   return writeUnitQuestions(run, { subject: input.subject, ...(input.grade ? { grade: input.grade } : {}), slots }, opts);
 }
 
-// ───────── 질문 은행을 만들 때 사실 확인 ─────────
+// ───────── 사실 확인 ─────────
 
 export interface UnitReviewInput { subject: string; slots: readonly UnitSlot[]; drafts: readonly UnitQuestionDraft[] }
 export interface UnitReviewOutput { items: { no: number; facts: string; problems: { kind: 'fact' | 'fit'; text: string }[] }[] }
