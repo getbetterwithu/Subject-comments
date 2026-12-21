@@ -94,7 +94,7 @@ describe('작업 표 2안 배치', () => {
     expect(CSS).toMatch(/\.work-stack \.student-bar\{position:sticky;top:8px/);
   });
 
-  it('초안이 없는 학생은 「확인 완료」가 꺼지고 까닭을 보임, 눌러도 수가 오르지 않음', () => {
+  it('초안이 없는 학생은 「확인 완료」가 꺼지고 이유를 보임, 눌러도 수가 오르지 않음', () => {
     $('#rows [data-row="1"]')!.click();
     const btn = $('#actions [data-act="seen"]') as HTMLButtonElement;
     expect(btn.disabled).toBe(true);

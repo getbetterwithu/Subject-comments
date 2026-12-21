@@ -1,4 +1,5 @@
 import { GISAEYORYEONG_KNOWLEDGE } from '../knowledge';
+import { BANNED_NOTE } from '../../rules/bannedWords';
 import type { Effort, JsonSchema } from '../types';
 
 export type WritingMode = 'subject' | 'club';
@@ -34,6 +35,7 @@ export const COMMON_WRITING_RULES = `# 이 도구에서 문장을 쓸 때 지킬
 - 모든 문장은 명사형 어미(~함, ~임, ~음, ~보임, ~드러남 등)로 끝낸다.
 - 가운뎃점(·, ･), 글머리 기호, 번호, 괄호 강조 같은 특수문자를 쓰지 않는다. 나열은 「와」, 「과」, 쉼표로 한다.
 - ${NAME_QUOTES}
+- ${BANNED_NOTE}
 - 학생 응답에 없는 사실(활동, 결과물, 수치, 횟수, 역할, 감정)을 새로 만들지 않는다.
 - 응답 내용을 「정리함」, 「해석함」, 「설명함」, 「제안함」처럼 교사가 관찰한 행동 동사로 옮기는 것은 허용한다.
 - 응답보다 정도를 부풀리지 않는다(「조금 이해함」을 「깊이 이해함」으로 쓰지 않음). 「탁월함」, 「매우 뛰어남」 같은 근거 없는 최상급 평가를 붙이지 않는다.
@@ -58,16 +60,18 @@ export interface TaskDef<In, Out> {
   /** 고정 지식 대신 맨 앞에 둘 글. 기재요령이 필요 없는 작업은 빈 문자열(지시가 짧을수록 글이 나음) */
   prefix?: string;
   build(input: In): TaskRequest;
+  /** 검사하기 전에 받은 글의 말을 바로잡음(소유자가 쓰지 않는 말). 답이나 초안을 그대로 옮긴 인용은 건드리지 않음 */
+  clean?(output: Out): Out;
   /** 스키마로 잡지 못하는 규칙 검사. 문제 목록을 돌려주면 형식 오류로 처리. */
   check?(output: Out, input: In): string[];
   /**
    * check에 걸렸을 때 받지 않고 다시 요청하는 횟수(기본 0).
-   * 다시 요청할 때는 걸린 까닭을 user 끝에 붙여 보냄.
+   * 다시 요청할 때는 걸린 이유를 user 끝에 붙여 보냄.
    */
   retryOnCheck?: number;
   /**
    * 형식 오류가 아니라 품질 사유(근거 인용·말투 거리 등)를 검사. check와 달리 끝내 남아도 결과를 받는다.
-   * fix: 다시 요청할 때 까닭으로 붙임(retryOnCheck 한도 안). note: 다시 요청하지 않고 기록만.
+   * fix: 다시 요청할 때 이유로 붙임(retryOnCheck 한도 안). note: 다시 요청하지 않고 기록만.
    * 한도를 다 써도 남은 fix와 note는 runTask 결과의 warnings에 담김. check에 걸리면 이 검사와 상관없이 현행대로 거부.
    */
   softCheck?(output: Out, input: In): SoftProblems;
@@ -224,7 +228,7 @@ export function renderRequests(reqs: string[]): string {
 /** 누적 요청을 다룰 때 모든 작업에 같은 규칙. */
 export const CUMULATIVE_REQUEST_RULES = `- 요청 목록의 모든 요청을 동시에 지킨다. 앞선 요청을 잊지 않는다.
 - 두 요청이 서로 부딪칠 때만 더 뒤(최신) 요청을 따르고, 부딪치지 않는 나머지 요청은 그대로 지킨다.
-- compliance에 요청 목록의 요청마다 하나씩, 요청 문장을 그대로 request에 옮기고, 지켰으면 kept를 true, how에 어떻게 지켰는지(최신 요청에 밀려 따르지 않았으면 그 까닭) 한 줄로 쓴다. 최신 요청에 밀린 요청도 kept는 true로 쓰고 how에 밀린 까닭을 적는다. 지키지 못했으면 kept를 false로 쓴다.
+- compliance에 요청 목록의 요청마다 하나씩, 요청 문장을 그대로 request에 옮기고, 지켰으면 kept를 true, how에 어떻게 지켰는지(최신 요청에 밀려 따르지 않았으면 그 이유) 한 줄로 쓴다. 최신 요청에 밀린 요청도 kept는 true로 쓰고 how에 밀린 이유를 적는다. 지키지 못했으면 kept를 false로 쓴다.
 - 근거는 늘 학생 응답 원문이다. 요청을 지키려고 응답에 없는 사실을 더하지 않는다.`;
 
 export interface ComplianceItem {

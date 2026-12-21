@@ -25,7 +25,7 @@ const FAKE_GEM_KEY = 'AIzaTESTONLYzzzzzzzzzzzzzzzzzzzzzzz9999';
 const noSleep = async () => {};
 const ok = (data: unknown) => ({ status: 200, body: anthropicMessage(JSON.stringify(data)) });
 
-const Q = [{ no: 2, title: '느낀 점' }, { no: 3, title: '2번의 까닭' }];
+const Q = [{ no: 2, title: '느낀 점' }, { no: 3, title: '2번의 이유' }];
 const STU = { label: '학생 A', answers: { 2: '산화 환원 반응을 배우며 녹을 관찰함', 3: '집에서 직접 해 보아서' } };
 const DRAFT_OUT = {
   status: 'ok',

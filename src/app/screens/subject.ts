@@ -204,7 +204,7 @@ registerScreen({
         draw();
       }
     });
-    // 글자를 치는 동안에는 화면을 다시 그리지 않고 단추와 까닭만 바꿈
+    // 글자를 치는 동안에는 화면을 다시 그리지 않고 단추와 이유만 바꿈
     const syncCustom = (): void => {
       const name = customName.trim();
       const go = root.querySelector<HTMLButtonElement>('#sj-custom-go');

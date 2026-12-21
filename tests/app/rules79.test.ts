@@ -18,6 +18,7 @@ import { setRealAi, setMock, type AiTasks } from '../../src/app/ai';
 import { runDraft, setPolishRunner, polishMetaOf, reviewSummary, changedSentenceCount, type PolishRunner } from '../../src/app/workLogic';
 import { resetSettingsCache } from '../../src/app/settings';
 import { checkQuality, shortSentenceIssues, SHORT_SENTENCE_CHARS } from '../../src/rules/qualityRules';
+import { BANNED_EXAMPLE } from '../../src/rules/bannedWords';
 import { sizeReason, rotateActivities } from '../../src/rules/activityUse';
 import { reviewTask } from '../../src/ai';
 import type { ReviewIssue, Work } from '../../src/types';
@@ -25,8 +26,8 @@ import type { ReviewIssue, Work } from '../../src/types';
 const blocks = (t: string) => checkQuality(t).filter((q) => q.level === 'block').map((q) => q.id);
 
 describe('7-9 소유자 문장 규칙(코드 검사)', () => {
-  it('(나) 「까닭」은 막고 「이유」「원인」은 통과', () => {
-    expect(blocks('멸종위기종을 보호하는 까닭을 정리해 보고서로 제출함.')).toContain('no-kkadak');
+  it('(나) 소유자가 쓰지 않는 말은 막고 「이유」「원인」은 통과', () => {
+    expect(blocks(BANNED_EXAMPLE)).toContain('no-kkadak');
     expect(blocks('멸종위기종을 보호하는 이유를 정리해 보고서로 제출함.')).not.toContain('no-kkadak');
   });
   it('(가) 수단이 문장 가운데 끼면 막고, 문장 끝 「~을 발표함」「보고서로 제출함」은 통과', () => {
@@ -74,7 +75,7 @@ describe('7-9 소유자 문장 규칙(코드 검사)', () => {
     expect(rotateActivities(a, 1)[0]).toBe('보고서 제출');
     expect(rotateActivities(a, 5).sort()).toEqual([...a].sort());
   });
-  it('(다)·결함 2: 검수 지시문이 체크된 활동을 참여 사실로 받고, 제안에 속마음·까닭을 쓰지 않게 함', () => {
+  it('(다)·결함 2: 검수 지시문이 체크된 활동을 참여 사실로 받고, 제안에 속마음을 쓰지 않게 함', () => {
     const b = reviewTask.build({ mode: 'subject', subjectName: '통합과학', questions: [], student: { label: '학생 A', answers: [] }, draft: 'x', classActivities: ['발표', '보고서 제출'] });
     expect(b.user).toContain('## 선생님이 확인한 참여 활동\n- 발표\n- 보고서 제출');
     expect(b.system).toContain('활동 이름이나 수단만으로 not_in_response를 내지 않는다');

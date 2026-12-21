@@ -28,7 +28,7 @@ describe('개수를 어긴 응답', () => {
     expect((out.candidates[0] as { examples: unknown[] }).examples.length).toBe(3);
   });
 
-  it('모양이 안 맞으면 까닭을 알려 한 번 더 받음', async () => {
+  it('모양이 안 맞으면 이유를 알려 한 번 더 받음', async () => {
     const users: string[] = [];
     let n = 0;
     const p: Provider = {

@@ -7,10 +7,10 @@ describe('어절 비교', () => {
     expect(words(' 실험을 설계함. 그래프로,  해석함! ')).toEqual(['실험을', '설계함', '그래프로', '해석함']);
   });
   it('비슷함: 같으면 1, 하나도 안 겹치면 0, 일부만 바꾸면 그 사이', () => {
-    const a = '실험 결과를 그래프로 나타내고 까닭을 설명함.';
+    const a = '실험 결과를 그래프로 나타내고 이유를 설명함.';
     expect(wordSimilarity(a, a)).toBe(1);
     expect(wordSimilarity(a, '모둠 활동에 성실하게 참여함.')).toBe(0);
-    const s = wordSimilarity(a, '실험 결과를 그래프로 나타내고 까닭을 풀어 말함.');
+    const s = wordSimilarity(a, '실험 결과를 그래프로 나타내고 이유를 풀어 말함.');
     expect(s).toBeGreaterThan(0.6);
     expect(s).toBeLessThan(1);
     expect(wordSimilarity('', '')).toBe(1);
@@ -20,14 +20,14 @@ describe('어절 비교', () => {
 
 describe('여러 초안 사이 겹치는 구절', () => {
   const docs = [
-    { id: '1', text: '실험 결과를 그래프로 나타내어 변화의 까닭을 논리적으로 설명함. 모둠에서 기록을 맡음.' },
-    { id: '2', text: '자료를 모아 실험 결과를 그래프로 나타내어 변화의 까닭을 논리적으로 설명함.' },
+    { id: '1', text: '실험 결과를 그래프로 나타내어 변화의 이유를 논리적으로 설명함. 모둠에서 기록을 맡음.' },
+    { id: '2', text: '자료를 모아 실험 결과를 그래프로 나타내어 변화의 이유를 논리적으로 설명함.' },
     { id: '3', text: '동아리에서 맡은 역할에 책임감을 가지고 성실하게 참여하는 모습을 보임.' },
     { id: '4', text: '맡은 역할에 책임감을 가지고 성실하게 참여하는 모습을 보임. 실험 결과를 그래프로 정리함.' },
   ];
   it('겹치는 가장 긴 구절 하나로 합치고 나온 글을 적음', () => {
     const out = findOverlaps(docs);
-    expect(out).toContainEqual({ phrase: '실험 결과를 그래프로 나타내어 변화의 까닭을 논리적으로 설명함', ids: ['1', '2'] });
+    expect(out).toContainEqual({ phrase: '실험 결과를 그래프로 나타내어 변화의 이유를 논리적으로 설명함', ids: ['1', '2'] });
     expect(out).toContainEqual({ phrase: '맡은 역할에 책임감을 가지고 성실하게 참여하는 모습을 보임', ids: ['3', '4'] });
     // 짧은 조각(「실험 결과를 그래프로 나타내어」)은 긴 구절에 들어가 따로 나오지 않음
     expect(out.some((o) => o.phrase === '실험 결과를 그래프로 나타내어')).toBe(false);

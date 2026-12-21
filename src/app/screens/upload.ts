@@ -308,7 +308,7 @@ function activityCard(acts: string[], common: readonly string[], t: Tab): Safe {
   </div>`;
 }
 
-/** 머리 줄 「다음 단계: 역량 순서 정하기」의 켜짐·까닭·설명 */
+/** 머리 줄 「다음 단계: 역량 순서 정하기」의 켜짐·이유·설명 */
 function uploadNext(t: Tab): StepNext {
   const sv = work().survey;
   const name = copyOf(t).titleLabel;
@@ -490,7 +490,7 @@ registerScreen({
           editedTitleFor[t] = v.trim() ? x.survey : null;
         }
       });
-      // 머리 줄의 「다음 단계」 켜짐·까닭만 고침(입력칸은 다시 그리지 않음)
+      // 머리 줄의 「다음 단계」 켜짐·이유만 고침(입력칸은 다시 그리지 않음)
       refreshNav(uploadNext(t));
     });
 

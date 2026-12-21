@@ -114,7 +114,7 @@ registerScreen({
 
     const ban = html`${banned.length ? html`<div class="line"><div class="words">${banned.map((w) => html`<span class="word">${w}<button type="button" data-word="${w}" aria-label="${w} 지우기">${raw(ICON.x)}</button></span>`)}</div></div>` : ''}
       <div class="line col"><label class="field-lab" for="wvalue">초안에 쓰지 않을 말</label>
-        <div class="addrow"><input class="input" id="wvalue" placeholder="예: 까닭, 거듭 보며, 학교 이름" autocomplete="off"><button type="button" class="btn primary" data-act="addWord">추가</button></div></div>`;
+        <div class="addrow"><input class="input" id="wvalue" placeholder="예: 거듭 보며, 모름지기, 학교 이름" autocomplete="off"><button type="button" class="btn primary" data-act="addWord">추가</button></div></div>`;
 
     const t = tab();
     const clubOnly = t === 'club' && count('subj') === 0;

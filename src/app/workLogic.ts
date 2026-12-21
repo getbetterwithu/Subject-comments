@@ -692,7 +692,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
           ...check.blocks,
           ...(act ? [`활동 반영: ${act} — 응답과 이어지는 문장 하나를 체크된 활동에서 한 일로 바꿔 쓸 것(활동 이름만 더하고 새 사실은 넣지 않음)`] : []),
           ...warnsNow.map((x) => `${x.sentenceNo}번 문장 경고(${x.id}): ${x.reason}`),
-          ...rejectedBlocks.map((b) => `앞 교정을 받지 않은 까닭(이번에는 생기지 않게): ${b}`),
+          ...rejectedBlocks.map((b) => `앞 교정을 받지 않은 이유(이번에는 생기지 않게): ${b}`),
         ];
         const maskedDraft = maskTexts(w, [current]);
         const s = settings();

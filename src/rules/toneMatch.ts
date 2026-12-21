@@ -122,7 +122,7 @@ export function compareTone(samples: readonly string[], draftSentences: readonly
     if (!seen.has(key)) unseen.push({ sentence: i + 1, key });
   });
   const unseenRatio = unseen.length / draft.length;
-  // 부동소수점 오차를 피하려고 정수로 견줌(15% = 100분의 15)
+  // 부동소수점 오차를 피하려고 정수로 비교함(15% = 100분의 15)
   const endingOk = unseen.length * 100 <= Math.round(MAX_UNSEEN_ENDING_RATIO * 100) * draft.length;
   const draftMedianLength = median(draft.map(sentenceLength));
   const lengthRatio = profile.medianLength > 0 ? draftMedianLength / profile.medianLength : 1;
@@ -152,7 +152,7 @@ export function renderToneProfile(profile: ToneProfile | null): string {
   ].join('\n');
 }
 
-// ───────── 결정한 말투와 견주기(접수19) ─────────
+// ───────── 결정한 말투와 비교하기(접수19) ─────────
 // 10문제에서 정해진 것 가운데 코드로 잴 수 있는 것만 본다: 끝맺음 갈래, 잇기·나누기, 역량을 말로 밝히는지, 꾸미는 말.
 // 어순(활동 먼저·배운 점 먼저)과 낱말 수준(쉬운 말·교과 용어)은 코드로 믿을 만하게 잴 수 없어 재지 않는다.
 

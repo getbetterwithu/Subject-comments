@@ -1,6 +1,6 @@
 import { allPicked, toneStale } from './toneFlow';
 /**
- * 단계 막대의 순수 계산: 두 묶음(설문 만들기 / 세특 쓰기) 단계 정의, 완료 판정, 잠금 까닭, 「지금 할 일」.
+ * 단계 막대의 순수 계산: 두 묶음(설문 만들기 / 세특 쓰기) 단계 정의, 완료 판정, 잠금 이유, 「지금 할 일」.
  * 화면 그리기는 router.ts가 함.
  */
 import type { AppState, FormJob, ScreenId, Tab, Work } from '../types';
@@ -98,7 +98,7 @@ export function stepState(w: Work, id: ScreenId, s?: AppState): StepState {
 }
 
 /**
- * 이 단계를 열 수 없는 까닭(열 수 있으면 null).
+ * 이 단계를 열 수 없는 이유(열 수 있으면 null).
  * - 과목 고르기(subject), 응답 올리기(upload), 시작·설정은 늘 열림.
  * - 문항 고치기·설문 만들기는 고른 설문(FormJob)이 있어야 열림.
  * - 역량 순서 정하기·작업 표·내보내기는 응답 파일(w.survey)이 있어야 열림(말투를 정하지 않아도 작업 표는 열림).

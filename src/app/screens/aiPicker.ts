@@ -88,6 +88,7 @@ function aiCard(info: AiInfo, chosen: AiId | null): Safe {
 export function renderAiCards(status: AiStatus, compact = false): Safe {
   return html`<div class="ai-picker ${compact ? 'compact' : ''}">
     <div class="ai-grid">${status.list.map((x) => aiCard(x, status.chosen))}</div>
+    <p class="ai-hint">클로드는 무료 계정으로는 쓸 수 없습니다. 유료 계정으로 로그인해 주세요.</p>
     ${aiErr ? html`<p class="err ai-err" role="alert">${aiErr}</p>` : ''}
   </div>`;
 }

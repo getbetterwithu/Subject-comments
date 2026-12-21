@@ -183,7 +183,7 @@ export interface PolishMeta {
   capped: boolean;
   /** 자동 수정 → 재검수를 돈 횟수(7-6). 예전 저장본에는 없음 */
   rounds?: number;
-  /** 받아들인 자동 수정 하나하나(고치기 전·뒤 초안과 까닭). 수정 이력에 함께 보임. 예전 저장본에는 없음 */
+  /** 받아들인 자동 수정 하나하나(고치기 전·뒤 초안과 이유). 수정 이력에 함께 보임. 예전 저장본에는 없음 */
   fixLog?: FixStep[];
   /** 자동으로 고친 문장 수(처음 초안과 마지막 초안 비교, 7-9). 예전 저장본에는 없음 */
   autoFixed?: number;
@@ -195,7 +195,7 @@ export interface FixStep {
   after: string;
   /** 이 수정으로 고치려던 지적 */
   reasons: string[];
-  /** 이 수정에서 바뀐 곳(고치기 전·뒤 구절과 까닭). 수정 이력의 사유로 보임 */
+  /** 이 수정에서 바뀐 곳(고치기 전·뒤 구절과 이유). 수정 이력의 사유로 보임 */
   changes?: PolishChange[];
 }
 

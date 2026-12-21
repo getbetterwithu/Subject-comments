@@ -2,6 +2,7 @@
 // 코드가 센 결과가 판정이고, AI는 두 문장의 차이를 읽고 규칙을 풀어 쓰는 일을 맡음.
 // AI 답은 finalizeToneDecision을 거쳐야 쓸 수 있음: 근거 없는 규칙, 엇갈린 축의 규칙, 지어낸 인용은 여기서 버림.
 
+import { plainWords } from '../../rules/bannedWords';
 import {
   type TaskDef, type WritingMode, cleanList, int, modeName, modeTerms, normalize, obj, renderRequests, str, strArr,
 } from './common';
@@ -74,6 +75,7 @@ function tallyLine(t: AxisTally): string {
 
 export const toneDecisionTask: TaskDef<ToneDecisionInput, ToneDecisionRaw> = {
   name: 'toneDecision',
+  clean: (o) => ({ ...o, rules: o.rules.map((r) => ({ ...r, rule: plainWords(r.rule, true) })), requestRules: o.requestRules.map((r) => ({ ...r, rule: plainWords(r.rule, true) })) }),
   retryOnCheck: 1,
   build: (input) => {
     const answered = answeredPairs(input.pairs, input.picks);
@@ -90,12 +92,12 @@ export const toneDecisionTask: TaskDef<ToneDecisionInput, ToneDecisionRaw> = {
       schema: toneDecisionSchema,
       system: `# 작업: 선생님의 말투 결정
 
-선생님이 거의 같은 두 문장 가운데 하나씩 골랐다. 고른 문장과 버린 문장을 견주어, 이 선생님이 바라는 ${modeName(input.mode, input.subjectName)}의 말투를 규칙으로 적는다. 이 규칙은 모든 학생의 초안에서 글의 경향으로 쓰이므로, 없는 규칙을 하나 지어내면 초안 전체가 어긋난다. 확실하지 않으면 적지 않는 것이 옳다.
+선생님이 거의 같은 두 문장 가운데 하나씩 골랐다. 고른 문장과 버린 문장을 비교하여, 이 선생님이 바라는 ${modeName(input.mode, input.subjectName)}의 말투를 규칙으로 적는다. 이 규칙은 모든 학생의 초안에서 글의 경향으로 쓰이므로, 없는 규칙을 하나 지어내면 초안 전체가 어긋난다. 확실하지 않으면 적지 않는 것이 옳다.
 
 ## readings: 두 문장의 차이 읽기
 - 「읽을 문제」에 적힌 번호마다 하나씩 쓴다. 그 밖의 문제는 코드가 이미 읽었으므로 쓰지 않는다. 읽을 문제가 없으면 빈 목록.
 - 두 문장을 어절 단위로 맞대어 실제로 달라진 곳을 찾고, 고른 쪽의 특징을 picked에, 버린 쪽의 특징을 other에 짧은 이름(2~12자)으로 쓴다. axis에는 문제에 적힌 축 이름표를 그대로 옮긴다.
-- 축 이름표가 같은 문제끼리는 반드시 같은 두 이름만 쓴다. 이름표에 두 쪽의 이름이 이미 들어 있으면 그 이름을 쓴다. 이름표는 무엇을 견주는지만 알려 주므로, 어느 쪽을 골랐는지는 문장을 보고 판단한다.
+- 축 이름표가 같은 문제끼리는 반드시 같은 두 이름만 쓴다. 이름표에 두 쪽의 이름이 이미 들어 있으면 그 이름을 쓴다. 이름표는 무엇을 비교하는지만 알려 주므로, 어느 쪽을 골랐는지는 문장을 보고 판단한다.
 - 같은 축의 문제에서 선생님이 서로 다른 쪽을 골랐으면 다른 대로 쓴다. 맞추려고 고치지 않는다.
 
 ## rules: 말투 규칙

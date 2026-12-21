@@ -43,7 +43,7 @@ async function boot(): Promise<void> {
     replaceState(demoState());
   } else {
     const got = await loadSaved(settings().maskDefault);
-    // 읽지 못했으면 자동 저장이 멈춘 채 빈 화면으로 시작(시작 화면이 까닭을 보임)
+    // 읽지 못했으면 자동 저장이 멈춘 채 빈 화면으로 시작(시작 화면이 이유를 보임)
     if (got !== 'loaded') setInitial(emptyState(settings().maskDefault));
   }
   installRealAi();

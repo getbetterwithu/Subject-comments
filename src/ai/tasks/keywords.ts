@@ -1,5 +1,6 @@
 // 1. 키워드 전수조사: 전체 응답에서 근거 있는 역량 후보 + 응답 속 예 + 6대 핵심역량 분류.
 
+import { plainWords } from '../../rules/bannedWords';
 import { wordSimilarity } from '../../rules/overlap';
 import { checkQuality } from '../../rules/qualityRules';
 import {

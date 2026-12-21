@@ -3,6 +3,7 @@ import type { ColumnInfo, DetectedSurvey, Question, SheetTable, StudentResponse 
 import type { FormJob, SurveySlice } from '../../types';
 import type { SurveyTemplate } from '../../forms/types';
 import { TEMPLATES } from '../../forms/templates';
+import { plainWords } from '../../rules/bannedWords';
 import { buildSurvey } from '../../survey/detect';
 import { applyColumnRoles, type RoleChange } from '../../survey/roles';
 
@@ -27,7 +28,8 @@ export function guessTitle(fileName: string): string {
 }
 
 const normQTitle = (s: string): string =>
-  s.replace(/^\s*\d{1,2}\s*[.)]\s*/, '').replace(/\s+/g, '').replace(/[?？.!()[\]「」'"*]/g, '');
+  // 이미 나눠 준 설문에는 바꾸기 전 말이 남아 있을 수 있어 같은 말로 맞춘 뒤 비교
+  plainWords(s, true).replace(/^\s*\d{1,2}\s*[.)]\s*/, '').replace(/\s+/g, '').replace(/[?？.!()[\]「」'"*]/g, '');
 
 export interface TemplateMatchResult {
   subject: string;

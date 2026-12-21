@@ -53,7 +53,7 @@ export async function runTask<In, Out>(
     const note = previous && task.retryNote ? `\n\n${task.retryNote(previous.data, problems)}` : '';
     const user = attempt === 0
       ? req.user
-      : `${req.user}\n\n## 앞 응답을 받지 않은 까닭(이번에는 모두 고쳐서 낼 것)\n${problems.map((p) => `- ${p}`).join('\n')}${note}`;
+      : `${req.user}\n\n## 앞 응답을 받지 않은 이유(이번에는 모두 고쳐서 낼 것)\n${problems.map((p) => `- ${p}`).join('\n')}${note}`;
     let res: Awaited<ReturnType<typeof provider.generateJSON<Out>>>;
     try {
       res = await provider.generateJSON<Out>({ ...req, user, cacheable: task.prefix ?? CACHEABLE_PREFIX });
@@ -68,6 +68,7 @@ export async function runTask<In, Out>(
       throw err;
     }
     addUsage(usage, res.usage);
+    if (task.clean) res = { ...res, data: task.clean(res.data) };
     const hard = task.check?.(res.data, input) ?? [];
     const soft: SoftProblems = task.softCheck?.(res.data, input) ?? { fix: [], note: [] };
     const once = soft.once ?? [];

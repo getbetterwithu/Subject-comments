@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type MaterialOutput, type ReadOutput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
-  UNPOLISHED_NOTE, canRescue, enoughWritten, groundsOf, joinLeaning, materialTask, onlyChosen, inOrder, placed, plainWords, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
+  UNPOLISHED_NOTE, canRescue, enoughWritten, groundsOf, joinLeaning, materialTask, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
 } from '../../src/ai/tasks';
 import { AiError, type AiErrorKind } from '../../src/ai/errors';
 import { type Provider, emptyUsage } from '../../src/ai/types';
@@ -82,7 +82,7 @@ describe('단계를 나누어 쓰기', () => {
   });
 
   it('내용 없는 토막은 이웃 문장과 합침', async () => {
-    const one = '모래와 진흙에 물을 부어 빠지는 시간을 견주고 자갈을 섞어 다시 해 본 결과를 발표함.';
+    const one = '모래와 진흙에 물을 부어 빠지는 시간을 비교하고 자갈을 섞어 다시 해 본 결과를 발표함.';
     const out = await runStaged(runner({ read: { whole: '토막 남', parts: [{ nos: [1, 2], snag: '비교하고', verdict: 'rewrite', rewrite: one }, keep(3)] } }).run, input);
     expect(out.sentences).toEqual([one, S3]);
     expect(out.changes[0]).toMatchObject({ before: `${S1} ${S2}`, after: one });
@@ -120,10 +120,6 @@ describe('단계를 나누어 쓰기', () => {
     const { run, calls } = runner({ material: { ...material, status: 'insufficient', insufficientReason: '답이 없음', scenes: [] } });
     expect(await runStaged(run, input)).toMatchObject({ enough: false, insufficientReason: '답이 없음', sentences: [] });
     expect(calls).toHaveLength(1);
-  });
-
-  it('「까닭」은 부르지 않고 바꿈(조사도 함께)', () => {
-    expect(plainWords('물이 빠지는 까닭을 찾고 까닭은 적고 그 까닭으로 까닭이 됨')).toBe('물이 빠지는 이유를 찾고 이유는 적고 그 이유로 이유가 됨');
   });
 });
 
@@ -176,7 +172,7 @@ describe('단계마다 받는 것', () => {
     expect(h).toMatch(/1번 문장.*목적어가 겹침/);
     expect(h).toMatch(/2번 문장.*★/);
     const picked = { ...input, student: { ...input.student, answers: [{ no: 1, text: '바꿀 조건 하나를 정함, 표로 정리함' }] } };
-    expect(readHints(['바꿀 조건 하나를 정함으로써 물 빠짐을 견줌.'], picked).join()).toContain('「바꿀조건하나를정함」은 설문 보기 글과 똑같음');
+    expect(readHints(['바꿀 조건 하나를 정함으로써 물 빠짐을 비교함.'], picked).join()).toContain('「바꿀조건하나를정함」은 설문 보기 글과 똑같음');
     expect(readHints(['결과를 표로 정리하며 모래에서 물이 더 빨리 빠진다는 점을 찾아냄.'], picked).join()).not.toContain('보기 글');
   });
 });
@@ -249,7 +245,7 @@ describe('장면의 자리', () => {
 });
 
 describe('고치지 못한 자리는 추려서 한 번 더', () => {
-  const X = '모래와 진흙을 의심하여 물을 부어 빠지는 시간을 견줌.';
+  const X = '모래와 진흙을 의심하여 물을 부어 빠지는 시간을 비교함.';
   const issue = { no: 1, kind: 'not_in_response' as const, quote: '의심하여', reason: '차례가 바뀜', clause: '', fixed: '' };
   /** 확인 단계가 부를 때마다 차례로 다른 답을 냄 */
   const twice = (first: string[], answers: VerifyOutput[]): ReturnType<typeof runner> => {
@@ -257,11 +253,11 @@ describe('고치지 못한 자리는 추려서 한 번 더', () => {
     return { calls: r.calls, run: async (task, i, w) => { const out = await r.run(task, i, w); return (task.name === 'verify' ? answers.shift() ?? { issues: [] } : out) as never; } };
   };
   it('차례가 바뀐 문장을 고쳐 쓰고, 그래도 못 고치면 선생님 확인', async () => {
-    const good = '모래와 진흙에 물을 부어 빠지는 시간을 견준 뒤 까닭을 의심함.';
+    const good = '모래와 진흙에 물을 부어 빠지는 시간을 비교한 뒤 이유를 의심함.';
     const a = twice([X, S3], [{ issues: [issue] }, { issues: [{ ...issue, fixed: `1. ${good}` }] }]);
     const out = await runStaged(a.run, input);
     expect(a.calls[4]!.input).toMatchObject({ sentences: [X], again: true, hints: ['1번 문장: 차례가 바뀜'] });
-    expect(out.sentences).toEqual([good.replace('까닭을', '이유를'), S3]);
+    expect(out.sentences).toEqual([good, S3]);
     expect(out.open).toEqual([]);
     const b = twice([S3, X], [{ issues: [{ ...issue, no: 2 }] }, { issues: [] }]);
     expect((await runStaged(b.run, input)).open).toMatchObject([{ no: 2, reason: '차례가 바뀜' }]);
@@ -342,7 +338,7 @@ describe('제목과 이름에는 작은따옴표', () => {
     }
   });
   it('묶은 제목 안의 물음표와 목적어 때문에 걸리지 않음', async () => {
-    const s = '‘동네 숲은 누구의 것인가? 우리의 숲’을 읽고 ‘별을 그리는 밤을 걷다’의 장면을 견주어 두 글의 다른 시선을 찾아냄.';
+    const s = '‘동네 숲은 누구의 것인가? 우리의 숲’을 읽고 ‘별을 그리는 밤을 걷다’의 장면을 비교해 두 글의 다른 시선을 찾아냄.';
     const out = await runStaged(runner({ write: { sentences: [s] }, read: { whole: '', parts: [keep(1)] } }).run, input);
     expect(out).toMatchObject({ sentences: [s], open: [] });
     expect(readHints([s], input)).toEqual([]);

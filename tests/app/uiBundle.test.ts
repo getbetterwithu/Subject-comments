@@ -90,7 +90,7 @@ describe('4-25 단계 이동은 머리 줄 오른쪽(아래 고정 줄 없음)',
     }
   });
 
-  it('설문 화면: 꺼진 「다음 단계」 아래에 까닭, 과목명을 치면 바로 켜지고 설명이 바뀜', () => {
+  it('설문 화면: 꺼진 「다음 단계」 아래에 이유, 과목명을 치면 바로 켜지고 설명이 바뀜', () => {
     update((w) => void (w.survey!.title = ''));
     show('upload');
     const next = () => $('[data-nav="next"]') as HTMLButtonElement;
@@ -181,7 +181,7 @@ describe('4-28·4-34 작업 표', () => {
     });
     show('work');
   });
-  it('필터 칩이 모두 그려지고 줄바꿈 가능한 칸에 있음, 제외 까닭은 전체 초안 버튼 바로 아래 칸', () => {
+  it('필터 칩이 모두 그려지고 줄바꿈 가능한 칸에 있음, 제외 이유는 전체 초안 버튼 바로 아래 칸', () => {
     expect($$('#filters button')).toHaveLength(FILTERS.length);
     expect($('#batchBtn')!.parentElement!.classList.contains('batch-col')).toBe(true);
     expect($('#batchBtn')!.nextElementSibling?.id).toBe('batchWhy');

@@ -1,4 +1,4 @@
-// 단계 완료 판정·잠금 까닭·지금 할 일, 수업 활동 데이터(목록·학생별 체크·저장·초안 전달). 합성 자료만 씀.
+// 단계 완료 판정·잠금 이유·지금 할 일, 수업 활동 데이터(목록·학생별 체크·저장·초안 전달). 합성 자료만 씀.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 class MemoryStorage {
@@ -69,8 +69,8 @@ describe('단계 완료 판정(실제로 끝낸 것만)', () => {
   });
 });
 
-describe('잠금 까닭과 지금 할 일', () => {
-  it('설문 전에는 까닭이 「설문을 먼저」, 표현 월드컵은 역량 순서가 있어야 열림', () => {
+describe('잠금 이유와 지금 할 일', () => {
+  it('설문 전에는 이유가 「설문을 먼저」, 표현 월드컵은 역량 순서가 있어야 열림', () => {
     const w = emptyWork();
     expect(lockReason(w, 'cup')).toBe('응답 파일을 먼저 올려 주세요');
     withSurvey(w);

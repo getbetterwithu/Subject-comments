@@ -84,7 +84,7 @@
   .app-top .sheet{margin:0 8px 8px}
 }
 
-/* 확정 뒤 넘어온 화면의 한 줄 안내, 잠긴 단계 까닭 한 줄, 작업 표 「전체 초안 만들기」 제외 까닭 */
+/* 확정 뒤 넘어온 화면의 한 줄 안내, 잠긴 단계 이유 한 줄, 작업 표 「전체 초안 만들기」 제외 이유 */
 .taskbar{flex-direction:column;align-items:stretch}
 .task-row{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
 .stage-note{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-weight:700;font-size:14px}
@@ -114,7 +114,7 @@
   .task-row{flex-wrap:wrap}
 }
 
-/* 잠긴 단계로 가는 버튼 옆 까닭, 지우기 실패 안내 */
+/* 잠긴 단계로 가는 버튼 옆 이유, 지우기 실패 안내 */
 .nav-why{font-size:13px;font-weight:600;color:var(--warn)}
 .up-clear-err:empty{display:none}
 .up-clear-err{margin:8px 0 0}

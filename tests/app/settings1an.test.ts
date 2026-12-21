@@ -126,13 +126,13 @@ describe('학번·이름 가림: 설정의 스위치 하나', () => {
 
 describe('쓰지 않을 말: 한 목록', () => {
   it('예전 설정의 학교명·축제명 목록을 그대로 옮겨 받음', () => {
-    localStorage.setItem('seteuk.settings', JSON.stringify({ schoolNames: ['한빛고', '까닭'], festivalNames: ['한빛제', '한빛고'] }));
+    localStorage.setItem('seteuk.settings', JSON.stringify({ schoolNames: ['한빛고', '모름지기'], festivalNames: ['한빛제', '한빛고'] }));
     resetSettingsCache();
-    expect(settings().avoidWords).toEqual(['한빛고', '까닭', '한빛제']);
+    expect(settings().avoidWords).toEqual(['한빛고', '모름지기', '한빛제']);
     // 새로 저장하면 한 목록으로 남고, 작업을 지워도 그대로
     saveSettings({ avoidWords: [...settings().avoidWords, '거듭 보며'] });
     resetSettingsCache();
-    expect(settings().avoidWords).toEqual(['한빛고', '까닭', '한빛제', '거듭 보며']);
+    expect(settings().avoidWords).toEqual(['한빛고', '모름지기', '한빛제', '거듭 보며']);
   });
 
   it('설정 화면: 「쓰지 않을 말」 한 칸에서 넣고 빼며, 작업이 바뀌어도 남음', async () => {
@@ -140,10 +140,10 @@ describe('쓰지 않을 말: 한 목록', () => {
     expect($('.sc-settings')?.textContent).toContain('쓰지 않을 말');
     expect($('.sc-settings')?.textContent).not.toContain('초안에서 제외할 표현');
     const input = $('#wvalue') as HTMLInputElement;
-    input.value = '까닭, 거듭 보며';
+    input.value = '모름지기, 거듭 보며';
     $('[data-act="addWord"]')!.click();
-    expect(settings().avoidWords).toEqual(['까닭', '거듭 보며']);
-    $('[data-word="까닭"]')!.click();
+    expect(settings().avoidWords).toEqual(['모름지기', '거듭 보며']);
+    $('[data-word="모름지기"]')!.click();
     expect(settings().avoidWords).toEqual(['거듭 보며']);
     await clearAll();
     expect(settings().avoidWords).toEqual(['거듭 보며']);

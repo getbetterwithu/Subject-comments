@@ -209,7 +209,7 @@ const PAIR_REGEN_ATTEMPTS = 2;
 /** 실패한 호출도 프로바이더를 부른 만큼 예산에 넣음(모르면 1) */
 const callsOfError = (err: unknown): number => (err && typeof err === 'object' && typeof (err as { calls?: unknown }).calls === 'number' ? (err as { calls: number }).calls : 1);
 
-/** 정한 말투가 있으면 초안을 단계로 나누어 씀. 한 번에 쓰는 예전 방식과 견줄 때만 끔 */
+/** 정한 말투가 있으면 초안을 단계로 나누어 씀. 한 번에 쓰는 예전 방식과 비교할 때만 끔 */
 let stagedDraft = true;
 export function setStagedDraft(on: boolean): void {
   stagedDraft = on;

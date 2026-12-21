@@ -453,7 +453,7 @@ describe('연결부', () => {
     expect(r).toMatchObject({ status: 'error', error: { kind: 'bad_request', status: 400 } });
     expect((r as { error: Error }).error.message).toContain(text);
     expect(calls).toBe(1);
-    // 견주기: 529로 돌려주는 보통 실패는 앱이 세 번 더 부름
+    // 비교하기: 529로 돌려주는 보통 실패는 앱이 세 번 더 부름
     let plain = 0;
     await viaApp(new LocalBridge({ adapter: adapter(async () => { plain++; throw new BackendError('antigravity', 'timeout', 'x'); }, 'antigravity'), roster: rosterOf() }));
     expect(plain).toBe(4);
