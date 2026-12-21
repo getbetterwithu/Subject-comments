@@ -5,269 +5,304 @@
   {
    "unitId": "2022-수학-01-1",
    "activities": [
-    { "activity": "같은 수의 소인수분해를 두 방법으로 비교하기", "competencyId": "math-6", "codes": ["9수01-01"], "focus": "choice" },
-    { "activity": "소인수분해 나무를 그려 빠뜨린 소수 찾기", "competencyId": "math-1", "codes": ["9수01-01"], "focus": "stuck" },
-    { "activity": "두 수를 소인수분해해 최대공약수 색칠하기", "competencyId": "math-5", "codes": ["9수01-02"], "focus": "choice" },
-    { "activity": "최소공배수가 되는 소인수 모임을 카드로 만들기", "competencyId": "math-3", "codes": ["9수01-02"], "focus": "change" }
+    { "activity": "소수를 체로 걸러 가며 100까지의 소수 찾기", "competencyId": "math-3", "codes": ["9수01-01"], "focus": "change" },
+    { "activity": "소인수분해 나무를 그려 숨은 소수 찾기", "competencyId": "math-1", "codes": ["9수01-01"], "focus": "stuck" },
+    { "activity": "소인수 카드로 최대공약수와 최소공배수 만들기", "competencyId": "math-5", "codes": ["9수01-02"], "focus": "choice" },
+    { "activity": "약수의 개수가 같은 수를 모아 공통점 찾기", "competencyId": "math-3", "codes": ["9수01-01"], "focus": "change" },
+    { "activity": "소인수분해가 덜 끝난 풀이를 찾아 고쳐 주기", "competencyId": "math-6", "codes": ["9수01-01", "9수01-02"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-01-2",
    "activities": [
-    { "activity": "수직선 위에 양수와 음수를 찍어 비교하기", "competencyId": "math-5", "codes": ["9수01-04"], "focus": "choice" },
-    { "activity": "온도계와 높낮이 그림으로 음수의 필요 말하기", "competencyId": "math-2", "codes": ["9수01-03"], "focus": "change" },
-    { "activity": "부호 모형으로 정수 덧셈의 두 풀이 비교하기", "competencyId": "math-6", "codes": ["9수01-05"], "focus": "choice" },
-    { "activity": "수직선에서 유리수 뺄셈이 막힌 칸 다시 그리기", "competencyId": "math-1", "codes": ["9수01-05"], "focus": "stuck" },
-    { "activity": "우리 반 온도 자료를 정수로 모아 크기 순 적기", "competencyId": "math-4", "codes": ["9수01-03"], "focus": "change" }
+    { "activity": "기온과 해발 고도에서 음수가 쓰인 예 모으기", "competencyId": "math-4", "codes": ["9수01-03"], "focus": "choice" },
+    { "activity": "수직선 위를 걸으며 정수의 덧셈과 뺄셈 해 보기", "competencyId": "math-5", "codes": ["9수01-05"], "focus": "stuck" },
+    { "activity": "음수 곱하기 음수가 양수인 이유 설명하기", "competencyId": "math-2", "codes": ["9수01-05"], "focus": "change" },
+    { "activity": "정수와 유리수 카드로 큰 수 내기 놀이하기", "competencyId": "math-2", "codes": ["9수01-03", "9수01-04"], "focus": "choice" },
+    { "activity": "수 카드 네 장과 사칙계산으로 목표한 수 만들기", "competencyId": "math-1", "codes": ["9수01-05"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-01-3",
    "activities": [
-    { "activity": "분수를 나눗셈으로 나누며 순환마디 찾기", "competencyId": "math-1", "codes": ["9수01-06"], "focus": "stuck" },
-    { "activity": "순환소수와 유한소수를 표로 나누어 보기", "competencyId": "math-3", "codes": ["9수01-06"], "focus": "choice" },
-    { "activity": "순환소수를 분수로 고치는 두 풀이 비교하기", "competencyId": "math-6", "codes": ["9수01-06"], "focus": "choice" },
-    { "activity": "순환마디를 색칠한 소수 카드를 만들어 분류하기", "competencyId": "math-5", "codes": ["9수01-06"], "focus": "change" }
+    { "activity": "계산기로 분수를 소수로 바꾸어 두 무리로 나누기", "competencyId": "math-5", "codes": ["9수01-06"], "focus": "change" },
+    { "activity": "분모의 소인수를 보고 유한소수가 될 분수 알아맞히기", "competencyId": "math-3", "codes": ["9수01-06"], "focus": "choice" },
+    { "activity": "분수를 직접 나누며 순환마디가 생기는 이유 찾기", "competencyId": "math-2", "codes": ["9수01-06"], "focus": "change" },
+    { "activity": "순환소수와 분수 짝 맞추기 카드 놀이하기", "competencyId": "math-1", "codes": ["9수01-06"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-01-4",
    "activities": [
-    { "activity": "정사각형을 그려 넓이와 변의 제곱근 비교하기", "competencyId": "math-5", "codes": ["9수01-07"], "focus": "choice" },
-    { "activity": "모눈종이에 무리수 길이를 재어 표시하기", "competencyId": "math-5", "codes": ["9수01-08"], "focus": "stuck" },
-    { "activity": "수직선에 유리수와 무리수를 찍어 나누기", "competencyId": "math-3", "codes": ["9수01-09"], "focus": "change" },
-    { "activity": "근호가 있는 식의 두 계산 길을 비교하기", "competencyId": "math-6", "codes": ["9수01-10"], "focus": "choice" },
-    { "activity": "분모의 근호를 유리화하다 막힌 식 다시 쓰기", "competencyId": "math-1", "codes": ["9수01-10"], "focus": "stuck" }
+    { "activity": "색종이를 접어 넓이가 2인 정사각형 만들기", "competencyId": "math-5", "codes": ["9수01-07", "9수01-08"], "focus": "stuck" },
+    { "activity": "계산기로 루트 2의 값을 점점 좁혀 가기", "competencyId": "math-3", "codes": ["9수01-07", "9수01-08"], "focus": "change" },
+    { "activity": "종이 규격과 건축물에서 무리수가 쓰인 예 찾기", "competencyId": "math-4", "codes": ["9수01-08"], "focus": "choice" },
+    { "activity": "실수 카드를 크기 순서대로 줄 세우고 이유 말하기", "competencyId": "math-2", "codes": ["9수01-07", "9수01-09"], "focus": "choice" },
+    { "activity": "근호가 있는 식의 틀린 계산을 찾아 고쳐 주기", "competencyId": "math-6", "codes": ["9수01-10"], "focus": "stuck" },
+    { "activity": "직각삼각형으로 무리수의 자리를 수직선에 나타내기", "competencyId": "math-5", "codes": ["9수01-08", "9수01-09"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-02-1",
    "activities": [
-    { "activity": "같은 상황을 말과 문자식 두 가지로 나타내기", "competencyId": "math-3", "codes": ["9수02-01"], "focus": "change" },
-    { "activity": "문자식의 값을 표로 모아 규칙을 찾기", "competencyId": "math-4", "codes": ["9수02-01"], "focus": "stuck" },
-    { "activity": "동류항을 같은 색으로 칠해 일차식 계산하기", "competencyId": "math-5", "codes": ["9수02-02"], "focus": "choice" },
-    { "activity": "일차식 덧셈의 두 풀이를 나란히 비교하기", "competencyId": "math-6", "codes": ["9수02-02"], "focus": "change" }
+    { "activity": "성냥개비로 이어 만든 도형의 개수를 식으로 나타내기", "competencyId": "math-3", "codes": ["9수02-01"], "focus": "change" },
+    { "activity": "생각한 수를 알아맞히는 수 마술의 비밀 밝히기", "competencyId": "math-2", "codes": ["9수02-01", "9수02-02"], "focus": "change" },
+    { "activity": "입장료와 할인 안내를 문자를 쓴 식으로 바꾸기", "competencyId": "math-4", "codes": ["9수02-01"], "focus": "choice" },
+    { "activity": "대수 막대를 놓아 일차식의 덧셈과 뺄셈 하기", "competencyId": "math-5", "codes": ["9수02-02"], "focus": "stuck" },
+    { "activity": "일차식 계산 문제를 만들어 짝과 바꿔 풀기", "competencyId": "math-6", "codes": ["9수02-02"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-02-2",
    "activities": [
-    { "activity": "양팔 저울 그림으로 등식의 성질 나타내기", "competencyId": "math-5", "codes": ["9수02-03"], "focus": "change" },
-    { "activity": "방정식의 해를 대입해 참인지 표로 확인하기", "competencyId": "math-2", "codes": ["9수02-03"], "focus": "choice" },
-    { "activity": "이항하는 두 풀이를 나란히 적어 비교하기", "competencyId": "math-6", "codes": ["9수02-04"], "focus": "choice" },
-    { "activity": "나이 문제의 식을 세우다 막힌 칸 다시 그리기", "competencyId": "math-1", "codes": ["9수02-04"], "focus": "stuck" }
+    { "activity": "양팔저울로 등식의 성질 알아보고 설명하기", "competencyId": "math-2", "codes": ["9수02-03"], "focus": "change" },
+    { "activity": "참이 되는 값을 찾아 방정식과 항등식 가려내기", "competencyId": "math-2", "codes": ["9수02-03"], "focus": "choice" },
+    { "activity": "옛 수학책의 문제를 일차방정식으로 풀어 보기", "competencyId": "math-1", "codes": ["9수02-04"], "focus": "stuck" },
+    { "activity": "생활 속 상황으로 일차방정식 문제 만들어 바꿔 풀기", "competencyId": "math-6", "codes": ["9수02-04"], "focus": "choice" },
+    { "activity": "달력에서 고른 날짜의 합으로 날짜 알아맞히기", "competencyId": "math-3", "codes": ["9수02-04"], "focus": "change" }
    ]
   },
   {
    "unitId": "2022-수학-02-3",
    "activities": [
-    { "activity": "교실 자리를 순서쌍으로 좌표평면에 찍기", "competencyId": "math-5", "codes": ["9수02-05"], "focus": "choice" },
-    { "activity": "물 높이 변화를 그래프로 그리고 해석하기", "competencyId": "math-4", "codes": ["9수02-06"], "focus": "change" },
-    { "activity": "정비례 표를 만들어 식과 그래프와 맞추기", "competencyId": "math-3", "codes": ["9수02-07"], "focus": "stuck" },
-    { "activity": "같은 상황의 표와 그래프 가운데 고르기", "competencyId": "math-2", "codes": ["9수02-06"], "focus": "choice" }
+    { "activity": "좌표를 불러 주며 좌표평면에 숨은 그림 그리기", "competencyId": "math-1", "codes": ["9수02-05"], "focus": "stuck" },
+    { "activity": "학교 안내도에 좌표를 정해 자리 알려 주기", "competencyId": "math-5", "codes": ["9수02-05"], "focus": "choice" },
+    { "activity": "모양이 다른 물병에 물을 채우며 높이 그래프 그리기", "competencyId": "math-4", "codes": ["9수02-06"], "focus": "change" },
+    { "activity": "이동 그래프를 보고 어울리는 이야기 짓기", "competencyId": "math-2", "codes": ["9수02-06"], "focus": "choice" },
+    { "activity": "넓이가 같은 직사각형을 모아 반비례 관계 찾기", "competencyId": "math-3", "codes": ["9수02-07"], "focus": "change" },
+    { "activity": "생활에서 정비례와 반비례 관계를 찾아 표로 만들기", "competencyId": "math-4", "codes": ["9수02-07"], "focus": "choice" }
    ]
   },
   {
    "unitId": "2022-수학-02-4",
    "activities": [
-    { "activity": "같은 밑의 거듭제곱을 그림으로 묶어 보기", "competencyId": "math-3", "codes": ["9수02-08"], "focus": "change" },
-    { "activity": "다항식 뺄셈에서 괄호를 푼 두 풀이 비교하기", "competencyId": "math-6", "codes": ["9수02-09"], "focus": "choice" },
-    { "activity": "단항식으로 나누는 순서를 칸으로 그리기", "competencyId": "math-5", "codes": ["9수02-10"], "focus": "stuck" },
-    { "activity": "지수법칙으로 간단히 한 식을 짝의 식과 맞추기", "competencyId": "math-6", "codes": ["9수02-08"], "focus": "change" }
+    { "activity": "종이를 거듭 접으며 겹친 장수를 지수로 나타내기", "competencyId": "math-3", "codes": ["9수02-08"], "focus": "change" },
+    { "activity": "지수법칙이 성립하는 이유를 거듭제곱을 풀어 설명하기", "competencyId": "math-2", "codes": ["9수02-08"], "focus": "change" },
+    { "activity": "이웃한 두 칸을 더해 다항식 피라미드 채우기", "competencyId": "math-1", "codes": ["9수02-09"], "focus": "stuck" },
+    { "activity": "대수 타일을 놓아 단항식과 다항식의 곱 나타내기", "competencyId": "math-5", "codes": ["9수02-10"], "focus": "choice" },
+    { "activity": "지수와 괄호를 잘못 다룬 풀이를 찾아 고쳐 주기", "competencyId": "math-6", "codes": ["9수02-08", "9수02-09", "9수02-10"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-02-5",
    "activities": [
-    { "activity": "부등식의 해를 수직선에 칠해 나타내기", "competencyId": "math-5", "codes": ["9수02-11"], "focus": "choice" },
-    { "activity": "음수를 곱할 때 방향이 바뀌는 곳을 그림으로 보기", "competencyId": "math-1", "codes": ["9수02-12"], "focus": "stuck" },
-    { "activity": "같은 부등식의 두 풀이를 나란히 비교하기", "competencyId": "math-6", "codes": ["9수02-12"], "focus": "choice" },
-    { "activity": "용돈 조건을 부등식으로 고쳐 해의 범위 그리기", "competencyId": "math-2", "codes": ["9수02-12"], "focus": "change" }
+    { "activity": "놀이 기구 안내문의 조건을 부등식으로 나타내기", "competencyId": "math-4", "codes": ["9수02-11"], "focus": "choice" },
+    { "activity": "음수를 곱하면 부등호가 바뀌는 이유 설명하기", "competencyId": "math-2", "codes": ["9수02-11"], "focus": "change" },
+    { "activity": "수 카드를 넣어 부등식의 해가 되는 수 모으기", "competencyId": "math-3", "codes": ["9수02-11"], "focus": "change" },
+    { "activity": "단체 입장권이 더 유리해지는 인원수 구하기", "competencyId": "math-4", "codes": ["9수02-12"], "focus": "choice" },
+    { "activity": "일차부등식 문제를 만들어 짝과 바꿔 풀기", "competencyId": "math-6", "codes": ["9수02-12"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-02-6",
    "activities": [
-    { "activity": "두 식을 더하는 풀이와 대입하는 풀이 비교하기", "competencyId": "math-6", "codes": ["9수02-13"], "focus": "choice" },
-    { "activity": "닭과 돼지 문제를 표로 만들어 식 세우기", "competencyId": "math-4", "codes": ["9수02-13"], "focus": "stuck" },
-    { "activity": "두 직선의 교점을 찍어 연립방정식의 해 찾기", "competencyId": "math-5", "codes": ["9수02-13"], "focus": "change" },
-    { "activity": "해가 없는 연립식을 그래프로 그려 설명하기", "competencyId": "math-2", "codes": ["9수02-13"], "focus": "change" }
+    { "activity": "가감법과 대입법 가운데 알맞은 풀이 골라 풀기", "competencyId": "math-2", "codes": ["9수02-13"], "focus": "choice" },
+    { "activity": "옛 수학책의 닭과 토끼 문제를 두 가지로 풀기", "competencyId": "math-1", "codes": ["9수02-13"], "focus": "change" },
+    { "activity": "물건 값의 합이 적힌 영수증으로 낱개 값 알아내기", "competencyId": "math-4", "codes": ["9수02-13"], "focus": "stuck" },
+    { "activity": "답을 먼저 정하고 연립방정식 문제 거꾸로 만들기", "competencyId": "math-3", "codes": ["9수02-13"], "focus": "stuck" },
+    { "activity": "한 미지수를 없애다 틀린 풀이를 찾아 고쳐 주기", "competencyId": "math-6", "codes": ["9수02-13"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-02-7",
    "activities": [
-    { "activity": "두 요금제를 일차함수 그래프로 비교하기", "competencyId": "math-4", "codes": ["9수02-16"], "focus": "choice" },
-    { "activity": "함숫값 표를 채워 일차함수 그래프 그리기", "competencyId": "math-5", "codes": ["9수02-15"], "focus": "stuck" },
-    { "activity": "기울기 부호에 따라 직선이 기울어지는 방향 보기", "competencyId": "math-3", "codes": ["9수02-16"], "focus": "change" },
-    { "activity": "함수가 아닌 대응을 그림으로 만들어 가려 내기", "competencyId": "math-2", "codes": ["9수02-14"], "focus": "choice" },
-    { "activity": "짝이 그린 직선에서 기울기를 잘못 읽은 곳 찾기", "competencyId": "math-6", "codes": ["9수02-15"], "focus": "stuck" }
+    { "activity": "생활 속 두 양을 모아 함수인지 아닌지 가려내기", "competencyId": "math-2", "codes": ["9수02-14"], "focus": "choice" },
+    { "activity": "수를 넣으면 답이 나오는 함수 상자 규칙 맞히기", "competencyId": "math-3", "codes": ["9수02-14"], "focus": "change" },
+    { "activity": "용수철에 추를 달아 늘어난 길이를 그래프로 그리기", "competencyId": "math-4", "codes": ["9수02-15"], "focus": "stuck" },
+    { "activity": "기울기와 절편을 움직이며 직선의 변화 살펴보기", "competencyId": "math-5", "codes": ["9수02-15", "9수02-16"], "focus": "change" },
+    { "activity": "두 요금제를 일차함수 그래프로 비교하기", "competencyId": "math-4", "codes": ["9수02-15", "9수02-16"], "focus": "choice" },
+    { "activity": "그래프를 말로 설명해 짝이 똑같이 그리게 하기", "competencyId": "math-6", "codes": ["9수02-16"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-02-8",
    "activities": [
-    { "activity": "일차방정식의 해를 좌표평면에 찍어 보기", "competencyId": "math-5", "codes": ["9수02-17"], "focus": "change" },
-    { "activity": "두 직선의 교점과 연립방정식의 해를 맞추기", "competencyId": "math-2", "codes": ["9수02-18"], "focus": "stuck" },
-    { "activity": "평행한 두 일차함수 그래프를 그려 해 없음 보기", "competencyId": "math-3", "codes": ["9수02-18"], "focus": "change" },
-    { "activity": "그래프에서 읽은 해를 식에 대입해 확인하기", "competencyId": "math-6", "codes": ["9수02-17"], "focus": "choice" }
+    { "activity": "일차방정식의 해를 점으로 찍어 직선이 되는지 보기", "competencyId": "math-3", "codes": ["9수02-17"], "focus": "change" },
+    { "activity": "일차방정식 카드와 같은 직선 그래프 짝 맞추기", "competencyId": "math-1", "codes": ["9수02-17"], "focus": "stuck" },
+    { "activity": "두 이동 그래프의 교점으로 만나는 때 알아내기", "competencyId": "math-4", "codes": ["9수02-18"], "focus": "choice" },
+    { "activity": "공학 도구로 두 직선을 움직여 해의 개수 알아보기", "competencyId": "math-5", "codes": ["9수02-18"], "focus": "change" },
+    { "activity": "해가 없거나 무수히 많은 이유를 그래프로 설명하기", "competencyId": "math-2", "codes": ["9수02-18"], "focus": "choice" }
    ]
   },
   {
    "unitId": "2022-수학-02-9",
    "activities": [
-    { "activity": "곱셈 공식 그림을 그리고 식을 전개하기", "competencyId": "math-5", "codes": ["9수02-19"], "focus": "choice" },
-    { "activity": "전개한 식을 다시 인수분해하는 두 길 비교하기", "competencyId": "math-6", "codes": ["9수02-19"], "focus": "change" },
-    { "activity": "공통인수를 묶어 인수분해하다 막힌 식 다시 쓰기", "competencyId": "math-1", "codes": ["9수02-19"], "focus": "stuck" },
-    { "activity": "같은 식이 되는 인수분해 카드를 모아 짝짓기", "competencyId": "math-3", "codes": ["9수02-19"], "focus": "choice" }
+    { "activity": "대수 타일로 직사각형을 만들어 인수분해하기", "competencyId": "math-5", "codes": ["9수02-19"], "focus": "stuck" },
+    { "activity": "곱셈 공식을 종이 넓이로 보이고 설명하기", "competencyId": "math-2", "codes": ["9수02-19"], "focus": "change" },
+    { "activity": "곱셈 공식으로 큰 수의 곱을 빠르게 계산하기", "competencyId": "math-3", "codes": ["9수02-19"], "focus": "choice" },
+    { "activity": "전개한 식과 인수분해한 식 짝 맞추기 놀이하기", "competencyId": "math-1", "codes": ["9수02-19"], "focus": "stuck" },
+    { "activity": "인수분해 문제를 만들어 짝과 바꿔 풀기", "competencyId": "math-6", "codes": ["9수02-19"], "focus": "choice" }
    ]
   },
   {
    "unitId": "2022-수학-02-10",
    "activities": [
-    { "activity": "인수분해로 푸는 길과 근의 공식 길 비교하기", "competencyId": "math-6", "codes": ["9수02-20"], "focus": "choice" },
-    { "activity": "직사각형 넓이 문제를 그림으로 세워 풀기", "competencyId": "math-1", "codes": ["9수02-20"], "focus": "stuck" },
-    { "activity": "구한 근을 원래 식에 대입한 표를 만들어 확인하기", "competencyId": "math-2", "codes": ["9수02-20"], "focus": "change" },
-    { "activity": "이차방정식의 해를 수직선에 찍어 보기", "competencyId": "math-5", "codes": ["9수02-20"], "focus": "choice" }
+    { "activity": "인수분해와 근의 공식 가운데 알맞은 풀이 고르기", "competencyId": "math-2", "codes": ["9수02-20"], "focus": "choice" },
+    { "activity": "종이로 정사각형을 채워 이차방정식의 해 구하기", "competencyId": "math-5", "codes": ["9수02-20"], "focus": "change" },
+    { "activity": "꽃밭 둘레에 낼 길의 폭을 이차방정식으로 구하기", "competencyId": "math-1", "codes": ["9수02-20"], "focus": "stuck" },
+    { "activity": "대각선의 개수를 식으로 세워 몇 각형인지 찾기", "competencyId": "math-3", "codes": ["9수02-20"], "focus": "change" },
+    { "activity": "두 근을 정해 이차방정식을 만들어 바꿔 풀기", "competencyId": "math-6", "codes": ["9수02-20"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-02-11",
    "activities": [
-    { "activity": "이차함수 값의 표를 채워 포물선 그리기", "competencyId": "math-5", "codes": ["9수02-22"], "focus": "stuck" },
-    { "activity": "a의 부호를 바꾸며 포물선이 열리는 방향 보기", "competencyId": "math-3", "codes": ["9수02-21"], "focus": "change" },
-    { "activity": "꼭짓점을 정해 포물선의 위치를 좌표에 옮기기", "competencyId": "math-5", "codes": ["9수02-22"], "focus": "choice" },
-    { "activity": "짝이 그린 포물선에서 축의 위치를 검토하기", "competencyId": "math-6", "codes": ["9수02-22"], "focus": "stuck" }
+    { "activity": "둘레가 같은 직사각형의 넓이 변화를 식으로 나타내기", "competencyId": "math-3", "codes": ["9수02-21"], "focus": "change" },
+    { "activity": "생활 속 두 양의 관계에서 이차함수 찾아내기", "competencyId": "math-2", "codes": ["9수02-21"], "focus": "choice" },
+    { "activity": "공학 도구로 계수를 바꾸며 포물선의 변화 살펴보기", "competencyId": "math-5", "codes": ["9수02-22"], "focus": "change" },
+    { "activity": "던진 공의 사진에 어울리는 이차함수 그래프 찾기", "competencyId": "math-4", "codes": ["9수02-21", "9수02-22"], "focus": "stuck" },
+    { "activity": "꼭짓점과 축을 말로 설명해 포물선 알아맞히기", "competencyId": "math-2", "codes": ["9수02-22"], "focus": "choice" },
+    { "activity": "포물선을 잘못 옮겨 그린 풀이를 찾아 고쳐 주기", "competencyId": "math-6", "codes": ["9수02-22"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-03-1",
    "activities": [
-    { "activity": "교실 모서리로 꼬인 위치의 직선 찾아 표시하기", "competencyId": "math-2", "codes": ["9수03-01"], "focus": "choice" },
-    { "activity": "평행선에서 동위각을 각도기로 재어 비교하기", "competencyId": "math-5", "codes": ["9수03-02"], "focus": "stuck" },
-    { "activity": "엇각이 같은 이유를 색칠한 그림으로 설명하기", "competencyId": "math-2", "codes": ["9수03-02"], "focus": "change" },
-    { "activity": "점과 직선과 평면 카드를 위치 관계로 나누기", "competencyId": "math-3", "codes": ["9수03-01"], "focus": "choice" }
+    { "activity": "교실에서 꼬인 위치에 있는 두 직선 찾기", "competencyId": "math-1", "codes": ["9수03-01"], "focus": "stuck" },
+    { "activity": "빨대로 상자 모양을 만들어 직선과 평면의 위치 살피기", "competencyId": "math-5", "codes": ["9수03-01"], "focus": "change" },
+    { "activity": "학교 사진에서 점과 직선과 평면의 위치 관계 찾기", "competencyId": "math-4", "codes": ["9수03-01"], "focus": "choice" },
+    { "activity": "평행선에 생긴 동위각과 엇각을 재어 규칙 찾기", "competencyId": "math-3", "codes": ["9수03-02"], "focus": "change" },
+    { "activity": "종이를 접어 만든 두 선이 평행한지 각으로 밝히기", "competencyId": "math-2", "codes": ["9수03-02"], "focus": "choice" }
    ]
   },
   {
    "unitId": "2022-수학-03-2",
    "activities": [
-    { "activity": "컴퍼스와 자로 세 변이 주어진 삼각형 작도하기", "competencyId": "math-5", "codes": ["9수03-03"], "focus": "stuck" },
-    { "activity": "작도 순서를 그림으로 적어 짝의 작도와 비교하기", "competencyId": "math-6", "codes": ["9수03-03"], "focus": "change" },
-    { "activity": "합동 조건 세 가지 가운데 그림에 맞는 것 고르기", "competencyId": "math-2", "codes": ["9수03-04"], "focus": "choice" },
-    { "activity": "두 삼각형을 오려 겹쳐 보고 합동인지 판별하기", "competencyId": "math-1", "codes": ["9수03-04"], "focus": "stuck" }
+    { "activity": "눈금 없는 자와 컴퍼스로 같은 삼각형 작도하기", "competencyId": "math-5", "codes": ["9수03-03"], "focus": "stuck" },
+    { "activity": "작도 순서를 설명서로 써서 짝이 따라 그리게 하기", "competencyId": "math-6", "codes": ["9수03-03"], "focus": "stuck" },
+    { "activity": "길이가 다른 막대로 삼각형이 되는 조건 찾기", "competencyId": "math-3", "codes": ["9수03-03"], "focus": "change" },
+    { "activity": "세 가지 조건만 듣고 합동인 삼각형 그려 보기", "competencyId": "math-1", "codes": ["9수03-04"], "focus": "stuck" },
+    { "activity": "합동 조건 하나를 골라 두 삼각형의 합동 설명하기", "competencyId": "math-2", "codes": ["9수03-04"], "focus": "choice" },
+    { "activity": "합동인 삼각형을 이용해 못 건너는 거리 재기", "competencyId": "math-4", "codes": ["9수03-04"], "focus": "choice" }
    ]
   },
   {
    "unitId": "2022-수학-03-3",
    "activities": [
-    { "activity": "다각형을 삼각형으로 나누어 내각의 합 구하기", "competencyId": "math-3", "codes": ["9수03-05"], "focus": "stuck" },
-    { "activity": "정다각형을 그려 한 내각의 크기를 재어 보기", "competencyId": "math-5", "codes": ["9수03-05"], "focus": "choice" },
-    { "activity": "부채꼴의 중심각과 호의 길이를 비례로 구하기", "competencyId": "math-1", "codes": ["9수03-06"], "focus": "stuck" },
-    { "activity": "피자 조각을 그려 부채꼴 넓이 식을 비교하기", "competencyId": "math-6", "codes": ["9수03-06"], "focus": "change" }
+    { "activity": "다각형을 삼각형으로 나누어 내각의 합 규칙 찾기", "competencyId": "math-3", "codes": ["9수03-05"], "focus": "change" },
+    { "activity": "다각형 둘레를 따라 돌며 외각의 합 알아보기", "competencyId": "math-5", "codes": ["9수03-05"], "focus": "change" },
+    { "activity": "악수 횟수로 다각형의 대각선 개수 구하기", "competencyId": "math-1", "codes": ["9수03-05"], "focus": "stuck" },
+    { "activity": "빈틈없이 바닥을 덮는 정다각형 찾아 이유 밝히기", "competencyId": "math-2", "codes": ["9수03-05"], "focus": "choice" },
+    { "activity": "크기가 다른 피자 조각의 넓이를 구해 고르기", "competencyId": "math-4", "codes": ["9수03-06"], "focus": "choice" },
+    { "activity": "부채꼴로 나만의 무늬를 그려 둘레와 넓이 구하기", "competencyId": "math-1", "codes": ["9수03-06"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-03-4",
    "activities": [
-    { "activity": "전개도를 오려 다면체와 회전체를 만들어 보기", "competencyId": "math-5", "codes": ["9수03-07"], "focus": "choice" },
-    { "activity": "원기둥을 돌려 자른 단면의 모양을 그려 보기", "competencyId": "math-3", "codes": ["9수03-07"], "focus": "change" },
-    { "activity": "원기둥 겉넓이를 전개도에 치수를 적어 구하기", "competencyId": "math-1", "codes": ["9수03-08"], "focus": "stuck" },
-    { "activity": "같은 부피를 두 방법으로 구한 식을 비교하기", "competencyId": "math-6", "codes": ["9수03-08"], "focus": "choice" }
+    { "activity": "정다면체를 만들어 면과 모서리와 꼭짓점 세기", "competencyId": "math-3", "codes": ["9수03-07"], "focus": "change" },
+    { "activity": "종이 도형을 막대에 붙여 돌리며 회전체 알아맞히기", "competencyId": "math-5", "codes": ["9수03-07"], "focus": "change" },
+    { "activity": "정다면체가 다섯 가지뿐인 이유 설명하기", "competencyId": "math-2", "codes": ["9수03-07"], "focus": "change" },
+    { "activity": "뿔 모양 그릇으로 기둥에 물을 부어 부피 비교하기", "competencyId": "math-3", "codes": ["9수03-08"], "focus": "change" },
+    { "activity": "과자 상자의 전개도를 펼쳐 겉넓이 구하기", "competencyId": "math-1", "codes": ["9수03-08"], "focus": "stuck" },
+    { "activity": "같은 종이로 부피가 더 큰 통을 만들어 비교하기", "competencyId": "math-4", "codes": ["9수03-08"], "focus": "choice" }
    ]
   },
   {
    "unitId": "2022-수학-03-5",
    "activities": [
-    { "activity": "종이접기로 이등변삼각형의 두 밑각 비교하기", "competencyId": "math-5", "codes": ["9수03-09"], "focus": "change" },
-    { "activity": "컴퍼스로 외심을 작도하고 세 꼭짓점까지 재기", "competencyId": "math-5", "codes": ["9수03-10"], "focus": "stuck" },
-    { "activity": "내심에서 세 변에 내린 수선 길이를 비교하기", "competencyId": "math-1", "codes": ["9수03-10"], "focus": "stuck" },
-    { "activity": "사각형의 대각선을 그려 성질이 같은 것 모으기", "competencyId": "math-3", "codes": ["9수03-11"], "focus": "choice" },
-    { "activity": "평행사변형 성질을 쓴 두 풀이를 비교하기", "competencyId": "math-6", "codes": ["9수03-11"], "focus": "change" }
+    { "activity": "종이를 접어 이등변삼각형의 성질 찾아 증명하기", "competencyId": "math-2", "codes": ["9수03-09"], "focus": "change" },
+    { "activity": "세 마을에서 거리가 같은 우물 자리 정하기", "competencyId": "math-1", "codes": ["9수03-10"], "focus": "stuck" },
+    { "activity": "종이 삼각형에 꼭 맞는 가장 큰 원 그려 넣기", "competencyId": "math-5", "codes": ["9수03-10"], "focus": "stuck" },
+    { "activity": "공학 도구로 사각형을 움직이며 대각선의 성질 찾기", "competencyId": "math-3", "codes": ["9수03-11"], "focus": "change" },
+    { "activity": "여러 가지 사각형의 관계를 나무 그림으로 정리하기", "competencyId": "math-2", "codes": ["9수03-11"], "focus": "choice" },
+    { "activity": "순서가 섞인 증명 카드를 바르게 늘어놓고 검토하기", "competencyId": "math-6", "codes": ["9수03-09", "9수03-11"], "focus": "choice" }
    ]
   },
   {
    "unitId": "2022-수학-03-6",
    "activities": [
-    { "activity": "도형을 축소해 대응변을 재고 닮음비 구하기", "competencyId": "math-5", "codes": ["9수03-12"], "focus": "stuck" },
-    { "activity": "닮음 조건 세 가지 가운데 그림에 맞는 것 고르기", "competencyId": "math-2", "codes": ["9수03-13"], "focus": "choice" },
-    { "activity": "평행선 사이의 선분 비를 그림에서 재어 구하기", "competencyId": "math-1", "codes": ["9수03-14"], "focus": "stuck" },
-    { "activity": "지도에서 잰 길이와 실제 거리를 표로 비교하기", "competencyId": "math-4", "codes": ["9수03-12"], "focus": "change" },
-    { "activity": "닮음비를 반대로 적은 두 풀이를 비교하기", "competencyId": "math-6", "codes": ["9수03-12"], "focus": "choice" }
+    { "activity": "모눈을 이용해 좋아하는 그림을 두 배로 키우기", "competencyId": "math-5", "codes": ["9수03-12"], "focus": "stuck" },
+    { "activity": "닮은 상자를 쌓아 길이와 넓이와 부피의 비 찾기", "competencyId": "math-3", "codes": ["9수03-12"], "focus": "change" },
+    { "activity": "복사 용지를 반씩 잘라 닮은 도형인지 확인하기", "competencyId": "math-4", "codes": ["9수03-12"], "focus": "change" },
+    { "activity": "닮음 조건을 골라 두 삼각형이 닮음인지 설명하기", "competencyId": "math-2", "codes": ["9수03-13"], "focus": "choice" },
+    { "activity": "막대 그림자로 나무의 높이 구하기", "competencyId": "math-4", "codes": ["9수03-13"], "focus": "stuck" },
+    { "activity": "줄 공책의 평행선으로 종이띠를 똑같이 나누기", "competencyId": "math-1", "codes": ["9수03-14"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-03-7",
    "activities": [
-    { "activity": "모눈 위 직각삼각형으로 피타고라스 확인하기", "competencyId": "math-5", "codes": ["9수03-15"], "focus": "change" },
-    { "activity": "세 변을 재어 직각삼각형인지 판별하기", "competencyId": "math-2", "codes": ["9수03-15"], "focus": "choice" },
-    { "activity": "직각을 낀 두 변을 재어 빗변 길이 구하기", "competencyId": "math-1", "codes": ["9수03-15"], "focus": "stuck" },
-    { "activity": "피타고라스를 그림으로 보인 두 방법 비교하기", "competencyId": "math-6", "codes": ["9수03-15"], "focus": "choice" }
+    { "activity": "직각삼각형 조각을 옮겨 피타고라스 정리 보이기", "competencyId": "math-2", "codes": ["9수03-15"], "focus": "change" },
+    { "activity": "피타고라스 정리의 여러 증명 가운데 하나를 골라 설명하기", "competencyId": "math-2", "codes": ["9수03-15"], "focus": "choice" },
+    { "activity": "열두 칸 매듭 끈으로 직각 만들고 확인하기", "competencyId": "math-5", "codes": ["9수03-15"], "focus": "change" },
+    { "activity": "상자에 들어갈 가장 긴 막대의 길이 구하기", "competencyId": "math-1", "codes": ["9수03-15"], "focus": "stuck" },
+    { "activity": "세 변이 자연수인 직각삼각형을 모아 규칙 찾기", "competencyId": "math-3", "codes": ["9수03-15"], "focus": "change" },
+    { "activity": "화면의 가로와 세로를 재어 대각선 길이 확인하기", "competencyId": "math-4", "codes": ["9수03-15"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-03-8",
    "activities": [
-    { "activity": "직각삼각형을 그려 변의 길이로 삼각비 구하기", "competencyId": "math-5", "codes": ["9수03-16"], "focus": "stuck" },
-    { "activity": "같은 각의 사인과 코사인을 표로 모아 비교하기", "competencyId": "math-3", "codes": ["9수03-16"], "focus": "choice" },
-    { "activity": "건물 높이를 각도기로 재어 삼각비로 구하기", "competencyId": "math-1", "codes": ["9수03-17"], "focus": "stuck" },
-    { "activity": "측정 자리를 바꿔 구한 두 높이를 비교하기", "competencyId": "math-6", "codes": ["9수03-17"], "focus": "change" }
+    { "activity": "크기가 다른 직각삼각형을 재어 삼각비의 뜻 찾기", "competencyId": "math-3", "codes": ["9수03-16"], "focus": "change" },
+    { "activity": "정사각형과 정삼각형을 잘라 특수한 각의 삼각비 구하기", "competencyId": "math-2", "codes": ["9수03-16"], "focus": "change" },
+    { "activity": "클리노미터를 만들어 학교 건물의 높이 구하기", "competencyId": "math-5", "codes": ["9수03-17"], "focus": "stuck" },
+    { "activity": "계단과 경사로의 기울어진 각을 재어 비교하기", "competencyId": "math-4", "codes": ["9수03-16", "9수03-17"], "focus": "choice" },
+    { "activity": "건널 수 없는 두 지점 사이의 거리 구하기", "competencyId": "math-1", "codes": ["9수03-17"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-03-9",
    "activities": [
-    { "activity": "원에서 현의 수직이등분선을 작도하기", "competencyId": "math-5", "codes": ["9수03-18"], "focus": "stuck" },
-    { "activity": "접선과 반지름이 수직인지 각도기로 재어 보기", "competencyId": "math-5", "codes": ["9수03-18"], "focus": "change" },
-    { "activity": "같은 호의 원주각과 중심각을 재어 비교하기", "competencyId": "math-3", "codes": ["9수03-19"], "focus": "choice" },
-    { "activity": "원주각으로 같은 호를 찾는 두 풀이 비교하기", "competencyId": "math-6", "codes": ["9수03-19"], "focus": "stuck" }
+    { "activity": "깨진 접시 조각에서 원의 중심 찾아내기", "competencyId": "math-1", "codes": ["9수03-18"], "focus": "stuck" },
+    { "activity": "원 모양 종이를 접어 현의 성질 찾기", "competencyId": "math-3", "codes": ["9수03-18"], "focus": "change" },
+    { "activity": "원 밖의 점에서 그은 두 접선의 길이가 같음을 증명하기", "competencyId": "math-2", "codes": ["9수03-18"], "focus": "change" },
+    { "activity": "공학 도구로 점을 움직이며 원주각의 크기 살펴보기", "competencyId": "math-5", "codes": ["9수03-19"], "focus": "change" },
+    { "activity": "원주각과 중심각의 관계를 경우를 나누어 설명하기", "competencyId": "math-2", "codes": ["9수03-19"], "focus": "choice" },
+    { "activity": "무대가 같은 각으로 보이는 자리 찾기", "competencyId": "math-4", "codes": ["9수03-19"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-04-1",
    "activities": [
-    { "activity": "우리 반 자료를 모아 평균과 중앙값 비교하기", "competencyId": "math-4", "codes": ["9수04-01"], "focus": "choice" },
-    { "activity": "극단값을 넣었다 빼며 대푯값이 바뀌는 모습 보기", "competencyId": "math-4", "codes": ["9수04-01"], "focus": "change" },
-    { "activity": "최빈값이 두 개인 자료를 표로 만들어 고르기", "competencyId": "math-1", "codes": ["9수04-01"], "focus": "stuck" },
-    { "activity": "짝이 고른 대푯값이 자료에 맞는지 검토하기", "competencyId": "math-6", "codes": ["9수04-01"], "focus": "change" }
+    { "activity": "우리 반 자료를 모아 알맞은 대푯값 고르기", "competencyId": "math-4", "codes": ["9수04-01"], "focus": "choice" },
+    { "activity": "신발 가게에서 많이 들여놓을 크기 정하기", "competencyId": "math-4", "codes": ["9수04-01"], "focus": "choice" },
+    { "activity": "아주 큰 값을 넣고 빼며 평균과 중앙값의 변화 보기", "competencyId": "math-3", "codes": ["9수04-01"], "focus": "change" },
+    { "activity": "평균과 중앙값이 정해진 자료 거꾸로 만들기", "competencyId": "math-1", "codes": ["9수04-01"], "focus": "stuck" },
+    { "activity": "기사 속 평균이 자료를 잘 나타내는지 토론하기", "competencyId": "math-2", "codes": ["9수04-01"], "focus": "change" }
    ]
   },
   {
    "unitId": "2022-수학-04-2",
    "activities": [
-    { "activity": "자료를 모아 줄기와 잎 그림으로 정리하기", "competencyId": "math-4", "codes": ["9수04-02"], "focus": "stuck" },
-    { "activity": "같은 자료로 히스토그램과 도수분포다각형 그리기", "competencyId": "math-5", "codes": ["9수04-02"], "focus": "choice" },
-    { "activity": "상대도수로 두 모둠의 분포를 표로 비교하기", "competencyId": "math-4", "codes": ["9수04-03"], "focus": "change" },
-    { "activity": "계급 폭을 바꾸어 그래프가 달라지는 모습 보기", "competencyId": "math-3", "codes": ["9수04-02"], "focus": "change" },
-    { "activity": "모둠 자료를 공학 도구로 모아 표로 해석하기", "competencyId": "math-5", "codes": ["9수04-04"], "focus": "stuck" }
+    { "activity": "한 뼘 길이를 모아 줄기와 잎 그림으로 나타내기", "competencyId": "math-4", "codes": ["9수04-02"], "focus": "stuck" },
+    { "activity": "계급의 크기를 바꾸어 가며 알맞은 히스토그램 고르기", "competencyId": "math-5", "codes": ["9수04-02"], "focus": "choice" },
+    { "activity": "학생 수가 다른 두 반을 상대도수로 비교하기", "competencyId": "math-2", "codes": ["9수04-03"], "focus": "change" },
+    { "activity": "우리 학교 생활을 묻는 통계 문제 정해 조사하기", "competencyId": "math-4", "codes": ["9수04-04"], "focus": "choice" },
+    { "activity": "공학 도구로 자료를 정리해 통계 포스터 만들기", "competencyId": "math-5", "codes": ["9수04-02", "9수04-04"], "focus": "choice" },
+    { "activity": "다른 모둠의 통계 포스터를 읽고 해석 검토하기", "competencyId": "math-6", "codes": ["9수04-03", "9수04-04"], "focus": "change" }
    ]
   },
   {
    "unitId": "2022-수학-04-3",
    "activities": [
-    { "activity": "동전 두 개의 경우를 나무 그림으로 세기", "competencyId": "math-3", "codes": ["9수04-05"], "focus": "stuck" },
-    { "activity": "주사위를 던져 나온 눈을 모아 상대도수와 비교하기", "competencyId": "math-4", "codes": ["9수04-06"], "focus": "change" },
-    { "activity": "서로 배반인 사건의 확률을 그림으로 더하기", "competencyId": "math-1", "codes": ["9수04-06"], "focus": "stuck" },
-    { "activity": "경우의 수를 세는 두 순서를 짝과 비교하기", "competencyId": "math-6", "codes": ["9수04-05"], "focus": "choice" }
+    { "activity": "급식 식단과 옷차림으로 고를 수 있는 경우 세기", "competencyId": "math-1", "codes": ["9수04-05"], "focus": "stuck" },
+    { "activity": "주사위 두 개의 눈의 합에 승부를 걸고 확률 따지기", "competencyId": "math-2", "codes": ["9수04-06"], "focus": "change" },
+    { "activity": "윷가락을 여러 번 던져 상대도수로 확률 짐작하기", "competencyId": "math-4", "codes": ["9수04-06"], "focus": "change" },
+    { "activity": "가위바위보가 공정한 놀이인지 확률로 밝히기", "competencyId": "math-2", "codes": ["9수04-05", "9수04-06"], "focus": "choice" },
+    { "activity": "확률이 같아지도록 놀이 규칙을 고쳐 만들기", "competencyId": "math-3", "codes": ["9수04-06"], "focus": "choice" },
+    { "activity": "경우를 빠뜨리거나 겹쳐 센 풀이를 고쳐 주기", "competencyId": "math-6", "codes": ["9수04-05"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2022-수학-04-4",
    "activities": [
-    { "activity": "평균이 같은 두 자료의 퍼진 정도를 비교하기", "competencyId": "math-4", "codes": ["9수04-07"], "focus": "choice" },
-    { "activity": "편차를 수직선에 찍어 분산을 구하는 과정 적기", "competencyId": "math-1", "codes": ["9수04-07"], "focus": "stuck" },
-    { "activity": "표준편차가 클 때와 작을 때의 분포 그림 비교하기", "competencyId": "math-2", "codes": ["9수04-07"], "focus": "change" },
-    { "activity": "같은 자료의 분산을 두 방법으로 구해 맞추기", "competencyId": "math-6", "codes": ["9수04-07"], "focus": "choice" }
+    { "activity": "평균이 같은 두 양궁 선수의 기록 비교하기", "competencyId": "math-4", "codes": ["9수04-07"], "focus": "choice" },
+    { "activity": "십 초 알아맞히기 기록의 산포도 구하기", "competencyId": "math-1", "codes": ["9수04-07"], "focus": "stuck" },
+    { "activity": "평균은 같고 표준편차가 다른 자료 만들기", "competencyId": "math-3", "codes": ["9수04-07"], "focus": "stuck" },
+    { "activity": "편차의 합이 늘 0이 되는 이유 설명하기", "competencyId": "math-2", "codes": ["9수04-07"], "focus": "change" },
+    { "activity": "공학 도구로 두 도시 기온의 흩어진 정도 비교하기", "competencyId": "math-5", "codes": ["9수04-07"], "focus": "change" }
    ]
   },
   {
    "unitId": "2022-수학-04-5",
    "activities": [
-    { "activity": "두 모둠 자료를 상자그림으로 그려 분포 비교하기", "competencyId": "math-5", "codes": ["9수04-08"], "focus": "choice" },
-    { "activity": "상자그림의 수염 길이를 재어 퍼진 정도 말하기", "competencyId": "math-4", "codes": ["9수04-08"], "focus": "change" },
-    { "activity": "키와 발 크기를 모아 산점도로 그리고 상관 말하기", "competencyId": "math-4", "codes": ["9수04-09"], "focus": "change" },
-    { "activity": "산점도에서 경향과 멀리 떨어진 점을 찾아 표시하기", "competencyId": "math-1", "codes": ["9수04-09"], "focus": "stuck" },
-    { "activity": "양의 상관과 음의 상관 그래프를 그려 고르기", "competencyId": "math-2", "codes": ["9수04-09"], "focus": "choice" }
+    { "activity": "두 모둠의 종이비행기 기록을 상자그림으로 비교하기", "competencyId": "math-4", "codes": ["9수04-08"], "focus": "choice" },
+    { "activity": "공학 도구로 여러 달의 기온을 상자그림으로 나타내기", "competencyId": "math-5", "codes": ["9수04-08"], "focus": "stuck" },
+    { "activity": "상자그림만 보고 원래 자료의 모습 짐작하기", "competencyId": "math-2", "codes": ["9수04-08"], "focus": "change" },
+    { "activity": "키와 한 뼘 길이를 재어 산점도로 나타내기", "competencyId": "math-5", "codes": ["9수04-09"], "focus": "stuck" },
+    { "activity": "상관관계가 있을 두 자료를 예상하고 확인하기", "competencyId": "math-3", "codes": ["9수04-09"], "focus": "change" },
+    { "activity": "산점도를 잘못 풀이한 글을 찾아 고쳐 주기", "competencyId": "math-6", "codes": ["9수04-09"], "focus": "choice" }
    ]
   }
  ]
