@@ -43,6 +43,15 @@ export interface Adapter {
   mapModel?(appModel?: string): string | undefined;
 }
 
+/** 화면에서 AI 고르기(backends/choice.ts의 AiChoice) 중 이 서버가 쓰는 부분 */
+export interface Chooser {
+  current(): Adapter | null;
+  preset(adapter: Adapter): void;
+  status(refresh?: boolean): Promise<unknown>;
+  choose(id: 'codex' | 'claude' | 'antigravity'): Promise<unknown>;
+  login(id: 'codex' | 'claude' | 'antigravity'): Promise<void>;
+}
+
 /* ───── 빌드본 고치기 ───── */
 
 const BRIDGE_ID = 'local-bridge';
@@ -196,7 +205,8 @@ export function toRunInput(body: MessagesBody): RunInput {
 type ErrType = 'invalid_request_error' | 'overloaded_error';
 
 export interface BridgeOptions {
-  adapter: Adapter;
+  /** 답할 도구. 함수면 요청을 받을 때마다 물음(화면에서 바꾸면 다음 요청부터 바뀜) */
+  adapter: Adapter | (() => Adapter | null);
   roster: Roster;
   /** 동시에 도구를 부르는 수 */
   parallel?: number;
@@ -214,6 +224,7 @@ function noRetryMessage(e: unknown): string | null {
   return x?.name === 'BackendError' && x.noRetry === true && typeof x.message === 'string' ? x.message : null;
 }
 
+const NO_AI_MESSAGE = '어떤 AI로 쓸지 먼저 골라 주세요.';
 const STOP_MESSAGE = '학생 식별 정보가 감지되어 AI 연결을 멈췄습니다. 서버를 다시 켜 주세요.';
 
 /** /api/ai 연결부. 명부가 오기 전에는 보내지 않고, 식별 정보가 한 번이라도 걸리면 그 뒤 요청은 모두 막는다 */
@@ -272,14 +283,17 @@ export class LocalBridge {
     } catch {
       return fail(400, 'invalid_request_error', '앱 요청을 읽지 못했습니다.');
     }
+    // 이 요청은 끝까지 지금 고른 도구가 맡음
+    const adapter = typeof this.o.adapter === 'function' ? this.o.adapter() : this.o.adapter;
+    if (!adapter) return fail(400, 'invalid_request_error', NO_AI_MESSAGE);
     if (!(await this.rosterReady())) return fail(400, 'invalid_request_error', '설문을 올린 뒤에 AI를 쓸 수 있습니다.');
     if (this.o.roster.failed) return fail(400, 'invalid_request_error', '명부를 받지 못해 보내지 않았습니다. 설문을 다시 올려 주세요.');
     if (!this.passes(input)) {
       this.stop('보낼 글');
       return fail(400, 'invalid_request_error', '보낼 글에서 학생 식별 정보가 감지되어 보내지 않고 멈췄습니다.');
     }
-    const name = this.o.adapter.name;
-    const model = this.o.adapter.mapModel?.(input.model) ?? '기본 모델';
+    const name = adapter.name;
+    const model = adapter.mapModel?.(input.model) ?? '기본 모델';
     await this.slot();
     // 기다리는 사이 다른 요청이 멈췄으면 보내지 않음
     if (this.stopped) {
@@ -300,7 +314,7 @@ export class LocalBridge {
     const secs = (): number => Math.round((Date.now() - t0) / 1000);
     let text: string;
     try {
-      text = await this.o.adapter.run(input);
+      text = await adapter.run(input);
       this.calls++;
     } catch (e) {
       // 다시 부르면 대화가 더 남거나 막힌 도구를 또 부를 수 있는 실패는 400: 앱은 529·5xx·408·연결 실패만 다시 시도하고
@@ -376,7 +390,7 @@ function readBody(req: IncomingMessage): Promise<string | null> {
 }
 
 /** 127.0.0.1에만 여는 서버. html: 바꿔 끼운 빌드본 */
-export function startServer(html: string, bridge: LocalBridge, roster: Roster, port: number, log?: (line: string) => void): Promise<{ server: Server; url: string }> {
+export function startServer(html: string, bridge: LocalBridge, roster: Roster, port: number, log?: (line: string) => void, ai?: Chooser): Promise<{ server: Server; url: string }> {
   const server = createServer(async (req, res) => {
     const addr = server.address();
     const p = typeof addr === 'object' && addr ? addr.port : port;
@@ -407,6 +421,35 @@ export function startServer(html: string, bridge: LocalBridge, roster: Roster, p
       }
       const [status, body] = await bridge.handle(raw);
       return send(res, status, 'application/json', JSON.stringify(body));
+    }
+    const aiCall = ai && { '/api/status': 'GET', '/api/choose': 'POST', '/api/login': 'POST' }[path!];
+    if (aiCall && req.method === aiCall) {
+      // 같은 화면의 GET에는 브라우저가 Origin을 붙이지 않으므로, 붙어 있으면 맞는지 보고 브라우저가 알려 주는 출처(sec-fetch-site)도 봄.
+      // JSON 형식을 요구해 다른 사이트의 요청은 사전 확인(preflight)에서 막힘
+      const { origin } = req.headers;
+      const site = req.headers['sec-fetch-site'];
+      const sameOrigin = aiCall === 'POST' || origin !== undefined ? origins.includes(String(origin ?? '')) : site === undefined || site === 'same-origin';
+      if (!sameOrigin) return send(res, 403, 'text/plain; charset=utf-8', '');
+      if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return send(res, 415, 'text/plain; charset=utf-8', '');
+      try {
+        if (aiCall === 'GET') return send(res, 200, 'application/json', JSON.stringify(await ai!.status(/[?&]refresh=1\b/.test(req.url ?? ''))));
+        const raw = await readBody(req);
+        if (raw === null) return send(res, 413, 'text/plain; charset=utf-8', '');
+        let id: unknown;
+        try {
+          id = (JSON.parse(raw) as { id?: unknown } | null)?.id;
+        } catch {
+          /* 아래에서 거절 */
+        }
+        if (id !== 'codex' && id !== 'claude' && id !== 'antigravity') return send(res, 400, 'application/json', JSON.stringify({ error: '고를 수 없는 AI입니다.' }));
+        if (path === '/api/choose') return send(res, 200, 'application/json', JSON.stringify(await ai!.choose(id)));
+        await ai!.login(id);
+        return send(res, 200, 'application/json', '{"ok":true}');
+      } catch (e) {
+        // ChoiceError에는 화면에 보일 고정 문장만 있음
+        const known = (e as { name?: unknown } | null)?.name === 'ChoiceError';
+        return send(res, known ? 409 : 500, 'application/json', JSON.stringify({ error: known ? (e as Error).message : 'AI 상태를 확인하지 못했습니다. 잠시 뒤 다시 해 주세요.' }));
+      }
     }
     return send(res, 404, 'text/plain; charset=utf-8', '');
   });
@@ -461,8 +504,10 @@ export function parseServeArgs(argv: string[]): ServeOptions {
 export interface ServeDeps {
   /** 앱을 빌드해 index.html 글을 돌려줌 */
   build: () => Promise<string>;
-  /** 'auto' 또는 도구 이름 → 쓸 수 있는 어댑터(설치·로그인 확인 포함). backends/index.ts의 pickBackend */
-  pick: (preference: BackendName | 'auto') => Promise<Adapter>;
+  /** 'auto' 또는 도구 이름 → 쓸 수 있는 어댑터(설치·로그인 확인 포함). backends/index.ts의 pickBackend. null이면 화면에서 고름(ai가 있을 때만) */
+  pick: (preference: BackendName | 'auto') => Promise<Adapter | null>;
+  /** 화면에서 AI 고르기. 있으면 준비된 AI가 없어도 켜짐 */
+  ai?: Chooser;
   log?: (line: string) => void;
   /** 시험용: 명부를 기다리는 시간 */
   rosterWaitMs?: number;
@@ -472,18 +517,20 @@ export interface ServeDeps {
 export async function serve(argv: string[], deps: ServeDeps) {
   const o = parseServeArgs(argv);
   const log = deps.log ?? ((l: string) => console.error(l));
-  let adapter: Adapter;
+  let adapter: Adapter | null;
   try {
     adapter = await deps.pick(o.backend);
   } catch (e) {
     // 어댑터 오류 문구는 도구 상태만 담음(학생 글 없음)
     throw new StudioError(e instanceof Error && e.message ? e.message : '쓸 수 있는 도구를 찾지 못했습니다.');
   }
+  if (!adapter && !deps.ai) throw new StudioError('쓸 수 있는 도구를 찾지 못했습니다.');
+  if (adapter) deps.ai?.preset(adapter);
   const html = localizeHtml(await deps.build());
   const roster = new Roster();
-  const bridge = new LocalBridge({ adapter, roster, parallel: o.parallel, log, rosterWaitMs: deps.rosterWaitMs });
-  const { server, url } = await startServer(html, bridge, roster, o.port, log);
-  return { server, url, backend: adapter.name, bridge, roster };
+  const bridge = new LocalBridge({ adapter: deps.ai ? () => deps.ai!.current() : adapter!, roster, parallel: o.parallel, log, rosterWaitMs: deps.rosterWaitMs });
+  const { server, url } = await startServer(html, bridge, roster, o.port, log, deps.ai);
+  return { server, url, backend: adapter?.name ?? null, bridge, roster };
 }
 
 /* ───── 끄기 ───── */

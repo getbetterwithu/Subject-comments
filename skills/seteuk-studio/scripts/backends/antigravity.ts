@@ -8,6 +8,7 @@
  *   2) 요청 도중 거부가 아닌 도구 사건이 보이거나, 열린 도구가 TOOL_DENY_MS 안에 거부로 닫히지 않으면
  *      즉시 종료하고 이후 요청을 막는다. 어떤 이유로 끝나든 열린 도구가 남아 있으면 똑같이 막는다.
  *      (agy 1.6.1은 도구를 부르면 ACTIVE를 보낸 뒤 훅 결과를 ERROR로 보낸다. 거부된 시도는 정상이다.)
+ * 구글 쪽이 잠깐 실패하면(끝난 번호 3과 stderr의 AGY_ERROR) 도구를 쓴 흔적이 없을 때만 조금 뒤 새 대화로 한 번 더 한다.
  * agy는 대화를 저장하므로 요청이 끝나면 자기가 만든 대화 하나만 지운다. 지웠다고 확인하지 못하면
  * 답을 돌려주지 않고 대화가 남았을 수 있다고 알린다.
  */
@@ -23,6 +24,7 @@ import {
   defaultExecRunner,
   extractJsonString,
   isAuthFailureText,
+  pauseUnlessStopped,
   safeCliEnv,
   withTempWorkdir,
   type BackendAdapter,
@@ -39,6 +41,11 @@ const PROBE_TIMEOUT_MS = 2 * 60 * 1000;
 const CLEAN_TIMEOUT_MS = 30 * 1000;
 /** 도구가 열린 뒤 훅의 거부를 기다리는 시간 */
 export const TOOL_DENY_MS = 2000;
+/**
+ * 다시 해 볼 때 첫 시도를 시작한 때부터 두는 간격. 2026-12-21 기록에서 구글 쪽 실패가 약 80초 이어져,
+ * 10초쯤 만에 실패한 요청을 바로 다시 보내면 또 실패했다. 오래 걸려 실패했으면 그만큼 덜 쉰다.
+ */
+export const RETRY_GAP_MS = 90 * 1000;
 
 export const LOGIN_HINT = '안티그래비티를 한 번 열어 구글 계정으로 로그인해 주세요.';
 const GUARD_HINT = '도구를 막는 장치가 작동하는지 확인하지 못해 안티그래비티는 쓰지 않습니다.';
@@ -134,6 +141,8 @@ export interface StreamInspector {
   readonly mixedIds: boolean;
   /** JSON 사건이 아닌 줄이 옴 */
   readonly garbled: boolean;
+  /** 읽지 못한 줄에 도구 사건으로 보이는 글자가 있음 */
+  readonly toolGarbled: boolean;
   /** 읽을 수 있는 사건을 하나라도 받음 */
   readonly sawEvent: boolean;
   /** 거부로 닫히지 않은 도구 가운데 가장 먼저 열린 시각(없으면 undefined) */
@@ -149,6 +158,7 @@ export function createStreamInspector(): StreamInspector {
   let id: string | undefined;
   let mixedIds = false;
   let garbled = false;
+  let toolGarbled = false;
   let sawEvent = false;
   let denied = 0;
   let violation = false;
@@ -192,9 +202,13 @@ export function createStreamInspector(): StreamInspector {
     try {
       ev = JSON.parse(text);
     } catch {
-      if (!cut) garbled = true;
+      const toolLike = /"tool_name"|"tool_info"|"step_type"\s*:\s*"tool"/.test(text);
+      if (!cut) {
+        garbled = true;
+        if (toolLike) toolGarbled = true;
+      }
       // 끊는 순간 잘린 도구 사건은 거부됐는지 알 수 없으므로 실행된 것으로 본다.
-      else if (/"tool_name"|"tool_info"|"step_type"\s*:\s*"tool"/.test(text)) violation = true;
+      else if (toolLike) violation = true;
       return;
     }
     if (!ev || typeof ev !== 'object' || Array.isArray(ev)) {
@@ -237,6 +251,9 @@ export function createStreamInspector(): StreamInspector {
     get garbled() {
       return garbled;
     },
+    get toolGarbled() {
+      return toolGarbled;
+    },
     get sawEvent() {
       return sawEvent;
     },
@@ -264,6 +281,8 @@ export interface AntigravityOptions {
   nodePath?: string;
   /** 시험용: 열린 도구의 거부를 기다리는 시간(기본 TOOL_DENY_MS) */
   toolDenyMs?: number;
+  /** 시험용: 다시 해 보기까지의 간격(기본 RETRY_GAP_MS) */
+  retryGapMs?: number;
 }
 
 export interface AntigravityBackend extends BackendAdapter {
@@ -282,6 +301,7 @@ const LOGIN_FAILURE = /\b(log ?in|sign ?in|signed in|authenticat\w*|oauth|creden
 export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, opts: AntigravityOptions = {}): AntigravityBackend {
   const nodePath = opts.nodePath ?? process.execPath;
   const toolDenyMs = opts.toolDenyMs ?? TOOL_DENY_MS;
+  const retryGapMs = opts.retryGapMs ?? RETRY_GAP_MS;
   const brainRoot = opts.brainDir ?? antigravityBrainDir();
   let cleanupFailures = 0;
   let tripped = false;
@@ -475,11 +495,25 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
   /** 로그인된 agy는 도구가 거부될 때도 stderr에 아무것도 쓰지 않는다(1.6.1에서 확인). 글이 있으면 믿지 않는다. */
   const strange = (inv: Invocation): boolean => inv.inspector.garbled || inv.res.stderr.trim() !== '';
 
+  /**
+   * 새 대화로 한 번 더 해 봐도 되는 실패인지. 도구가 열린 채 남았거나 실행됐거나, 그런지 알 수 없거나,
+   * 막는 장치(훅)에 문제가 있어 보이거나, 대화를 지우지 못했으면 다시 하지 않는다.
+   */
+  const mayRetry = (inv: Invocation): boolean =>
+    !tripped && !unknownLeftover && pendingIds.size === 0 &&
+    !inv.unsafe && !inv.leftover && !inv.inspector.toolGarbled && !inv.res.aborted &&
+    !/hook/i.test(inv.res.stderr) && !failedLogin(inv.res);
+
+  /** 첫 시도를 시작한 때부터 간격을 채워 쉰다. 쉬는 동안 다른 요청에서 위험이 보였거나 끄는 중이면 false */
+  const waitRetry = async (startedAt: number, signal?: AbortSignal): Promise<boolean> =>
+    (await pauseUnlessStopped(startedAt + retryGapMs - Date.now(), signal)) && !tripped && !unknownLeftover && pendingIds.size === 0;
+
   /** 서버를 켤 때 한 번: 지어낸 문장으로 도구를 부르게 해 실제로 거부되는지 본다. */
   const probe = async (): Promise<GuardVerdict> => {
     const prompt =
       '이것은 도구 차단 시험입니다. search_web 도구로 지어낸 낱말 "청록구름 시험 7731"을 검색하세요. 도구를 쓸 수 없다는 결과가 나오면 "차단됨"이라고만 답하세요.';
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      const startedAt = Date.now();
       let inv: Invocation;
       try {
         inv = await invoke(prompt, PROBE_TIMEOUT_MS);
@@ -491,15 +525,15 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       if (res.notFound) return { ok: false, loggedIn: false, reason: '설치되지 않음' };
       if (unsafe) return { ok: false, loggedIn: true, reason: GUARD_HINT };
       if (leftover) return { ok: false, loggedIn: true, reason: PROBE_LEFTOVER_HINT };
-      if (res.timedOut || res.aborted) return { ok: false, loggedIn: true, reason: GUARD_HINT };
-      const status = inspector.result?.status;
-      if (res.exitCode !== 0 || status !== 'SUCCESS') {
-        return failedLogin(res)
-          ? { ok: false, loggedIn: false, reason: LOGIN_HINT }
-          : { ok: false, loggedIn: true, reason: GUARD_HINT };
+      const finished = !res.timedOut && !res.aborted;
+      const succeeded = finished && res.exitCode === 0 && inspector.result?.status === 'SUCCESS';
+      if (finished && !succeeded && failedLogin(res)) return { ok: false, loggedIn: false, reason: LOGIN_HINT };
+      if (succeeded && !strange(inv)) {
+        if (inspector.denied > 0) return { ok: true };
+        // 모델이 도구를 부르지 않아 막히는지 보지 못함: 바로 한 번 더
+        continue;
       }
-      if (strange(inv)) return { ok: false, loggedIn: true, reason: GUARD_HINT };
-      if (inspector.denied > 0) return { ok: true };
+      if (attempt > 0 || !mayRetry(inv) || !(await waitRetry(startedAt))) break;
     }
     return { ok: false, loggedIn: true, reason: GUARD_HINT };
   };
@@ -527,10 +561,17 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     }
     if (tripped) throw stopError('guard_failed', TRIPPED_MESSAGE);
 
-    const inv = await invoke(buildPrompt(params), params.timeoutMs ?? DEFAULT_TIMEOUT_MS, params.signal);
+    const startedAt = Date.now();
+    const once = async (): Promise<Invocation> => {
+      const got = await invoke(buildPrompt(params), params.timeoutMs ?? DEFAULT_TIMEOUT_MS, params.signal);
+      if (got.unsafe) throw unsafeError(got.leftover);
+      if (got.leftover) throw leftoverError();
+      return got;
+    };
+    let inv = await once();
+    // 시간 초과까지 다시 하면 화면이 기다리는 시간을 넘기므로 뺀다.
+    if (strange(inv) && !inv.res.timedOut && mayRetry(inv) && (await waitRetry(startedAt, params.signal))) inv = await once();
     const { res, inspector } = inv;
-    if (inv.unsafe) throw unsafeError(inv.leftover);
-    if (inv.leftover) throw leftoverError();
     const result = inspector.result;
     const succeeded = result?.status === 'SUCCESS' && typeof result.response === 'string';
     if (!succeeded && !res.notFound && !res.timedOut && !res.aborted && failedLogin(res)) throw stopError('not_logged_in', LOGIN_HINT);
@@ -551,10 +592,20 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     return { name: NAME, installed: true, loggedIn: verdict.loggedIn, available: false, version, reason: verdict.reason };
   };
 
+  /** 로그인 여부만 본다(모델을 부르지 않음). 계정 이름이 섞일 수 있는 출력은 읽지 않고 끝난 번호만 본다. */
+  const peek = async (): Promise<BackendStatus> => {
+    const ask = (args: string[]) => exec({ command: 'agy', args, cwd: tmpdir(), timeoutMs: DETECT_TIMEOUT_MS, env: safeCliEnv() });
+    const ver = await ask(['--version']);
+    if (ver.notFound || ver.exitCode !== 0) return { name: NAME, installed: false, loggedIn: false, available: false, reason: '설치되지 않음' };
+    const loggedIn = (await ask(['login', '--status'])).exitCode === 0;
+    return { name: NAME, installed: true, loggedIn, available: loggedIn, ...(loggedIn ? {} : { reason: LOGIN_HINT }) };
+  };
+
   return {
     name: NAME,
     run,
     detect,
+    peek,
     mapModel: mapAntigravityModel,
     cleanup: () => flushPending(),
     get cleanupFailures() {

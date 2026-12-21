@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # 설치용 묶음을 공개 사이트의 download/ 아래에 함께 올림
+      - run: node scripts/pack.mjs && cp -r dist-pack/download dist/download
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

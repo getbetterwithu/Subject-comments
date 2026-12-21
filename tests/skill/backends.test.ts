@@ -3,7 +3,7 @@
  * 모든 외부 CLI 호출은 주입된 모의 ExecRunner로 검증해 오프라인·결정론적으로 동작한다.
  * 학생 문구·개인정보가 오류 메시지에 새어 나가지 않는지도 함께 확인한다.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { join } from 'node:path';
 import { withTempWorkdir } from '../../skills/seteuk-studio/scripts/backends/types';
 import { buildHooksJson, createStreamInspector, DENY_SCRIPT, LEFTOVER_MESSAGE, PROMPT_PREAMBLE, TOOL_DENY_MS } from '../../skills/seteuk-studio/scripts/backends/antigravity';
@@ -668,7 +668,7 @@ describe('antigravity 어댑터', () => {
   const cleansOf = (f: { calls: Call[] }) => f.calls.filter((c) => c.args[0] === 'conversations').map((c) => c.args.at(-1));
   const make = (outputs: (string | Partial<ExecResult>)[], cleanOk = true) => {
     const fake = fakeAgy(outputs, cleanOk);
-    return { fake, backend: createAntigravityBackend(fake.exec, { brainDir: tmpdirSafe() }) };
+    return { fake, backend: createAntigravityBackend(fake.exec, { brainDir: tmpdirSafe(), retryGapMs: 0 }) };
   };
 
   it('거부된 도구 시도는 정상으로 보고 계속 쓴다', async () => {
@@ -734,27 +734,100 @@ describe('antigravity 어댑터', () => {
     expect(feed(tool('ACTIVE'), tool('ERROR', { tool_info: { error: { message: 'network: denied by pre-tool hook' } } })).violation).toBe(true);
   });
 
-  it('JSON이 아닌 줄이 오면 그 요청만 실패하고 대화는 지운다', async () => {
+  it('JSON이 아닌 줄이 오면 한 번 더 해 보고, 또 그러면 그 요청만 실패하고 대화는 모두 지운다', async () => {
     for (const bad of ['비밀문장 그냥 글\n', '123\n', '[]\n', '{"event":"result"']) {
-      const { fake, backend } = make([probeOk, init + result('{"a":1}') + bad, init + result('{"a":2}')]);
+      const strange = init + result('{"a":1}') + bad;
+      const { fake, backend } = make([probeOk, strange, strange, init + result('{"a":2}')]);
       const err = (await backend.run(REQ).catch((e: unknown) => e)) as BackendError;
       expect(err).toMatchObject({ code: 'invalid_output', noRetry: true });
       expect(err.message).not.toContain('비밀문장');
-      expect(cleansOf(fake)).toEqual([A, A]);
+      expect(cleansOf(fake)).toEqual([A, A, A]);
       expect(await backend.run(REQ)).toBe('{"a":2}');
     }
     // 번호보다 먼저 온 이상한 줄: 번호를 알게 된 뒤에 멈춰 대화를 지운다.
-    const early = make([probeOk, '이상한 줄\n' + init + result('{"a":1}')]);
+    const odd = '이상한 줄\n' + init + result('{"a":1}');
+    const early = make([probeOk, odd, odd]);
     await expect(early.backend.run(REQ)).rejects.toMatchObject({ code: 'invalid_output' });
-    expect(cleansOf(early.fake)).toEqual([A, A]);
+    expect(cleansOf(early.fake)).toEqual([A, A, A]);
   });
 
   it('stderr에 글이 있으면 그 요청은 실패하고, 막기 확인도 통과하지 않는다', async () => {
-    const { backend } = make([probeOk, { stdout: init + result('{"a":1}'), stderr: '비밀문장 warning' }]);
+    const warned = { stdout: init + result('{"a":1}'), stderr: '비밀문장 warning' };
+    const { backend } = make([probeOk, warned, warned]);
     const err = (await backend.run(REQ).catch((e: unknown) => e)) as BackendError;
     expect(err).toMatchObject({ code: 'invalid_output', noRetry: true });
     expect(err.message).not.toContain('비밀문장');
     expect(await make([{ stdout: probeOk, stderr: 'hook failed' }]).backend.detect()).toMatchObject({ available: false });
+  });
+
+  describe('구글 쪽이 잠깐 실패했을 때 한 번 더', () => {
+    // 2026-12-21 기록과 같은 모양: 시작한 뒤 끝난 번호 3, stderr에 AGY_ERROR 한 줄
+    const down: Partial<ExecResult> = { stdout: init + line({ event: 'result', result: { conversation_id: A, status: 'ERROR' } }), stderr: 'AGY_ERROR: {"status":"UNAVAILABLE"}', exitCode: 3 };
+
+    it('막는 장치를 확인하다 실패하면 새 대화로 한 번 더 확인하고, 되면 그대로 쓴다', async () => {
+      for (const first of [down, { stdout: init, timedOut: true, exitCode: null }, { stdout: probeOk, stderr: 'AGY_ERROR: {}' }]) {
+        const { fake, backend } = make([first, probeOk, init + result('{"a":1}')]);
+        expect(await backend.run(REQ)).toBe('{"a":1}');
+        expect(runsOf(fake)).toBe(3);
+        expect(cleansOf(fake)).toEqual([A, A, A]);
+      }
+    });
+
+    it('확인이 두 번 다 실패하면 지금처럼 쓰지 않고, 학생 글을 보내지 않는다', async () => {
+      const { fake, backend } = make([down, down, probeOk]);
+      await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'guard_failed', noRetry: true });
+      expect(runsOf(fake)).toBe(2);
+      expect(fake.calls.some((c) => c.stdin?.includes('비밀문장'))).toBe(false);
+    });
+
+    it('요청이 실패하면 새 대화로 한 번 더 하고, 두 번째도 실패하면 멈춘다', async () => {
+      const again = make([probeOk, down, init + result('{"a":2}')]);
+      expect(await again.backend.run(REQ)).toBe('{"a":2}');
+      expect(cleansOf(again.fake)).toEqual([A, A, A]);
+      const stop = make([probeOk, down, down, init + result('{"a":3}')]);
+      await expect(stop.backend.run(REQ)).rejects.toMatchObject({ code: 'invalid_output', noRetry: true });
+      expect(runsOf(stop.fake)).toBe(3);
+    });
+
+    it('위험하거나 알 수 없을 때는 다시 하지 않는다', async () => {
+      const cases: [string, string | Partial<ExecResult>, string][] = [
+        ['도구가 실행됨', { ...down, stdout: init + tool('ACTIVE') + tool('DONE') }, 'guard_failed'],
+        ['도구가 열린 채 끝남', { ...down, stdout: init + tool('ACTIVE') }, 'guard_failed'],
+        ['막는 장치의 오류', { ...down, stderr: 'PreToolUse hook failed' }, 'invalid_output'],
+        ['읽지 못한 줄에 도구 흔적', init + '깨짐 "tool_name":"run_command"\n' + result('{"a":1}'), 'invalid_output'],
+        ['대화 번호를 모름', { ...down, stdout: '{"event":"init"}\n' }, 'cleanup_failed'],
+        ['로그인이 풀림', { ...down, stderr: 'Please sign in' }, 'not_logged_in'],
+      ];
+      for (const [why, out, code] of cases) {
+        const { fake, backend } = make([probeOk, out, init + result('{"a":1}')]);
+        await expect(backend.run(REQ), why).rejects.toMatchObject({ code, noRetry: true });
+        expect(runsOf(fake), why).toBe(2);
+      }
+      for (const [why, out] of cases) {
+        const { fake, backend } = make([out, probeOk]);
+        expect(await backend.detect(), why).toMatchObject({ available: false });
+        expect(runsOf(fake), why).toBe(1);
+      }
+    });
+
+    it('쉬는 동안 다른 요청에서 도구가 새면 다시 보내지 않고, 취소하면 바로 그만둔다', async () => {
+      const fake = fakeAgy([probeOk, down, init + tool('ACTIVE') + tool('DONE'), init + result('{"a":1}')]);
+      const backend = createAntigravityBackend(fake.exec, { brainDir: tmpdirSafe(), retryGapMs: 300 });
+      const waiting = backend.run(REQ).catch((e: unknown) => e);
+      await vi.waitFor(() => expect(cleansOf(fake)).toHaveLength(2));
+      await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'guard_failed' });
+      expect(await waiting).toMatchObject({ code: 'invalid_output' });
+      expect(runsOf(fake)).toBe(3);
+
+      const f2 = fakeAgy([probeOk, down, init + result('{"a":1}')]);
+      const b2 = createAntigravityBackend(f2.exec, { brainDir: tmpdirSafe(), retryGapMs: 60_000 });
+      const stop = new AbortController();
+      const p = b2.run({ ...REQ, signal: stop.signal }).catch((e: unknown) => e);
+      await vi.waitFor(() => expect(cleansOf(f2)).toHaveLength(2));
+      stop.abort();
+      expect(await p).toMatchObject({ code: 'invalid_output' });
+      expect(runsOf(f2)).toBe(2);
+    });
   });
 
   it('대화 번호가 줄바꿈 없는 마지막 조각에만 있어도 지운다', async () => {
