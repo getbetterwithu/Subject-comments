@@ -124,9 +124,14 @@ describe('단계를 나누어 쓰기', () => {
 });
 
 describe('단계마다 받는 것', () => {
-  it('직접 쓴 답이 넉넉하면 보기에서 고른 답은 글감에서 뺌', () => {
+  it('직접 쓴 답이 넉넉하면 보기에서 고른 답은 뜻을 알아보는 데만 쓰라고 따로 보임', () => {
     expect(enoughWritten(input.questions, input.student)).toBe(true);
-    expect(renderAnswers(input.questions, input.student)).not.toContain('표로 정리함');
+    const shown = renderAnswers(input.questions, input.student);
+    expect(shown).toMatch(/### 직접 쓴 답[\s\S]*모래[\s\S]*### 뜻을 알아보는 데만 쓰는 고른 답\(글에 옮기지 않음\)[\s\S]*표로 정리함/);
+    expect(shown).not.toContain('### 보기에서 고른 답');
+    // 글감 고르기와 사실 확인이 같은 모양으로 받음
+    expect(materialTask.build(input).user).toContain(shown);
+    expect(verifyTask.build({ mode: 'subject', subjectName: '과학', questions: input.questions, student: input.student, sentences: [S1] }).user).toContain(shown);
     const thin = { ...input.student, answers: input.student.answers.map((a) => (a.no > 2 ? { ...a, text: '모르겠어요 잘 기억이 안 나요' } : a)) };
     expect(enoughWritten(input.questions, thin)).toBe(false);
     expect(renderAnswers(input.questions, thin)).toContain('### 보기에서 고른 답');
@@ -224,7 +229,7 @@ describe('활동은 답에 드러났을 때만', () => {
     await runStaged(run, base);
     expect((calls[1]!.input as { scenes: { activity: string }[] }).scenes.map((s) => s.activity)).toEqual(['발표', '']);
     const hints = (calls[3]!.input as { hints: string[] }).hints.join('\n');
-    expect(hints).toMatch(/2번 문장: 「발표」은 이 내용에 붙은 활동이 아님/);
+    expect(hints).toMatch(/2번 문장: 「발표」는 이 내용에 붙은 활동이 아님/);
     expect(hints).not.toMatch(/1번 문장: 「발표」/);
   });
   it('활동을 붙인 장면이 없으면 활동을 쓰라고 하지 않음', () => {
@@ -321,6 +326,9 @@ describe('고치지 못한 자리는 추려서 한 번 더', () => {
     const bare = '제목과 단위를 먼저 살피고 결과를 한 줄로 간추려 요약함.';
     expect(onlyChosen(bare, base)).toBe(true);
     expect(onlyChosen('제목과 단위를 먼저 살핀 뒤 모래의 결과를 요약함.', base)).toBe(false);
+    // 보기와 같은 낱말이라도 학생이 직접 쓴 일이면 지우지 않음
+    const wrote = { ...base, student: { ...base.student, answers: base.student.answers.map((x) => (x.no === 2 ? { ...x, text: '제목부터 보고 단위를 확인했다. 모래에 물을 부었다' } : x)) } };
+    expect(onlyChosen(bare, wrote)).toBe(false);
     const a = twice([S1, bare, S3], [{ issues: [] }, { issues: [] }]);
     const out = await runStaged(a.run, base);
     expect(out.sentences).toEqual([S1, S3]);

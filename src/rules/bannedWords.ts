@@ -30,6 +30,9 @@ function hasFinal(ch: string): boolean {
   if (/[가-힣]/.test(ch)) return (ch.charCodeAt(0) - 0xac00) % 28 > 0;
   return /[013678LMNRlmnr]/.test(ch);
 }
+/** 이름 뒤에 붙는 조사 */
+export const eunNeun = (word: string): string => (hasFinal(word.trim().at(-1) ?? '') ? '은' : '는');
+export const eulReul = (word: string): string => (hasFinal(word.trim().at(-1) ?? '') ? '을' : '를');
 
 /** 「견주어 보다」의 「보다」. 「보고서」, 「보여 주다」, 「보완함」, 「본보기」는 아님 */
 const LOOK = '보고(?![서하함한했])|보(?:니|며|면|았|기|아|는|던|지|게|도록|려|자(?!료))|봄(?![철날꽃])|본(?![보문론인래부격교성질])|볼(?![륨펜])|봤|봐|봅';

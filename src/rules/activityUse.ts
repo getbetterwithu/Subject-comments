@@ -1,5 +1,7 @@
 // 체크된 수업 활동이 초안 문장에 쓰였는지(접수 7-5). 초안 작업의 다시 쓰기 사유와 작업 표의 자동 수정 순환이 함께 씀.
 
+import { eulReul } from './bannedWords';
+
 const SUBJECT_RE = /^(?:국어|영어|수학|과학|통합과학|사회|통합사회|역사|한국사|도덕|음악|미술|체육|정보|기술|가정|기술가정|한문)$/;
 /** 활동 이름의 뜻을 가르지 않는 뒷말 */
 const SETTING_RE = /^(?:수업|활동|시간|학습)$/;
@@ -37,12 +39,21 @@ const KEY_GAP = 20;
 export function activityUsed(text: string, activity: string): boolean {
   const keys = activityKeys(activity).map((k) => k.replace(/\s+/g, ''));
   if (!keys.length) return false;
-  const sentences = text.split(/(?<=[.?!])\s+/).map((x) => x.replace(/\s+/g, ''));
-  return sentences.some((s) => {
+  const sentences = text.split(/(?<=[.?!])\s+/);
+  return sentences.some((raw) => {
+    const s = raw.replace(/\s+/g, '');
+    // 글자마다 그 낱말의 첫머리에서 몇 번째인지. 「출발 표시」의 「발표」는 낱말 가운데서 시작하므로 활동이 아님(「모둠발표」처럼 앞말이 붙은 이름은 맞음)
+    const inWord = raw.split(/\s+/).flatMap((w) => [...Array(w.length).keys()].map((k) => ({ from: k, left: w.length - k })));
+    const starts = (at: number, len: number): boolean => { const p = inWord[at]!; return p.from === 0 || /[^가-힣]/.test(s[at - 1]!) || (p.from >= 2 && p.left >= len); };
+    const find = (k: string, from: number): number => {
+      let at = s.indexOf(k, from);
+      while (at >= 0 && !starts(at, k.length)) at = s.indexOf(k, at + 1);
+      return at;
+    };
     const walk = (i: number, from: number): boolean => {
       if (i === keys.length) return true;
       // 동사 줄기는 명사형 끝맺음도 봄(「만들」 → 「만듦」, 「하」 → 「함」)
-      const hits = [keys[i]!, nominal(keys[i]!)].map((k) => ({ k, at: s.indexOf(k, from) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
+      const hits = [keys[i]!, nominal(keys[i]!)].map((k) => ({ k, at: find(k, from) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
       const hit = hits[0];
       if (!hit || (i > 0 && hit.at - from > KEY_GAP)) return false;
       return walk(i + 1, hit.at + hit.k.length);
@@ -50,7 +61,7 @@ export function activityUsed(text: string, activity: string): boolean {
     // 앞 말이 한 문장에 여러 번 나오면 하나씩 봄(「속상해하는 친구를 격려하고 … 친구에게 설명함」)
     const heads = [...new Set([keys[0]!, nominal(keys[0]!)])];
     for (let at = 0; at < s.length; at++) {
-      const head = heads.find((k) => s.startsWith(k, at));
+      const head = heads.find((k) => s.startsWith(k, at) && starts(at, k.length));
       if (head && walk(1, at + head.length)) return true;
     }
     return false;
@@ -263,7 +274,7 @@ export function meansProblems(text: string, checked: readonly string[], top: boo
 /** 지시문에 넣을 수단 계획 문장(체크된 것만) */
 export function renderMeansPlan(plan: MeansPlan): string {
   const lines: string[] = [];
-  if (plan.first.length) lines.push(`- 1순위(정확히 하나): ${plan.first.join(', ')}${plan.first.length > 1 ? ` 중 하나. 내용에 맞으면 「${plan.first[0]}」를 먼저 고려` : ''}`);
+  if (plan.first.length) lines.push(`- 1순위(정확히 하나): ${plan.first.join(', ')}${plan.first.length > 1 ? ` 중 하나. 내용에 맞으면 「${plan.first[0]}」${eulReul(plan.first[0]!)} 먼저 고려` : ''}`);
   if (plan.second.length) lines.push(`- 2순위(정확히 하나): ${plan.second.join(', ')}${plan.second.length > 1 ? ' 중 하나. 그 문장이 어려운 개념(예: 산화 환원, 전자기 유도, 엘니뇨, 지질시대)이면 교사에게 설명하기, 생활 사례·친숙한 내용이면 친구에게 설명하기' : ''}`);
   lines.push(plan.third.length ? `- 3순위(하나 더 써도 됨): ${plan.third.join(', ')} — 이 학생은 응답이 알차서 허용` : '- 3순위(문제 만들기)는 이 학생에게 쓰지 않음');
   return lines.join('\n');

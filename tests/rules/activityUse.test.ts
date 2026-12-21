@@ -16,6 +16,16 @@ describe('활동이 글에 쓰였는가', () => {
     expect(activityUsed('물 절약을 주제로 한 토의에서 의견을 냄.', '과학 토의')).toBe(true);
     expect(activityUsed('친구의 말을 듣고 고침.', '듣기')).toBe(false);
   });
+  it('활동 이름은 낱말 첫머리에서 시작할 때만 셈(띄어 쓴 두 낱말에 걸친 글자는 활동이 아님)', () => {
+    expect(activityUsed('출발 표시를 두 걸음 앞으로 옮김.', '발표')).toBe(false);
+    expect(activityUsed('출발표시를 바닥에 붙임.', '발표')).toBe(false);
+    expect(activityUsed('개발 표준을 조사함.', '발표')).toBe(false);
+    expect(activityUsed('고른 이유를 발표함.', '발표')).toBe(true);
+    expect(activityUsed('모둠발표에서 자료를 설명함.', '발표')).toBe(true);
+    expect(activityUsed('출발 표시를 옮긴 이유를 ‘발표’ 시간에 밝힘.', '발표')).toBe(true);
+    expect(activityUsed('조사한 것을 보고서로 제출함.', '보고서 제출')).toBe(true);
+    expect(activityUsed('친구 에게 원리를 설명함.', '친구에게 설명하기')).toBe(true);
+  });
   it('답에 그 활동에서 한 일이 드러났는지 봄(바뀐 꼴과 하지 않은 일도)', () => {
     const g = (a: string, answer: string, title = '한 일'): boolean => !!activityGround(a, [{ no: 1, title, answer }]);
     expect(g('연표 만들기', '조선 시대 연표를 모둠에서 만들었어요')).toBe(true);

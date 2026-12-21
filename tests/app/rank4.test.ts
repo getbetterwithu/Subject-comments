@@ -167,6 +167,10 @@ describe('작업 표 흐름(workLogic)', () => {
     expect(polish).not.toHaveBeenCalled();
     const sum = reviewSummary('subj', w, 0, false);
     expect(sum.items.some((x) => x.reason.includes('분량'))).toBe(false);
-    expect(sum.shortNote).toBe('응답이 적어 글이 짧습니다');
+    expect(sum.shortNote).toBe('답이 짧아 글도 짧습니다');
+    // 세 문장부터는 전부터 있던 안내
+    const three = `${ok} 표로 정리하여 산화가 빠른 조건을 찾아냄. 소금물에서 더 빨리 녹슨 결과를 친구와 비교함.`;
+    Object.assign(student(w, 0), { draft: three, reviewedDraft: three });
+    expect(reviewSummary('subj', w, 0, false).shortNote).toBe('응답이 적어 글이 짧습니다');
   });
 });

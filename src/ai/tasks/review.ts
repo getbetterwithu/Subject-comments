@@ -66,7 +66,7 @@ export const reviewTask: TaskDef<ReviewInput, ReviewOutput> = {
 - 응답에 없는 사실(목록에 없는 활동, 결과물, 수치, 역할)을 더한 곳은 type을 not_in_response로 표시한다.
 - 응답보다 정도를 부풀린 곳(「조금」을 「깊이」로, 한 번을 「꾸준히」로, 근거 없는 「탁월함」 등)은 type을 exaggerated로 표시한다.
 - quote는 초안 원문 그대로 적는다.
-- suggestion은 단순 문자열 치환용이 아니라 교정 단계 참고용으로, 응답 근거에 맞추어 쓰되 상대 시간어(올해·올겨울·요즘·최근·이번·현재·1~12월), 강한 구어체(오락가락·헷갈려·생각보다 등), 어색한 종결(「~하게 됨」 등)을 넣지 않는다.
+- suggestion은 단순 문자열 치환용이 아니라 교정 단계 참고용으로, 응답 근거에 맞추어 쓰되 상대 시간어(올해·올겨울·요즘·최근·이번·현재·1~12월. 「6월 민주 항쟁」처럼 사건 이름에 든 달은 괜찮음), 강한 구어체(오락가락·헷갈려·생각보다 등), 어색한 종결(「~하게 됨」 등)을 넣지 않는다.
 - suggestion도 선생님 기준을 지킨다: 「이해함」, 「알게 됨」, 「알게 된 내용」, 「생각함」, 「느낌」, 「관심을 보임」, 「생각을 정리함」 같은 속마음 서술로 바꾸라고 제안하지 않고, 교사가 본 행동이나 체크된 수단(「~을 발표함」, 「~을 보고서로 제출함」)으로 제안한다. 체크된 활동을 빼라고 제안하지 않는다.
 - reason은 쌍점이나 기호로 시작하지 않는다.${modeFocus(input.mode, 'review', input.questions)}`,
     user: `## 문항\n${renderQuestions(input.questions)}\n\n## 학생 응답\n${renderStudent(input.student)}\n\n## 선생님이 확인한 참여 활동\n${(input.classActivities ?? []).map((a) => a.trim()).filter(Boolean).map((a) => `- ${a}`).join('\n') || '(없음)'}\n\n## 초안\n${input.draft}`,

@@ -4,7 +4,7 @@
 
 import { checkText, niceBytes, type RecordKind } from '../../rules/check';
 import { RANK1, RANK2, type ActivityGround, activityGround, activityMissingReason, meansProblems, renderMeansPlan, sizeRange, usedActivities, type MeansPlan } from '../../rules/activityUse';
-import { BANNED_NOTE, plainWords } from '../../rules/bannedWords';
+import { BANNED_NOTE, eunNeun, plainWords } from '../../rules/bannedWords';
 import { checkQuality, shortSentenceIssues } from '../../rules/qualityRules';
 import { flowProblems, wordProblems } from '../../rules/naturalFlow';
 import { splitSentences } from '../../rules/toneMatch';
@@ -56,7 +56,7 @@ const factsOf = (s: Scene): string[] => cleanList(s.steps.map((x) => x.what));
 const coreOf = (s: Scene): string[] => cleanList(s.steps.filter((x) => x.kind === '알맹이').map((x) => x.what));
 const flat = (x: string): string => x.replace(/\s+/g, '');
 
-/** 직접 쓴 답이 이만큼이면 보기에서 고른 답은 글감에서 뺌(고른 문구를 옮긴 문장이 반마다 똑같고 어색해짐) */
+/** 직접 쓴 답이 이만큼이면 보기에서 고른 답은 글감으로 삼지 않고 뜻을 알아보는 데만 씀(고른 문구를 옮긴 문장이 반마다 똑같고 어색해짐) */
 export const ENOUGH_WRITTEN = 3;
 /** 장면이 될 만한 답의 글자 수(공백 뺌) */
 const WRITTEN_CHARS = 12;
@@ -67,12 +67,12 @@ export function enoughWritten(questions: readonly Question[], student: StudentRe
   return student.answers.filter((a) => !choice.has(a.no) && [...flat(a.text)].length >= WRITTEN_CHARS && !NOTHING_RE.test(flat(a.text))).length >= ENOUGH_WRITTEN;
 }
 
-/** 직접 쓴 답과 보기에서 고른 답을 나누어 보임(표시가 없으면 한 묶음). 직접 쓴 답이 넉넉하면 고른 답은 뺌 */
+/** 직접 쓴 답과 보기에서 고른 답을 나누어 보임(표시가 없으면 한 묶음). 직접 쓴 답이 넉넉해도 고른 답이 없으면 「15초에 45번」이 무엇을 센 것인지 알 수 없음 */
 export function renderAnswers(questions: readonly Question[], student: StudentResponses): string {
   const choice = new Set(questions.filter((q) => q.choice).map((q) => q.no));
   if (!choice.size) return renderStudent(student);
   const part = (want: boolean): string => renderStudent({ ...student, answers: student.answers.filter((a) => choice.has(a.no) === want) });
-  if (enoughWritten(questions, student)) return part(false);
+  if (enoughWritten(questions, student)) return `### 직접 쓴 답\n${part(false)}\n\n### 뜻을 알아보는 데만 쓰는 고른 답(글에 옮기지 않음)\n${part(true)}`;
   return `### 직접 쓴 답\n${part(false)}\n\n### 보기에서 고른 답(반 학생이 모두 같은 문구를 냄)\n${part(true)}`;
 }
 
@@ -120,9 +120,11 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
 - 가장 뚜렷한 장면을 맨 앞에 둔다. 다만 한 작품이나 한 탐구를 여러 장면으로 나누었으면 정한 일, 만들거나 해 본 일, 고친 일 차례로 이어 둔다.
 - topic은 무엇을 다루었나다. steps에는 있었던 일을 일어난 차례대로 하나씩 적는다. 무엇을 어떻게 했는지는 「한 일」, 무엇을 알아내거나 판단하거나 해냈는지는 「알맹이」로 표시하되, 종류끼리 모으지 말고 차례를 지킨다. 응답에 처음, 그다음, 나중 같은 말이 있으면 그 차례를 따르고, 없으면 응답에 적힌 순서대로 둔다. 예상이 빗나가거나 막혔다가 고친 일, 생각이 흔들리거나 바뀐 일은 그 앞뒤를 모두 적는다. 응답에 있는 것만 적고 없으면 비운다. 이유는 응답이 이유라고 말한 것만, 그렇게 정한 일과 한 줄에 이유부터 적는다. 두 일을 매끄럽게 이으려고 사정을 지어 넣지 않는다. 학생이 쓴 말이 가리키는 범위를 넓히거나 좁히지 않는다.
 - steps의 주인은 언제나 이 학생이다. 친구나 팀이 한 일은 이 학생이 한 일에 붙여 적는다(「친구가 득점함」이 아니라 「패스하여 친구의 득점을 도움」). 설문에 답한 것은 한 일이 아니므로 「쉽게 외웠다고 밝힘」처럼 적지 않고 「모양을 떠올려 외움」처럼 그때 한 일로 적는다.
-- 알맹이가 하나도 없는 장면은 고르지 않는다. 응답이 적어 그런 장면뿐일 때만 한 일로 채운다. 응답이 흐릿해 뜻이 하나로 잡히지 않는 말, 아직 헷갈린다거나 더 궁금하다는 말, 책에 그렇게 나온다는 덧붙임은 적지 않는다. 사건, 작품, 실험의 이름은 학생이 쓴 표기 하나로 맞춘다.
+- 학생이 어림하거나 그렇게 여긴 것은 알아낸 사실이 아니라 판단이나 생각으로 적는다.
+- 알맹이가 하나도 없는 장면은 고르지 않는다. 무엇을 보고 그렇게 여겼는지가 없는 깨달음이나 누구나 할 짐작은 알맹이가 아니다. 장면 수를 채우려 하지 않고, 응답이 적어 그런 장면뿐일 때만 한 일로 채운다. 응답이 흐릿해 뜻이 하나로 잡히지 않는 말, 아직 헷갈린다거나 더 궁금하다는 말, 책에 그렇게 나온다는 덧붙임은 적지 않는다. 사건, 작품, 실험의 이름은 학생이 쓴 표기 하나로 맞춘다.
 - ${NAME_QUOTES} 이름은 학생이 쓴 그대로 적고, 이름이 아니라 학생이 한 말이면 무엇에 관한 것인지로 풀어 적는다. 어려운 낱말을 쉬운 말로 바꾼 일은 낱말을 옮기지 말고 그렇게 했다고만 적는다.
 - 「보기에서 고른 답」이 따로 있으면 직접 쓴 답이 적은 학생이다. 고른 답으로 장면을 만들되 구체적인 내용을 보태지 않고, 직접 쓴 답에 구체적인 내용이 있으면 그것을 함께 적고, 무엇을 두고 한 일인지 알 수 없는 것은 뺀다.
+- 「뜻을 알아보는 데만 쓰는 고른 답」은 직접 쓴 답에서 빠진 말을 알아보는 데만 쓰고 글감으로 옮기지 않는다. 횟수와 수치는 무엇을 센 것인지 문항과 고른 답까지 보고 함께 적으며, 그래도 모르면 뺀다.
 - 가족, 뉴스, 영상처럼 ${mt.outside}에서 얻은 것은 이름을 빼고 적는다. 점수와 등급, 학생 이름은 적지 않는다.
 - activity: 그 장면에 붙일 활동. 목록의 글자 그대로 적는다. 목록에는 그 활동이 드러난 문항 번호가 붙어 있다. 그 문항의 답으로 만든 장면에만 붙이고, 다른 주제의 장면이나 학생이 한 방식과 다른 장면에는 빈 문자열을 둔다. 「한 번만」이라고 적힌 활동은 남에게 내보일 만한 결과나 의견이 있는 장면 하나에만 붙인다. 어울리는 장면이 없으면 하나도 붙이지 않는다. 붙일 때는 학생이 그 활동에서 맡거나 한 일을 steps에 함께 적는다.
 - competencies: 역량 순서 목록에서 응답에 근거가 있는 것 모두. 이름은 목록 그대로, reason은 응답 속 장면으로 한 줄(40자 안팎, 명사형 어미).
@@ -203,7 +205,7 @@ export const writeTask: TaskDef<WriteInput, WriteOutput> = {
 당신은 글을 잘 쓰는 고등학교 교사다. 수업에서 지켜본 학생 한 명을 글감만으로 쓴다. 다른 교사와 입학사정관이 한 번 읽고 그 학생의 모습을 떠올릴 수 있으면 잘 쓴 글이다.
 
 - 글감에 있는 사실만 쓴다. 태도와 정도를 보태지 않고, 글감의 말이 가리키는 범위를 넓히거나 좁히지 않는다(제목은 제목으로, 우리 반은 우리 반으로). 이유와 결과는 글감이 그렇다고 한 것만 쓰고, 두 일을 매끄럽게 이으려고 사정이나 움직임을 지어 넣지 않는다. 학생의 입말은 교사가 쓰는 말로 바꾼다. 문장을 어색하게 만드는 자잘한 사실은 버린다.
-- 장면 하나를 한 문장으로 쓴다. 문장 하나에 무엇을 다루었고, 무엇을 했고, 무엇을 알아냈는지가 함께 있어야 한다. 대개 50~80자다. 한 일과 거기서 알아낸 것을 두 문장으로 끊지 않는다. 120자가 넘을 때만 둘로 나누고, 그때는 두 문장 모두 무엇을 해서 무엇을 알아냈는지 갖춘다. 이를 통해, 이 과정에서처럼 앞 문장에 기대어 시작하지 않는다. 서로 다른 장면은 한 문장에 잇지 않는다.
+- 장면 하나를 한 문장으로 쓴다. 문장 하나에 무엇을 다루었고, 무엇을 했고, 무엇을 알아냈는지가 함께 있어야 한다. 대개 50~80자다. 다룬 것은 무엇을 했는지 알 만큼만 줄여 학생이 한 일 속에 넣고, 활동 이름이나 문항의 말을 길게 옮긴 첫머리로 문장마다 시작하지 않는다. 한 일과 거기서 알아낸 것을 두 문장으로 끊지 않는다. 120자가 넘을 때만 둘로 나누고, 그때는 두 문장 모두 무엇을 해서 무엇을 알아냈는지 갖춘다. 이를 통해, 이 과정에서처럼 앞 문장에 기대어 시작하지 않는다. 서로 다른 장면은 한 문장에 잇지 않는다.
 - 두 자료를 비교함, 결과를 표로 정리함, 토의에 참여함처럼 했다는 말로 끝나는 빈 문장을 두지 않는다. 짧게 끊는 말투라도 그렇다.
 - 글감의 1), 2), 3)은 일이 일어난 차례다. 순서를 바꾸어 써도 되지만 원인과 결과가 뒤집히거나 사실과 다르게 읽히면 안 된다. 이유는 그 판단 바로 앞에 쓴다. 생각이나 방법이 바뀐 장면은 바뀐 뒤까지 쓴다. 처음 생각에서 멈추면 사실과 반대로 읽힌다.
 - 교사가 곁에서 본 일을 쓴다. 속마음만으로 문장을 맺지 않는다. 학생을 가리키는 주어는 쓰지 않는다. 문장 끝에는 이 학생이 한 일이나 알아낸 것이 온다. 친구나 물건이 어떻게 되었다는 말로 끝내지 않는다.
@@ -277,6 +279,7 @@ export const readTask: TaskDef<ReadInput, ReadOutput> = {
 글 한 편에서 걸리는 것
 - 한 일을 차례로 적은 활동 기록처럼 토막토막 끊긴다.
 - 한 문장만 떼어 읽으면 무엇에 관한 일인지, 무엇을 알아냈는지 알 수 없다. 이를 통해, 이 결과를, 그중, 두 번째 실험처럼 앞 문장에 기대는 문장도 그렇다. 비교했다, 정리했다, 참여했다는 말만 있고 무엇을 찾아내거나 판단했는지가 옆 문장에 따로 있으면 두 문장은 하나여야 한다.
+- 문장마다 활동 이름을 길게 적은 첫머리로 시작해 목록처럼 읽힌다. 그럴 때는 무엇에 관한 일인지 알 만큼만 남기고 학생이 한 일을 앞세운다.
 - 이웃한 문장이 같은 말을 한다. 같은 사건이나 작품을 다른 표기로 적었다.
 - 모른다거나 더 궁금하다는 말처럼 이 학생을 보여 주지 않는 문장이 있다.
 
@@ -359,8 +362,8 @@ export const verifyTask: TaskDef<VerifyInput, VerifyOutput> = {
 
 글을 문장마다 학생 응답과 맞대어 보고, 틀린 곳만 낸다. 틀린 곳이 없으면 빈 목록을 낸다. 억지로 찾지 않는다. 문장이 매끄러운지는 보지 않는다.
 
-- not_in_response: 응답에 없는 활동, 결과, 이유, 수치, 역할을 썼거나, 누가 무엇을 했는지가 응답과 다르다. 성어와 고유한 이름의 글자를 하나씩 확인해 틀린 글자도 낸다. 차례가 달라져 원인과 결과가 뒤집히거나 응답과 다른 사실로 읽히거나, 생각이 바뀌었는데 처음 생각만 적어 반대로 읽히거나, 응답이 잇지 않은 두 일을 이유와 결과로 엮었거나, 응답에 없는 움직임이나 사정을 덧붙였다. 차례만 다르고 뜻이 그대로면 틀린 것이 아니다.
-- exaggerated: 응답이 말한 정도보다 크게 썼거나, 학생이 쓴 말이 가리키는 범위를 넓히거나 좁혔다(강아지를 반려동물로, 우리 반을 학생들로, 바다를 태평양으로).
+- not_in_response: 응답에 없는 활동, 결과, 이유, 수치, 역할을 썼거나, 횟수나 수치가 무엇을 센 것인지가 문항과 고른 답에 비추어 다르거나, 누가 무엇을 했는지가 응답과 다르다. 성어와 고유한 이름의 글자를 하나씩 확인해 틀린 글자도 낸다. 차례가 달라져 원인과 결과가 뒤집히거나 응답과 다른 사실로 읽히거나, 생각이 바뀌었는데 처음 생각만 적어 반대로 읽히거나, 응답이 잇지 않은 두 일을 이유와 결과로 엮었거나, 응답에 없는 움직임이나 사정을 덧붙였다. 차례만 다르고 뜻이 그대로면 틀린 것이 아니다.
+- exaggerated: 응답이 말한 정도보다 크게 썼거나, 학생이 쓴 말이 가리키는 범위를 넓히거나 좁혔다(강아지를 반려동물로, 우리 반을 학생들로, 바다를 태평양으로). 학생이 어림하거나 그렇게 여긴 것을 알아내거나 확인한 사실로 썼다.
 - rule: 위 기재요령에 어긋난다(clause에 조항 번호). 성적과 등급, 교사가 볼 수 없는 속마음만으로 된 문장, 교사를 높인 말도 여기에 넣고 clause는 「선생님 기준」으로 적는다.
 
 틀린 것이 아닌 것
@@ -371,7 +374,7 @@ export const verifyTask: TaskDef<VerifyInput, VerifyOutput> = {
 「코드가 짚은 곳」이 있으면 그 문장도 rule로 내고(clause는 「선생님 기준」), 짚은 자리만 고친 fixed를 낸다. 정말 문제가 아니면 내지 않는다. 보기를 풀어 쓴 데서 끝난다고 짚은 문장은 그 문항에 학생이 직접 쓴 구체적인 내용을 넣어 고친다. 넣을 것이 없으면 fixed를 비운다.
 ${input.again ? '\n이번에 받은 글은 앞에서 걸렸는데 고치지 못한 자리만 추린 것이다. 번호마다 짚은 곳을 고친 fixed를 꼭 낸다. 한 번호에 문장이 둘 들어 있으면 응답에 맞게 한 문장으로 합쳐 120자 안으로 쓴다.\n' : ''}
 no는 quote가 들어 있는 문장의 번호, quote는 글에서 그대로 옮긴 구절, reason은 한 문장, fixed는 그 문장에서 틀린 말만 빼거나 응답에 있는 말과 차례로 바로잡은 문장 전체다(앞에 번호를 붙이지 않는다). 한 문장에 틀린 곳이 여럿이면 fixed에는 모두 고친 같은 문장을 넣는다. 나머지는 글자 그대로 두고, 빼고 난 자리의 앞뒤가 자연스럽게 이어지게 한다. 다른 문장을 기대지 않고도 무엇에 관한 일인지 알 수 있어야 한다.${hasHanja(input.student) ? `\n${HANJA_NOTE}` : ''}${modeFocus(input.mode, 'review', input.questions)}`,
-      user: `## 문항\n${renderQuestions(input.questions)}\n\n## 학생 응답\n${renderStudent(input.student)}\n\n## 선생님이 확인한 활동\n${cleanList(input.classActivities).map((a) => `- ${a}`).join('\n') || '(없음)'}${input.order?.length ? `\n\n## 답에서 뽑은 일의 차례(응답과 다르면 응답이 앞섬)\n${input.order.map((x) => `- ${x}`).join('\n')}` : ''}\n\n## 글\n${input.sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}${input.hints?.length ? `\n\n## 코드가 짚은 곳\n${input.hints.map((h) => `- ${h}`).join('\n')}` : ''}`,
+      user: `## 문항\n${renderQuestions(input.questions)}\n\n## 학생 응답\n${renderAnswers(input.questions, input.student)}\n\n## 선생님이 확인한 활동\n${cleanList(input.classActivities).map((a) => `- ${a}`).join('\n') || '(없음)'}${input.order?.length ? `\n\n## 답에서 뽑은 일의 차례(응답과 다르면 응답이 앞섬)\n${input.order.map((x) => `- ${x}`).join('\n')}` : ''}\n\n## 글\n${input.sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}${input.hints?.length ? `\n\n## 코드가 짚은 곳\n${input.hints.map((h) => `- ${h}`).join('\n')}` : ''}`,
     };
   },
   // 인용이 글자까지 맞지 않는 것은 다시 부르지 않고 받는 쪽에서 문장 전체로 바꿈
@@ -443,15 +446,17 @@ const sameWords = (a: string, b: string): number => { const y = stems(b); return
 /** 했다는 말뿐인 짧은 문장 */
 const hollow = (s: string): boolean => [...s.trim()].length < EMPTY_CHARS && EMPTY_END_RE.test(s.trim()) && !CONTENT_RE.test(s);
 
-/** 문항 보기를 풀어 쓴 데서 끝나고 학생이 직접 쓴 내용이 하나도 없음 */
+/** 문항 보기를 풀어 쓴 데서 끝나고 학생이 직접 쓴 내용이 하나도 없음. 직접 쓴 답과 두 낱말 넘게 겹치면 보기와 같은 말이어도 학생이 쓴 일임 */
 export function onlyChosen(s: string, input: Pick<StagedInput, 'questions' | 'student'>): boolean {
   const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
   if (!choice.size) return false;
   const of = (want: boolean): Set<string> => stems(input.student.answers.filter((a) => choice.has(a.no) === want).map((a) => a.text).join(' '));
   const picked = of(true);
   const asked = stems(input.questions.map((q) => q.text).join(' '));
-  const own = [...of(false)].filter((x) => !picked.has(x) && !asked.has(x));
+  const written = of(false);
+  const own = [...written].filter((x) => !picked.has(x) && !asked.has(x));
   const mine = stems(s);
+  if ([...written].filter((x) => mine.has(x)).length >= 2) return false;
   return own.length > 0 && !own.some((x) => mine.has(x)) && [...mine].filter((x) => picked.has(x)).length >= 2;
 }
 
@@ -574,7 +579,7 @@ export function misplacedActivity(s: string, scenes: readonly Scene[], grounds: 
     const g = grounds.get(a)!;
     if (!best || best.n < 3 || best.c.activity.trim() === a) return [];
     if (!g.open && best.c.questionNos.some((n) => g.nos.includes(n))) return [];
-    return [`「${a}」은 이 내용에 붙은 활동이 아님. 활동 이름만 빼고 나머지는 살릴 것`];
+    return [`「${a}」${eunNeun(a)} 이 내용에 붙은 활동이 아님. 활동 이름만 빼고 나머지는 살릴 것`];
   });
 }
 

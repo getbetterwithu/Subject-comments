@@ -935,7 +935,7 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   let shortNote: string | undefined;
   if (size) {
     if (sizeFixable(draftBytes, target, matBytes)) items.push({ quote: '', reason: `분량: ${size}` });
-    else if ([...draft].length < 500) shortNote = '응답이 적어 글이 짧습니다';
+    else if ([...draft].length < 500) shortNote = sentences.filter((x) => x.trim()).length <= 2 ? '답이 짧아 글도 짧습니다' : '응답이 적어 글이 짧습니다';
   }
   if (kind !== 'club' && acts.length) {
     const top = isTopStudent(w, row);

@@ -202,10 +202,10 @@ describe('더미 시험 후속 수정 회귀 테스트', () => {
 
     const sum = reviewSummary('subj', work(), 0, false);
     expect(sum.items.some((x) => x.reason.includes('분량'))).toBe(false);
-    expect(sum.shortNote).toBe('응답이 적어 글이 짧습니다');
+    expect(sum.shortNote).toBe('답이 짧아 글도 짧습니다');
 
     show('work');
-    expect($('#shortNote')?.textContent).toContain('응답이 적어 글이 짧습니다');
+    expect($('#shortNote')?.textContent).toContain('답이 짧아 글도 짧습니다');
   });
 
   it('5. 역량 순서 화면: 처음 열었을 때 완료가 아니라 순서를 정하라는 안내와 todo 상태를 유지함', async () => {
