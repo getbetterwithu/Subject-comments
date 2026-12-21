@@ -3,7 +3,6 @@ import {
   NONE_OPTION, type UnitQuestionDraft, type UnitQuestionsTaskInput, type UnitSlot, makeUnitQuestions, pairScore, planUnitSlots, reviewProblems, unitQuestionProblems,
   unitQuestionReviewTask, unitQuestionsTask, writeUnitQuestions,
 } from '../../src/ai/tasks';
-import { type BankItem, type QuestionBank, bankItemId, bundleCodes, pickFromBank, planBank, slotsToAdapt } from '../../src/curriculum/bank';
 import type { SubjectUnits, Unit } from '../../src/curriculum/types';
 import { checkSurvey } from '../../src/forms/edit';
 import { TEMPLATES, templateOf } from '../../src/forms/templates';
@@ -140,44 +139,5 @@ describe('만들기', () => {
     expect(lasts).toEqual([false, false, true]);
     expect(res.replaced).toEqual([]);
     expect(unitQuestionReviewTask.build({ subject: '수학', slots: [slot()], drafts: [good()] }).user).toContain(good().example);
-  });
-});
-
-describe('질문 은행', () => {
-  const data: SubjectUnits = { subject: '수학', revision: '2022', source: '', units: [LINEAR, { ...LINEAR, id: 'wide', standards: Array.from({ length: 9 }, (_, i) => std(`9수09-${i}`, `그래프 ${i}`)) }] };
-  it('넓은 단원은 성취기준 2~4개씩 나누고 묶음마다 서로 다른 역량 셋을 붙인다', () => {
-    expect(bundleCodes(data.units[1]!).map((c) => c.length)).toEqual([3, 3, 3]);
-    expect(bundleCodes({ ...LINEAR, standards: Array.from({ length: 5 }, (_, i) => std(`${i}`, '')) }).map((c) => c.length)).toEqual([3, 2]);
-    const plan = planBank(data, math);
-    expect(plan).toHaveLength(4);
-    for (const b of plan) {
-      expect(new Set(b.slots.map((s) => s.competency.id)).size).toBe(3);
-      expect(new Set(b.slots.flatMap((s) => s.standards.map((x) => x.code))).size).toBe(3);
-    }
-  });
-  const bank: QuestionBank = {
-    subject: '수학', revision: '2022',
-    items: planBank(data, math).flatMap((b) => b.slots.map((s): BankItem => ({ id: bankItemId(b.key, s.no), competency: s.competency.competency, choice: s.competency.choice, write: s.competency.write, unitId: b.unit.id, codes: s.standards.map((x) => x.code) }))),
-  };
-  it('고른 단원과 성취기준의 문항을 역량이 겹치지 않게 꺼내고, 없는 단원은 알린다', () => {
-    const { items, missing } = pickFromBank(bank, [{ unit: data.units[0]! }, { unit: data.units[1]! }, { unit: STATE }]);
-    expect(items).toHaveLength(4);
-    expect(new Set(items.map((x) => x.id)).size).toBe(4);
-    expect(new Set(items.map((x) => x.competency)).size).toBe(4);
-    expect(new Set(items.map((x) => x.unitId)).size).toBe(2);
-    expect(missing.map((u) => u.id)).toEqual([STATE.id]);
-    const one = pickFromBank(bank, [{ unit: LINEAR, codes: ['9수02-15'] }]).items;
-    expect(one.length).toBeGreaterThan(0);
-    expect(one.every((x) => x.codes.includes('9수02-15'))).toBe(true);
-  });
-  it('활동을 적은 단원의 문항만 고쳐 쓰고, 끝내 안 되면 은행 문항을 그대로 둔다', async () => {
-    const units = [{ unit: data.units[0]!, activity: ' 양초 타는 시간 재기 ' }, { unit: data.units[1]! }];
-    const { items } = pickFromBank(bank, units);
-    const slots = slotsToAdapt(items, units, math);
-    expect(slots).toHaveLength(items.filter((x) => x.unitId === LINEAR.id).length);
-    expect(slots[0]).toMatchObject({ activity: '양초 타는 시간 재기', base: { id: items[0]!.id } });
-    expect(unitQuestionsTask.build({ subject: '수학', slots }).user).toContain('지금 문항');
-    const res = await writeUnitQuestions(async () => ({ items: [] }), { subject: '수학', slots });
-    expect(res.items[0]).toEqual(items[0]);
   });
 });

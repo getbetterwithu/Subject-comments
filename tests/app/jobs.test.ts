@@ -556,25 +556,25 @@ describe('옛 저장본 옮기기', () => {
 });
 
 describe('체험', () => {
-  it('14과목 모두 응답 28명이 올라온 작업으로 열리고, 확인할 칸이 없으며 맨 위 3명은 바로 쓸 수 있고 첫 학생이 선택된다', async () => {
+  it('14과목 모두 응답 10명이 올라온 작업으로 열리고, 확인할 칸이 없으며 맨 위 3명은 바로 쓸 수 있고 첫 학생이 선택된다', async () => {
     expect([...jobs.demoSubjects()].sort()).toEqual(TEMPLATES.map((t) => t.subject).sort());
     for (const subject of jobs.demoSubjects()) {
       const m = await jobs.startDemo(subject);
-      const t = TEMPLATES.find((x) => x.subject === subject)!;
-      expect(m).toMatchObject({ kind: 'demo', name: `체험 · ${subject}`, subject, students: 28, stage: 'order', screen: 'cup', classLabel: '1학년 1반' });
+      const t = sampleOf(subject)!;
+      expect(m).toMatchObject({ kind: 'demo', name: `체험 · ${subject}`, subject, students: 10, stage: 'order', screen: 'cup', classLabel: '1학년 1반' });
       const w = state().works.subj;
       const sv = w.survey!;
       expect(sv.detected.questions).toHaveLength(t.items.length * 2);
       expect(sv.detected.columns.filter(needsCheck)).toEqual([]);
-      expect(new Set(sv.detected.students.map((s) => s.name)).size).toBe(28);
-      expect(new Set(sv.detected.students.map((s) => s.studentId)).size).toBe(28);
+      expect(new Set(sv.detected.students.map((s) => s.name)).size).toBe(10);
+      expect(new Set(sv.detected.students.map((s) => s.studentId)).size).toBe(10);
       // 5번: 맨 위 3명은 근거가 충분해 바로 초안을 쓸 수 있고 첫 학생이 선택됨
       expect(w.selected).toBe(sv.detected.students[0]!.row);
       const usedQs = sv.detected.questions.filter((q) => sv.useQuestions.includes(q.no));
       for (const st of sv.detected.students.slice(0, 3)) {
         expect(shouldSkipDraft(assessFidelity(st.answers, usedQs))).toBe(false);
       }
-      // 고르기 답은 기본 설문틀의 보기 그대로
+      // 고르기 답은 활동 문항의 보기 그대로
       t.items.forEach((it, i) => {
         for (const r of sv.table.rows) {
           const v = r[3 + i * 2]!;

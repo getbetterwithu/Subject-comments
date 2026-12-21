@@ -20,7 +20,6 @@ import { matchSurveyTemplate } from '../../src/app/screens/upload.logic';
 import { takeFile } from '../../src/app/screens/upload';
 import { ACTIVITY_PRESET_DATA } from '../../src/app/activityPresets';
 import { commonActivities, studentActivities } from '../../src/app/workLogic';
-import { DEMO_ACTIVITIES } from '../../src/app/demoActivities';
 import { SAMPLES } from '../../src/samples';
 import { hasBanned } from '../../src/rules/bannedWords';
 import { unitName, unitsOf } from '../../src/curriculum';
@@ -665,19 +664,13 @@ describe('저장본과 다른 길', () => {
     expect(lockReason(work(), 'units', 'subj', state())).toContain('단원 자료가 없습니다');
   });
 
-  it('체험은 과목마다 두 단원에서 고른 활동 셋이 수업 활동에 들어 있고, 공통으로 켜지 않음', async () => {
-    for (const { subject } of SAMPLES) {
-      const list = DEMO_ACTIVITIES[subject]!;
-      expect(list, subject).toHaveLength(3);
-      expect(new Set(list.map((x) => x.name)).size).toBe(3);
-      expect(new Set(list.map((x) => x.unitId)).size, subject).toBe(2);
-      for (const x of list) {
-        expect(unitsOf(subject, '2022')!.units.some((u) => u.id === x.unitId), x.unitId).toBe(true);
-        expect(hasBanned(x.name), x.name).toBeFalsy();
-      }
+  it('체험의 문항은 과목마다 활동 넷이고, 그 활동이 수업 활동에 들어 있으며 공통으로 켜지 않음', async () => {
+    for (const { subject, items, students } of SAMPLES) {
+      expect(items, subject).toHaveLength(4);
+      for (const s of students) expect(s, subject).toHaveLength(8);
     }
     await startDemo('수학');
-    expect(work().activities!.slice(-3)).toEqual(DEMO_ACTIVITIES['수학']!.map((x) => x.name));
+    expect(work().activities!.slice(-3)).toEqual(SAMPLES.find((s) => s.subject === '수학')!.items.slice(-3).map((x) => x.activity));
     expect(commonActivities(work())).toEqual(['발표', '보고서 제출']);
   });
 
@@ -686,7 +679,7 @@ describe('저장본과 다른 길', () => {
     expect(isDemo()).toBe(true);
     expect(state().screen).toBe('cup');
     expect(canOpen('units')).toBe(false);
-    expect(work().survey!.table!.headers).toContain(templateOf('수학')!.items[0]!.choice.question);
+    expect(work().survey!.table!.headers).toContain(SAMPLES.find((s) => s.subject === '수학')!.items[0]!.choice.question);
   });
 
   it('뒤로 가기: 문항 고치기 → 단원 고르기 → 과목 고르기', async () => {
