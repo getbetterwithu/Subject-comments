@@ -135,8 +135,10 @@ registerScreen({
             <h2 class="qe-title" id="qe-h">${t.subject} 설문 문항 고치기</h2>
             <p class="qe-lead">질문과 보기를 내 수업에 맞게 고치세요. 고친 내용은 오른쪽 모습에 바로 나타납니다.</p>
             ${missed ? html`<p class="qe-hint qe-missed">직접 적은 활동의 문항 ${missed}개는 활동 이름만 넣은 기본 문항입니다. 「단원 고르기」에서 AI로 다시 만들 수 있습니다.</p>` : ''}
-            <label class="qe-label" for="qe-title">설문 제목</label><input class="input" id="qe-title" data-meta="title" value="${t.title}">
-            <label class="qe-label" for="qe-intro">학생 안내문</label><textarea class="input qe-ta" id="qe-intro" data-meta="intro" rows="3">${t.intro}</textarea>
+            <div class="qe-meta">
+              <div class="qe-field"><label class="qe-label" for="qe-title">설문 제목</label><input class="input" id="qe-title" data-meta="title" value="${t.title}"></div>
+              <div class="qe-field"><label class="qe-label" for="qe-intro">학생 안내문</label><textarea class="input qe-ta" id="qe-intro" data-meta="intro" rows="3">${t.intro}</textarea></div>
+            </div>
             ${t.items.length ? '' : html`<div class="qe-err" role="alert">문항이 없습니다. 문항을 더해 주세요.</div>`}
             ${t.items.map((it, i) => card(it, i, t.items.length, issues))}
             <div class="qe-foot">

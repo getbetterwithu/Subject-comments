@@ -14,6 +14,7 @@
 .qe-unit { white-space: normal; flex: 0 1 auto; min-width: 0; }
 .qe-missed { margin: 0 0 14px; }
 .qe-label { font-size: 13px; color: var(--ink-2); font-weight: 600; }
+.qe-meta { display: grid; gap: 12px; margin-bottom: 14px; }
 .qe-field { display: grid; gap: 4px; }
 textarea.qe-ta { display: block; width: 100%; padding: 9px 12px; overflow-y: hidden; resize: none; font: inherit; line-height: 1.5; }
 .qe-act { margin: 0; color: var(--ink); font-size: 15px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
@@ -37,7 +38,7 @@ textarea.qe-ta { display: block; width: 100%; padding: 9px 12px; overflow-y: hid
 .qe-preview { position: sticky; top: 76px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-md); padding: 16px; max-height: calc(100vh - 96px); overflow: auto; }
 .qe-pv-head { font-size: 13px; color: var(--muted); font-weight: 700; margin-bottom: 8px; }
 .qe-pv-title { font-size: 17px; font-weight: 700; color: var(--ink); }
-.qe-pv-intro { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.qe-pv-intro { margin: 6px 0 12px; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
 .qe-pv-q { border-top: 1px solid var(--line); padding: 12px 0; display: grid; gap: 8px; }
 .qe-pv-ask { font-size: 14px; color: var(--ink); line-height: 1.5; }
 .qe-pv-ask b { color: var(--primary); margin-right: 4px; }

@@ -4,6 +4,7 @@ import { copyOf } from './copy';
 import { setAiChooser } from './ai';
 import { askAiChoice } from './aiGate';
 import { currentJob, demoSubjects, isDemo, mySubject, onJobs, setMySubject } from './jobs';
+import { subjectOf } from './jobStore';
 import { exitDemoToPreviousJob, runJobAction } from './jobAction';
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
 import { state, update, hasSurvey, hasAnyWork, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
@@ -294,11 +295,16 @@ function drawChrome(): void {
   const jobsBtn = host.querySelector('#jobsBtn') as HTMLElement | null;
   if (jobsBtn) jobsBtn.classList.toggle('on', s.screen === 'start');
 
-  const subj = mySubject();
+  const inJob = s.screen !== 'start' && !(s.screen === 'settings' && beforeSettings === 'start');
+  const jobSubj = inJob
+    ? (grp === 'form' ? activeFormJob(s)?.template.subject.trim() : '') || currentJob()?.subject || subjectOf(s)
+    : '';
+  const subj = jobSubj || mySubject();
   const subjBtn = host.querySelector('#mySubjectBtn') as HTMLElement | null;
   if (subjBtn) {
     subjBtn.classList.toggle('hide', !subj);
     subjBtn.textContent = subj;
+    subjBtn.title = jobSubj ? '이 작업의 과목 · 누르면 내 과목을 바꿉니다' : '내 과목 바꾸기';
   }
 
   const demo = isDemo() && s.screen !== 'start';
