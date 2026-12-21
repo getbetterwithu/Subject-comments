@@ -1,0 +1,28 @@
+{
+ "subject": "한문",
+ "revision": "2022",
+ "units": [
+  {
+   "unitId": "2022-한문-01-1",
+   "activities": [
+    { "activity": "모양이 비슷한 한자를 자전에서 찾아 뜻 구별하기", "competencyId": "hanmun-1", "codes": ["9한01-01"], "focus": "stuck" },
+    { "activity": "한자를 부수와 의미 부분으로 나눠 원리 맞히기", "competencyId": "hanmun-1", "codes": ["9한01-02"], "focus": "choice" },
+    { "activity": "생활 속 한자어의 짜임을 주술과 술목으로 나누기", "competencyId": "hanmun-2", "codes": ["9한01-03"], "focus": "change" },
+    { "activity": "고사성어 유래를 읽고 네 칸 그림으로 장면 나타내기", "competencyId": "hanmun-4", "codes": ["9한01-04"], "focus": "choice" },
+    { "activity": "교실 상황에 어울리는 성어를 넣어 짧은 글 짓기", "competencyId": "hanmun-4", "codes": ["9한01-05"], "focus": "change" },
+    { "activity": "올해의 해와 절기를 간지와 한자 뜻으로 풀어 쓰기", "competencyId": "hanmun-5", "codes": ["9한01-06"], "focus": "stuck" }
+   ]
+  },
+  {
+   "unitId": "2022-한문-02-1",
+   "activities": [
+    { "activity": "한문 문장에서 서술어와 목적어 자리를 표시해 찾기", "competencyId": "hanmun-2", "codes": ["9한02-01"], "focus": "change" },
+    { "activity": "음이 여럿인 한자를 문맥으로 가려 끊어 읽기 연습하기", "competencyId": "hanmun-1", "codes": ["9한02-02"], "focus": "stuck" },
+    { "activity": "한문 짧은 글의 어순을 살려 우리말로 짝과 풀이하기", "competencyId": "hanmun-2", "codes": ["9한02-03"], "focus": "stuck" },
+    { "activity": "옛글을 읽고 핵심 문장과 주제를 한 줄로 요약하기", "competencyId": "hanmun-3", "codes": ["9한02-04"], "focus": "choice" },
+    { "activity": "고전 구절 속 선인의 지혜를 오늘 학급 상황과 잇기", "competencyId": "hanmun-3", "codes": ["9한02-05"], "focus": "choice" },
+    { "activity": "전통 풍속이나 약속이 담긴 한문 구절을 만화로 그리기", "competencyId": "hanmun-5", "codes": ["9한02-06"], "focus": "change" }
+   ]
+  }
+ ]
+}

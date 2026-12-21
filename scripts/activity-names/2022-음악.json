@@ -1,0 +1,36 @@
+{
+ "subject": "음악",
+ "revision": "2022",
+ "units": [
+  {
+   "unitId": "2022-음악-01-1",
+   "activities": [
+    { "activity": "리코더나 단소의 호흡과 주법을 바꿔 연주하기", "competencyId": "music-1", "codes": ["9음01-01"], "focus": "stuck" },
+    { "activity": "가사와 악곡 느낌에 맞게 셈여림을 살려 노래하기", "competencyId": "music-1", "codes": ["9음01-01", "9음01-02"], "focus": "choice" },
+    { "activity": "모둠원과 컵이나 손뼉으로 리듬 합주 맞추기", "competencyId": "music-2", "codes": ["9음01-03"], "focus": "stuck" },
+    { "activity": "모둠 연주 발표를 듣고 박자와 음정 조언 나누기", "competencyId": "music-6", "codes": ["9음01-02"], "focus": "choice" },
+    { "activity": "정간보로 민요 장단을 읽고 장구나 무릎으로 치기", "competencyId": "music-5", "codes": ["9음01-04"], "focus": "change" }
+   ]
+  },
+  {
+   "unitId": "2022-음악-02-1",
+   "activities": [
+    { "activity": "감상곡의 악기 음색과 빠르기 변화를 표로 정리하기", "competencyId": "music-4", "codes": ["9음02-01"], "focus": "stuck" },
+    { "activity": "악곡이 반복되거나 대조되는 부분에 기호 표시하기", "competencyId": "music-4", "codes": ["9음02-02"], "focus": "change" },
+    { "activity": "시대나 지역이 다른 두 음악의 쓰임을 비교해 쓰기", "competencyId": "music-4", "codes": ["9음02-03"], "focus": "choice" },
+    { "activity": "장면에 어울리는 배경 음악을 골라 서로 이유 말하기", "competencyId": "music-6", "codes": ["9음02-04"], "focus": "choice" },
+    { "activity": "판소리나 종묘제례악 영상에서 장단과 악기 찾기", "competencyId": "music-4", "codes": ["9음02-05"], "focus": "stuck" }
+   ]
+  },
+  {
+   "unitId": "2022-음악-03-1",
+   "activities": [
+    { "activity": "음악 앱이나 몸으로 내는 소리로 장면 효과음 만들기", "competencyId": "music-3", "codes": ["9음03-01"], "focus": "choice" },
+    { "activity": "오선보의 네 마디 가락에서 리듬을 바꾸어 쓰기", "competencyId": "music-3", "codes": ["9음03-02"], "focus": "stuck" },
+    { "activity": "정간보 칸에 맞춰 짧은 전통 장단 변형해 적기", "competencyId": "music-5", "codes": ["9음03-02"], "focus": "stuck" },
+    { "activity": "세도막 형식으로 짝과 이어지는 가락 지어 보기", "competencyId": "music-3", "codes": ["9음03-03"], "focus": "choice" },
+    { "activity": "안내 영상의 배경 음악을 만들고 쓴 소리의 출처 밝히기", "competencyId": "music-3", "codes": ["9음03-04"], "focus": "change" }
+   ]
+  }
+ ]
+}

@@ -35,6 +35,8 @@ export interface TemplateMatchResult {
   subject: string;
   /** 문항 번호 → 틀의 고르기(true)/쓰기(false) 여부 */
   choiceMap: Map<number, boolean>;
+  /** 설문을 만들 때 고른 활동(올린 응답에 그 문항이 있는 것만) */
+  activities: string[];
 }
 
 /**
@@ -84,7 +86,10 @@ export function matchSurveyTemplate(
     const k = normQTitle(q.title);
     if (kindByKey.has(k)) choiceMap.set(q.no, kindByKey.get(k)!);
   }
-  return { subject: best.tpl.subject.trim(), choiceMap };
+  const activities = best.tpl.items
+    .filter((it) => [it.choice.question, it.write.question].some((q) => upSet.has(normQTitle(q))))
+    .flatMap((it) => it.activity?.trim() || []);
+  return { subject: best.tpl.subject.trim(), choiceMap, activities: [...new Set(activities)] };
 }
 
 /** 우리 틀에서 온 문항의 고르기/쓰기 구분을 그대로 적용 */
