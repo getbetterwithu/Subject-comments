@@ -21,7 +21,10 @@ import {
 } from '../drive';
 import { copyOf } from './copy';
 import { listKeys } from './keyStore';
-import { state, importJson, FormatError } from './store';
+import { state, importJson, currentSession, FormatError } from './store';
+import { isDemo } from './jobs';
+import { OLD_MAIN } from './jobStore';
+import type { AppState } from '../types';
 import { settings } from './settings';
 
 export interface DriveFlowDeps {
@@ -69,8 +72,25 @@ function plain(e: unknown, fallback: string): Error {
   return new Error(fallback);
 }
 
-function sheetTitle(): string {
-  const s = state();
+/** 작업마다 스프레드시트를 따로 기억함(다른 작업의 파일에 덮어쓰지 않게) */
+function jobStorage(id: string, base: DriveFlowDeps['storage'] = localStorage): NonNullable<DriveFlowDeps['storage']> {
+  return {
+    getItem(key) {
+      const mine = base.getItem(`${key}:${id}`);
+      if (mine || id !== OLD_MAIN) return mine;
+      // 작업이 하나뿐이던 때 기억한 파일은 그때의 작업 것
+      const old = base.getItem(key);
+      return old?.includes('"job":') ? null : old;
+    },
+    setItem(key, value) {
+      base.setItem(`${key}:${id}`, value);
+      base.setItem(key, JSON.stringify({ ...(JSON.parse(value) as object), job: id }));
+    },
+    removeItem: (key) => base.removeItem(`${key}:${id}`),
+  };
+}
+
+function sheetTitle(s: AppState): string {
   const subjName = s.works.subj.survey?.title.trim();
   const clubName = s.works.club.survey?.title.trim();
   if (!s.works.subj.survey && (s.works.club.survey || s.tab === 'club')) {
@@ -86,13 +106,17 @@ function sheetTitle(): string {
  * 기억한 스프레드시트가 지워졌거나 열 수 없으면 새로 만들어 저장.
  */
 export async function saveToDrive(deps: DriveFlowDeps = {}): Promise<DriveSaved> {
+  if (isDemo()) throw new Error('체험 자료는 드라이브에 저장하지 않습니다.');
   const c = client(deps);
   const secrets = listKeys().map((k) => k.value);
+  // 로그인을 기다리는 동안 다른 작업을 열어도 단추를 누른 작업을 그 작업의 파일에 저장
+  const s = state();
+  const storage = jobStorage(currentSession().id, deps.storage);
   try {
     return await withRetry(async () => {
-      let ref: SpreadsheetRef | null = rememberedSpreadsheet(deps.storage);
+      let ref: SpreadsheetRef | null = rememberedSpreadsheet(storage);
       let created = false;
-      const save = (r: SpreadsheetRef) => saveToSpreadsheet(c, r.spreadsheetId, state(), { secrets, now: deps.now });
+      const save = (r: SpreadsheetRef) => saveToSpreadsheet(c, r.spreadsheetId, s, { secrets, now: deps.now });
       if (ref) {
         try {
           const r = await save(ref);
@@ -102,9 +126,9 @@ export async function saveToDrive(deps: DriveFlowDeps = {}): Promise<DriveSaved>
           ref = null;
         }
       }
-      ref = await createSpreadsheet(c, sheetTitle(), humanSheetFor(state()));
+      ref = await createSpreadsheet(c, sheetTitle(s), humanSheetFor(s));
       created = true;
-      rememberSpreadsheet(ref, deps.storage);
+      rememberSpreadsheet(ref, storage);
       const r = await save(ref);
       return { url: ref.url, savedAt: r.savedAt, created };
     });
@@ -125,7 +149,7 @@ export async function continueFromDrive(address: string, deps: DriveFlowDeps = {
     const latest = await withRetry(() => loadLatest(c, id));
     importJson(latest.json, settings().maskDefault);
     const ref = { spreadsheetId: id, url: spreadsheetUrl(id) };
-    rememberSpreadsheet(ref, deps.storage);
+    rememberSpreadsheet(ref, jobStorage(currentSession().id, deps.storage));
     return { url: ref.url, savedAt: latest.savedAt };
   } catch (e) {
     throw plain(e, '드라이브에서 불러오지 못했습니다.');

@@ -14,6 +14,7 @@ import { draftTask, maxAttempts, UNPOLISHED_NOTE, reconcileReviewIssues, reviewT
 import { ai, AiUnavailable, callsOf, isMock, type AiQuestion, type AiStudent, type DraftStage } from './ai';
 import { settings } from './settings';
 import { cleanNames, student, update } from './store';
+import { DEMO_LIMIT_MESSAGE, demoCanDraft, demoRoom } from './demoLimit';
 import { ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA } from './activityPresets';
 import { safeError } from './keyStore';
 import { validOrder } from './screens/cup.logic';
@@ -527,6 +528,11 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
     listener(w, row);
     return true;
   }
+  if (!demoCanDraft(w, row, loadingRows.get(w) ?? new Set())) {
+    update(() => void (student(w, row).error = DEMO_LIMIT_MESSAGE));
+    listener(w, row);
+    return true;
+  }
   // 4-38: 학번·이름 가림(maskSurvey) 뒤에 확실한 오타만 교정해 가림과 충돌·개인정보 유출 없이 AI에 보냄
   const first = aiStudentFor(w, row);
   if (!first) return true;
@@ -828,7 +834,7 @@ async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): P
   const sent = maskTexts(w, [draft]);
   // 7-9(다): 체크된 활동은 선생님이 확인한 참여 사실로 넘김(활동 이름만으로 「응답에 없음」을 내지 않게)
   const classActivities = maskTexts(w, checkedActivities(w, row)).texts;
-  const issues = await ai().review({ kind, questions: aiQuestions(w), student: aiStudentFor(w, row)?.me ?? me, draft: sent.texts[0] ?? draft, classActivities });
+  const issues = await ai().review({ kind, title: aiTitle(w), questions: aiQuestions(w), student: aiStudentFor(w, row)?.me ?? me, draft: sent.texts[0] ?? draft, classActivities });
   update(() => {
     const st = student(w, row);
     // 지적한 문구 속 가린 말은 화면에서 원래 말로 + 현재 초안 기준 quoteFound·status(4-37·4-40)
@@ -1049,7 +1055,8 @@ export function batchTargets(w: Work, kind?: Tab): number[] {
       if (st?.draft) return false;
       return !shouldSkipDraft(fidelityOf(w, s));
     })
-    .map((s) => s.row);
+    .map((s) => s.row)
+    .slice(0, demoRoom(w, loadingRows.get(w) ?? new Set()));
 }
 
 export const BATCH_PARALLEL = 3;

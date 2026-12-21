@@ -148,8 +148,10 @@ describe('빌드본 바꿔 끼우기', () => {
   }, 60_000);
 
   it('맨 앞 스크립트: 연결을 넣고, 자동 저장본의 설문을 명부로 보내고, AI 요청 전에는 명부를 먼저 보냄', async () => {
-    const { idbSet } = await import('../../src/app/storage');
-    await idbSet('state', { savedAt: 't1', works: { subj: { survey: (surveys as { table: unknown }[])[0] }, club: { survey: null } } });
+    const { emptyState, setInitial } = await import('../../src/app/store');
+    const st = emptyState();
+    st.works.subj.survey = (surveys as never[])[0]!;
+    setInitial(st);
     const calls: { url: string; body: string }[] = [];
     const orig = window.fetch;
     window.fetch = (async (u: RequestInfo | URL, o?: RequestInit) => {
@@ -170,6 +172,7 @@ describe('빌드본 바꿔 끼우기', () => {
       await window.fetch('/other');
       expect(calls.at(-1)!.url).toBe('/other');
     } finally {
+      setInitial(emptyState());
       vi.useRealTimers();
       window.fetch = orig;
       Blob.prototype.arrayBuffer = origAB;
@@ -212,6 +215,10 @@ describe('빌드본 바꿔 끼우기', () => {
   });
 
   it('맨 앞 스크립트: 앱이 설문 파일을 읽는 순간 그 파일도 보내고, AI 요청은 그 뒤에 보냄. 명부 보내기가 실패하면 AI 요청을 보내지 않음', async () => {
+    const { emptyState, setInitial } = await import('../../src/app/store');
+    const st = emptyState();
+    st.works.subj.survey = (surveys as never[])[0]!;
+    setInitial(st);
     const calls: { url: string; body: string }[] = [];
     let rosterOk = true;
     const orig = window.fetch;
@@ -240,6 +247,76 @@ describe('빌드본 바꿔 끼우기', () => {
       await expect(window.fetch('/api/ai/v1/messages', { method: 'POST', body: '{}' })).rejects.toThrow();
       expect(calls.map((c) => c.url)).not.toContain('/api/ai/v1/messages');
     } finally {
+      setInitial(emptyState());
+      vi.useRealTimers();
+      window.fetch = orig;
+      Blob.prototype.arrayBuffer = origAB;
+    }
+  });
+
+  it('맨 앞 스크립트: 작업을 막 바꾼 직후의 AI 요청에도 지금 연 작업의 명부가 먼저 가고, 받지 못하면 요청을 막음', async () => {
+    const { emptyState, setInitial, update, state } = await import('../../src/app/store');
+    const jobs = await import('../../src/app/jobs');
+    const slice = (name: string, id: string): never => {
+      const table = { sheetName: 'S', sheetNames: ['S'], headers: ['학번', '이름', '느낀 점'], rows: [[id, name, '좋았다']] };
+      return { fileName: 'a.xlsx', title: '', table, detected: detectSurvey(table), useQuestions: [], common: false, firstSemester: '' } as never;
+    };
+    setInitial(emptyState());
+    let server = new Roster();
+    const leak = (t: string): boolean => {
+      try {
+        server.check(t);
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    const sent: string[] = [];
+    let mode: 'ok' | 'down' = 'ok';
+    const orig = window.fetch;
+    const origAB = Blob.prototype.arrayBuffer;
+    window.fetch = (async (u: RequestInfo | URL, o?: RequestInit) => {
+      if (String(u) === '/api/roster') {
+        // 명부가 늦게 닿아도 AI 요청이 앞지르지 않아야 함
+        await new Promise((r) => setTimeout(r, 30));
+        if (mode === 'down') return new Response('{}', { status: 400 });
+        server.add((JSON.parse(String(o?.body)) as { surveys: unknown }).surveys);
+      } else sent.push(leak(String(o?.body)) ? '막힘' : '이름이 나감');
+      return new Response('{}');
+    }) as typeof fetch;
+    const ask = (name: string): Promise<Response> => window.fetch('/api/ai/v1/messages', { method: 'POST', body: `${name} 학생` });
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    try {
+      new Function(bootScript())();
+      const a = await jobs.createJob();
+      update((w) => void (w.survey = slice('김가온', '10301')));
+      await jobs.createJob();
+      expect(leak('이다솜')).toBe(false);
+      // 저장도, 1초마다 보내는 것도 기다리지 않고 바로 물음
+      update((w) => void (w.survey = slice('이다솜', '20102')));
+      await ask('이다솜');
+      expect(leak('이다솜')).toBe(true);
+      // 뒤에서 앞 작업의 글을 쓰는 요청도 걸림
+      expect(leak('김가온')).toBe(true);
+      expect(sent).toEqual(['막힘']);
+      // 서버를 다시 켜 명부가 비었어도, 되돌아온 작업의 명부가 요청보다 먼저 감
+      server = new Roster();
+      await Promise.all([jobs.openJob(a.id), ask('김가온')]);
+      expect(state().works.subj.survey!.table.rows[0]![1]).toBe('김가온');
+      expect(leak('김가온')).toBe(true);
+      const n = sent.length;
+      mode = 'down';
+      await expect(ask('김가온')).rejects.toThrow();
+      expect(sent).toHaveLength(n);
+      // 앱이 명부를 내주지 못하면(고리가 없으면) 요청을 보내지 않음
+      mode = 'ok';
+      const hook = window.seteukSurveys;
+      delete window.seteukSurveys;
+      await expect(ask('김가온')).rejects.toThrow();
+      window.seteukSurveys = hook;
+      expect(sent).toHaveLength(n);
+    } finally {
+      setInitial(emptyState());
       vi.useRealTimers();
       window.fetch = orig;
       Blob.prototype.arrayBuffer = origAB;

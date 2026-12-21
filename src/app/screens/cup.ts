@@ -29,8 +29,9 @@ async function loadCandidates(t: Tab): Promise<void> {
     const list = cands.filter((c) => c && c.name);
     if (!list.length) throw new Error(`설문 응답에서 근거가 확인된 ${copyOf(t).competency} 후보가 없습니다. 쓸 문항이나 응답을 확인해 주세요.`);
     // 받은 직후에는 아직 저장하지 않아 단계 막대가 완료로 보이지 않고, 순서를 옮기거나 「다음 단계」를 누를 때 저장함
-    update((_w, s) => {
-      s.works[t].cup = { candidates: list, play: newPlay(list.length, list), order: null };
+    // 기다리는 동안 다른 작업을 열었어도 물어본 작업에 넣음
+    update(() => {
+      w.cup = { candidates: list, play: newPlay(list.length, list), order: null };
     });
   } catch (e) {
     cupError[t] = (e as Error)?.message || `${copyOf(t).competency} 후보를 받지 못했습니다`;
