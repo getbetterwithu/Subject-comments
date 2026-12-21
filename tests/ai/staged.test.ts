@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type MaterialOutput, type ReadOutput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
-  UNPOLISHED_NOTE, canRescue, enoughWritten, groundsOf, joinLeaning, materialTask, onlyChosen, inOrder, placed, plainWords, readHints, readTask, renderAnswers, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
+  UNPOLISHED_NOTE, canRescue, enoughWritten, groundsOf, joinLeaning, materialTask, onlyChosen, inOrder, placed, plainWords, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
 } from '../../src/ai/tasks';
 import { AiError, type AiErrorKind } from '../../src/ai/errors';
 import { type Provider, emptyUsage } from '../../src/ai/types';
@@ -280,6 +280,20 @@ describe('고치지 못한 자리는 추려서 한 번 더', () => {
     expect((await runStaged(a.run, input)).open).toEqual([]);
     expect((a.calls[3]!.input as { hints: string[] }).hints.join()).toMatch(/2번 문장: 「친구가 득점함」처럼 남이 한 일로 끝남/);
     expect(a.calls).toHaveLength(4);
+  });
+  it('같은 문장이 되풀이되면 긴 쪽만 남기고, 한 활동의 다른 두 문장은 둠', async () => {
+    const [p, q] = ['팀 활동에서 공을 몰고 가다 친구에게 패스하여 득점을 도움.', '농구 경기에서 공을 몰고 가다 친구에게 패스하여 득점을 도움.'];
+    expect(repeated([p, S1, q])).toEqual([0]);
+    expect(repeated([S1, S3])).toEqual([]);
+    const a = twice([p, S1, q], [{ issues: [] }]);
+    const res = await runStaged(a.run, input);
+    expect(res.sentences).toEqual([S1, q]);
+    expect(res.changes.at(-1)).toMatchObject({ before: p, after: '' });
+    expect(a.calls).toHaveLength(4);
+  });
+  it('한 문장에 되풀이한 「~는 것」을 짚음', () => {
+    expect(sentenceFlags('후기를 보는 것보다 직접 가 보는 것이 낫다는 사례와 연결함.', input).join()).toContain('「보는 것」 같은 말이');
+    expect(sentenceFlags('후기를 읽는 것보다 직접 가 보는 것이 낫다는 사례와 연결함.', input).join()).not.toContain('같은 말이');
   });
   it('한자가 남으면 한글로 바꾸게 하고, 한자를 쓴 학생에게만 적는 방법을 알림', async () => {
     const note = /뫼 산 자/;

@@ -452,6 +452,32 @@ export function onlyChosen(s: string, input: Pick<StagedInput, 'questions' | 'st
   return own.length > 0 && !own.some((x) => mine.has(x)) && [...mine].filter((x) => picked.has(x)).length >= 2;
 }
 
+/** 「보는 것보다 직접 가 보는 것이」처럼 한 문장에 되풀이한 「~는 것」(A를 받은 문장 308개 가운데 2개, 공식 예시 273개 가운데 0개가 걸림) */
+function twiceThing(s: string): string {
+  const seen = new Set<string>();
+  for (const [, w] of s.matchAll(/([가-힣]+[는은한]) (?:것|점|일|모습)(?=[가-힣]{0,2}(?:[\s,.]|$))/g)) {
+    if (seen.has(w!)) return w!;
+    seen.add(w!);
+  }
+  return '';
+}
+
+/** 낱말이 이만큼 겹치면 같은 문장을 두 번 쓴 것(글 586문장에서 한 번, 정말 되풀이한 자리만 걸림) */
+const REPEAT_RATIO = 0.75;
+/** 거의 같은 문장이 두 번 나오면 긴 쪽만 남김. 지우는 문장의 번호를 냄 */
+export function repeated(sentences: string[]): number[] {
+  const words = sentences.map((s) => s.match(/[가-힣A-Za-z\d]+/g) ?? []);
+  const gone = new Set<number>();
+  words.forEach((b, j) => words.slice(0, j).forEach((a, i) => {
+    if (gone.has(i) || gone.has(j)) return;
+    const rest = [...b];
+    const both = a.filter((w) => { const k = rest.indexOf(w); if (k >= 0) rest.splice(k, 1); return k >= 0; }).length;
+    const less = Math.min(a.length, b.length);
+    if (less >= 4 && both / less >= REPEAT_RATIO) gone.add(sentences[j]!.length > sentences[i]!.length ? i : j);
+  }));
+  return [...gone];
+}
+
 /** 문장 하나만 보고 코드가 확실히 재는 것. 끝까지 남으면 선생님 확인으로 감 */
 export function sentenceFlags(s: string, input: StagedInput): string[] {
   const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
@@ -462,9 +488,11 @@ export function sentenceFlags(s: string, input: StagedInput): string[] {
   const len = [...s.trim()].length;
   const head = DANGLING_RE.exec(s.trim());
   const hanja = s.match(HANJA_RE);
+  const thing = twiceThing(s);
   return [
     ...(head ? [`「${head[0].trim()}」이 무엇을 가리키는지 이 문장만으로는 알 수 없음. 가리키는 것을 바로 쓰거나 앞 문장과 합칠 것`] : []),
     ...(hanja ? [`한자 ${hanja.join(', ')}이 남음. 글자 하나는 「뫼 산 자」처럼 뜻과 소리로, 성어는 한글 소리로 바꾸고 뜻이 드러나게 할 것`] : []),
+    ...(thing ? [`「${thing} 것」 같은 말이 한 문장에 되풀이됨. 하나만 남기고 나머지는 빼거나 「~기보다」처럼 바꿀 것`] : []),
     ...(hollow(s) ? ['했다는 말뿐임. 무엇을 알아냈는지가 든 이웃 문장과 합칠 것'] : []),
     ...(len > LONG_SENTENCE_CHARS ? [`${LONG_SENTENCE_CHARS}자가 넘음. 서로 다른 활동이 섞였으면 나눌 것`] : []),
     ...(acts.length > 1 ? [`활동이 둘 이상임(${acts.join(', ')}). 문장마다 하나만 둘 것`] : []),
@@ -677,6 +705,9 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       }
     }
     lines = lines.flatMap((l) => splitSentences(l.text).map((text, k) => ({ text, issues: k ? [] : l.issues })));
+    const gone = repeated(texts());
+    for (const i of gone) changes.push({ before: lines[i]!.text, after: '', reason: '거의 같은 문장이 이 글에 이미 있음' });
+    lines = lines.filter((_, i) => !gone.includes(i));
   } catch (err) {
     if (!canRescue(err)) throw err;
     return done(err);
