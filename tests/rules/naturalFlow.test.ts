@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copiedChoices, countGo, flowProblems, paddingProblem, sharedRun, ungroundedTelling } from '../../src/rules/naturalFlow';
+import { copiedChoices, countGo, flowProblems, paddingProblem, sharedRun, ungroundedTelling, wordProblems } from '../../src/rules/naturalFlow';
 import { QUALITY_RULES } from '../../src/rules/qualityRules';
 import { TONE_PAIR_BANK } from '../../src/ai/tasks';
 
@@ -62,5 +62,21 @@ describe('자료보다 부풀린 글', () => {
     expect(copiedChoices(['측정 결과를 표에 옮겨 줄넘기 계획을 세움.'], chosen).join()).toContain('「측정 결과를 표에 옮겨」');
     expect(copiedChoices(['표에 적은 기록을 보고 줄넘기 계획을 세움.'], chosen)).toEqual([]);
     expect(copiedChoices(['측정 결과를 표에 옮겨 줄넘기 계획을 세움.'], [])).toEqual([]);
+  });
+});
+
+describe('문장 하나 안에서 말이 걸리는 자리', () => {
+  const at = (t: string): string => wordProblems(t).join();
+  it('맺은 말이 앞에 이미 나옴', () => {
+    expect(at('장갑을 안전하게 사용하기 위해 안내문을 읽은 뒤 사용함.')).toContain('「사용함」으로');
+    expect(at('새 낱말을 익히며 그림과 이어 쉽게 익힘.')).toContain('「익힘」으로');
+    expect(at('발표 자료를 만들어 물의 순환을 발표함.')).toBe('');
+    expect(at('악보를 보며 박자를 세고 손뼉으로 박을 맞춤.')).toBe('');
+  });
+  it('설문에 답한 말투와 남이 한 일로 끝나는 문장', () => {
+    expect(at('그림과 닮아 쉽게 외웠다고 밝힘.')).toContain('설문에 답한 말투');
+    expect(at('종이가 물을 빨아들인다고 밝힘.')).toBe('');
+    expect(at('공을 건네주었고 친구가 골을 넣음.')).toContain('남이 한 일');
+    expect(at('공을 건네주어 친구의 득점을 도움.')).toBe('');
   });
 });

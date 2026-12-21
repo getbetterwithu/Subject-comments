@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type MaterialOutput, type ReadOutput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
-  UNPOLISHED_NOTE, canRescue, enoughWritten, groundsOf, joinLeaning, materialTask, onlyChosen, orderHints, plainWords, readHints, readTask, renderAnswers, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
+  UNPOLISHED_NOTE, canRescue, enoughWritten, groundsOf, joinLeaning, materialTask, onlyChosen, inOrder, placed, plainWords, readHints, readTask, renderAnswers, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
 } from '../../src/ai/tasks';
 import { AiError, type AiErrorKind } from '../../src/ai/errors';
 import { type Provider, emptyUsage } from '../../src/ai/types';
@@ -237,6 +237,17 @@ describe('활동은 답에 드러났을 때만', () => {
   });
 });
 
+describe('장면의 자리', () => {
+  it('같은 작품을 다룬 장면끼리만 문항 차례로 놓음', () => {
+    const scene = (topic: string, no: number): MaterialOutput['scenes'][number] => ({ topic, steps: [{ kind: '알맹이', what: '알아냄' }], questionNos: [no], competency: '', activity: '' });
+    const fix = scene('‘바람 부는 언덕’ 고치기', 6);
+    const plan = scene('‘바람 부는 언덕’ 주제 정하기', 2);
+    const poster = scene('안내 그림', 4);
+    expect(inOrder([fix, poster, plan])).toEqual([plan, poster, fix]);
+    expect(inOrder([poster, scene('명화 감상', 1)]).map((s) => s.topic)).toEqual(['안내 그림', '명화 감상']);
+  });
+});
+
 describe('고치지 못한 자리는 추려서 한 번 더', () => {
   const X = '모래와 진흙을 의심하여 물을 부어 빠지는 시간을 견줌.';
   const issue = { no: 1, kind: 'not_in_response' as const, quote: '의심하여', reason: '차례가 바뀜', clause: '', fixed: '' };
@@ -256,15 +267,29 @@ describe('고치지 못한 자리는 추려서 한 번 더', () => {
     expect((await runStaged(b.run, input)).open).toMatchObject([{ no: 2, reason: '차례가 바뀜' }]);
     expect(b.calls).toHaveLength(5);
   });
-  it('글감에 적힌 차례와 거꾸로 쓴 문장을 확인 단계에 알림', async () => {
-    const scene: MaterialOutput['scenes'][number] = { topic: '낱말 짐작', questionNos: [2], competency: '탐구', activity: '', steps: [{ kind: '한 일', what: '앞뒤 문장을 보고 줄인다는 뜻으로 짐작함' }, { kind: '한 일', what: '앞머리가 다시라는 말인 줄 알았으나 아니라고 고침' }] };
-    const turned = '앞머리가 다시라는 말이 아니라고 고치고 앞뒤 문장을 보고 줄인다는 뜻을 짐작함.';
-    expect(orderHints([turned], [scene]).join()).toMatch(/1번 문장.*거꾸로/);
-    expect(orderHints(['앞뒤 문장을 보고 줄인다는 뜻으로 짐작한 뒤 앞머리가 다시라는 말은 아니라고 고침.'], [scene])).toEqual([]);
-    const { run, calls } = runner({ material: { ...material, scenes: [scene] }, write: { sentences: [turned] }, read: { whole: '', parts: [keep(1)] } });
-    await runStaged(run, input);
-    expect(calls[3]!.input).toMatchObject({ order: ['낱말 짐작: 앞뒤 문장을 보고 줄인다는 뜻으로 짐작함 → 앞머리가 다시라는 말인 줄 알았으나 아니라고 고침'] });
-    expect(verifyTask.build(calls[3]!.input as never).user).toMatch(/일의 차례[\s\S]*거꾸로/);
+  it('지적의 번호가 어긋나면 인용이 든 문장을 고침(다른 문장을 덮어쓰지 않음)', async () => {
+    const fixed = '알갱이가 크면 물이 빨리 빠진다고 정리함.';
+    const out = await runStaged(twice([S1, S3], [{ issues: [{ ...issue, no: 1, quote: '매우 빨리', fixed }] }]).run, input);
+    expect(out.sentences).toEqual([S1, fixed]);
+    expect(placed({ ...issue, no: 1, quote: '물이 아주 빨리 빠진다고', fixed }, [S1, S3]).no).toBe(2);
+    expect(placed({ ...issue, no: 1, quote: '어디에도 없는 말', fixed: '' }, [S1, S3]).no).toBe(1);
+  });
+  it('말이 걸리는 자리는 확인 단계에 알리되, 남아도 더 부르지 않음', async () => {
+    const other = '공을 몰고 가다가 친구에게 패스했으며, 친구가 득점함.';
+    const a = twice([S1, other], [{ issues: [] }]);
+    expect((await runStaged(a.run, input)).open).toEqual([]);
+    expect((a.calls[3]!.input as { hints: string[] }).hints.join()).toMatch(/2번 문장: 「친구가 득점함」처럼 남이 한 일로 끝남/);
+    expect(a.calls).toHaveLength(4);
+  });
+  it('한자가 남으면 한글로 바꾸게 하고, 한자를 쓴 학생에게만 적는 방법을 알림', async () => {
+    const note = /뫼 산 자/;
+    const learned = { ...input, student: { ...input.student, answers: input.student.answers.map((x) => (x.no === 4 ? { no: 4, text: '「川」은 물이 흐르는 모양이라 내라고 외웠다' } : x)) } };
+    expect(materialTask.build(input).system).not.toMatch(note);
+    expect(materialTask.build(learned).system).toMatch(note);
+    const a = twice([S1, '川을 물이 흐르는 모양과 이어 외움.'], [{ issues: [{ ...issue, no: 2, kind: 'rule', quote: '川', fixed: '내 천 자를 물이 흐르는 모양과 이어 외움.' }] }]);
+    expect((await runStaged(a.run, learned)).sentences[1]).toBe('내 천 자를 물이 흐르는 모양과 이어 외움.');
+    expect((a.calls[3]!.input as { hints: string[] }).hints.join()).toContain('한자 川이 남음');
+    expect(verifyTask.build(a.calls[3]!.input as never).system).toMatch(note);
   });
   it('앞에 붙은 번호 때문에 고친 문장을 버리지 않음', async () => {
     const fixed = '2. 알갱이가 크면 물이 빨리 빠진다고 정리함.';
