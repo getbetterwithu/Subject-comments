@@ -864,15 +864,21 @@ mark.hot { background: var(--todo-line); }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 30px;
-  padding: 0 11px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 5px 11px;
   border-radius: 6px;
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
 }
+/* 활동 이름은 30자 안팎까지 길어지므로 자르지 않고 줄을 바꿈 */
+.act-chip svg { flex: none; }
+.act-name { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .act-chip:hover { border-color: var(--primary); color: var(--primary); }
 .act-chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 700; }
 .act-guide { margin: -8px 0 18px; font-size: 13px; line-height: 1.55; color: var(--muted); }

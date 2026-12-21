@@ -316,7 +316,7 @@ function activityCard(acts: string[], common: readonly string[], t: Tab): Safe {
     ${acts.length
       ? html`<div class="act-chips">${acts.map((a) => {
           const on_ = common.includes(a);
-          return html`<span class="act-chip">${a}<button type="button" class="act-common ${on_ ? 'on' : ''}" data-act-common="${a}" aria-pressed="${on_ ? 'true' : 'false'}" aria-label="${a} 모든 학생 공통">${on_ ? raw(ICON.check) : ''}모든 학생 공통</button><button type="button" data-act-del="${a}" aria-label="${a} 삭제">${raw(ICON.x)}</button></span>`;
+          return html`<span class="act-chip"><span class="act-name">${a}</span><span class="act-tools"><button type="button" class="act-common ${on_ ? 'on' : ''}" data-act-common="${a}" aria-pressed="${on_ ? 'true' : 'false'}" aria-label="${a} 모든 학생 공통">${on_ ? raw(ICON.check) : ''}모든 학생 공통</button><button type="button" data-act-del="${a}" aria-label="${a} 삭제">${raw(ICON.x)}</button></span></span>`;
         })}</div>`
       : html`<p class="up-hint" style="margin:0">${c.activityEmptyHint}</p>`}
     <div class="act-add"><input class="input" id="actIn" aria-label="${c.activityLabel}" placeholder="${c.activityPlaceholder}" autocomplete="off"><button type="button" class="btn" data-act="actAdd">추가</button></div>

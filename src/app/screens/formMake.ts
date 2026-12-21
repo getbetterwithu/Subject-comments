@@ -278,7 +278,7 @@ function donePanel(shareUrl: string, editUrl: string, subject = '', title = ''):
     <div class="demo-cta" id="fm-demo-cta">
       <div>
         <b>응답이 모이는 동안 먼저 써 볼까요?</b>
-        <span>지어낸 ${subject || '수업'} 응답으로 역량 정하기부터 작업 표까지 미리 체험합니다.</span>
+        <span>지어낸 ${subject || '수업'} 응답으로 역량 정하기부터 작업 표까지 미리 체험하며, 끝까지 해 보려면 쓸 AI를 골라야 합니다.</span>
       </div>
       <button type="button" class="btn" id="fm-try-demo" data-act="try-demo">체험해 보기</button>
     </div>

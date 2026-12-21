@@ -251,6 +251,29 @@ body,
   font-size: 12.5px;
 }
 
+.app .stage .task-top {
+  display: flex;
+  align-items: center;
+  gap: 6px 8px;
+  flex-wrap: wrap;
+}
+
+/* 체험이면 어느 단계에서나 「지금 할 일」 옆에 보임 */
+.app .stage .demo-restart {
+  min-height: 30px;
+  padding: 3px 10px;
+  border: 1px solid #D7C2EF;
+  border-radius: 6px;
+  background: var(--surface);
+  color: #6B3FA0;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.app .stage .demo-restart:hover {
+  background: #F3ECFA;
+}
+
 .app .stage .quick-upload-btn {
   border-style: dashed;
   border-color: var(--primary);
@@ -962,7 +985,15 @@ body,
 .app .empty-demo-row {
   margin-top: 18px;
   display: flex;
+  align-items: center;
   justify-content: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.app .empty-demo-row span {
+  font-size: 14px;
+  color: var(--muted);
 }
 
 .app .quiet-bar {

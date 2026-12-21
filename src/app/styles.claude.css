@@ -55,7 +55,10 @@
 .up-hint{font-size:14px;color:var(--muted);margin-top:8px}
 .new-tag{display:inline-block;font-size:12px;font-weight:800;color:var(--warn);border:1px solid var(--todo-line);background:var(--warn-soft);border-radius:4px;padding:0 6px}
 .up2 .act-chips{display:flex;flex-wrap:wrap;gap:8px}
-.up2 .act-chip{display:inline-flex;align-items:center;gap:2px;min-height:40px;max-width:100%;padding:0 0 0 14px;border-radius:999px;border:1px solid var(--primary);background:var(--primary);color:#fff;font-size:14px;font-weight:700}
+.up2 .act-chip{display:inline-flex;align-items:center;flex-wrap:wrap;gap:0 2px;min-height:40px;max-width:100%;padding:0 0 0 14px;border-radius:20px;border:1px solid var(--primary);background:var(--primary);color:#fff;font-size:14px;font-weight:700}
+.up2 .act-chip .act-name{max-width:100%;padding:8px 14px 8px 0}
+/* 이름이 길면 단추 둘은 함께 다음 줄로 */
+.up2 .act-chip .act-tools{display:inline-flex;flex:none;margin-left:auto}
 /* 누르는 자리는 40px, 보이는 동그라미·알약은 22px(::before) */
 .up2 .act-chip button{position:relative;isolation:isolate;flex:none;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:20px;background:none;color:#fff;padding:0}
 .up2 .act-chip button::before{content:'';position:absolute;z-index:-1;inset:9px;border-radius:999px;background:rgba(255,255,255,.18)}

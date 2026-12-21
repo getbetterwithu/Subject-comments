@@ -5,7 +5,7 @@
  * - 체험에 들어가기 전의 실제 작업을 기억해 「내 작업으로 돌아가기」가 그 작업으로 돌아가게 한다.
  */
 import type { ScreenId } from '../types';
-import { currentJob, listJobs, openJob, startDemo } from './jobs';
+import { currentJob, listJobs, openJob, restartDemo, startDemo } from './jobs';
 
 const activeLocks = new Set<string>();
 let preDemoJobId: string | null = null;
@@ -103,6 +103,19 @@ export function runStartDemo(
     trigger,
     errorText: '체험을 시작하지 못했습니다. 다시 눌러 주세요.',
     run: () => startDemo(subject),
+    onSuccess: (m) => onShow(m.screen),
+  });
+}
+
+/** 열려 있는 체험을 처음 상태로 되돌림. 체험이 아니면 아무것도 하지 않음 */
+export function restartOpenDemo(trigger: HTMLElement | null | undefined, onShow: (screen: ScreenId) => void): void {
+  const cur = currentJob();
+  if (cur?.kind !== 'demo') return;
+  void runJobAction({
+    key: 'job:switch',
+    trigger,
+    errorText: '체험을 다시 시작하지 못했습니다. 다시 눌러 주세요.',
+    run: () => restartDemo(cur.id),
     onSuccess: (m) => onShow(m.screen),
   });
 }

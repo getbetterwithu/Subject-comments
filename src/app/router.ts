@@ -5,7 +5,7 @@ import { setAiChooser } from './ai';
 import { askAiChoice } from './aiGate';
 import { currentJob, demoSubjects, isDemo, mySubject, onJobs, setMySubject } from './jobs';
 import { subjectOf } from './jobStore';
-import { exitDemoToPreviousJob, runJobAction } from './jobAction';
+import { exitDemoToPreviousJob, restartOpenDemo, runJobAction } from './jobAction';
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
 import { state, update, hasSurvey, hasAnyWork, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
 import {
@@ -14,7 +14,7 @@ import {
 } from './steps.logic';
 import { mountManage } from './screens/manage';
 import schoolMarkUrl from './assets/school-mark.png';
-import { html, on, raw, ICON, type Safe } from './ui';
+import { html, on, pressTwice, raw, ICON, type Safe } from './ui';
 
 export interface Screen {
   id: ScreenId;
@@ -166,6 +166,11 @@ export function mountShell(el: HTMLElement): void {
     exitDemoToPreviousJob(b, show);
   });
 
+  // 체험에서 쓴 것이 지워지므로 두 번 눌러야 함
+  on(el, 'click', '[data-act="demo-restart"]', (b) => {
+    if (pressTwice(b, '한 번 더 누르면 모두 지우고 처음부터')) restartOpenDemo(b, show);
+  });
+
   on(el, 'click', '[data-act="pick-my-subject"]', () => openSubjectModal());
 
   el.addEventListener('mousedown', (e) => {
@@ -278,7 +283,9 @@ function drawChrome(): void {
     ? html`<button type="button" class="btn sm quick-upload-btn" data-go="upload">이미 받은 응답 올리기${raw(ICON.right)}</button>`
     : '';
   todo.innerHTML = line
-    ? html`${flashNote ? html`<p class="stage-note" role="status">${raw(ICON.check)}${flashNote}</p>` : ''}<div class="task-row"><div class="task-main"><span class="task-eyebrow">지금 할 일 · ${here + 1} / ${list.length}</span><h1 class="task-headline">${line}</h1></div>${navHtml(s.screen, quickUpload)}</div>${
+    ? html`${flashNote ? html`<p class="stage-note" role="status">${raw(ICON.check)}${flashNote}</p>` : ''}<div class="task-row"><div class="task-main"><div class="task-top"><span class="task-eyebrow">지금 할 일 · ${here + 1} / ${list.length}</span>${
+        isDemo() ? html`<button type="button" class="demo-restart" data-act="demo-restart">체험 처음부터</button>` : ''
+      }</div><h1 class="task-headline">${line}</h1></div>${navHtml(s.screen, quickUpload)}</div>${
         notes.length ? html`<p class="lock-note">${notes.join(' · ')}</p>` : ''
       }`.s
     : '';

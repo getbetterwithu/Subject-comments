@@ -2,8 +2,8 @@
 import type { Work, Tab } from '../../types';
 import { copyOf } from '../copy';
 import { SHOW_BATCH_DRAFT } from '../features';
-import { currentJob, DEMO_DRAFT_LIMIT, isDemo, restartDemo } from '../jobs';
-import { exitDemoToPreviousJob, runJobAction } from '../jobAction';
+import { DEMO_DRAFT_LIMIT, isDemo } from '../jobs';
+import { exitDemoToPreviousJob } from '../jobAction';
 import { registerScreen, show, canOpen } from '../router';
 import { DEMO_LIMIT_MESSAGE } from '../demoLimit';
 import { bindArchive, driveSave, message } from './archive';
@@ -269,7 +269,7 @@ function activityStripHtml(w: Work, st: StudentInfo['st']): Safe | '' {
     <span class="act-lab">참여한 활동</span>
     ${activities.map((act) => {
       const on_ = checked.has(act);
-      return html`<button type="button" class="act-chip ${on_ ? 'on' : ''}" data-activity="${act}" aria-pressed="${on_ ? 'true' : 'false'}" ${common.has(act) ? raw('title="모든 학생 공통"') : ''}>${on_ ? raw(ICON.check) : ''}${act}</button>`;
+      return html`<button type="button" class="act-chip ${on_ ? 'on' : ''}" data-activity="${act}" aria-pressed="${on_ ? 'true' : 'false'}" ${common.has(act) ? raw('title="모든 학생 공통"') : ''}>${on_ ? raw(ICON.check) : ''}<span class="act-name">${act}</span></button>`;
     })}
   </div>`;
 }
@@ -515,7 +515,6 @@ registerScreen({
                 <span>체험 중에는 초안을 <b>${DEMO_DRAFT_LIMIT}명까지만</b> 쓸 수 있으며 내 진짜 작업과 섞이지 않습니다.</span>
               </div>
               <div class="demo-bar-acts">
-                <button type="button" class="btn sm" data-act="demo-restart">체험 처음부터</button>
                 <button type="button" class="btn sm primary" data-act="demo-exit">내 작업으로 돌아가기</button>
               </div>
             </div>`
@@ -666,18 +665,6 @@ registerScreen({
       drawAll(w);
     });
     on(el, 'click', '[data-act="go-export"]', () => show('export'));
-    on(el, 'click', '[data-act="demo-restart"]', (b) => {
-      const curJob = currentJob();
-      if (curJob && curJob.kind === 'demo') {
-        void runJobAction({
-          key: 'job:switch',
-          trigger: b,
-          errorText: '체험을 다시 시작하지 못했습니다. 다시 눌러 주세요.',
-          run: () => restartDemo(curJob.id),
-          onSuccess: (m) => show(m.screen),
-        });
-      }
-    });
     on(el, 'click', '[data-act="demo-exit"]', (b) => {
       exitDemoToPreviousJob(b, show);
     });

@@ -165,7 +165,7 @@ registerScreen({
           <div class="page-head">
             <div>
               <h1>내 세특 작업</h1>
-              <p>${subj ? `${subj} · 이어 할 작업을 누르거나 새 작업을 시작하세요.` : '이어 할 작업을 누르거나 새 작업을 시작하세요.'}</p>
+              <p>${subj ? `${subj} · 이어 할 작업을 누르거나 새 작업을 시작하세요.` : '이어 할 작업을 누르거나 새 작업을 시작하세요.'} 체험을 끝까지 해 보려면 쓸 AI를 골라야 합니다.</p>
             </div>
             <div class="head-acts">
               <button type="button" class="btn" data-act="startDemo" data-subj="${demoSubj}">체험해 보기</button>
@@ -192,6 +192,7 @@ registerScreen({
             </div>
             <div class="empty-demo-row">
               <button type="button" class="btn sm" data-act="startDemo" data-subj="${demoSubj}">지어낸 응답으로 먼저 체험해 보기</button>
+              <span>끝까지 해 보려면 쓸 AI를 골라야 합니다.</span>
             </div>
           </section>
         `;

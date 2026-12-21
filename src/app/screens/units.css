@@ -65,7 +65,7 @@
 .un-ask .un-ask-t { font-size: 15px; font-weight: 700; }
 .un-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .un-wait { max-width: 680px; margin: 0 auto; }
-.un-wait .un-items { margin: 14px 0; font-size: 14px; color: var(--ink-2); }
+.un-wait .un-items { margin: 14px 0; font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
 /* 처음부터 1~2분이라고 알렸으므로 공통 「평소보다 오래」 안내는 보이지 않음 */
 .un-wait .ai-late { display: none; }
 .un-page :is(button, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
