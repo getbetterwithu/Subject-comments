@@ -74,6 +74,8 @@ describe('활동 문항 검사기', () => {
     expect(ask('뉴스에 나온 학급 문제로 토의하기', '뉴스를 본 가족과 토의할 때 내가 한 일은 무엇인가요?').join()).toContain('「가족」');
     expect(ask(good.activity, '뉴스를 보고 모둠 토의를 할 때 내가 한 일은 무엇인가요?').join()).toContain('「뉴스」');
     expect(ask(good.activity, '학급 누리집에서 모둠 토의를 할 때 내가 한 일은 무엇인가요?')).toEqual([]);
+    expect(ask('별의 등급표로 학급 토의하기', '별의 등급표로 토의할 때 내가 한 일은 무엇인가요?').join()).not.toContain('개인 정보');
+    expect(ask(good.activity, '내 등급을 두고 모둠 토의를 할 때 내가 한 일은 무엇인가요?').join()).toContain('개인 정보');
   });
 
   it('같은 단원의 문항끼리 질문이 겹치면 알림', () => {
