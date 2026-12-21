@@ -347,8 +347,8 @@ const FOCUS_CHECK: Record<Focus, [RegExp, string][]> = {
     [/막혔|막힌|막히|헷갈|다르게 (?:나|보|줄|그려)|걸리|놓친|실수|고민|어느 (?:부분|단계|곳)|예상|생각과 (?:달|다)|어려웠|안 (?:맞|되|풀|나)|달랐|틀렸|틀린|어긋|어색|애매|망설|힘들|잘못|(?:맞|풀리|나오|보이|떠오르)지 않|못 /, '어디서 막혔거나 예상과 달랐는지를'],
     [CHANGED, '무엇을 바꿔 보았는지를'],
   ],
-  choice: [[/고른|골랐|고르|선택|정한|정했|택한|택했/, '무엇을 골랐는지를'], [/이유|왜|무엇을 보고|어떤 점|때문|근거/, '고른 이유를']],
-  change: [[/처음|원래|배우기 전|하기 전/, '처음 생각을'], [/달라|바뀌|바꾸|바꿨|바뀐|고쳤|고치|지금은|이제/, '생각이 어떻게 달라졌는지를']],
+  choice: [[/고른|골랐|고르|선택|정한|정했|택한|택했/, '무엇을 골랐는지를'], [/이유|왜|[을를] 보고|어떤 점|때문|근거로|덕분/, '고른 이유를(「무엇을 보고 골랐는지」)']],
+  change: [[/처음|원래|전에는|예전|배우기 전|하기 전/, '처음 생각을(「처음에는 어떻게 생각했는지」)'], [/달라|바뀌|바꾸|바꿨|바뀐|고쳤|고치|지금은|이제/, '생각이 어떻게 달라졌는지를']],
 };
 
 /** 문항 하나에서 걸린 곳. 없으면 빈 목록 */
@@ -527,7 +527,7 @@ export const unitQuestionReviewTask: TaskDef<UnitReviewInput, UnitReviewOutput> 
 취향이나 더 좋게 바꿀 만한 점은 적지 않는다. kind는 틀린 사실이면 fact, 나머지는 fit이다. text에는 어디가 왜 틀렸고 무엇이 맞는지까지 한 문장으로 적는다. ${BANNED_NOTE}`,
     user: `## 문항\n${input.slots.map((s) => {
       const d = input.drafts.find((x) => x.no === s.no)!;
-      return `### ${s.no}번: ${s.competency.competency} × ${s.unit.name}\n- 배우는 것: ${s.standards.map((x) => x.text).join(' ')}\n- 고르기 질문: ${d.pick}\n- 보기: ${d.options.join(' / ')}\n- 쓰기 질문: ${d.write}\n- 답의 예: ${d.example}`;
+      return `### ${s.no}번: ${s.competency.competency} × ${s.unit.name}\n- 배우는 것: ${s.standards.map((x) => x.text).join(' ')}\n- 쓰기 질문이 물어야 할 일(이미 정한 것이므로 바꾸라고 하지 않음): ${FOCUS_TEXT[s.focus]}\n- 고르기 질문: ${d.pick}\n- 보기: ${d.options.join(' / ')}\n- 쓰기 질문: ${d.write}\n- 답의 예: ${d.example}`;
     }).join('\n\n')}`,
   }),
   check: (out, input) => input.slots.filter((s) => !out.items.some((x) => x.no === s.no)).map((s) => `${s.no}번 결과가 없음`),
