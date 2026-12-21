@@ -25,8 +25,14 @@ describe('활동 문항', () => {
       expect(problems).toEqual([]);
       // 이름과 하나씩 맞고, 손으로 고친 자리가 없음
       expect(bank.items).toEqual(items);
-      // 문항 파일을 고치고 다시 만들지 않은 일이 없게 함
-      expect(read<ActivityDrafts>(`scripts/activity-drafts/${file}`).items).toEqual(back.items);
+      const draftPath = `scripts/activity-drafts/${file}`;
+      const drafts: ActivityDrafts = existsSync(resolve(draftPath)) ? read<ActivityDrafts>(draftPath) : { subject: bank.subject, revision: bank.revision, items: [] };
+      const fromPath = `scripts/activity-drafts/2022-${bank.subject}.json`;
+      const fromDrafts = bank.revision !== '2022' && existsSync(resolve(fromPath)) ? read<ActivityDrafts>(fromPath) : undefined;
+      const built = buildActivities(names, drafts, unitsOf(bank.subject, bank.revision)!, templateOf(bank.subject)!.items, fromDrafts);
+      expect(built.problems).toEqual([]);
+      // 문항 파일(2015 초안 또는 from으로 가져온 2022 초안)을 고치고 다시 만들지 않은 일이 없게 함
+      expect(bank.items).toEqual(built.items);
     });
   }
 });
@@ -76,6 +82,33 @@ describe('활동 문항 검사기', () => {
     expect(ask(good.activity, '학급 누리집에서 모둠 토의를 할 때 내가 한 일은 무엇인가요?')).toEqual([]);
     expect(ask('별의 등급표로 학급 토의하기', '별의 등급표로 토의할 때 내가 한 일은 무엇인가요?').join()).not.toContain('개인 정보');
     expect(ask(good.activity, '내 등급을 두고 모둠 토의를 할 때 내가 한 일은 무엇인가요?').join()).toContain('개인 정보');
+  });
+
+  it('이름에 from이 있으면 2022 문항을 가져오고, 2015 초안이 있으면 먼저 씀', () => {
+    const unit2 = data.units[1]!.id;
+    const fromNames: ActivityNames = {
+      subject: '국어', revision: '2015',
+      units: [{ unitId: unit2, activities: [{ activity: good.activity, competencyId: 'korean-4', codes: ['9국01-07'], focus: 'change', from: unitId }] }],
+    };
+    const fromDrafts: ActivityDrafts = { subject: '국어', revision: '2022', items: [good] };
+    const own: ActivityDrafts['items'][number] = {
+      ...good, unitId: unit2, pick: '2015 초안에서 고쳐 쓴 모둠 토의 질문은 무엇인가요?',
+    };
+    const data2015 = {
+      ...data, revision: '2015' as const,
+      units: [data.units[0]!, { ...data.units[1]!, standards: data.units[0]!.standards }],
+    };
+    // 가져옴
+    const res1 = buildActivities(fromNames, { subject: '국어', revision: '2015', items: [] }, data2015, templateOf('국어')!.items, fromDrafts);
+    expect(res1.problems).toEqual([]);
+    expect(res1.items[0]!.choice.question).toBe(good.pick);
+    // 없을 때 걸림
+    const res2 = buildActivities(fromNames, { subject: '국어', revision: '2015', items: [] }, data2015, templateOf('국어')!.items, { subject: '국어', revision: '2022', items: [] });
+    expect(res2.problems[0]!.problems).toEqual(['문항이 없음']);
+    // 2015 초안이 먼저
+    const res3 = buildActivities(fromNames, { subject: '국어', revision: '2015', items: [own] }, data2015, templateOf('국어')!.items, fromDrafts);
+    expect(res3.problems).toEqual([]);
+    expect(res3.items[0]!.choice.question).toBe(own.pick);
   });
 
   it('같은 단원의 문항끼리 질문이 겹치면 알림', () => {
