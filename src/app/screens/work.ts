@@ -2,18 +2,20 @@
 import type { Work, Tab } from '../../types';
 import { copyOf } from '../copy';
 import { SHOW_BATCH_DRAFT } from '../features';
-import { registerScreen, show } from '../router';
+import { registerScreen, show, canOpen } from '../router';
 import { bindArchive, driveSave, message } from './archive';
+import { CHECK_NOTICE } from './rank.logic';
 import { work, tab, update, student } from '../store';
 import { html, on, raw, aiLoad, aiParts, ICON, type Safe } from '../ui';
 import {
   usedQuestions, fidelityOf, compOrder, isLoading, loadInfo, batchOf, onWorkChange, type LoadWhat,
-  runDraft, runReview, runBatch, batchTargets, restoreDraft, clubNameMissing, commonActivities, reviewSummary,
+  runDraft, runReview, runBatch, batchTargets, restoreDraft, canRestoreDraft, clearRestoreCursor,
+  clubNameMissing, commonActivities, reviewSummary, toneOf, isDraftStale, isUnpolished, clearUnpolished,
 } from '../workLogic';
 import {
-  reviewInfo, visible, groups, FILTERS, ISSUE_NAME, bulkOf, runBulk, clearCommitted,
+  reviewInfo, visible, groups, FILTERS, ISSUE_NAME, FRAME_NAME, bulkOf, runBulk, clearCommitted,
   workActivities, studentActivityChecks, toggleStudentActivity,
-  HISTORY_KIND_LABEL, draftHistoryOf, syncHistoryAfterRun, recordRestoreHistory,
+  HISTORY_KIND_LABEL, draftHistoryOf, syncHistoryAfterRun,
   type StudentInfo, type FilterId, type SortId,
 } from './work.logic';
 
@@ -49,10 +51,11 @@ function statusChip(i: StudentInfo, busy: boolean): Safe {
   if (!i.draft) return html`<span class="chip stu-st">초안 없음</span>`;
   if (i.todo) return html`<span class="chip warn stu-st chip-go" data-goto="checks" title="확인할 곳으로 이동">확인할 곳 ${i.todo}</span>`;
   if (i.seen) return html`<span class="chip ok stu-st">확인 완료</span>`;
+  if (!i.reviewDone) return html`<span class="chip stu-st">${i.st?.review === null ? '검수 전' : '다시 검수'}</span>`;
   return html`<span class="chip stu-st">통과</span>`;
 }
 
-function pills(i: StudentInfo, busy: boolean): Safe {
+function pills(i: StudentInfo, busy: boolean, stale = false): Safe {
   const state: Safe = busy
     ? html`<span class="chip acc">${i.draft ? '검수 중' : '작성 중'}</span>`
     : i.status === '근거 부족' || i.status === '한도 없음' || i.status === '오류'
@@ -61,8 +64,10 @@ function pills(i: StudentInfo, busy: boolean): Safe {
         ? html`<span class="chip">초안 없음</span>`
         : i.todo
           ? html`<button type="button" class="chip warn chip-go" data-goto="checks">확인할 곳 ${i.todo}</button>`
-          : html`<span class="chip">통과</span>`;
-  return html`${state}${i.seen ? html`<span class="chip ok">${raw(ICON.check)}확인 완료</span>` : ''}`;
+          : !i.reviewDone
+            ? html`<span class="chip">${i.st?.review === null ? '검수 전' : '다시 검수'}</span>`
+            : html`<span class="chip">통과</span>`;
+  return html`${state}${i.seen ? html`<span class="chip ok">${raw(ICON.check)}확인 완료</span>` : ''}${stale ? html`<span class="chip warn stale-chip">앞 단계를 바꾸기 전에 쓴 글</span>` : ''}`;
 }
 
 /* ───── 상단 요약 + 왼쪽 학생 목록 + 같은 지적 묶음 ───── */
@@ -79,6 +84,26 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
 
   const noName = clubNameMissing(shownTab, w);
   q('#clubName').classList.toggle('hide', !noName);
+  const toneWarn = !toneOf(w) && (!w.styleGuide.trim() || !!w.pairs);
+  const toneEl = root.querySelector('#toneNotice') as HTMLElement | null;
+  if (toneEl) {
+    toneEl.classList.toggle('hide', !toneWarn);
+    const msg = toneEl.querySelector('span');
+    if (msg) {
+      msg.textContent = w.pairs?.decision
+        ? '말투 확인에서 「이대로 쓰기」를 누르지 않아 기본 말투로 초안을 씁니다.'
+        : '아직 말투를 확정하지 않아 기본 말투로 초안을 씁니다.';
+    }
+  }
+  const staleCount = infos.filter((i) => isDraftStale(w, i.st)).length;
+  const staleEl = root.querySelector('#staleNotice') as HTMLElement | null;
+  if (staleEl) {
+    staleEl.classList.toggle('hide', staleCount === 0);
+    const msg = staleEl.querySelector('span');
+    if (msg) {
+      msg.textContent = `앞 단계를 바꾸기 전에 쓴 글 ${staleCount}명 — 고친 글은 그대로 두었으니 필요하면 「다시 만들기」를 누르세요.`;
+    }
+  }
   const b = batchOf(w);
   const bulk = bulkOf(w);
   const targets = batchTargets(w, shownTab);
@@ -151,14 +176,18 @@ function bytesHtml(i: StudentInfo): Safe {
 
 /** 학생 한 명에게 AI가 하는 일(단계가 바뀌면 표시 문구도 1초 안에 따라 바뀜) */
 const LOAD_MSG: Record<LoadWhat, string> = {
+  material: '글감 정하는 중',
   draft: 'AI가 초안을 쓰고 있어요',
   redo: 'AI가 초안을 다시 쓰고 있어요',
+  read: '낯선 눈으로 읽는 중',
+  verify: '사실·기재요령 확인 중',
   review: 'AI가 초안을 검수하고 있어요',
   polish: 'AI가 초안을 다듬고 있어요',
 };
 function rowLoad(w: Work, row: number, inline = false): Safe {
   const msgOf = (): string => LOAD_MSG[loadInfo(w, row)?.what ?? 'draft'];
-  return aiLoad(msgOf(), { inline, since: loadInfo(w, row)?.since, msgKey: `${shownTab}:${row}`, msgOf });
+  const sinceOf = (): number | undefined => loadInfo(w, row)?.since;
+  return aiLoad(msgOf(), { inline, since: sinceOf(), msgKey: `${shownTab}:${row}`, msgOf, sinceOf });
 }
 
 function checksHtml(i: StudentInfo, busy: boolean, load: Safe | '' = ''): Safe {
@@ -196,19 +225,31 @@ function checksHtml(i: StudentInfo, busy: boolean, load: Safe | '' = ''): Safe {
   const lap = i.overlaps.length
     ? row('warn', '겹치는 문장', i.overlaps.map((o, k) => html`${k ? raw('<br>') : ''}<s>${o.phrase}</s> ${o.ids.length}명에게 같은 문장`))
     : row('ok', '겹치는 문장', '다른 학생과 겹치지 않음');
-  const rows = html`${row(i.issues.length ? 'warn' : 'ok', '1단계 규칙', rule)}${stage(2, '2단계 기재요령', '통과')}${stage(3, '3단계 근거', '응답에 없는 말 없음')}${lap}`;
+  // 걸린 것이 있을 때만 보임
+  const frame = i.frames.length
+    ? row('warn', FRAME_NAME, i.frames.map((f, k) => html`${k ? raw('<br>') : ''}${f.reason}`))
+    : '';
+  const rows = html`${row(i.issues.length ? 'warn' : 'ok', '1단계 규칙', rule)}${stage(2, '2단계 기재요령', '통과')}${stage(3, '3단계 근거', '응답에 없는 말 없음')}${lap}${frame}`;
   // 7-6: 검수 결과는 한 줄로, 자세한 것은 접어 둠(검수 중이거나 다시 검수가 필요할 때는 그대로 펼침)
   const sum = shownWork ? reviewSummary(shownTab, shownWork, i.s.row, busy) : null;
   if (!sum || sum.state === 'wait') return html`${busy ? load : ''}${rows}`;
+  const allItems = [
+    ...sum.items,
+    ...i.overlaps.map((o) => ({ quote: o.phrase, reason: `${o.ids.length}명의 초안과 같은 문장이 겹침` })),
+    ...i.frames.map((f) => ({ quote: '', reason: f.reason })),
+  ];
   const fixed = sum.autoFixed ? `(${sum.autoFixed}건 자동 수정)` : '';
-  const head = sum.state === 'pass'
+  const head = !allItems.length
     ? row('ok', `검수 통과${fixed}`, '')
-    : row('warn', `선생님 확인 ${sum.items.length}건${fixed}`, sum.items.map((t, k) => html`${k ? raw('<br>') : ''}${t.quote ? html`<s>${t.quote}</s> ` : ''}${t.reason}`));
+    : row('warn', `선생님 확인 ${allItems.length}건${fixed}`, allItems.map((t, k) => html`${k ? raw('<br>') : ''}${t.quote ? html`<s>${t.quote}</s> ` : ''}${t.reason}`));
+  const shortRow = sum.shortNote
+    ? html`<p class="batch-why" id="shortNote" style="margin:6px 0 0">${sum.shortNote} (있는 내용만 담았습니다)</p>`
+    : '';
   const changes = st.polishMeta?.changes ?? [];
   const fixRow = changes.length
-    ? row('ok', '자동 수정', changes.map((c, k) => html`${k ? raw('<br>') : ''}<s>${c.before}</s> → ${c.after}${c.reason ? html` <span class="dim">${c.reason}</span>` : ''}`))
+    ? row('ok', '자동 수정', changes.map((c, k) => html`${k ? raw('<br>') : ''}<s>${c.before}</s> → ${c.after || '(뺌)'}${c.reason ? html` <span class="dim">${c.reason}</span>` : ''}`))
     : '';
-  return html`${head}<details class="rv-more"><summary>상세</summary>${rows}${fixRow}</details>`;
+  return html`${head}${shortRow}<details class="rv-more"><summary>상세</summary>${rows}${fixRow}</details>`;
 }
 
 function activityStripHtml(w: Work, st: StudentInfo['st']): Safe | '' {
@@ -225,6 +266,12 @@ function activityStripHtml(w: Work, st: StudentInfo['st']): Safe | '' {
   </div>`;
 }
 
+function activityGuideHtml(w: Work): Safe | '' {
+  if (!workActivities(w).length) return '';
+  const c = copyOf(shownTab);
+  const exampleLead = shownTab === 'subj' ? '「발표」와 「보고서 제출」은 예시로 미리 체크해 두었습니다. ' : '';
+  return html`<p class="act-guide" id="actGuide">${exampleLead}위 「참여한 활동」 칩을 누르면 이 학생만 켜거나 끌 수 있고, 활동 목록을 빼거나 더하는 일은 「응답 올리기」의 「${c.activityLabel}」에서 합니다. 체크한 활동은 학생이 답에 쓰지 않았어도 ${c.recordShort}에 들어갈 수 있으니 초안을 만들기 전에 확인해 주세요. 초안을 이미 만든 뒤에 활동을 바꾸면 글이 저절로 바뀌지 않으므로 「다시 만들기」를 눌러야 반영됩니다.</p>`;
+}
 /** 초안 칸을 글 길이만큼 늘림(칸 안 스크롤 없이 페이지 스크롤 하나로 읽게) */
 export function fitDraft(ta: HTMLTextAreaElement | null | undefined): void {
   if (!ta) return;
@@ -281,8 +328,19 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
   if (busy && !st?.draft) {
     right = html`<div class="sec"><div class="label">초안</div>${rowLoad(w, s.row)}</div>`;
   } else if (i.status === '근거 부족' && !st?.draft) {
+    const FLAG_LABEL: Record<string, string> = {
+      '빈 답': '비어 있는 답',
+      없음류: '「없음·모름」 답',
+      '짧은 답': '너무 짧은 답',
+      '의미 없는 답': '자음·기호만 쓴 답',
+      '문항 무관 답': '질문과 어긋난 답',
+      반복: '같은 답 반복',
+    };
     const kinds = new Map<string, number>();
-    fid.flags.forEach((f) => kinds.set(f.kind, (kinds.get(f.kind) ?? 0) + 1));
+    fid.flags.forEach((f) => {
+      const label = FLAG_LABEL[f.kind] ?? f.kind;
+      kinds.set(label, (kinds.get(label) ?? 0) + 1);
+    });
     right = html`<div class="sec"><div class="label">초안 만들지 않음</div><div class="empty"><div class="chips">${[...kinds].map(([k, n]) => html`<span class="chip warn">${k} ${n}</span>`)}</div></div></div>`;
   } else if (i.status === '한도 없음') {
     right = html`<div class="sec"><div class="label">초안 만들지 않음</div><div class="empty"><div class="chips"><span class="chip warn">한도 없음</span></div></div></div>`;
@@ -311,17 +369,20 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
         </div>`
       : '';
     right = html`<div class="sec"><div class="label"><span>초안</span><span class="bytes ${i.over ? 'over' : ''}" id="drb">${bytesHtml(i)}</span></div>
+        <p class="batch-why" id="checkNotice">${CHECK_NOTICE}</p>
+        ${isUnpolished(st) ? html`<p class="typo-fix" id="unpolished" role="status">다시 다듬지 못한 초안입니다. 다듬는 중에 AI가 멈춰 먼저 받은 글을 남겼습니다. 학생 응답과 견주어 읽어 보고, 필요하면 「다시 만들기」를 눌러 주세요.</p>` : ''}
         <textarea class="draft" id="dr" aria-label="초안" spellcheck="false">${st.draft}</textarea></div>
       <div class="sec redo-sec">${st.error ? html`<p class="err" style="margin-bottom:10px">${st.error}</p>` : ''}
         <div class="label"><label for="inst">다시 만들기 지시</label><span class="opt-tag">선택</span></div>
         ${st.instructions.length ? html`<div class="insts-lab">쌓인 지시 ${st.instructions.length}개</div><div class="words insts" aria-label="쌓인 지시">${st.instructions.map((t, n) => html`<span class="word">${t}<button type="button" data-inst="${n}" aria-label="${t} 빼기">${raw(ICON.x)}</button></span>`)}</div>` : ''}
         <div class="redo"><input class="memo" id="inst" placeholder="예: 300자로, 문장을 더 짧게" value="${st.instruction}">
-        <button type="button" class="btn" data-act="restore" ${off(busy || st.prevDraft === undefined)}>되돌리기</button><button type="button" class="btn" data-act="draft" ${off(busy || running || noName)}>다시 만들기</button></div></div>
+        <button type="button" class="btn" data-act="restore" ${off(busy || !canRestoreDraft(st))}>되돌리기</button><button type="button" class="btn" data-act="draft" ${off(busy || running || noName)}>다시 만들기</button></div></div>
       ${historySec}`;
     below = html`<div class="below"><div class="sec"><div class="label"><span>검수</span><button type="button" class="btn sm" data-act="review" ${off(!stale || busy)}>다시 검수</button></div><div class="checks" id="checks">${checksHtml(i, busy, busy ? rowLoad(w, s.row, true) : '')}</div></div></div>`;
   }
   el.innerHTML = html`<div class="work-detail-card">
-    <div class="s-head"><span class="nm">${nameOf(i)}</span>${s.name ? html`<span class="id">${s.studentId}</span>` : ''}<span class="chips" id="pills">${pills(i, busy)}</span>${activityStripHtml(w, st)}</div>
+    <div class="s-head"><span class="nm">${nameOf(i)}</span>${s.name ? html`<span class="id">${s.studentId}</span>` : ''}<span class="chips" id="pills">${pills(i, busy, isDraftStale(w, st))}</span>${activityStripHtml(w, st)}</div>
+    ${activityGuideHtml(w)}
     <div class="duo"><div class="ev">${compSec}${answers}</div><div class="draft-col">${right}</div></div>
     ${below}
   </div>`.s;
@@ -340,11 +401,17 @@ function drawActions(w: Work, infos: StudentInfo[]): void {
   const noPrev = rows.length === 0 || at <= 0;
   const noNext = rows.length === 0 || at < 0 || at >= rows.length - 1;
   const seen = infos.filter((x) => x.seen).length;
+  const busy = i ? isLoading(w, i.s.row) : false;
+  const seenWhy = busy
+    ? i?.draft
+      ? '검수가 끝나면 확인할 수 있습니다'
+      : '작성이 끝나면 확인할 수 있습니다'
+    : '초안이 없어 확인할 수 없습니다';
   el.innerHTML = i
     ? html`<span class="who">${nameOf(i)}</span><button type="button" class="btn" data-act="prev" ${noPrev ? raw('disabled') : ''}>${raw(ICON.left)}이전 학생</button>
         <button type="button" class="btn" data-act="next" ${noNext ? raw('disabled') : ''}>다음 학생${raw(ICON.right)}</button>
-        ${!i.draft && !i.seen
-          ? html`<button type="button" class="btn" data-act="seen" aria-pressed="false" disabled aria-describedby="seenWhy">${raw(ICON.check)}확인 완료</button><span class="seen-why" id="seenWhy">초안이 없어 확인할 수 없습니다</span>`
+        ${busy || (!i.draft && !i.seen)
+          ? html`<button type="button" class="btn" data-act="seen" aria-pressed="${i.seen ? 'true' : 'false'}" disabled aria-describedby="seenWhy">${i.seen ? '확인 취소' : html`${raw(ICON.check)}확인 완료`}</button><span class="seen-why" id="seenWhy">${seenWhy}</span>`
           : html`<button type="button" class="btn ${i.seen ? '' : 'primary'}" data-act="seen" aria-pressed="${i.seen ? 'true' : 'false'}">${i.seen ? '확인 취소' : html`${raw(ICON.check)}확인 완료`}</button>`}
         <span class="actionbar-prog push">확인 완료 ${seen} / ${infos.length}명</span>`.s
     : '';
@@ -372,7 +439,13 @@ function drawAll(w: Work): void {
 
 /** 초안을 고치는 동안: 커서를 잃지 않게 바이트·검수·표시만 고침 */
 function onDraftInput(w: Work, row: number, value: string): void {
-  update(() => void (student(w, row).draft = value));
+  const st0 = student(w, row);
+  clearRestoreCursor(st0);
+  update(() => {
+    st0.draft = value;
+    clearUnpolished(st0);
+  });
+  root?.querySelector('#unpolished')?.remove();
   const infos = reviewInfo(shownTab, w);
   const i = infos.find((x) => x.s.row === row);
   if (!i || !root) return;
@@ -389,8 +462,10 @@ function onDraftInput(w: Work, row: number, value: string): void {
     const stale = st.review !== null && st.reviewedDraft !== value;
     revBtn.disabled = !stale || isLoading(w, row);
   }
+  const resBtn = root.querySelector('[data-act="restore"]') as HTMLButtonElement | null;
+  if (resBtn) resBtn.disabled = isLoading(w, row) || !canRestoreDraft(st);
   const p = root.querySelector('#pills');
-  if (p) p.innerHTML = pills(i, isLoading(w, row)).s;
+  if (p) p.innerHTML = pills(i, isLoading(w, row), isDraftStale(w, st)).s;
   drawTop(w, infos);
 }
 
@@ -439,6 +514,8 @@ registerScreen({
           </div>
         </div>
         <div class="club-name hide" id="clubName"><label for="clubNameIn">동아리명</label><input class="input" id="clubNameIn" autocomplete="off"><button type="button" class="btn primary" data-act="clubName">정하기</button></div>
+        <div class="club-name hide" id="toneNotice" role="status"><span></span><span style="flex:1"></span><button type="button" class="btn" data-act="go-tone">말투 확인으로 가기</button></div>
+        <div class="batch-bar hide" id="staleNotice" role="status"><span></span></div>
         <div id="batchLoad" class="batch-bar hide" role="status" aria-live="polite"></div>
         <div class="same" id="same"></div>
         <!-- 학생 목록을 접어도 학생 이동과 확인은 항상 표시 -->
@@ -548,14 +625,9 @@ registerScreen({
     on(el, 'click', '[data-act="restore"]', () => {
       const row = cur();
       if (row === null) return;
-      const st = student(w, row);
-      const beforeDraft = st.draft;
       restoreDraft(w, row);
-      if (recordRestoreHistory(st, beforeDraft)) {
-        update(() => {});
-        if (root?.isConnected && w === shownWork && selectedRow(w, reviewInfo(kind, w)) === row) {
-          drawDetail(w, reviewInfo(kind, w));
-        }
+      if (root?.isConnected && w === shownWork && selectedRow(w, reviewInfo(kind, w)) === row) {
+        drawDetail(w, reviewInfo(kind, w));
       }
     });
     on(el, 'click', '[data-act="review"]', () => {
@@ -566,7 +638,7 @@ registerScreen({
     on(el, 'click', '[data-act="next"]', () => (move(w, 1), drawAll(w)));
     on(el, 'click', '[data-act="seen"]', () => {
       const row = cur();
-      if (row === null) return;
+      if (row === null || isLoading(w, row)) return;
       const st = student(w, row);
       const was = st.seen === true;
       // 초안이 없는 학생은 확인 완료를 켤 수 없음(이미 켜져 있으면 끄기만)
@@ -578,6 +650,11 @@ registerScreen({
       drawAll(w);
     });
     on(el, 'click', '[data-act="go-export"]', () => show('export'));
+    on(el, 'click', '[data-act="go-tone"]', () => {
+      if (canOpen('toneCheck')) show('toneCheck');
+      else if (canOpen('pairs')) show('pairs');
+      else show('cup');
+    });
     on(el, 'click', '[data-act="clubName"]', () => {
       const v = (el.querySelector('#clubNameIn') as HTMLInputElement).value.trim();
       if (!v) return void (el.querySelector('#clubNameIn') as HTMLInputElement).focus();

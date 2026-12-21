@@ -10,7 +10,12 @@ import '../../src/app/screens/tone';
 import '../../src/app/screens/expr';
 import '../../src/app/screens/work';
 import '../../src/app/screens/export';
-import { mountShell, show } from '../../src/app/router';
+import '../../src/app/screens/subject';
+import '../../src/app/screens/questions';
+import '../../src/app/screens/formMake';
+import '../../src/app/screens/pairs';
+import '../../src/app/screens/toneCheck';
+import { mountShell, show as routeShow, refresh } from '../../src/app/router';
 import { clearAll, emptyState, replaceState, state, update, student } from '../../src/app/store';
 import { setRealAi, setMock, type AiTasks, type DraftInput } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
@@ -18,12 +23,13 @@ import { takeFile, ACTIVITY_PRESETS } from '../../src/app/screens/upload';
 import { runDraft, setPolishRunner, toggleActivityCheck } from '../../src/app/workLogic';
 import { FILTERS } from '../../src/app/screens/work.logic';
 
+function show(id: import('../../src/types').ScreenId){if(id==='tone'){update((_w,s)=>{s.screen=id});refresh()}else routeShow(id)}
 const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
 const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
 const flush = async () => {
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
 };
-const LONG = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 정리함';
+const LONG = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 정리해 보고서로 내고 인터뷰와 발표를 함';
 
 function survey() {
   return {
@@ -43,7 +49,7 @@ function survey() {
 }
 
 function xlsxFile(name: string): File {
-  const aoa = [['학번', '이름', '기억에 남는 활동은?'], ['10101', '학생가', LONG], ['10102', '학생나', '자석 주위에 철가루를 뿌려 자기장 모양을 관찰하고 자기력선의 방향을 정리함']];
+  const aoa = [['학번', '이름', '기억에 남는 활동은?'], ['10101', '학생가', LONG], ['10102', '학생나', '자석 주위에 철가루를 뿌려 자기장 모양을 관찰하고 자기력선의 방향을 정리해 보고서로 내고 발표함']];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '설문');
   return new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer], name);
@@ -65,8 +71,9 @@ afterEach(() => {
 });
 
 describe('4-25 단계 이동은 머리 줄 오른쪽(아래 고정 줄 없음)', () => {
-  it.each(['upload', 'cup', 'tone', 'expr', 'work', 'export'] as const)('%s 화면', async (id) => {
+  it.each(['upload', 'cup', 'pairs', 'toneCheck', 'work', 'export'] as const)('%s 화면', async (id) => {
     update((w) => void (w.cup = { candidates: [{ name: '가', core: '지식정보처리', example: '' }], play: null, order: [0] }));
+    update(w=>{w.expr={students:[],play:{done:true},chosen:['선택함.'],requests:[]}});
     show(id);
     await flush();
     const nav = $('#todo .task-nav');
@@ -98,13 +105,15 @@ describe('4-25 단계 이동은 머리 줄 오른쪽(아래 고정 줄 없음)',
     expect(state().screen).toBe('cup');
   });
 
-  it('역량 월드컵: 순서를 확정하기 전에는 다음 단계가 꺼지고 까닭이 보임', async () => {
+  it('역량 순서: 미완료 저장본은 보존하고 다음 단계에서 받은 순서를 저장', async () => {
     update((w) => void (w.cup = { candidates: [{ name: '가', core: '지식정보처리', example: '' }, { name: '나', core: '협력적 소통', example: '' }], play: null, order: null }));
     show('cup');
     await flush();
     const next = $('[data-nav="next"]') as HTMLButtonElement;
-    expect(next.disabled).toBe(true);
-    expect(next.nextElementSibling?.textContent).toContain('이 순서로 확정');
+    expect(next.disabled).toBe(false);
+    expect(state().works.subj.cup?.order).toBeNull();
+    next.click();
+    expect(state().works.subj.cup?.order).toEqual([0, 1]);
   });
 });
 

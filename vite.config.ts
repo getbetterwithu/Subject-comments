@@ -9,7 +9,7 @@ import type { Plugin } from 'vite';
  * 기본 두 곳 + 사용자가 「직접 설정」에 넣은 게이트웨이 주소(저장소의 seteuk.gateways)만 허용하는
  * 보안 정책을 써 넣는다. 게이트웨이를 새로 넣으면 새로 고친 뒤부터 적용된다.
  */
-const CSP_BOOT = `(function(){var a=["https://api.anthropic.com","https://generativelanguage.googleapis.com","https://sheets.googleapis.com"];function r(s){try{var v=JSON.parse(s.getItem("seteuk.gateways")||"[]");for(var i=0;i<v.length;i++){if(typeof v[i]==="string"&&/^https:\\/\\/[a-z0-9.-]+(:\\d+)?$/i.test(v[i])&&a.indexOf(v[i])<0)a.push(v[i])}}catch(e){}}try{r(sessionStorage)}catch(e){}try{r(localStorage)}catch(e){}var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="connect-src "+a.join(" ");document.head.appendChild(m)})();`;
+const CSP_BOOT = `(function(){var a=["https://api.anthropic.com","https://generativelanguage.googleapis.com","https://sheets.googleapis.com","https://forms.googleapis.com"];function r(s){try{var v=JSON.parse(s.getItem("seteuk.gateways")||"[]");for(var i=0;i<v.length;i++){if(typeof v[i]==="string"&&/^https:\\/\\/[a-z0-9.-]+(:\\d+)?$/i.test(v[i])&&a.indexOf(v[i])<0)a.push(v[i])}}catch(e){}}try{r(sessionStorage)}catch(e){}try{r(localStorage)}catch(e){}var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="connect-src "+a.join(" ");document.head.appendChild(m)})();`;
 
 /**
  * 탭 아이콘: index.html의 <link rel="icon"|"apple-touch-icon" href="./src/app/icons/…png">를 data: 주소로 바꿔 넣는다.

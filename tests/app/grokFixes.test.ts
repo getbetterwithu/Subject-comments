@@ -28,6 +28,14 @@ const ok = (data: unknown) => ({ status: 200, body: anthropicMessage(JSON.string
 const noSleep = async () => {};
 
 describe('1. 1인칭 규칙: 「우리 반」은 허용, 저는·제가는 막음', () => {
+  it('소리가 나는 관형형은 허용하고 실제 1인칭은 계속 찾음', () => {
+    for (const text of ['불 때 나는 소리의 진동을 분석함.', '용액에서 나는 냄새를 비교함.']) {
+      expect(checkQuality(text).some(x => x.id === 'first-person-self')).toBe(false);
+    }
+    for (const text of ['나는 실험을 했다.', '불 때 나는 소리를 듣고 나는 결과를 기록했다.']) {
+      expect(checkQuality(text).some(x => x.id === 'first-person-self')).toBe(true);
+    }
+  });
   const fp = (t: string) => checkQuality(t).filter((i) => i.id === 'first-person-self');
   it.each(['우리 반 토의에서 실험 결과를 정리해 발표함.', '우리 반 학생들 앞에서 측정 방법을 설명함.', '우리반 모둠 발표에서 자료를 비교함.'])('좋은 예: %s', (t) => {
     expect(fp(t)).toEqual([]);

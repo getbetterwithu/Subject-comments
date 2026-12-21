@@ -10,6 +10,7 @@ for (const name of ['localStorage', 'sessionStorage']) {
 }
 process.umask(0o077);
 const argv = process.argv.slice(2);
+let stop;
 try {
   if (argv[0] === 'serve') {
     // 화면으로 진행: 127.0.0.1에 앱을 띄우고 끌 때(Ctrl+C)까지 돎
@@ -20,19 +21,28 @@ try {
     const { build } = await import('vite');
     const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
+    let running;
+    let buildDir;
+    // 켜는 중(도구 확인·빌드)에 끄더라도 정리하도록 서버를 띄우기 전에 듣기 시작함
+    stop = m.installStop({
+      shutdown: (ms) => backends.shutdownBackends(ms),
+      current: () => running,
+      cleanup: () => { if (buildDir) rmSync(buildDir, { recursive: true, force: true, maxRetries: 3 }); },
+    });
     const buildApp = async () => {
       // 빌드 결과는 임시 폴더에 두고 읽은 뒤 바로 지움(레포의 dist는 건드리지 않음)
       const out = mkdtempSync(resolve(tmpdir(), 'seteuk-serve-'));
+      buildDir = out;
       try {
         await build({ root, logLevel: 'warn', build: { outDir: out, emptyOutDir: true } });
         return readFileSync(resolve(out, 'index.html'), 'utf8');
       } finally {
         rmSync(out, { recursive: true, force: true });
+        buildDir = undefined;
       }
     };
-    const s = await m.serve(argv.slice(1), { build: buildApp, pick: (p) => backends.pickBackend(p) });
-    console.log(`${s.url}  (연결: ${s.backend}, 끄기: Ctrl+C)`);
-    process.on('SIGINT', () => s.server.close(() => process.exit(0)));
+    running = await m.serve(argv.slice(1), { build: buildApp, pick: (p) => backends.pickBackend(p) });
+    console.log(`${running.url}  (연결: ${running.backend}, 끄기: Ctrl+C)`);
   } else {
     const { module: studio } = await runnerImport(resolve(skill, 'scripts/studio.ts'), {
       root, configFile: false, envDir: false,
@@ -40,9 +50,12 @@ try {
     console.log(JSON.stringify(await studio.main(skill, argv), null, 1));
   }
 } catch (e) {
-  // 파일 경로, 설문 셀 값, 모델 답변이나 예외 원문은 기록하지 않는다(학생 글이 섞일 수 있음).
-  console.error(e?.name === 'StudioError' ? e.message : '실행 실패. 입력 형식과 결과 폴더 권한을 확인하세요.');
-  // 고칠 때만: 오류 위치(코드 줄)만 보임. 오류 문구는 학생 글이 섞일 수 있어 보이지 않음
-  if (process.env.SETEUK_DEBUG && e?.stack) console.error(String(e.stack).split('\n').filter((l) => /^\s+at /.test(l)).join('\n'));
-  process.exitCode = 1;
+  // 끄는 중에 끊긴 준비 작업의 실패는 알리지 않음(정리를 마친 installStop이 끝냄)
+  if (!stop?.stopping) {
+    // 파일 경로, 설문 셀 값, 모델 답변이나 예외 원문은 기록하지 않는다(학생 글이 섞일 수 있음).
+    console.error(e?.name === 'StudioError' ? e.message : '실행 실패. 입력 형식과 결과 폴더 권한을 확인하세요.');
+    // 고칠 때만: 오류 위치(코드 줄)만 보임. 오류 문구는 학생 글이 섞일 수 있어 보이지 않음
+    if (process.env.SETEUK_DEBUG && e?.stack) console.error(String(e.stack).split('\n').filter((l) => /^\s+at /.test(l)).join('\n'));
+    process.exitCode = 1;
+  }
 }

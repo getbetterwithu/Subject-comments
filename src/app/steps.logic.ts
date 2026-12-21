@@ -1,16 +1,46 @@
+import { allPicked, toneStale } from './toneFlow';
 /**
- * 단계 막대의 순수 계산: 단계마다 실제로 끝냈는지, 열 수 있는지(못 열면 까닭), 화면별 「지금 할 일」.
+ * 단계 막대의 순수 계산: 두 묶음(설문 만들기 / 세특 쓰기) 단계 정의, 완료 판정, 잠금 까닭, 「지금 할 일」.
  * 화면 그리기는 router.ts가 함.
  */
-import type { ScreenId, Tab, Work } from '../types';
+import type { AppState, FormJob, ScreenId, Tab, Work } from '../types';
 import { copyOf } from './copy';
 import { SHOW_BATCH_DRAFT } from './features';
+import { issuesOf, nextWhy } from './screens/questions.logic';
 import { validOrder } from './screens/cup.logic';
 
 export type StepState = 'done' | 'skip' | 'todo';
+export type StepGroup = 'form' | 'write';
+
+export const FORM_STEPS: { id: ScreenId; label: string }[] = [
+  { id: 'subject', label: '과목 고르기' },
+  { id: 'questions', label: '문항 고치기' },
+  { id: 'formMake', label: '설문 만들기' },
+];
+
+export const WRITE_STEPS: { id: ScreenId; label: string }[] = [
+  { id: 'upload', label: '응답 올리기' },
+  { id: 'cup', label: '역량 순서 정하기' },
+  { id: 'pairs', label: '문장 고르기' },
+  { id: 'toneCheck', label: '말투 확인' },
+  { id: 'work', label: '작업 표' },
+  { id: 'export', label: '내보내기' },
+];
+
+export function stepGroupOf(id: ScreenId): StepGroup | null {
+  if (FORM_STEPS.some((s) => s.id === id)) return 'form';
+  if (WRITE_STEPS.some((s) => s.id === id)) return 'write';
+  return null;
+}
+
+/** 지금 고치고 있는 설문(없으면 undefined) */
+export function activeFormJob(s?: AppState): FormJob | undefined {
+  if (!s?.forms?.length || !s.formId) return undefined;
+  return s.forms.find((f) => f.id === s.formId);
+}
 
 /**
- * 역량 순서를 확정했는지. 단계 막대의 완료 표시·잠금·표현 월드컵 화면이 모두 같은 기준(validOrder: 후보·대진과 맞는 순서)을 씀
+ * 역량 순서를 확정했는지. 단계 막대의 완료 표시·잠금·문장 고르기 화면이 모두 같은 기준(validOrder)을 씀
  */
 const cupDone = (w: Work): boolean => !!w.cup && validOrder(w.cup.candidates, w.cup.order, w.cup.play) !== null;
 
@@ -21,26 +51,45 @@ const playDone = (play: unknown): boolean => {
   return p.done === true || p.b?.done === true;
 };
 
+/**
+ * 문장 고르기 10문제를 다 골랐는지 판단하는 자리.
+ * 클로드대장이 Work에 새 자료를 더할 예정이므로 판단은 이 함수 하나에 모아 둡니다.
+ */
+export function pairsDone(w: Work): boolean {
+  if (w.pairs) return allPicked(w.pairs);
+  return (w.expr?.chosen.length ?? 0) > 0 && playDone(w.expr?.play);
+}
+
 /** 학생 한 명이 끝났는지: 확인 완료이거나 근거 부족(초안을 만들지 않음) */
 const studentFinished = (w: Work, row: number): boolean => {
   const st = w.students[String(row)];
   return !!st && (st.seen === true || st.status === '근거 부족');
 };
 
-/** 이 단계를 실제로 끝냈는지(건너뛴 말투는 skip) */
-export function stepState(w: Work, id: ScreenId): StepState {
+/** 이 단계를 실제로 끝냈는지 */
+export function stepState(w: Work, id: ScreenId, s?: AppState): StepState {
+  const job = activeFormJob(s);
   switch (id) {
+    case 'subject':
+      return job ? 'done' : 'todo';
+    case 'questions':
+      return job?.made || (job && job.template.items.length > 0 && s?.screen === 'formMake') ? 'done' : 'todo';
+    case 'formMake':
+      return job?.made ? 'done' : 'todo';
     case 'upload':
       return w.survey && w.survey.useQuestions.length > 0 && w.survey.title.trim() ? 'done' : 'todo';
     case 'cup':
       return cupDone(w) ? 'done' : 'todo';
-    case 'tone':
-      if (w.tone.used && w.styleGuide.trim()) return 'done';
-      return w.tone.skipped ? 'skip' : 'todo';
+    case 'pairs':
     case 'expr':
-      return (w.expr?.chosen.length ?? 0) > 0 && playDone(w.expr?.play) ? 'done' : 'todo';
+      return pairsDone(w) ? 'done' : 'todo';
+    case 'toneCheck':
+    case 'tone':
+      if(w.pairs) return w.pairs.confirmed && !toneStale(w) ? 'done' : 'todo';
+      if (w.styleGuide.trim()) return 'done';
+      return w.tone.skipped ? 'skip' : 'todo';
     case 'work': {
-      const rows = w.survey?.detected.students.map((s) => s.row) ?? [];
+      const rows = w.survey?.detected.students.map((x) => x.row) ?? [];
       return rows.length > 0 && rows.every((r) => studentFinished(w, r)) ? 'done' : 'todo';
     }
     default:
@@ -49,34 +98,57 @@ export function stepState(w: Work, id: ScreenId): StepState {
 }
 
 /**
- * 이 단계를 열 수 없는 까닭(열 수 있으면 null). 열어도 할 수 있는 일이 없는 막다른 화면만 막음.
- * 설문 올리기는 늘 열림. 나머지는 설문이 있어야 하고, 표현 월드컵은 역량 순서가 있어야 함.
+ * 이 단계를 열 수 없는 까닭(열 수 있으면 null).
+ * - 과목 고르기(subject), 응답 올리기(upload), 시작·설정은 늘 열림.
+ * - 문항 고치기·설문 만들기는 고른 설문(FormJob)이 있어야 열림.
+ * - 역량 순서 정하기·작업 표·내보내기는 응답 파일(w.survey)이 있어야 열림(말투를 정하지 않아도 작업 표는 열림).
+ * - 문장 고르기(pairs)는 역량 순서가 있어야 열림.
+ * - 말투 확인(toneCheck)은 문장 고르기를 다 골라야 열림.
  */
-export function lockReason(w: Work, id: ScreenId, kind: Tab = 'subj'): string | null {
-  if (id === 'start' || id === 'settings' || id === 'upload') return null;
-  if (!w.survey) return '설문을 먼저 올려 주세요';
-  if (id === 'expr' && !cupDone(w)) return `${copyOf(kind).cupTitle}에서 순서를 먼저 확정해 주세요`;
+export function lockReason(w: Work, id: ScreenId, kind: Tab = 'subj', s?: AppState): string | null {
+  if (id === 'start' || id === 'settings' || id === 'subject' || id === 'upload') return null;
+  if (id === 'questions' || id === 'formMake') {
+    const job=s && activeFormJob(s);
+    if (s && !job) return '과목을 먼저 골라 주세요';
+    if(id==='formMake' && job && !job.made)return nextWhy(issuesOf(job.template));
+    return null;
+  }
+  if (!w.survey) return '응답 파일을 먼저 올려 주세요';
+  if (id === 'pairs' || id === 'expr') {
+    return cupDone(w) ? null : `${copyOf(kind).cupTitle}에서 순서를 먼저 확정해 주세요`;
+  }
+  if (id === 'toneCheck') {
+    if (!cupDone(w)) return `${copyOf(kind).cupTitle}에서 순서를 먼저 확정해 주세요`;
+    if (!pairsDone(w)) return '문장 고르기에서 문장을 모두 골라 주세요';
+    return null;
+  }
   return null;
 }
 
-/** 화면별 「지금 할 일」 한 줄(시안 문구 기준) */
+/** 화면별 「지금 할 일」 한 줄 */
 export function todoLine(w: Work, id: ScreenId, kind: Tab = 'subj'): string {
   const c = copyOf(kind);
   switch (id) {
+    case 'subject':
+      return '과목을 고르거나 응답을 기다리는 설문을 이어서 여세요';
+    case 'questions':
+      return '기본 설문 문항을 우리 반 수업에 맞게 고치세요';
+    case 'formMake':
+      return '내 구글 계정에 설문을 만들고 학생 주소를 복사하세요';
     case 'upload':
-      return w.survey ? c.todoUploadLoaded : '설문 파일을 올려 주세요';
+      return w.survey ? c.todoUploadLoaded : '설문 응답 파일을 올려 주세요';
     case 'cup':
       return playDone(w.cup?.play) && !cupDone(w)
-        ? `완성된 ${c.competency} 순서를 확인한 뒤 「이 순서로 확정」을 누르세요`
+        ? `완성된 ${c.competency} 순서를 확인한 뒤 「다음 단계」를 눌러 순서를 저장하세요`
         : cupDone(w)
           ? `확정한 ${c.competency} 순서를 확인하세요`
           : c.todoCupPick;
+    case 'pairs':
+    case 'expr':
+      return pairsDone(w) ? '고른 문장을 확인하고 다음으로 넘어가세요' : c.todoPairs;
+    case 'toneCheck':
     case 'tone':
       return c.todoTone;
-    case 'expr':
-      return playDone(w.expr?.play)
-        ? '선택한 문장을 확인한 뒤 「이 말투로 확정」을 누르세요'
-        : '학생 응답을 보고 두 표현 가운데 더 마음에 드는 쪽을 누르세요';
     case 'work':
       return SHOW_BATCH_DRAFT ? '전체 초안 만들기' : '학생별 초안 확인';
     case 'export':
@@ -86,10 +158,17 @@ export function todoLine(w: Work, id: ScreenId, kind: Tab = 'subj'): string {
   }
 }
 
-/** 단계 막대 아래 한 줄: 잠긴 단계가 언제 열리는지(마우스를 올리지 않아도 보이게) */
-export function lockNotes(w: Work, hasSurvey: boolean, kind: Tab = 'subj'): string[] {
-  if (!hasSurvey) return ['설문을 올리면 다음 단계가 열립니다'];
+/** 단계 막대 아래 한 줄: 잠긴 단계가 언제 열리는지 */
+export function lockNotes(w: Work, hasSurvey: boolean, kind: Tab = 'subj', group: StepGroup = 'write', s?: AppState): string[] {
+  if (group === 'form') {
+    return activeFormJob(s) ? [] : ['과목을 고르면 문항 고치기와 설문 만들기가 열립니다'];
+  }
+  if (!hasSurvey) return ['응답 파일을 올리면 다음 단계가 열립니다'];
   const out: string[] = [];
-  if (lockReason(w, 'expr', kind)) out.push(`표현 월드컵은 ${copyOf(kind).cupTitle} 순서를 확정하면 열립니다`);
+  if (lockReason(w, 'pairs', kind)) {
+    out.push(`문장 고르기는 ${copyOf(kind).cupTitle}에서 순서를 확정하면 열립니다`);
+  } else if (lockReason(w, 'toneCheck', kind)) {
+    out.push('말투 확인은 문장 고르기를 모두 마치면 열립니다');
+  }
   return out;
 }

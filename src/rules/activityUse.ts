@@ -1,14 +1,30 @@
 // 체크된 수업 활동이 초안 문장에 쓰였는지(접수 7-5). 초안 작업의 다시 쓰기 사유와 작업 표의 자동 수정 순환이 함께 씀.
 
-/** 활동 이름에서 문장에 꼭 나와야 할 말(앞 낱말, 「~하기」로 끝나면 그 동사 줄기도) */
-function activityKeys(activity: string): string[] {
+const SUBJECT_RE = /^(?:국어|영어|수학|과학|통합과학|사회|통합사회|역사|한국사|도덕|음악|미술|체육|정보|기술|가정|기술가정|한문)$/;
+/** 활동 이름의 뜻을 가르지 않는 뒷말 */
+const SETTING_RE = /^(?:수업|활동|시간|학습)$/;
+
+/** 「기」로 끝나지만 동사가 아닌 이름 */
+const NOUN_GI_RE = /(?:일|경|연|악|전|용|위|이야|후|평|필|읽을거리|분위)기$/;
+
+/** 활동 이름의 낱말. 과목 이름과 「수업」 같은 뒷말은 뺌(「과학 토의」 → 토의, 「토론 수업」 → 토론) */
+function nameWords(activity: string): string[] {
   const words = activity.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  const stem = (w: string): string => w.replace(/하기$/, '').replace(/기$/, '').replace(/(?:에게|께|한테)$/, '');
-  const keys = [stem(words[0]!)];
-  const last = words[words.length - 1]!;
-  if (words.length > 1 && /기$/.test(last)) keys.push(stem(last));
-  return keys.filter((k) => k.length > 0);
+  while (words.length > 1 && SETTING_RE.test(words[words.length - 1]!)) words.pop();
+  while (words.length > 1 && SUBJECT_RE.test(words[0]!)) words.shift();
+  return words;
+}
+
+/** 활동 이름에서 문장에 꼭 나와야 할 말 모두. 「~하기」는 동사 줄기로 보되, 한 글자 줄기 하나만 남으면(「듣기」 → 「듣」) 보통 말과 섞이므로 이름 그대로 봄 */
+function activityKeys(activity: string): string[] {
+  const words = nameWords(activity);
+  if (words.length > 1 && /^(?:제출|작성)$/.test(words[words.length - 1]!)) words.pop();
+  return words.map((w, i) => {
+    const noun = w.replace(/(?:에게|께|한테|으로)$/, '');
+    if (i < words.length - 1 || !/기$/.test(w) || NOUN_GI_RE.test(w)) return noun;
+    const stem = w.replace(/하기$/, '').replace(/기$/, '');
+    return words.length === 1 && stem.length < 2 ? w : stem;
+  }).filter(Boolean);
 }
 
 /** 여러 말로 된 활동(「친구에게 설명하기」「문제 만들기」)은 한 문장 안에서 앞 말 뒤 이 글자 수 안에 다음 말이 있어야 쓰인 것으로 봄 */
@@ -23,15 +39,21 @@ export function activityUsed(text: string, activity: string): boolean {
   if (!keys.length) return false;
   const sentences = text.split(/(?<=[.?!])\s+/).map((x) => x.replace(/\s+/g, ''));
   return sentences.some((s) => {
-    let from = 0;
-    for (let i = 0; i < keys.length; i++) {
+    const walk = (i: number, from: number): boolean => {
+      if (i === keys.length) return true;
       // 동사 줄기는 명사형 끝맺음도 봄(「만들」 → 「만듦」, 「하」 → 「함」)
       const hits = [keys[i]!, nominal(keys[i]!)].map((k) => ({ k, at: s.indexOf(k, from) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
       const hit = hits[0];
       if (!hit || (i > 0 && hit.at - from > KEY_GAP)) return false;
-      from = hit.at + hit.k.length;
+      return walk(i + 1, hit.at + hit.k.length);
+    };
+    // 앞 말이 한 문장에 여러 번 나오면 하나씩 봄(「속상해하는 친구를 격려하고 … 친구에게 설명함」)
+    const heads = [...new Set([keys[0]!, nominal(keys[0]!)])];
+    for (let at = 0; at < s.length; at++) {
+      const head = heads.find((k) => s.startsWith(k, at));
+      if (head && walk(1, at + head.length)) return true;
     }
-    return true;
+    return false;
   });
 }
 
@@ -48,6 +70,82 @@ function nominal(stem: string): string {
 export function usedActivities(text: string, activities: readonly string[]): string[] {
   return activities.map((a) => a.trim()).filter((a) => a && activityUsed(text, a));
 }
+
+/*
+ * ───── 소유자 결정(2026-12-21): 체크된 활동을 어느 내용에 붙일 수 있는가 ─────
+ * - 방식이 정해진 활동(역할극, 모둠 조사)은 학생 답이 그 활동에서 한 일임을 보여 줄 때만, 그 답의 내용에만.
+ * - 주제가 정해지지 않은 활동(발표, 보고서 제출)은 답에 없어도 한 편에 한 번까지. 답에 다른 주제로 했다고 쓰여 있으면 그 답의 내용에만.
+ */
+const OPEN_RE = /^(?:발표|보고서(?: 제출)?)$/;
+
+export interface AnsweredQuestion { no: number; title: string; answer: string; choice?: boolean }
+/** 활동이 드러난 문항 번호와, 그 말이 나온 답 구절(문항 글에만 나왔으면 빈 문자열) */
+export interface ActivityGround { nos: number[]; quote: string; /** 답에는 없지만 어울리는 내용 하나에 붙여도 되는 활동 */ open?: boolean }
+
+/** 이름의 낱말만으로는 답과 맞지 않는 활동 */
+const GROUND_RE: Record<string, RegExp> = {
+  '보고서 제출': /보고서/,
+  '교사에게 설명하기': /(?:선생님|교사|쌤)[^.!?\n]{0,20}(?:설명|알려|말씀|말했)/,
+  '친구에게 설명하기': /(?:친구|짝|모둠원)[^.!?\n]{0,20}(?:설명|알려|가르)/,
+};
+/** 「발표는 못 했어요」처럼 하지 않은 일 */
+const NOT_DONE_RE = /[가-힣]+\s*(?:못|안)\s*(?:했|함|하)[가-힣]*/g;
+/** 여러 활동을 늘어놓은 문항 글(「발표나 토론에서」)은 무엇을 했는지 알려 주지 않음 */
+const LISTED_RE = /[가-힣]이나\s|[가-힣](?<![하만])나\s|(?:또는|혹은)\s|·|\s등/;
+
+/** 동사 줄기가 문장에서 바뀐 꼴도 봄(만들 → 만든, 그리 → 그려, 쓰 → 썼) */
+function verbRe(stem: string): RegExp {
+  const code = stem.charCodeAt(stem.length - 1) - 0xac00;
+  const jong = code % 28;
+  const head = stem.slice(0, -1);
+  if (code < 0 || code > 11171 || (jong !== 0 && jong !== 8)) return new RegExp(stem);
+  const cho = Math.floor(code / 588);
+  const jung = Math.floor((code % 588) / 28);
+  // 모음마다 바뀌는 꼴: ㅣ→ㅕ, ㅜ→ㅝ, ㅗ→ㅘ, ㅡ→ㅓ·ㅏ
+  const vowels = jong === 8 ? [jung] : [jung, ...({ 20: [6], 13: [14], 8: [9], 18: [4, 0] } as Record<number, number[]>)[jung] ?? []];
+  return new RegExp(head + '[' + vowels.map((v) => `${String.fromCharCode(0xac00 + cho * 588 + v * 28)}-${String.fromCharCode(0xac00 + cho * 588 + v * 28 + 27)}`).join('') + ']');
+}
+
+function groundTest(activity: string): (text: string) => boolean {
+  const own = GROUND_RE[activity.trim()];
+  if (own) return (t) => own.test(t);
+  // 이름이 길면 뜻을 가르는 끝 두 낱말만 봄(「1학기 환경 캠페인 기획」)
+  const words = nameWords(activity).slice(-2);
+  const res = words.map((w) => {
+    if (/^글쓰기$/.test(w)) return /글을?(?:쓰|쓴|쓸|써|썼|씀)/;
+    if (/하기$/.test(w)) return new RegExp(w.replace(/하기$/, ''));
+    if (/기$/.test(w) && w.length > 1 && !NOUN_GI_RE.test(w)) return verbRe(w.slice(0, -1));
+    // 이름은 낱말 첫머리에서만 봄(「한 일기」처럼 띄어 쓴 말이 붙어 보이지 않게). 「일기예보」는 일기가 아님
+    const noun = w.replace(/(?:에게|께|한테|으로)$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![가-힣])(?:${words.filter((x) => x !== w).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)'})?${noun}${noun === '일기' ? '(?!예보|도)' : ''}`);
+  });
+  return (t) => res.length > 0 && res.every((re) => re.test(t) || (!re.source.startsWith('(?<!') && re.test(t.replace(/\s+/g, ''))));
+}
+
+/** 학생 답(과 그 문항)이 이 활동에서 한 일임을 보여 주는가. 보기 문항과 바로 뒤의 쓰는 문항은 한 묶음으로 봄. 아니면 null */
+export function activityGround(activity: string, answered: readonly AnsweredQuestion[]): ActivityGround | null {
+  const test = groundTest(activity);
+  const nos: number[] = [];
+  let quote = '';
+  for (let i = 0; i < answered.length; i++) {
+    const q = answered[i]!;
+    const next = answered[i + 1];
+    const unit = q.choice && next && !next.choice ? [q, next] : [q];
+    const done = unit.map((u) => u.answer.replace(NOT_DONE_RE, ' '));
+    const titles = unit.map((u) => u.title).filter((t) => !LISTED_RE.test(t));
+    if (done.some((a) => a.trim()) && test([...titles, ...done].join('\n'))) {
+      nos.push(...unit.map((u) => u.no));
+      quote ||= done.flatMap((a) => a.split(/[,\n]|(?<=[.!?])\s/)).find((x) => test(x))?.trim() ?? '';
+    }
+    i += unit.length - 1;
+  }
+  if (nos.length) return { nos, quote };
+  // 하지 않았다고 쓴 활동은 붙이지 않음
+  if (!OPEN_RE.test(activity.trim()) || answered.some((q) => test(q.answer))) return null;
+  return { nos: answered.filter((q) => q.answer.trim()).map((q) => q.no), quote: '', open: true };
+}
+
+export const groundedActivities = (activities: readonly string[], answered: readonly AnsweredQuestion[]): string[] => activities.filter((a) => activityGround(a, answered));
 
 /** 한 초안에 담을 활동 수(소유자 기본값: 응답과 이어지는 1~2개) */
 export const MAX_ACTIVITIES_PER_DRAFT = 2;

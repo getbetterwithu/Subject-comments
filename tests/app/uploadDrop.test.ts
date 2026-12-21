@@ -80,7 +80,7 @@ describe('설문 끌어다 놓기', () => {
   it('허용 형식이 아니면 안내 문구', () => {
     fire('drop', document.body, [new File(['x'], '메모.txt')]);
     expect($('[role=alert]')?.textContent).toBe(`${BAD_FILE_MESSAGE} (놓은 파일: 메모.txt)`);
-    expect(state().works.subj.survey).toBeNull();
+    expect(state().works.club.survey).toBeNull();
   });
 
   it('여러 파일이면 첫 번째만 쓰고 그렇다고 알림', async () => {
@@ -117,12 +117,12 @@ describe('설문 끌어다 놓기', () => {
     expect(state().works.subj.students['0']?.draft ?? '').toBe('');
   });
 
-  it('동아리 탭에서도 같게 동작(그 탭에만 올라감)', async () => {
+  it('제거된 동아리 탭 전환은 무시하고 과목 응답을 올림', async () => {
     setTab('club');
     show('upload');
     fire('drop', document.body, [xlsxFile('동아리.csv'.replace('.csv', '.xlsx'))]);
     await flush();
-    expect(state().works.club.survey?.fileName).toBe('동아리.xlsx');
-    expect(state().works.subj.survey).toBeNull();
+    expect(state().works.subj.survey?.fileName).toBe('동아리.xlsx');
+    expect(state().works.club.survey).toBeNull();
   });
 });

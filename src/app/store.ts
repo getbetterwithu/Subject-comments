@@ -1,5 +1,6 @@
+import { readToneWork } from './toneFlow';
 /** 작업 상태 한 객체, 자동 저장, JSON 내려받기·올리기. 사용법은 docs/UI.md */
-import type { AppState, Tab, Work, StudentWork, ScreenId, DraftHistoryEntry } from '../types';
+import type { AppState, Tab, Work, StudentWork, ScreenId, DraftHistoryEntry, FormJob } from '../types';
 import { idbGet, idbSet, idbDel } from './storage';
 import { settings, saveSettings } from './settings';
 import { ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA } from './activityPresets';
@@ -28,6 +29,8 @@ export function emptyState(mask = true): AppState {
     tab: 'subj',
     screen: 'start',
     works: { subj: emptyWork(mask), club: emptyWork(mask) },
+    forms: [],
+    formId: null,
     savedAt: null,
   };
 }
@@ -87,8 +90,9 @@ export function setMemoryOnly(v: boolean): void {
   memoryOnly = v;
 }
 
-/** 두 탭 가운데 하나라도 작업 내용(설문·학생 기록·예전 세특·말투 지침·월드컵·수업 활동)이 있는지 */
+/** 두 탭 작업 또는 만들고 있는 설문이 하나라도 있는지 */
 export function hasAnyWork(): boolean {
+  if ((current.forms?.length ?? 0) > 0) return true;
   return (['subj', 'club'] as const).some((t) => {
     const w = current.works[t];
     return (
@@ -98,6 +102,7 @@ export function hasAnyWork(): boolean {
       !!w.styleGuide.trim() ||
       !!w.cup ||
       !!w.expr ||
+      !!w.pairs ||
       (w.activities?.length ?? 0) > 0
     );
   });
@@ -281,7 +286,51 @@ export function importJson(text: string, maskDefault = true): void {
   scheduleSave();
 }
 
-const SCREENS: ScreenId[] = ['start', 'upload', 'cup', 'tone', 'expr', 'work', 'export', 'settings'];
+const SCREENS: ScreenId[] = [
+  'start', 'subject', 'questions', 'formMake', 'upload', 'cup', 'pairs', 'toneCheck', 'work', 'export', 'settings',
+];
+
+function fixScreen(screen: unknown, fallback: ScreenId): ScreenId {
+  // 옛 저장본의 tone·expr는 새 흐름의 pairs(문장 고르기)로 엶
+  if (screen === 'tone' || screen === 'expr') return 'pairs';
+  return SCREENS.includes(screen as ScreenId) ? (screen as ScreenId) : fallback;
+}
+
+function fixCup(cup: unknown): Work['cup'] {
+  if (!cup || typeof cup !== 'object') return null;
+  const c = cup as Partial<NonNullable<Work['cup']>>;
+  if (!Array.isArray(c.candidates)) return null;
+  const used = typeof c.used === 'number' && Number.isInteger(c.used) && c.used >= 1 ? c.used : undefined;
+  return {
+    candidates: c.candidates,
+    play: c.play ?? null,
+    order: Array.isArray(c.order) ? c.order : null,
+    ...(used !== undefined ? { used } : {}),
+  };
+}
+
+function fixForms(v: unknown): FormJob[] {
+  if (!Array.isArray(v)) return [];
+  const out: FormJob[] = [];
+  for (const x of v) {
+    if (!x || typeof x !== 'object') continue;
+    const f = x as Partial<FormJob>;
+    if (typeof f.id !== 'string' || !f.id || !f.template || typeof f.template !== 'object') continue;
+    const made =
+      f.made && typeof f.made === 'object'
+      && typeof f.made.formId === 'string' && typeof f.made.editUrl === 'string'
+      && typeof f.made.shareUrl === 'string' && typeof f.made.at === 'string'
+        ? { formId: f.made.formId, editUrl: f.made.editUrl, shareUrl: f.made.shareUrl, at: f.made.at }
+        : undefined;
+    out.push({
+      id: f.id,
+      template: JSON.parse(JSON.stringify(f.template)),
+      createdAt: typeof f.createdAt === 'string' ? f.createdAt : '',
+      ...(made ? { made } : {}),
+    });
+  }
+  return out;
+}
 
 function normalize(v: unknown, maskDefault: boolean): AppState {
   const o = v as Partial<AppState> | null;
@@ -294,7 +343,7 @@ function normalize(v: unknown, maskDefault: boolean): AppState {
     return {
       survey: src.survey ?? null,
       mask: typeof src.mask === 'boolean' ? src.mask : e.mask,
-      cup: src.cup ?? null,
+      cup: fixCup(src.cup),
       tone:
         src.tone && Array.isArray(src.tone.samples) && src.tone.samples.every((x) => typeof x === 'string')
           ? {
@@ -304,6 +353,7 @@ function normalize(v: unknown, maskDefault: boolean): AppState {
             }
           : e.tone,
       expr: src.expr ?? null,
+      ...(readToneWork(src.pairs) ? {pairs: readToneWork(src.pairs)} : {}),
       styleGuide: typeof src.styleGuide === 'string' ? src.styleGuide : '',
       students: fixStudents(src.students),
       selected: typeof src.selected === 'number' ? src.selected : null,
@@ -312,12 +362,17 @@ function normalize(v: unknown, maskDefault: boolean): AppState {
     };
   };
   const works = (o.works ?? {}) as Partial<Record<Tab, unknown>>;
+  const forms = fixForms(o.forms);
+  const formId = typeof o.formId === 'string' && o.formId.trim() ? o.formId : null;
   return {
     app: FORMAT,
     version: FORMAT_VERSION,
-    tab: o.tab === 'club' ? 'club' : 'subj',
-    screen: SCREENS.includes(o.screen as ScreenId) ? (o.screen as ScreenId) : base.screen,
+    // 동아리 탭은 화면에 보이지 않으므로 저장본이 club이어도 과목으로 엶(works.club 데이터는 그대로 보존)
+    tab: 'subj',
+    screen: fixScreen(o.screen, base.screen),
     works: { subj: fix(works.subj), club: clubPresetSwap(fix(works.club)) },
+    forms,
+    formId,
     savedAt: typeof o.savedAt === 'string' ? o.savedAt : null,
   };
 }
@@ -413,6 +468,7 @@ function fixStudents(v: unknown): Record<string, StudentWork> {
       ...(Array.isArray(raw.typoFixes)
         ? { typoFixes: raw.typoFixes.filter((f): f is { from: string; to: string; questionNo: number } => !!f && typeof f.from === 'string' && typeof f.to === 'string' && typeof f.questionNo === 'number') }
         : {}),
+      ...(typeof raw.basisKey === 'string' && raw.basisKey ? { basisKey: raw.basisKey } : {}),
     };
   }
   return out;

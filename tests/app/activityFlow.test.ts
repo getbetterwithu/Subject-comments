@@ -7,7 +7,7 @@ import { clearAll, emptyState, replaceState, state, update } from '../../src/app
 import { setRealAi, setMock, type AiTasks, type DraftInput } from '../../src/app/ai';
 import { runDraft, setPolishRunner } from '../../src/app/workLogic';
 
-const ANSWER = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 정리함';
+const ANSWER = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 정리해 탐구 보고서로 냄';
 const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
 
 describe('수업 활동: 설문 화면 입력 → 작업 표 체크 → 초안 요청', () => {

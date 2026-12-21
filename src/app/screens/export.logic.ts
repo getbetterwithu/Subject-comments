@@ -30,6 +30,8 @@ export interface ExportSummary {
   noName: number;
   /** 받을 학생 가운데 바이트 초과 학생 수 */
   over: number;
+  /** 다시 검수해야 하는 글(초안을 수정·되돌린 뒤 재검수 전)이 포함된 학생 수 */
+  staleReview: number;
   flagged: Flagged[];
   input: ExportInput;
 }
@@ -41,6 +43,7 @@ export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSu
   let notEnough = 0;
   let noDraft = 0;
   let none = 0;
+  let staleReview = 0;
   const full = noRoom(kind, w);
   const rows: { studentId: string; name: string; text: string }[] = [];
   const flagged: Flagged[] = [];
@@ -58,6 +61,7 @@ export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSu
       continue;
     }
     rows.push({ studentId: s.studentId, name: s.name, text });
+    if (st && st.review !== null && st.reviewedDraft !== st.draft) staleReview++;
     const bytes = niceBytes(text);
     const issues = ruleCheck(kind, w, text).issues.filter((i) => i.kind !== 'bytes').length;
     const over = bytes > limit;
@@ -74,6 +78,7 @@ export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSu
     noRoom: none,
     noName: rows.filter((r) => !r.name).length,
     over: flagged.filter((f) => f.over).length,
+    staleReview,
     flagged,
     input,
   };

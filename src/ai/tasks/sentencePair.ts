@@ -239,16 +239,16 @@ export function maxModifierClauseLength(s: string): { maxChars: number; stackedM
   return { maxChars, stackedModifiers };
 }
 
-function lastWord(s: string): string {
+export function lastWord(s: string): string {
   const ws = words(s);
   return ws[ws.length - 1] ?? '';
 }
 
-function stemWords(s: string): string[] {
+export function stemWords(s: string): string[] {
   return words(s).map((w) => w.replace(PAIR_PARTICLE_RE, '') || w);
 }
 
-function multisetSimilarity(a: string[], b: string[]): number {
+export function multisetSimilarity(a: string[], b: string[]): number {
   if (!a.length && !b.length) return 1;
   if (!a.length || !b.length) return 0;
   const counts = new Map<string, number>();
@@ -264,7 +264,7 @@ function multisetSimilarity(a: string[], b: string[]): number {
   return (2 * common) / (a.length + b.length);
 }
 
-function orderInversions(a: string[], b: string[]): number {
+export function orderInversions(a: string[], b: string[]): number {
   const posB = new Map<string, number[]>();
   b.forEach((w, i) => {
     const arr = posB.get(w) ?? [];

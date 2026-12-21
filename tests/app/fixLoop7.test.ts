@@ -24,9 +24,9 @@ import { reviewSummary as fullSummary } from '../../src/app/workLogic';
 
 /** 4회차: 합성 초안은 짧아 늘 「분량 부족」이 붙으므로(응답도 짧아 다시 쓰지는 않음) 이 파일의 비교에서는 분량 항목을 뺌 */
 function reviewSummaryNoSize(...a: Parameters<typeof fullSummary>) {
-  const s = fullSummary(...a);
-  const items = s.items.filter((x) => !x.reason.startsWith('분량'));
-  return { ...s, items, state: s.state === 'check' && !items.length ? ('pass' as const) : s.state };
+  const { shortNote: _sn, ...rest } = fullSummary(...a);
+  const items = rest.items.filter((x) => !x.reason.startsWith('분량'));
+  return { ...rest, items, state: rest.state === 'check' && !items.length ? ('pass' as const) : rest.state };
 }
 import { activityUsed, activityMissingReason, usedActivities } from '../../src/rules/activityUse';
 import { checkQuality } from '../../src/rules/qualityRules';
@@ -34,7 +34,7 @@ import { draftTask, reviewTask, type DraftInput, type DraftOutput } from '../../
 import { polishTask } from '../../src/ai/tasks/polish';
 import type { ReviewIssue, Work } from '../../src/types';
 
-const ANSWER = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 정리함';
+const ANSWER = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 정리해 보고서로 냄';
 
 function makeWork(activities: string[] = [], common: string[] = []): Work {
   const w = emptyWork();

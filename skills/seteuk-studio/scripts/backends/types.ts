@@ -1,18 +1,19 @@
 /**
- * 로컬 CLI 백엔드(claude, codex, gemini) 공통 타입·오류·프로세스 실행기·JSON 추출기.
+ * 로컬 CLI 백엔드(claude, codex, antigravity, gemini) 공통 타입·오류·프로세스 실행기·JSON 추출기.
  * API 키는 일절 받거나 전달하지 않으며, 구독 로그인된 로컬 CLI만 실행한다.
  * 오류 메시지에는 학생 응답·프롬프트·stdout/stderr 원문을 절대 포함하지 않는다.
  */
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 
-export type BackendName = 'claude' | 'codex' | 'gemini';
+export type BackendName = 'claude' | 'codex' | 'antigravity' | 'gemini';
 export type BackendPreference = BackendName | 'auto';
 export type EffortLevel = 'low' | 'medium' | 'high';
 
-export const BACKEND_NAMES: readonly BackendName[] = ['claude', 'codex', 'gemini'];
+export const BACKEND_NAMES: readonly BackendName[] = ['claude', 'codex', 'antigravity', 'gemini'];
 
 /** 일반 AI 요청 기본 시간 제한(5분). 긴 초안·전수조사 호출을 수용하되 무한 대기는 막음. */
 export const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
@@ -35,6 +36,7 @@ export interface BackendStatus {
   name: BackendName;
   installed: boolean;
   loggedIn: boolean;
+  authDeferred?: boolean;
   available: boolean;
   version?: string;
   reason?: string;
@@ -45,6 +47,8 @@ export interface BackendAdapter {
   run(params: RunParams): Promise<string>;
   detect(): Promise<BackendStatus>;
   mapModel(appModel?: string): string | undefined;
+  /** 서버를 끌 때 미처 지우지 못한 대화를 한 번 더 지운다. 모두 비웠으면 true */
+  cleanup?(): Promise<boolean>;
 }
 
 export type BackendErrorCode =
@@ -53,17 +57,30 @@ export type BackendErrorCode =
   | 'timeout'
   | 'aborted'
   | 'exec_failed'
+  | 'guard_failed'
+  | 'cleanup_failed'
   | 'invalid_output';
+
+export interface BackendErrorOptions {
+  /** 다시 부르면 안 되는 실패. 화면 서버가 앱이 다시 시도하지 않는 응답으로 바꾸고 문구를 그대로 보이므로 고정 문장만 쓴다. */
+  noRetry?: boolean;
+  /** 도구의 대화 목록에 이번 글이 남았을 수 있음 */
+  leftover?: boolean;
+}
 
 export class BackendError extends Error {
   readonly name = 'BackendError';
   readonly backend: BackendName;
   readonly code: BackendErrorCode;
+  readonly noRetry: boolean;
+  readonly leftover: boolean;
 
-  constructor(backend: BackendName, code: BackendErrorCode, message: string) {
+  constructor(backend: BackendName, code: BackendErrorCode, message: string, opts: BackendErrorOptions = {}) {
     super(message);
     this.backend = backend;
     this.code = code;
+    this.noRetry = opts.noRetry === true;
+    this.leftover = opts.leftover === true;
   }
 }
 
@@ -75,6 +92,12 @@ export interface ExecRequest {
   timeoutMs: number;
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
+  /** 출력이 올 때마다(끄는 중에 온 것까지) 호출한다. true를 돌려주면 프로세스를 바로 종료한다. */
+  onStdout?: (text: string) => boolean | void;
+  /** 출력이 없어도 검사하는 쪽이 끌 수 있는 신호. 끄면 결과의 halted가 true */
+  haltSignal?: AbortSignal;
+  /** 뒷정리 명령(대화 지우기). 서버를 끄는 중에도 실행한다. */
+  cleanup?: boolean;
 }
 
 export interface ExecResult {
@@ -85,6 +108,10 @@ export interface ExecResult {
   timedOut: boolean;
   aborted: boolean;
   notFound: boolean;
+  /** onStdout이 true를 돌려주거나 haltSignal이 켜져 종료했는지 */
+  halted?: boolean;
+  /** 프로그램을 띄우기 전에 취소되어 아무것도 실행하지 않았는지 */
+  notStarted?: boolean;
 }
 
 export type ExecRunner = (req: ExecRequest) => Promise<ExecResult>;
@@ -101,7 +128,9 @@ const STRIPPED_API_KEY_VARS = [
 export function safeCliEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base };
   for (const key of STRIPPED_API_KEY_VARS) {
-    delete env[key];
+    for (const name of Object.keys(env)) {
+      if (name === key || (process.platform === 'win32' && name.toUpperCase() === key)) delete env[name];
+    }
   }
   return env;
 }
@@ -109,17 +138,133 @@ export function safeCliEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.Proces
 /** 격리된 빈 임시 폴더를 만들고 작업 후 예외와 무관하게 정리한다. */
 export async function withTempWorkdir<T>(prefix: string, fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.add(dir);
   try {
     return await fn(dir);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // 방금 끝난 프로그램이 폴더를 잠깐 더 붙잡고 있을 수 있어 몇 번 다시 지운다.
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    tempDirs.delete(dir);
   }
 }
 
-/** 기본 CLI 실행기: 타임아웃·AbortSignal·출력 상한을 처리하고 stdin을 즉시 닫는다. */
+/* ───── 서버 끄기(모든 연결 공통) ───── */
+
+/** 켜지면 뒷정리 명령을 뺀 모든 실행을 끊고, 새 실행을 시작하지 않는다. */
+const stopAll = new AbortController();
+let refuseAll = false;
+const leftoverAdapters = new Set<BackendAdapter>();
+const cleanupAdapters = new Set<BackendAdapter>();
+const pending = new Set<Promise<unknown>>();
+const forceKills = new Set<() => void>();
+const tempDirs = new Set<string>();
+
+/** 끄기가 요청의 뒷정리(임시 폴더·대화 지우기)까지 기다릴 수 있게 run·detect를 세어 둔다. */
+export function trackBackend(adapter: BackendAdapter): BackendAdapter {
+  if (adapter.cleanup) cleanupAdapters.add(adapter);
+  const track = <T>(fn: () => Promise<T>): Promise<T> => {
+    if (stopAll.signal.aborted) return Promise.reject(new BackendError(adapter.name, 'aborted', '서버를 끄는 중입니다.', { noRetry: true }));
+    const job = fn();
+    pending.add(job);
+    job.then(
+      () => pending.delete(job),
+      (err: unknown) => {
+        if (err instanceof BackendError && err.leftover) leftoverAdapters.add(adapter);
+        pending.delete(job);
+      },
+    );
+    return job;
+  };
+  return {
+    name: adapter.name,
+    mapModel: (m) => adapter.mapModel(m),
+    run: (params) => track(() => adapter.run(params)),
+    detect: () => track(() => adapter.detect()),
+    ...(adapter.cleanup ? { cleanup: () => adapter.cleanup!() } : {}),
+  };
+}
+
+export interface ShutdownResult {
+  /** 상한 시간 안에 뒷정리까지 끝났는지 */
+  done: boolean;
+  /** 안티그래비티 대화 목록에 글이 남았을 수 있는지 */
+  leftover: boolean;
+}
+
+let shuttingDown: Promise<ShutdownResult> | null = null;
+
+/** 진행 중인 요청을 모두 끊고 뒷정리가 끝나기를 limitMs까지만 기다린다. 넘기면 남은 프로그램을 강제로 끝낸다. */
+export function shutdownBackends(limitMs: number): Promise<ShutdownResult> {
+  shuttingDown ??= (async () => {
+    stopAll.abort();
+    const settle = async (): Promise<true> => {
+      while (pending.size) await Promise.allSettled([...pending]);
+      await Promise.allSettled(
+        [...cleanupAdapters].map(async (a) => {
+          try {
+            if (await a.cleanup!()) leftoverAdapters.delete(a);
+            else leftoverAdapters.add(a);
+          } catch {
+            leftoverAdapters.add(a);
+          }
+        }),
+      );
+      return true;
+    };
+    let timer: NodeJS.Timeout | undefined;
+    const limit = new Promise<false>((r) => { timer = setTimeout(() => r(false), limitMs); });
+    const done = await Promise.race([settle(), limit]);
+    clearTimeout(timer);
+    refuseAll = true;
+    for (const kill of [...forceKills]) kill();
+    for (const dir of [...tempDirs]) {
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      } catch {
+        // 끄는 중이라 더 할 수 있는 일이 없다.
+      }
+    }
+    return { done, leftover: leftoverAdapters.size > 0 };
+  })();
+  return shuttingDown;
+}
+
+const windowsTaskkill = (): string =>
+  join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'taskkill.exe');
+
+/** Windows npm의 .cmd는 실행하지 않고 같은 설치 폴더의 bin을 Node로 직접 연다. */
+export function windowsCli(command: string, args: string[], env: NodeJS.ProcessEnv) {
+  const pkg = command === 'codex' ? '@openai/codex' : command === 'gemini' ? '@google/gemini-cli' : null;
+  if (pkg) {
+    const path = Object.entries(env).find(([k]) => k.toLowerCase() === 'path')?.[1] ?? '';
+    for (const part of path.split(';')) {
+      const dir = part.trim().replace(/^"|"$/g, '');
+      if (!isAbsolute(dir)) continue;
+      const exe = join(dir, command + '.exe');
+      if (existsSync(exe)) return { command: exe, args };
+      if (!existsSync(join(dir, command + '.cmd'))) continue;
+      const root = join(dir, 'node_modules', pkg);
+      try {
+        const { bin } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+        const entry = typeof bin === 'string' ? bin : bin?.[command];
+        if (typeof entry !== 'string' || !/\.[cm]?js$/i.test(entry)) continue;
+        const file = resolve(root, entry);
+        if (!relative(root, file).startsWith('..') && !isAbsolute(relative(root, file)) && existsSync(file)) {
+          return { command: process.execPath, args: [file, ...args] };
+        }
+      } catch {
+        // npm이 아닌 실행 파일 또는 불완전한 설치는 건너뛴다.
+      }
+    }
+  }
+  return { command, args };
+}
+
+/** 기본 CLI 실행기: 타임아웃·AbortSignal·서버 끄기·출력 상한을 처리하고 stdin을 즉시 닫는다. */
 export const defaultExecRunner: ExecRunner = (req) =>
   new Promise((resolve) => {
-    if (req.signal?.aborted) {
+    const stopSignal = req.cleanup ? undefined : stopAll.signal;
+    if (req.signal?.aborted || stopSignal?.aborted || refuseAll) {
       resolve({
         stdout: '',
         stderr: '',
@@ -128,14 +273,20 @@ export const defaultExecRunner: ExecRunner = (req) =>
         timedOut: false,
         aborted: true,
         notFound: false,
+        notStarted: true,
       });
       return;
     }
 
-    const child = spawn(req.command, req.args, {
+    const env = req.env ?? safeCliEnv();
+    const cli = process.platform === 'win32' ? windowsCli(req.command, req.args, env) : req;
+    const child = spawn(cli.command, cli.args, {
+      windowsHide: true,
       cwd: req.cwd,
-      env: req.env ?? safeCliEnv(),
+      env,
       stdio: ['pipe', 'pipe', 'pipe'],
+      // 윈도우가 아니면 자기 묶음으로 띄워, 끝낼 때 하위 프로그램까지 한꺼번에 끝낸다.
+      detached: process.platform !== 'win32',
     });
 
     const stdoutChunks: Buffer[] = [];
@@ -146,23 +297,46 @@ export const defaultExecRunner: ExecRunner = (req) =>
     let timedOut = false;
     let aborted = false;
     let notFound = false;
+    let halted = false;
     let settled = false;
+    const decoder = new StringDecoder('utf8');
 
+    let stopping = false;
     const killChild = () => {
+      if (stopping || settled) return;
+      stopping = true;
+      if (process.platform === 'win32' && child.pid) {
+        // Node의 kill은 Windows에서 부모만 종료한다. 부모가 살아 있을 때 트리 전체를 종료한다.
+        const killer = spawn(windowsTaskkill(),
+          ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', env: safeCliEnv() });
+        const fallback = () => { if (!settled && child.exitCode === null) child.kill(); };
+        killer.once('error', fallback);
+        killer.once('exit', (code) => { if (code !== 0) fallback(); });
+        return;
+      }
+      killGroup('SIGTERM');
+      const hardKill = setTimeout(() => killGroup('SIGKILL'), 2000);
+      hardKill.unref();
+    };
+    const killGroup = (sig: NodeJS.Signals) => {
       try {
-        child.kill('SIGTERM');
+        if (child.pid) process.kill(-child.pid, sig);
       } catch {
         // 이미 종료된 프로세스
       }
-      const hardKill = setTimeout(() => {
-        try {
-          child.kill('SIGKILL');
-        } catch {
-          // 이미 종료된 프로세스
-        }
-      }, 2000);
-      hardKill.unref();
     };
+    /** 끄기 상한을 넘겼을 때: 기다리지 않고 하위 프로그램까지 바로 끝낸다. */
+    const forceKill = () => {
+      if (!child.pid || settled) return;
+      if (process.platform === 'win32') {
+        const res = spawnSync(windowsTaskkill(), ['/PID', String(child.pid), '/T', '/F'],
+          { windowsHide: true, stdio: 'ignore', env: safeCliEnv(), timeout: 2000 });
+        if (res.status !== 0) child.kill();
+      } else {
+        killGroup('SIGKILL');
+      }
+    };
+    forceKills.add(forceKill);
 
     const timer = setTimeout(() => {
       timedOut = true;
@@ -175,12 +349,22 @@ export const defaultExecRunner: ExecRunner = (req) =>
       killChild();
     };
     req.signal?.addEventListener('abort', onAbort, { once: true });
+    stopSignal?.addEventListener('abort', onAbort, { once: true });
+    const onHalt = () => {
+      if (settled) return;
+      halted = true;
+      killChild();
+    };
+    req.haltSignal?.addEventListener('abort', onHalt, { once: true });
 
     const finish = (exitCode: number | null, signal: NodeJS.Signals | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      forceKills.delete(forceKill);
       req.signal?.removeEventListener('abort', onAbort);
+      stopSignal?.removeEventListener('abort', onAbort);
+      req.haltSignal?.removeEventListener('abort', onHalt);
       resolve({
         stdout: Buffer.concat(stdoutChunks).toString('utf8'),
         stderr: Buffer.concat(stderrChunks).toString('utf8'),
@@ -189,10 +373,21 @@ export const defaultExecRunner: ExecRunner = (req) =>
         timedOut,
         aborted,
         notFound,
+        halted,
       });
     };
 
     child.stdout?.on('data', (chunk: Buffer) => {
+      // 검사는 상한을 넘기거나 끄는 중에 온 출력까지 한다(열린 도구를 놓치지 않기 위해).
+      if (req.onStdout) {
+        let stop: boolean | void = false;
+        try {
+          stop = req.onStdout(decoder.write(chunk));
+        } catch {
+          stop = true;
+        }
+        if (stop === true) onHalt();
+      }
       stdoutBytes += chunk.length;
       if (stdoutBytes > MAX_OUTPUT_BYTES) {
         overflowed = true;
@@ -252,7 +447,7 @@ export function checkExecResult(backend: BackendName, res: ExecResult): void {
 
 /** stderr/stdout 내부 판별 전용(외부에 노출하지 않음). */
 export function isAuthFailureText(text: string): boolean {
-  return /\b(not logged in|unauthenticated|login required|please log in|auth login|sign in required|unauthorized)\b/i.test(
+  return /\b(not logged in|unauthenticated|login required|please log in|auth login|sign in required|unauthorized|authentication cancelled|authentication required|please set an auth method)\b/i.test(
     text,
   );
 }

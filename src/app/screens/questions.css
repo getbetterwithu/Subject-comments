@@ -1,0 +1,50 @@
+.qe-page { max-width: 1440px; margin: 0 auto; }
+.qe-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.qe-why { flex: 1; min-width: 0; color: var(--danger); font-size: 13px; line-height: 1.4; }
+.qe-bar .qe-why { text-align: right; }
+.qe-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr); gap: 20px; align-items: start; }
+.qe-title { margin: 0 0 4px; font-size: 18px; color: var(--ink); }
+.qe-lead { margin: 0 0 14px; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+.qe-empty { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.qe-card { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 16px; margin-bottom: 14px; display: grid; gap: 12px; }
+.qe-card-head { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.qe-num { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: var(--surface); font-weight: 700; font-size: 14px; }
+.qe-comp { flex: 1; min-width: 160px; display: grid; gap: 4px; }
+.qe-tools { display: flex; gap: 6px; }
+.qe-label { font-size: 13px; color: var(--ink-2); font-weight: 600; }
+.qe-field { display: grid; gap: 4px; }
+.qe-ta { width: 100%; resize: vertical; font: inherit; line-height: 1.5; }
+.qe-hint, .qe-ex { background: var(--warn-soft); border-radius: var(--radius); padding: 8px 10px; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
+.qe-ex { background: var(--surface-soft); }
+.qe-hint b, .qe-ex b { color: var(--ink); margin-right: 6px; }
+.qe-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; width: fit-content; }
+.qe-seg button { font: inherit; font-size: 13px; padding: 6px 14px; background: var(--surface); color: var(--ink-2); border: 0; cursor: pointer; }
+.qe-seg button + button { border-left: 1px solid var(--line-strong); }
+.qe-seg button.on { background: var(--primary); color: var(--surface); }
+.qe-opts { display: grid; gap: 8px; }
+.qe-opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.qe-opt .qe-err { grid-column: 1 / -1; }
+.qe-err { color: var(--danger); font-size: 12px; line-height: 1.4; }
+.qe-err:empty { display: none; }
+.qe-opts > .btn { justify-self: start; }
+[aria-invalid="true"] { border-color: var(--danger); background: var(--danger-soft); }
+.qe-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.qe-foot .qe-why { color: var(--muted); }
+.qe-preview { position: sticky; top: 76px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-md); padding: 16px; max-height: calc(100vh - 96px); overflow: auto; }
+.qe-pv-head { font-size: 13px; color: var(--muted); font-weight: 700; margin-bottom: 8px; }
+.qe-pv-title { font-size: 17px; font-weight: 700; color: var(--ink); }
+.qe-pv-intro { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.qe-pv-q { border-top: 1px solid var(--line); padding: 12px 0; display: grid; gap: 8px; }
+.qe-pv-ask { font-size: 14px; color: var(--ink); line-height: 1.5; }
+.qe-pv-ask b { color: var(--primary); margin-right: 4px; }
+.qe-pv-opts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.qe-pv-opts li { display: flex; gap: 8px; align-items: flex-start; }
+.qe-mark { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 1.5px solid var(--line-strong); }
+.qe-mark.rd { border-radius: 50%; }
+.qe-mark.sq { border-radius: 3px; }
+.qe-pv-box { height: 56px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-soft); }
+.qe-card .btn:focus-visible, .qe-seg button:focus-visible, .qe-bar .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 1160px) {
+  .qe-grid { grid-template-columns: minmax(0, 1fr); }
+  .qe-preview { position: static; max-height: none; }
+}

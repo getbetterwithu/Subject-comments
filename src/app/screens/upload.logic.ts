@@ -1,6 +1,8 @@
 /** 설문 올리기의 순수 계산 */
-import type { ColumnInfo, DetectedSurvey, StudentResponse } from '../../survey/types';
-import type { SurveySlice } from '../../types';
+import type { ColumnInfo, DetectedSurvey, Question, SheetTable, StudentResponse } from '../../survey/types';
+import type { FormJob, SurveySlice } from '../../types';
+import type { SurveyTemplate } from '../../forms/types';
+import { TEMPLATES } from '../../forms/templates';
 import { buildSurvey } from '../../survey/detect';
 import { applyColumnRoles, type RoleChange } from '../../survey/roles';
 
@@ -22,6 +24,84 @@ export function guessTitle(fileName: string): string {
     .replace(/[!?()[\]_]/g, ' ')
     .trim();
   return base.split(/\s+/)[0] ?? '';
+}
+
+const normQTitle = (s: string): string =>
+  s.replace(/^\s*\d{1,2}\s*[.)]\s*/, '').replace(/\s+/g, '').replace(/[?？.!()[\]「」'"*]/g, '');
+
+export interface TemplateMatchResult {
+  subject: string;
+  /** 문항 번호 → 틀의 고르기(true)/쓰기(false) 여부 */
+  choiceMap: Map<number, boolean>;
+}
+
+/**
+ * 올린 문항 제목이 고르던 설문(forms)이나 14개 기본 틀과 대부분 맞으면 그 과목명과 문항 종류를 돌려줌.
+ * 맞지 않으면 null(호출 쪽이 파일 이름에서 짐작).
+ */
+export function matchSurveyTemplate(
+  questions: readonly Question[],
+  forms?: readonly FormJob[],
+  formId?: string | null,
+  templates: readonly SurveyTemplate[] = TEMPLATES,
+): TemplateMatchResult | null {
+  if (!questions.length) return null;
+  const upSet = new Set(questions.map((q) => normQTitle(q.title)).filter(Boolean));
+  if (!upSet.size) return null;
+  const orderedForms: SurveyTemplate[] = [];
+  if (forms?.length) {
+    const active = formId ? forms.find((f) => f.id === formId) : undefined;
+    if (active) orderedForms.push(active.template);
+    for (const f of forms) if (f !== active) orderedForms.push(f.template);
+  }
+  const pool = [...orderedForms, ...templates];
+  let best: { tpl: SurveyTemplate; score: number } | null = null;
+  for (const tpl of pool) {
+    if (!tpl.subject.trim() || !tpl.items.length) continue;
+    const qs = tpl.items.flatMap((it) => [
+      { key: normQTitle(it.choice.question), choice: true },
+      { key: normQTitle(it.write.question), choice: false },
+    ]).filter((x) => x.key);
+    if (!qs.length) continue;
+    const hits = qs.filter((x) => upSet.has(x.key)).length;
+    const need = upSet.size === 1 && qs.length === 1 ? 1 : Math.max(2, Math.ceil(upSet.size * 0.6));
+    if (hits < need) continue;
+    const score = hits / upSet.size;
+    if (!best || score > best.score) best = { tpl, score };
+  }
+  if (!best) return null;
+  const kindByKey = new Map<string, boolean>();
+  for (const it of best.tpl.items) {
+    const ck = normQTitle(it.choice.question);
+    const wk = normQTitle(it.write.question);
+    if (ck) kindByKey.set(ck, true);
+    if (wk) kindByKey.set(wk, false);
+  }
+  const choiceMap = new Map<number, boolean>();
+  for (const q of questions) {
+    const k = normQTitle(q.title);
+    if (kindByKey.has(k)) choiceMap.set(q.no, kindByKey.get(k)!);
+  }
+  return { subject: best.tpl.subject.trim(), choiceMap };
+}
+
+/** 우리 틀에서 온 문항의 고르기/쓰기 구분을 그대로 적용 */
+export function applyTemplateChoiceKinds(
+  table: SheetTable,
+  detected: DetectedSurvey,
+  choiceMap: ReadonlyMap<number, boolean>,
+  dupPicks?: Record<string, number>,
+): DetectedSurvey {
+  if (!choiceMap.size) return detected;
+  let changed = false;
+  const columns = detected.columns.map((c) => {
+    if (c.role !== 'question' || c.no === undefined || !choiceMap.has(c.no)) return c;
+    const want = choiceMap.get(c.no)!;
+    if (c.choice === want && c.confidence === 'high') return c;
+    changed = true;
+    return { ...c, choice: want, confidence: 'high' as const };
+  });
+  return changed ? buildSurvey(table, columns, dupPicks) : detected;
 }
 
 /* ───── 칸 역할 표 ───── */

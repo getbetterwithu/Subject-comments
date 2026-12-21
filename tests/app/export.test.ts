@@ -142,15 +142,15 @@ describe('내보내기', () => {
     $('[data-act=xlsx]')!.click();
     expect(name).toMatch(/^통합과학_세특_\d{8}\.xlsx$/);
     const wb = XLSX.read(new Uint8Array(await blobs[0]!.arrayBuffer()), { type: 'array' });
-    expect(wb.SheetNames).toEqual(['과목']);
-    const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['과목']!, { header: 1 });
+    expect(wb.SheetNames).toEqual(['통합과학']);
+    const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['통합과학']!, { header: 1 });
     expect(aoa[0]).toEqual(['학번', '이름', '최종 세특', '바이트']);
     expect(aoa.length).toBe(4);
     click.mockRestore();
   });
 
   it('동아리 탭: 동아리명 열', () => {
-    setTab('club');
+    update((_w,s)=>{s.tab='club';s.works.club=emptyState().works.club});
     update((w) => {
       w.survey = survey('방송반');
       student(w, 0).draft = '촬영을 맡음.';

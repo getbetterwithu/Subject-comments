@@ -10,14 +10,21 @@ import { driveConfig, DRIVE_SCOPE, GOOGLE_AUTH_URL, redirectUriOf, type DriveCon
 import { DriveError } from './errors';
 
 export const OAUTH_CHANNEL = 'seteuk.drive.oauth';
-/** 로그인 창을 기다리는 시간 */
-export const OAUTH_TIMEOUT_MS = 5 * 60 * 1000;
+/** 로그인 창을 기다리는 시간(15분) */
+export const OAUTH_TIMEOUT_MS = 15 * 60 * 1000;
+/** 원래 창의 응답 신호를 기다리는 시간(2초) */
+export const OAUTH_ACK_TIMEOUT_MS = 2000;
 /** 로그인 창이 닫혔는지 보는 간격 */
 export const POPUP_POLL_MS = 500;
 /** 창이 닫힌 뒤 결과를 더 기다리는 횟수(간격 × 횟수). 결과를 넘기고 닫히는 정상 경우를 가르려고 둠 */
 export const POPUP_CLOSED_TICKS = 3;
 /** 로그인을 끝내지 못했을 때 선생님이 보는 한 줄(이유와 관계없이 같음) */
 export const LOGIN_FAILED = '구글 로그인을 마치지 못했습니다. 다시 눌러 주세요.';
+/** 원래 창에서 신호가 없을 때 로그인 창에 띄우는 안내(성공 / 실패·취소) */
+export const OAUTH_ORPHAN_MESSAGE =
+  '구글 로그인은 됐지만 기다리던 화면이 닫혔거나 시간이 지났습니다. 세특 작업실에서 단추를 다시 눌러 주세요.';
+export const OAUTH_ERROR_ORPHAN_MESSAGE =
+  '구글 로그인을 마치지 못했습니다. 세특 작업실에서 단추를 다시 눌러 주세요.';
 /** 만료 이 시간 전부터는 새로 받음 */
 const EXPIRY_MARGIN_MS = 60 * 1000;
 
@@ -33,6 +40,12 @@ export interface OAuthMessage {
   accessToken?: string;
   expiresIn?: number;
   error?: string;
+}
+
+/** 원래 창이 팝업에 돌려주는 수신 확인 신호(토큰을 넣지 않음) */
+export interface OAuthAckMessage {
+  type: 'ack';
+  state: string;
 }
 
 export interface ChannelLike {
@@ -56,12 +69,24 @@ export interface OAuthEnv {
   location: { protocol: string; hostname: string; origin: string; pathname: string; hash: string };
   replaceUrl(url: string): void;
   closeWindow(): void;
+  showNotice?(text: string): void;
 }
 
 function randomState(): string {
   const b = new Uint8Array(16);
   crypto.getRandomValues(b);
   return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+function showDomNotice(text: string): void {
+  if (typeof document === 'undefined') return;
+  const host = document.getElementById('app') ?? document.body;
+  if (!host) return;
+  const p = document.createElement('p');
+  p.setAttribute('role', 'status');
+  p.style.cssText = 'max-width:420px;margin:48px auto;padding:20px;font:15px/1.6 sans-serif;color:#111827';
+  p.textContent = text;
+  host.replaceChildren(p);
 }
 
 export function browserEnv(): OAuthEnv {
@@ -78,6 +103,7 @@ export function browserEnv(): OAuthEnv {
     location: window.location,
     replaceUrl: (url) => history.replaceState(null, '', url),
     closeWindow: () => window.close(),
+    showNotice: showDomNotice,
   };
 }
 
@@ -114,8 +140,8 @@ export function parseRedirectHash(hash: string): OAuthMessage | null {
 }
 
 /**
- * 앱이 시작할 때 맨 먼저 부름. 이 창이 로그인 팝업으로 돌아온 창이면 토큰을 원래 창에 넘기고,
- * 주소에서 토큰을 지운 뒤 창을 닫고 true(앱을 그리지 않음). 아니면 false.
+ * 앱이 시작할 때 맨 먼저 부름. 이 창이 로그인 팝업으로 돌아온 창이면 주소에서 토큰을 먼저 지운 뒤
+ * 원래 창에 넘기고, 2초 안에 수신 신호가 오면 창을 닫음. 신호가 없으면 닫지 않고 안내를 보임.
  */
 export function handleOAuthRedirect(env: OAuthEnv = browserEnv()): boolean {
   const msg = parseRedirectHash(env.location.hash);
@@ -123,9 +149,35 @@ export function handleOAuthRedirect(env: OAuthEnv = browserEnv()): boolean {
   // 토큰이 주소창·방문 기록에 남지 않게 먼저 지움
   env.replaceUrl(`${env.location.origin}${env.location.pathname}`);
   const ch = env.channel(OAUTH_CHANNEL);
+  let settled = false;
+  let timer: unknown = null;
+  const finish = () => {
+    ch.onmessage = null;
+    ch.close();
+    if (timer !== null) {
+      env.clearTimeout(timer);
+      timer = null;
+    }
+  };
+  ch.onmessage = (ev) => {
+    if (settled) return;
+    const d = ev.data as Partial<OAuthAckMessage> | null;
+    if (!d || typeof d !== 'object' || d.type !== 'ack' || d.state !== msg.state) return;
+    settled = true;
+    finish();
+    env.closeWindow();
+  };
+  timer = env.setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    finish();
+    (env.showNotice ?? showDomNotice)(msg.error ? OAUTH_ERROR_ORPHAN_MESSAGE : OAUTH_ORPHAN_MESSAGE);
+  }, OAUTH_ACK_TIMEOUT_MS);
   ch.postMessage(msg);
-  ch.close();
-  env.closeWindow();
+  if (settled && timer !== null) {
+    env.clearTimeout(timer);
+    timer = null;
+  }
   return true;
 }
 
@@ -172,8 +224,10 @@ export function requestToken(cfg: DriveConfig = driveConfig(), env: OAuthEnv = b
     };
     ch.onmessage = (ev) => {
       const m = ev.data as OAuthMessage | null;
-      // 다른 로그인 시도의 답은 무시
-      if (!m || typeof m !== 'object' || m.state !== state) return;
+      // 다른 로그인 시도의 답이나 수신 신호는 무시(신호도 보내지 않음)
+      if (!m || typeof m !== 'object' || m.state !== state || (!m.accessToken && !m.error)) return;
+      const ack: OAuthAckMessage = { type: 'ack', state };
+      ch.postMessage(ack);
       done();
       if (m.error || !m.accessToken) {
         // 'auth'로 두면 부르는 쪽이 401로 보고 로그인 창을 한 번 더 열어서 'cancelled'로 끝냄

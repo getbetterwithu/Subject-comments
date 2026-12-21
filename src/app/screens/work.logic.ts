@@ -2,8 +2,11 @@
 import type { Work, Tab, StudentWork, ReviewIssue, DraftHistoryEntry, DraftHistoryKind } from '../../types';
 import type { StudentResponse } from '../../survey/types';
 import type { CheckIssue } from '../../rules/check';
-import { findOverlaps, type Overlap } from '../../rules/overlap';
-import { ruleCheck, limitBytes, noRoom, runDraft, BATCH_PARALLEL, studentActivities, toggleActivityCheck, fidelityOf } from '../workLogic';
+import { findOverlaps, findTemplateRepeats, type Overlap, type TemplateRepeat } from '../../rules/overlap';
+import {
+  ruleCheck, limitBytes, noRoom, runDraft, BATCH_PARALLEL, studentActivities, toggleActivityCheck, fidelityOf, reviewSummary, isLoading, clearRestoreCursor, isUnpolished,
+} from '../workLogic';
+import { UNPOLISHED_NOTE } from '../../ai/tasks';
 import { shouldSkipDraft } from '../../survey/fidelity';
 import { student, update } from '../store';
 
@@ -18,6 +21,7 @@ export const ISSUE_NAME: Record<CheckIssue['kind'], string> = {
 };
 export const STAGE_NAME: Record<2 | 3, string> = { 2: '기재요령', 3: '응답에 없는 말' };
 export const OVERLAP_NAME = '겹치는 문장';
+export const FRAME_NAME = '비슷한 문장 꼴';
 
 /** 「한 번에 다시 만들기」 때 지적 이름마다 붙이는 지시 */
 export const FIX_INSTRUCTION: Record<string, string> = {
@@ -29,6 +33,7 @@ export const FIX_INSTRUCTION: Record<string, string> = {
   기재요령: '기재요령에 어긋난 표현을 고칠 것',
   '응답에 없는 말': '응답에 없는 내용은 쓰지 말 것',
   '겹치는 문장': '다른 학생과 같은 문장을 쓰지 말고 이 학생의 응답에 맞게 달리 쓸 것',
+  '비슷한 문장 꼴': '다른 학생의 글과 문장의 짜임이 같으니, 내용은 그대로 두고 이 학생의 장면에 맞는 다른 짜임으로 쓸 것. 없는 내용을 더하지 말 것',
 };
 
 /** 몇 어절이 이어서 같아야 겹침으로 보나: 학생이 많을수록 길게(흔한 말이 걸리지 않게) */
@@ -53,10 +58,14 @@ export interface StudentInfo {
   openReview: ReviewIssue[];
   /** 다른 학생과 겹치는 구절 */
   overlaps: Overlap[];
+  /** 내용은 다르지만 문장의 틀이 여러 학생과 같은 것 */
+  frames: TemplateRepeat[];
   /** 지적 이름(겹치지 않게) */
   kinds: string[];
   /** 확인할 곳 수 */
   todo: number;
+  /** 현재 초안에 대한 검수가 끝났는지(끝나기 전에는 「통과」로 보이지 않게) */
+  reviewDone: boolean;
   thin: boolean;
   seen: boolean;
 }
@@ -73,6 +82,7 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
     .map((s) => ({ id: String(s.row), text: w.students[String(s.row)]?.draft ?? '' }))
     .filter((d) => d.text.trim());
   const overlaps = docs.length > 1 ? findOverlaps(docs, { minWords: overlapWords(list.length) }) : [];
+  const frames = docs.length > 1 ? findTemplateRepeats(docs) : [];
   return list.map((s) => {
     const st = w.students[String(s.row)];
     const draft = st?.draft ?? '';
@@ -82,15 +92,22 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
     const review = draft && st?.review && !stale ? st.review : [];
     const openReview = review.filter(isOpenReview);
     const mine = draft ? overlaps.filter((o) => o.ids.includes(String(s.row))) : [];
+    const myFrames = draft ? frames.filter((f) => f.ids.includes(String(s.row))) : [];
     const kinds: string[] = [];
     const add = (k: string): void => void (kinds.includes(k) || kinds.push(k));
     issues.forEach((i) => add(ISSUE_NAME[i.kind]));
     openReview.forEach((r) => add(STAGE_NAME[r.stage]));
     if (mine.length) add(OVERLAP_NAME);
+    if (myFrames.length) add(FRAME_NAME);
+    const unpolished = isUnpolished(st);
+    if (unpolished) add(UNPOLISHED_NOTE);
     // 초안을 만들기 전이라도 응답이 모자라 만들지 않을 학생은 처음부터 「근거 부족」으로 보임
     // (위쪽 「제외: 근거 부족 n명」·걸러 보기·타일·상세 칩이 같은 기준을 씀)
     const saved = st?.status ?? '대기';
     const status = !draft && !room ? '한도 없음' : !draft && saved === '대기' && shouldSkipDraft(fidelityOf(w, s)) ? '근거 부족' : saved;
+    const sum = reviewSummary(kind, w, s.row, isLoading(w, s.row));
+    const reviewDone = !isLoading(w, s.row) && sum.state !== 'wait';
+    const todo = (reviewDone ? sum.items.length : issues.length) + mine.length + myFrames.length + (unpolished ? 1 : 0);
     return {
       s, st, status, draft,
       bytes: res?.bytes ?? 0,
@@ -98,8 +115,10 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
       over: !!res && res.bytes > limit,
       issues, review, openReview,
       overlaps: mine,
+      frames: myFrames,
       kinds,
-      todo: issues.length + openReview.length + mine.length,
+      todo,
+      reviewDone,
       thin: status === '근거 부족',
       seen: st?.seen === true,
     };
@@ -109,7 +128,7 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
 export type FilterId = 'all' | 'rv' | 'over' | 'thin' | 'unseen';
 export const FILTERS: { id: FilterId; label: string; test: (i: StudentInfo) => boolean }[] = [
   { id: 'all', label: '전체', test: () => true },
-  { id: 'rv', label: '확인할 곳', test: (i) => i.kinds.some((k) => k !== ISSUE_NAME.bytes) },
+  { id: 'rv', label: '확인할 학생', test: (i) => i.kinds.some((k) => k !== ISSUE_NAME.bytes) },
   { id: 'over', label: '바이트 초과', test: (i) => i.over },
   { id: 'thin', label: '근거 부족', test: (i) => i.thin },
   { id: 'unseen', label: '확인 전', test: (i) => !i.seen },
@@ -212,6 +231,7 @@ export interface RunHistoryBefore {
  */
 export function syncHistoryAfterRun(st: StudentWork, before: RunHistoryBefore, now: string = new Date().toISOString()): boolean {
   if (st.status !== '초안' || !!st.error || !st.draft.trim()) return false;
+  clearRestoreCursor(st);
   const curLen = st.history?.length ?? 0;
   if (curLen > before.beforeLen && st.history![curLen - 1]!.draft === st.draft) return false;
 

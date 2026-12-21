@@ -4,17 +4,20 @@ import type { Question, StudentResponse } from '../survey/types';
 import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
 import { checkText, byteLimit, niceBytes, type CheckResult, type RecordKind } from '../rules/check';
+import { SHORT_RUN_CHARS } from '../rules/naturalFlow';
 import { checkQuality, shortSentenceIssues, splitSentences as qualitySplit, type QualityIssue } from '../rules/qualityRules';
-import { activityMissingReason, isTopRich, meansProblems, planMeans, richnessScore, rotateActivities, sizeFixable, sizeReason, type MeansPlan } from '../rules/activityUse';
+import { activityMissingReason, groundedActivities, isTopRich, meansProblems, planMeans, richnessScore, rotateActivities, sizeFixable, sizeReason, type MeansPlan } from '../rules/activityUse';
 import { fixResponseTypos } from '../rules/typo';
 import { polishTask, type PolishOutput } from '../ai/tasks/polish';
-import { draftTask, maxAttempts, reconcileReviewIssues, reviewTask } from '../ai/tasks';
-import { ai, AiUnavailable, callsOf, isMock, type AiQuestion, type AiStudent } from './ai';
+import type { ToneDecision } from '../ai/tasks/tone';
+import { draftTask, maxAttempts, UNPOLISHED_NOTE, reconcileReviewIssues, reviewTask } from '../ai/tasks';
+import { ai, AiUnavailable, callsOf, isMock, type AiQuestion, type AiStudent, type DraftStage } from './ai';
 import { settings } from './settings';
 import { cleanNames, student, update } from './store';
 import { ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA } from './activityPresets';
 import { safeError } from './keyStore';
-import { rankedNames, validOrder } from './screens/cup.logic';
+import { validOrder } from './screens/cup.logic';
+import { restoreRank, rankedNamesOf } from './screens/rank.logic';
 
 /** 초안 근거로 쓰는 문항(고른 것만. 고른 것이 없으면 전부) */
 export function usedQuestions(w: Work): Question[] {
@@ -65,18 +68,18 @@ export function fidelityOf(w: Work, s: StudentResponse): FidelityResult {
   return assessFidelity(s.answers, usedQuestions(w));
 }
 
-/** 역량 이름을 1위부터(월드컵을 마치지 않았으면 빈 목록) */
+/** 역량 이름을 1위부터(순서가 없으면 빈 목록, 「쓰지 않음」은 뺌) */
 export function compOrder(w: Work): string[] {
   const c = w.cup;
   if (!c) return [];
   const order = validOrder(c.candidates, c.order, c.play);
-  if (!order) return [];
-  return rankedNames(c.candidates, order);
+  const r = order && restoreRank(c.candidates.length, order, c.used);
+  return r ? rankedNamesOf(c.candidates, r) : [];
 }
 
 /** AI에 보낼 문항(가림이 켜져 있으면 문항 제목도 이 반 이름을 가림). 화면·코드 검사에는 usedQuestions의 원래 제목을 씀 */
 export function aiQuestions(w: Work): AiQuestion[] {
-  return maskQuestions(w, usedQuestions(w).map((q) => ({ no: q.no, title: q.title })));
+  return maskQuestions(w, usedQuestions(w).map((q) => ({ no: q.no, title: q.title, ...(q.choice ? { choice: true } : {}) })));
 }
 
 /** 문항 목록의 제목만 가림(스위치가 꺼져 있으면 그대로) */
@@ -127,6 +130,46 @@ export function toneSamplesForAi(w: Work): string[] {
   return maskTexts(w, w.tone.samples.filter((x) => x.trim())).texts;
 }
 
+/** 초안에 쓸 말투: 「이대로 쓰기」로 확정한 것만 씀. 없으면 null(옛 저장 자료의 styleGuide·고른 문장을 씀) */
+export const toneOf = (w: Work): ToneDecision | null => w.pairs?.applied ?? null;
+
+/** 초안을 만들 때의 앞 단계 기준(쓴 문항·역량 순서·말투)을 짧은 지문으로 만듦 */
+export function draftBasisKey(w: Work): string {
+  const t = toneOf(w);
+  const tonePart = t
+    ? { r: t.requests, rules: t.rules.map((x) => [x.axis, x.side, x.rule]), s: t.samples.map((x) => x.text) }
+    : { g: w.styleGuide, c: w.expr?.chosen ?? [], r: w.expr?.requests ?? [] };
+  const src = JSON.stringify([usedQuestions(w).map((q) => [q.no, q.title]), compOrder(w), tonePart]);
+  let h = 5381;
+  for (let i = 0; i < src.length; i++) h = ((h * 33) ^ src.charCodeAt(i)) >>> 0;
+  return `${src.length}-${h.toString(36)}`;
+}
+
+/** 초안 기준 지문이 있고 지금 앞 단계 기준과 다르면 true(지문이 없는 옛 초안은 표시하지 않음) */
+export function isDraftStale(w: Work, st: StudentWork | undefined): boolean {
+  return !!st?.draft?.trim() && !!st.basisKey && st.basisKey !== draftBasisKey(w);
+}
+
+/** 말투의 본보기 문장: 정한 말투가 있으면 거기서 고른 문장, 없으면 예전 표현 월드컵에서 고른 문장 */
+export const styleSamples = (w: Work): string[] => toneOf(w)?.samples.map((s) => s.text) ?? [...(w.expr?.chosen ?? [])];
+
+/** 정한 말투를 AI에 보낼 꼴로: 고친 말이나 문장에 이 반 이름이 있으면 가림. 같은 반이면 모든 학생에게 같은 글이 됨 */
+export function toneForAi(w: Work): ToneDecision | undefined {
+  const d = toneOf(w);
+  if (!d) return undefined;
+  const all = [...d.requests, ...d.rules.map((r) => r.rule), ...d.samples.map((s) => s.text), ...d.rejected.map((s) => s.text)];
+  const t = maskTexts(w, all).texts;
+  let i = 0;
+  const next = (): string => t[i++]!;
+  return {
+    ...d,
+    requests: d.requests.map(next),
+    rules: d.rules.map((r) => ({ ...r, rule: next() })),
+    samples: d.samples.map((s) => ({ ...s, text: next() })),
+    rejected: d.rejected.map((s) => ({ ...s, text: next() })),
+  };
+}
+
 /**
  * 설문 응답이 아닌 글(예전 세특, 선생님이 고친 초안)을 AI에 보낼 꼴로 가림.
  * 스위치가 꺼져 있으면 그대로. table은 AI 답 속 가린 말을 되돌릴 때 씀.
@@ -159,7 +202,7 @@ export function clubNameMissing(kind: Tab, w: Work): boolean {
 const loading = new Set<Work>();
 const loadingRows = new WeakMap<Work, Set<number>>();
 /** 학생별로 AI가 무엇을 언제부터 하는지(진행 표시의 문구·지난 시간) */
-export type LoadWhat = 'draft' | 'redo' | 'review' | 'polish';
+export type LoadWhat = Exclude<DraftStage, 'write'> | 'draft' | 'redo' | 'review' | 'polish';
 export interface LoadInfo {
   what: LoadWhat;
   since: number;
@@ -180,7 +223,11 @@ export const loadInfo = (w: Work, row: number): LoadInfo | undefined => loadingI
 /** 같은 일 안에서 단계가 바뀜(쓰기 → 검수 → 다듬기). 지난 시간은 처음부터 셈 */
 function setPhase(w: Work, row: number, what: LoadWhat): void {
   const info = loadingInfo.get(w)?.get(row);
-  if (info) info.what = what;
+  if (info && info.what !== what) {
+    info.what = what;
+    info.since = Date.now();
+    listener(w, row);
+  }
 }
 
 function setLoading(w: Work, row: number, v: boolean, what: LoadWhat = 'draft'): void {
@@ -325,6 +372,17 @@ export function checkedActivities(w: Work, row: number): string[] {
   return studentActivities(w, w.students[String(row)]);
 }
 
+/** 체크된 활동 가운데 이 학생 답에 붙일 수 있는 것(답에 드러났거나, 주제가 정해지지 않은 발표·보고서 제출). 과목 세특 글에는 이것만 씀(소유자 결정 2026-12-21). 동아리 탭은 체크한 그대로 */
+export function answeredActivities(w: Work, row: number, kind: Tab = 'subj'): string[] {
+  if (kind === 'club') return checkedActivities(w, row);
+  const me = w.survey?.detected.students.find((s) => s.row === row);
+  if (!me) return [];
+  return groundedActivities(
+    checkedActivities(w, row),
+    usedQuestions(w).map((q) => ({ no: q.no, title: q.title, answer: me.answers[q.no] ?? '', ...(q.choice ? { choice: true } : {}) })),
+  );
+}
+
 /* ───── 교정 단계 연결 및 호출 상한 ───── */
 
 /*
@@ -385,6 +443,17 @@ function setPolishMeta(w: Work, row: number, meta: PolishMeta): void {
   update(() => void (student(w, row).polishMeta = meta));
 }
 
+/** 전화번호, 전자우편, 가림에 쓰는 이름표 */
+const PERSONAL_RE = /01\d[-\s]?\d{3,4}[-\s]?\d{4}|[\w.+-]+@[\w-]+\.\w+|(?<![가-힣])학생 [A-Z]{1,2}(?![A-Za-z])/;
+
+/** 다듬지 못한 글을 그대로 남기면 안 되는가: 쓰면 안 되는 말이나 이 반 이름, 개인정보가 들어 있음 */
+export function unsafeToKeep(kind: Tab, w: Work, text: string): boolean {
+  if (ruleCheck(kind, w, text).issues.some((i) => i.kind === 'banned' || i.kind === 'custom')) return true;
+  if (PERSONAL_RE.test(text) || w.survey?.detected.students.some((s) => s.studentId.trim() && text.includes(s.studentId.trim()))) return true;
+  // 가림을 꺼 둔 반이어도 이름은 봄
+  return maskTexts({ ...w, mask: true }, [text]).texts[0] !== text;
+}
+
 function formatCodeBlocks(
   kind: Tab,
   w: Work,
@@ -432,7 +501,7 @@ export function meansPlanOf(w: Work, row: number, kind: 'club'): undefined;
 export function meansPlanOf(w: Work, row: number, kind: Tab): MeansPlan | undefined;
 export function meansPlanOf(w: Work, row: number, kind: Tab = 'subj'): MeansPlan | undefined {
   if (kind === 'club') return undefined;
-  return planMeans(checkedActivities(w, row), row, isTopStudent(w, row));
+  return planMeans(answeredActivities(w, row), row, isTopStudent(w, row));
 }
 
 /**
@@ -440,6 +509,16 @@ export function meansPlanOf(w: Work, row: number, kind: Tab = 'subj'): MeansPlan
  * 통과할 때까지 되풀이(MAX_FIX_ROUNDS·호출 상한 안). 못 고친 것은 reviewSummary가 선생님 확인으로 보임.
  * 돌려주는 값: AI를 더 부를 수 없으면(키 없음·모두 막힘) false
  */
+/** 다시 다듬지 못한 채 남긴 초안인가 */
+export const isUnpolished = (st: StudentWork | undefined): boolean => !!st?.draft.trim() && !!st.draftWarnings?.includes(UNPOLISHED_NOTE);
+/** 자동 수정이나 선생님 손으로 고친 뒤에는 표시를 뗌 */
+export function clearUnpolished(st: StudentWork): void {
+  if (!st.draftWarnings?.includes(UNPOLISHED_NOTE)) return;
+  const rest = st.draftWarnings.filter((x) => x !== UNPOLISHED_NOTE);
+  if (rest.length) st.draftWarnings = rest;
+  else delete st.draftWarnings;
+}
+
 export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean> {
   const src = w.survey?.detected.students.find((s) => s.row === row);
   if (!src || isLoading(w, row) || noRoom(kind, w) || clubNameMissing(kind, w)) return true;
@@ -459,21 +538,27 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
     if (typoRes.fixes.length) st.typoFixes = typoRes.fixes;
     else delete st.typoFixes;
   });
-  setLoading(w, row, true, student(w, row).draft ? 'redo' : 'draft');
+  const hadDraft = !!student(w, row).draft;
+  setLoading(w, row, true, hadDraft ? 'redo' : 'draft');
   listener(w, row);
   let ok = true;
   try {
     // 코드 검사(문항 문구를 베꼈는지)는 원래 제목으로, AI에 보내는 문항은 보낼 때 가림
     const questionTexts = usedQuestions(w).map((q) => q.title);
     const checkedActs = checkedActivities(w, row);
+    const shownActs = answeredActivities(w, row, kind);
     const plan = meansPlanOf(w, row, kind);
     // 분량 부족은 학생 응답(바이트)이 목표 이상일 때만 다시 씀(모자라면 선생님 확인으로 남김)
-    const material = niceBytes(Object.values(first.me.answers).join(' '));
+    // 새 말투로 쓸 때는 보기에서 고른 답을 빼고 직접 쓴 답만 셈(고른 문구로 분량을 채우지 않게)
+    const chosenNos = new Set(toneOf(w) ? usedQuestions(w).filter((q) => q.choice).map((q) => q.no) : []);
+    const material = niceBytes(Object.entries(first.me.answers).filter(([no]) => !chosenNos.has(Number(no))).map(([, a]) => a).join(' '));
     const owner = { top: plan?.top ?? false, target: targetBytes(kind, w), material };
     // 입력칸의 지시를 이 학생 지시 목록 끝에 쌓음(같은 지시를 잇달아 다시 쌓지는 않음)
     update(() => commitInstruction(student(w, row)));
     const st0 = student(w, row);
-    const samples = [...(w.expr?.chosen ?? [])];
+    const samples = styleSamples(w);
+    const hasTone = !!toneOf(w);
+    const basisKey = draftBasisKey(w);
     const instructions0 = [...st0.instructions];
     /** AI에 보낼 꼴. 부를 때마다 그때의 가림 상태로 다시 만듦 */
     const reqArgs = () => ({
@@ -483,22 +568,28 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       student: meNow(),
       order: compOrder(w),
       // 말투 지침에도 선생님 요청에서 온 이름이 들어 있을 수 있어 같은 가림을 거침
-      styleGuide: maskTexts(w, [w.styleGuide]).texts[0] ?? '',
+      styleGuide: hasTone ? '' : (maskTexts(w, [w.styleGuide]).texts[0] ?? ''),
       targetBytes: targetBytes(kind, w),
       limitBytes: limitBytes(kind, w),
       // 고른 표현에도 이 반 이름이 들어 있을 수 있어 같은 가림을 거침(코드 검사에는 원래 글)
       samples: maskTexts(w, samples).texts,
-      requests: maskTexts(w, [...(w.expr?.requests ?? [])]).texts,
+      // 새로 정한 말투가 있으면 고친 말은 그 안에 있음(예전 표현 월드컵의 요청은 함께 물러남)
+      requests: hasTone ? [] : maskTexts(w, [...(w.expr?.requests ?? [])]).texts,
+      tone: toneForAi(w),
       instructions: maskTexts(w, instructions0).texts,
       // 활동 이름도 요청 글과 같이 가림을 거침(이름에 학생 이름이 들어 있어도 나가지 않게)
       // 7-9(다): 학생마다 수단이 섞이도록 목록 순서를 줄 번호만큼 돌려 보냄
-      classActivities: maskTexts(w, rotateActivities(checkedActs, row)).texts,
+      classActivities: maskTexts(w, rotateActivities(shownActs, row)).texts,
       meansPlan: plan,
+      onPhase: (stage: DraftStage) => setPhase(w, row, stage === 'write' ? (hadDraft ? 'redo' : 'draft') : stage),
     });
 
     let callsUsed = 0;
     let out = await ai().draft({ ...reqArgs(), maxCalls: DRAFT_CALL_BUDGET });
     callsUsed += callsOf(out);
+
+    // 다듬는 중에 끊겨 먼저 받은 글이면, 남겨도 되는 글일 때만 씀. 아니면 지금까지처럼 오류
+    if (out.rescued !== undefined && unsafeToKeep(kind, w, out.draft)) throw new Error(out.rescued || '실패');
 
     if (!out.enough) {
       update(() => {
@@ -511,13 +602,14 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       for (
         let retry = 0;
         // 바깥 재시도는 초안 예산이 남았을 때만(안쪽 재시도로 예산을 다 썼으면 중복해서 다시 부르지 않음)
-        !isMock() && retry < MAX_DRAFT_CODE_RETRIES && check1.ruleBlocks > 0 && callsUsed < DRAFT_CALL_BUDGET;
+        !isMock() && !out.staged && out.rescued === undefined && retry < MAX_DRAFT_CODE_RETRIES && check1.ruleBlocks > 0 && callsUsed < DRAFT_CALL_BUDGET;
         retry++
       ) {
         const fixNote = `다음 문장 품질 위반을 고쳐 다시 작성할 것: ${check1.blocks.join(' / ')}`;
         const args = reqArgs();
         const nextOut = await ai().draft({ ...args, instructions: [...args.instructions, maskTexts(w, [fixNote]).texts[0] ?? fixNote], maxCalls: DRAFT_CALL_BUDGET - callsUsed });
         callsUsed += callsOf(nextOut);
+        if (nextOut.rescued !== undefined && unsafeToKeep(kind, w, nextOut.draft)) throw new Error(nextOut.rescued || '실패');
         if (nextOut.enough && nextOut.draft.trim()) {
           out = nextOut;
           check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts, owner);
@@ -531,13 +623,15 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
         // 고쳐 둔 초안이 있었으면 하나 보관(「되돌리기」)
         if (st.draft.trim() && st.draft !== out.draft) st.prevDraft = st.draft;
         st.draft = out.draft;
+        st.basisKey = basisKey;
         if (out.warnings?.length) st.draftWarnings = [...out.warnings];
         else delete st.draftWarnings;
         st.comps = out.comps;
         st.picked = out.picked;
         st.status = '초안';
-        st.review = null;
-        st.reviewedDraft = '';
+        // 단계를 나누어 쓴 글은 응답·기재요령과 맞대어 보기까지 끝나 있음
+        st.review = out.staged ? reconcileReviewIssues(out.staged.review, out.draft) : null;
+        st.reviewedDraft = out.staged ? out.draft : '';
         st.error = '';
       });
       listener(w, row);
@@ -546,7 +640,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       const openOf = (): ReviewNote[] =>
         (student(w, row).review ?? []).filter((r) => r.status !== 'dismissed' && r.status !== 'applied');
       let reviewIssues: ReviewNote[] = [];
-      if (callsUsed + REVIEW_CALL_BUDGET <= MAX_AI_CALLS_PER_STUDENT) {
+      if (!out.staged && callsUsed + REVIEW_CALL_BUDGET <= MAX_AI_CALLS_PER_STUDENT) {
         setPhase(w, row, 'review');
         callsUsed += await runReviewInner(kind, w, row, meNow());
         reviewIssues = openOf();
@@ -566,9 +660,16 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       const clearedWarns = new Set<string>();
       // 구분자로 NUL 같은 제어문자를 쓰지 않음(묶은 스크립트에 그대로 들어가면 브라우저가 실행하지 않음)
       const warnKey = (x: QualityIssue): string => JSON.stringify([x.id, x.reason]);
-      const actMissing = (t: string): string | null => activityMissingReason(t, checkedActs);
+      const actMissing = (t: string): string | null => activityMissingReason(t, shownActs);
 
-      while (polishRunner) {
+      // 단계를 나누어 쓴 글은 이미 읽고 고쳤으므로 자동 수정으로 보내지 않음. 그래도 남은 것은 선생님 확인에 보임
+      const settled = !!out.staged;
+      if (out.staged && out.staged.first !== out.draft) {
+        changesAll.push(...out.staged.changes);
+        fixLog.push({ before: out.staged.first, after: out.draft, changes: out.staged.changes, reasons: out.staged.changes.map((c) => c.reason) });
+      }
+
+      while (polishRunner && !settled) {
         const act = actMissing(current);
         const blocking = check.blocks.length > 0 || reviewIssues.length > 0 || !!act;
         // 문장 품질 경고는 첫 교정에서만 함께 다듬게 함(통과를 막지는 않음)
@@ -607,7 +708,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
             reviewIssues,
             samples: maskTexts(w, samples).texts,
             customBanned: [{ words: s.avoidWords, category: AVOID_CATEGORY }],
-            classActivities: maskTexts(w, checkedActs).texts,
+            classActivities: maskTexts(w, shownActs).texts,
           });
         } catch (err) {
           if (err instanceof AiUnavailable) throw err;
@@ -660,6 +761,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
           st.prevDraft = before;
           st.draft = candidate;
           st.reviewedDraft = candidate;
+          clearUnpolished(st);
           // 4-37: 교정으로 바뀐 초안 기준으로 기존 검수 항목의 quoteFound·status를 갱신
           if (st.review) {
             const flat = (x: string) => x.replace(/\s+/g, '');
@@ -770,10 +872,25 @@ export interface ReviewSummary {
   /** 자동으로 고친 곳 수 */
   autoFixed: number;
   items: TeacherCheck[];
+  /** 학생 응답 자체가 적어 글이 짧은 경우의 안내(경고로 세지 않음) */
+  shortNote?: string;
+}
+
+/** 학생 응답 원문 분량(바이트). 새 말투면 보기 문항 제외 */
+export function studentMaterialBytes(w: Work, row: number): number {
+  const src = w.survey?.detected.students.find((s) => s.row === row);
+  if (!src) return 0;
+  const chosenNos = new Set(toneOf(w) ? usedQuestions(w).filter((q) => q.choice).map((q) => q.no) : []);
+  return niceBytes(
+    usedQuestions(w)
+      .filter((q) => !chosenNos.has(q.no))
+      .map((q) => src.answers[q.no] ?? '')
+      .join(' '),
+  );
 }
 
 /**
- * 지금 초안 기준으로 남은 것: 1단계 규칙(분량 포함)·문장 품질 막음·활동 미반영·남은 2·3단계 지적.
+ * 지금 초안 기준으로 남은 것: 1단계 규칙(분량 초과 등)·문장 품질 막음·활동 미반영·남은 2·3단계 지적.
  * 자동 수정이 끝난 뒤에도 남은 것만 「선생님 확인」이 됨. 선생님이 고쳐 쓰면 바로 다시 셈(AI 검수는 「다시 검수」 뒤에)
  */
 export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(w, row)): ReviewSummary {
@@ -790,27 +907,44 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   for (const i of ruleCheck(kind, w, draft).issues) items.push({ quote: i.kind === 'bytes' ? '' : i.text, reason: i.rule });
   const acts = checkedActivities(w, row);
   const questionTexts = usedQuestions(w).map((q) => q.title);
-  for (const q of [...checkQuality(draft, { samples: [...(w.expr?.chosen ?? [])], activities: acts, questionTexts }), ...shortSentenceIssues(draft)]) {
+  const src = w.survey?.detected.students.find((s) => s.row === row);
+  const studentAnswers = src ? usedQuestions(w).map((q) => src.answers[q.no] ?? '') : [];
+  const answers = Object.values(src?.answers ?? {});
+  for (const q of [
+    ...checkQuality(draft, { samples: styleSamples(w), activities: acts, questionTexts, studentAnswers, answers }),
+    ...shortSentenceIssues(draft).filter((x) => !toneOf(w) || head(x.sentenceNo).length < SHORT_RUN_CHARS),
+  ]) {
+    // 말투를 고른 선생님에게는 토막 문장만 알림(짧게 끊는 말투일 수 있음)
     // 7-9 결정: 교과 사실 의심·목록 밖 활동(경고)도 선생님 확인으로 올림
     if (q.level === 'block' || TEACHER_CHECK_WARNS.has(q.id)) items.push({ quote: head(q.sentenceNo), reason: q.reason });
   }
   for (const f of meta0?.factSuspects ?? []) {
     if (f.quote && draft.replace(/\s+/g, '').includes(f.quote.replace(/\s+/g, ''))) items.push({ quote: f.quote, reason: `교과 사실 확인: ${f.reason}` });
   }
-  // 4회차: 분량 ±10%(선생님 확인(분량))와 수단 순위(막음·경고)
-  const size = sizeReason(niceBytes(draft), targetBytes(kind, w));
-  if (size) items.push({ quote: '', reason: `분량: ${size}` });
-  if (kind !== 'club' && acts.length) {
-    const mp = meansProblems(draft, acts, isTopStudent(w, row));
-    for (const x of [...mp.block, ...mp.warn]) items.push({ quote: '', reason: `수단 순위: ${x}` });
+  // 4회차: 분량 초과 또는 응답이 충분한데 짧은 경우만 선생님 확인, 응답 자체가 적어 짧은 경우는 안내만
+  const draftBytes = niceBytes(draft);
+  const target = targetBytes(kind, w);
+  const matBytes = studentMaterialBytes(w, row);
+  const size = sizeReason(draftBytes, target);
+  let shortNote: string | undefined;
+  if (size) {
+    if (sizeFixable(draftBytes, target, matBytes)) items.push({ quote: '', reason: `분량: ${size}` });
+    else shortNote = '응답이 적어 글이 짧습니다';
   }
-  const act = activityMissingReason(draft, acts);
+  if (kind !== 'club' && acts.length) {
+    const top = isTopStudent(w, row);
+    for (const x of [...meansProblems(draft, acts, top).block, ...(toneOf(w) ? [] : meansProblems(draft, answeredActivities(w, row), top).warn)]) {
+      items.push({ quote: '', reason: `수단 순위: ${x}` });
+    }
+  }
+  // 말투를 고른 글은 어울리는 내용이 있을 때만 활동을 붙이므로, 붙이지 않은 것을 묻지 않음
+  const act = toneOf(w) ? null : activityMissingReason(draft, answeredActivities(w, row, kind));
   if (act) items.push({ quote: '', reason: act });
   for (const r of st.review ?? []) {
     if (r.status === 'dismissed' || r.status === 'applied') continue;
     items.push({ quote: r.quote, reason: r.message });
   }
-  return { state: items.length ? 'check' : 'pass', autoFixed, items };
+  return { state: items.length ? 'check' : 'pass', autoFixed, items, ...(shortNote ? { shortNote } : {}) };
 }
 
 /** 고친 초안을 다시 2·3단계 검수 */
@@ -830,14 +964,77 @@ export async function runReview(kind: Tab, w: Work, row: number): Promise<void> 
   }
 }
 
-/** 「다시 만들기」 직전 초안으로 되돌림(지금 초안과 맞바꿈) */
+const restoreCursor = new WeakMap<StudentWork, number>();
+
+/** 직접 수정·새 초안 생성 뒤에는 되돌리기 위치를 초기화함 */
+export function clearRestoreCursor(st: StudentWork): void {
+  restoreCursor.delete(st);
+}
+
+function previousHistoryIndex(st: StudentWork): number {
+  const hist = st.history ?? [];
+  if (!hist.length) return -1;
+  const cur = st.draft;
+  const rawCursor = restoreCursor.get(st);
+  const start = rawCursor !== undefined ? rawCursor : hist.length - 1;
+  for (let i = start - 1; i >= 0; i--) {
+    if (hist[i]!.draft.trim() && hist[i]!.draft !== cur) return i;
+  }
+  return -1;
+}
+
+/** 지금 「되돌리기」로 한 단계 앞 초안으로 갈 수 있는지 */
+export function canRestoreDraft(st: StudentWork | undefined): boolean {
+  if (!st) return false;
+  const hist = st.history ?? [];
+  if (hist.length > 0) {
+    const last = hist[hist.length - 1]!;
+    if (st.draft.trim() && st.draft !== last.draft) return true;
+    return previousHistoryIndex(st) >= 0;
+  }
+  return st.prevDraft !== undefined;
+}
+
+/** 한 단계 앞 초안으로 되돌림(직접 수정 직전 → 그 앞 이력 순으로 하나씩) */
 export function restoreDraft(w: Work, row: number): void {
   const st = student(w, row);
-  if (st.prevDraft === undefined || isLoading(w, row)) return;
+  if (isLoading(w, row)) return;
+  const hist = st.history ?? [];
+  if (hist.length > 0) {
+    const before = st.draft;
+    const now = new Date().toISOString();
+    const last = hist[hist.length - 1]!;
+    const hasUnsavedManual = !!before.trim() && before !== last.draft;
+    const targetIdx = hasUnsavedManual ? hist.length - 1 : previousHistoryIndex(st);
+    if (targetIdx < 0) return;
+    const targetDraft = hist[targetIdx]!.draft;
+    update(() => {
+      if (!Array.isArray(st.history)) st.history = [];
+      if (hasUnsavedManual) {
+        st.history.push({ kind: 'manual', request: '', draft: before, at: now });
+      }
+      st.prevDraft = before;
+      st.draft = targetDraft;
+      const end = st.history[st.history.length - 1];
+      if (!end || end.kind !== 'restore' || end.draft !== targetDraft) {
+        st.history.push({ kind: 'restore', request: '', draft: targetDraft, at: now });
+      }
+      restoreCursor.set(st, targetIdx);
+    });
+    listener(w, row);
+    return;
+  }
+  if (st.prevDraft === undefined) return;
   update(() => {
-    const now = st.draft;
-    st.draft = st.prevDraft ?? '';
-    st.prevDraft = now;
+    const before = st.draft;
+    const target = st.prevDraft ?? '';
+    const now = new Date().toISOString();
+    st.history = [];
+    if (before.trim()) st.history.push({ kind: 'initial', request: '', draft: before, at: now });
+    st.prevDraft = before;
+    st.draft = target;
+    if (target.trim()) st.history.push({ kind: 'restore', request: '', draft: target, at: now });
+    restoreCursor.set(st, st.history.length - 1);
   });
   listener(w, row);
 }

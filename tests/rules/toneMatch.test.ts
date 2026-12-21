@@ -1,6 +1,6 @@
 // 말투 측정(B2·B3): 규칙마다 나쁜 예 1 + 좋은 예 3. 문장은 모두 합성.
 import { describe, expect, it } from 'vitest';
-import { compareTone, endingKey, measureTone, renderToneProfile, sentenceLength, splitSentences } from '../../src/rules/toneMatch';
+import { compareTone, compareToneTargets, countModifiers, endingClass, endingKey, measureTone, namesTrait, renderToneProfile, sentenceLength, splitSentences } from '../../src/rules/toneMatch';
 
 const SAMPLES = [
   '실험 과정을 꼼꼼히 기록함.',
@@ -91,5 +91,29 @@ describe('보조 기준: 길이 중앙값 ±25% — 경고만, 길이만으로 �
       expect(c.note, s).toEqual([]);
     }
     expect(compareTone(SAMPLES, sameEnding(3)).measured).toBe(true);
+  });
+});
+
+describe('결정한 말투와 견주기', () => {
+  const ACT = '두 용액의 색을 비교하여 달라진 이유를 근거를 들어 친구들에게 차례대로 설명하고 표에 정리함.';
+  const SHOWN = '두 용액의 색을 비교하여 달라진 이유를 근거를 들어 친구들에게 차례대로 설명하는 모습이 돋보임.';
+  it('끝맺음 갈래와 역량 이름, 꾸미는 말을 셈', () => {
+    expect([ACT, SHOWN, '규칙을 찾아 말하는 점이 드러남.'].map(endingClass)).toEqual(['act', 'shown', 'shown']);
+    expect(namesTrait('자료를 비교하는 분석력을 발휘함.')).toBe(true);
+    for (const s of ['중력과 마찰력을 비교함.', '물의 전기 분해를 설명함.', '능력치를 표로 정리함.']) expect(namesTrait(s), s).toBe(false);
+    expect(countModifiers('글을 차근차근 읽고 핵심을 꼼꼼히 찾음.')).toBe(2);
+  });
+  it('정한 칸만 보고, 정하지 않은 칸은 보지 않음', () => {
+    expect(compareToneTargets({}, [ACT, SHOWN])).toEqual({ fix: [], note: [] });
+    expect(compareToneTargets({ ending: 'act' }, [ACT, ACT, SHOWN]).fix).toEqual([]);
+    expect(compareToneTargets({ ending: 'act' }, [ACT, SHOWN, SHOWN]).fix).toHaveLength(1);
+    expect(compareToneTargets({ ending: 'shown' }, [ACT, ACT, ACT, SHOWN]).fix.join()).toMatch(/^문장 3/);
+    expect(compareToneTargets({ ending: 'shown' }, [ACT, SHOWN]).fix).toEqual([]);
+  });
+  it('나누기·잇기', () => {
+    const long = `${'가나다라 '.repeat(17)}설명함.`;
+    expect(compareToneTargets({ join: 'split' }, [long, ACT]).fix).toHaveLength(1);
+    expect(compareToneTargets({ join: 'joined' }, ['표를 그려 설명함.', '색을 비교하여 적음.']).fix).toHaveLength(1);
+    expect(compareToneTargets({ join: 'joined' }, [long, long]).fix).toEqual([]);
   });
 });

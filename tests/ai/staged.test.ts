@@ -1,0 +1,351 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type MaterialOutput, type ReadOutput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
+  UNPOLISHED_NOTE, canRescue, enoughWritten, groundsOf, joinLeaning, materialTask, onlyChosen, orderHints, plainWords, readHints, readTask, renderAnswers, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
+} from '../../src/ai/tasks';
+import { AiError, type AiErrorKind } from '../../src/ai/errors';
+import { type Provider, emptyUsage } from '../../src/ai/types';
+import { flowProblems } from '../../src/rules/naturalFlow';
+
+const tone: ToneDecision = {
+  version: 1, undecided: [], summary: '', requests: [], samples: [], rejected: [],
+  rules: [{ axis: '', axisName: '', side: '', sideName: '', rule: '쉬운 말로 쓴다.', evidenceNos: [], requestNos: [], confidence: 'high' }],
+} as unknown as ToneDecision;
+
+const input: StagedInput = {
+  mode: 'subject', subjectName: '과학', tone, competencyOrder: ['탐구', '해석'], targetBytes: 1500, maxBytes: 1650, classActivities: ['발표'],
+  questions: [{ no: 1, text: '한 일', choice: true }, { no: 2, text: '해 본 실험' }, { no: 3, text: '알게 된 것' }, { no: 4, text: '궁금한 것' }],
+  student: {
+    label: '학생 A',
+    answers: [
+      { no: 1, text: '표로 정리함' },
+      { no: 2, text: '모래와 진흙에 물을 부어 빠지는 시간을 쟀다' },
+      { no: 3, text: '알갱이가 큰 모래에서 물이 더 빨리 빠졌다고 발표했다' },
+      { no: 4, text: '자갈을 섞으면 어떻게 될지 궁금해서 다시 해 봤다' },
+    ],
+  },
+};
+const material: MaterialOutput = {
+  status: 'ok', insufficientReason: '',
+  scenes: [{ topic: '물 빠짐', steps: [{ kind: '한 일', what: '모래와 진흙에 물을 부어 시간을 잼' }, { kind: '알맹이', what: '모래가 더 빠름' }], questionNos: [2, 3], competency: '탐구', activity: '발표' }, { topic: '자갈', steps: [{ kind: '한 일', what: '자갈을 섞어 다시 함' }, { kind: '알맹이', what: '더 빨라짐' }], questionNos: [4], competency: '탐구', activity: '' }],
+  competencies: [{ name: '탐구', reason: '조건을 바꿈', questionNos: [2] }],
+};
+const S1 = '모래와 진흙에 물을 부어 빠지는 시간을 비교하고 그 결과를 발표함.';
+const S2 = '자갈을 섞음을 통한 다시 해 봄을 실시함.';
+const S3 = '알갱이가 크면 물이 매우 빨리 빠진다고 정리함.';
+const keep = (no: number): ReadOutput['parts'][number] => ({ nos: [no], snag: '없는 것과 같음', verdict: 'keep', rewrite: '' });
+
+/** 단계마다 정해 둔 답을 돌려주고, 받은 입력을 남김. 오류를 넣으면 그 단계에서 던짐 */
+function runner(over: Partial<Record<string, unknown>> = {}): { run: StageRunner; calls: { name: string; input: unknown; weight: string }[] } {
+  const calls: { name: string; input: unknown; weight: string }[] = [];
+  const base: Record<string, unknown> = { material, write: { sentences: [S1, S2, S3] }, read: { whole: '', parts: [1, 2, 3].map(keep) }, verify: { issues: [] }, ...over };
+  return {
+    calls,
+    run: async (task, i, weight) => {
+      calls.push({ name: task.name, input: i, weight });
+      const out = base[task.name];
+      if (out instanceof Error) throw out;
+      return out as never;
+    },
+  };
+}
+
+describe('단계를 나누어 쓰기', () => {
+  it('네 번 부르고, 읽는 단계에는 응답과 글감을 주지 않음', async () => {
+    const { run, calls } = runner();
+    const out = await runStaged(run, input);
+    expect(calls.map((c) => `${c.name}:${c.weight}`)).toEqual(['material:light', 'write:write', 'read:write', 'verify:light']);
+    expect(out).toMatchObject({ enough: true, picked: ['탐구'], sentences: [S1, S2, S3], changes: [], open: [] });
+    expect(JSON.stringify(calls[2]!.input)).not.toMatch(/student|scenes|tone/);
+    const read = readTask.build(calls[2]!.input as never);
+    expect(read.system + read.user).not.toMatch(/네가 쓴|당신이 쓴|학생 응답/);
+  });
+
+  it('걸린 문장만 새로 쓰고, 새로 쓴 문장도 응답과 맞대어 봄', async () => {
+    const again = '자갈을 섞어 같은 실험을 다시 해 봄.';
+    const fixed = '알갱이가 크면 물이 빨리 빠진다고 정리함.';
+    const { run, calls } = runner({
+      read: { whole: '', parts: [keep(1), { nos: [2], snag: '실시함', verdict: 'rewrite', rewrite: again }, keep(3)] },
+      verify: { issues: [{ no: 3, kind: 'exaggerated', quote: '매우', reason: '응답에 없는 정도', clause: '', fixed }] } satisfies VerifyOutput,
+    });
+    const out = await runStaged(run, input);
+    expect((calls[3]!.input as { sentences: string[] }).sentences).toEqual([S1, again, S3]);
+    expect(out.sentences).toEqual([S1, again, fixed]);
+    expect(out.first).toBe([S1, S2, S3].join(' '));
+    expect(out.changes.map((c) => c.after)).toEqual([again, fixed]);
+  });
+
+  it('되풀이된 문장은 빼되 모두 빼지는 않음', async () => {
+    const drop = (no: number): unknown => ({ nos: [no], snag: '되풀이', verdict: 'drop', rewrite: '' });
+    expect((await runStaged(runner({ read: { whole: '', parts: [drop(1), drop(2), keep(3)] } }).run, input)).sentences).toEqual([S3]);
+    expect((await runStaged(runner({ read: { whole: '', parts: [drop(1), drop(2), drop(3)] } }).run, input)).sentences).toEqual([S1, S2, S3]);
+  });
+
+  it('내용 없는 토막은 이웃 문장과 합침', async () => {
+    const one = '모래와 진흙에 물을 부어 빠지는 시간을 견주고 자갈을 섞어 다시 해 본 결과를 발표함.';
+    const out = await runStaged(runner({ read: { whole: '토막 남', parts: [{ nos: [1, 2], snag: '비교하고', verdict: 'rewrite', rewrite: one }, keep(3)] } }).run, input);
+    expect(out.sentences).toEqual([one, S3]);
+    expect(out.changes[0]).toMatchObject({ before: `${S1} ${S2}`, after: one });
+  });
+
+  it('고친 문장이 없는 지적은 선생님이 보게 남김', async () => {
+    const issue = { no: 3, kind: 'not_in_response', quote: '빨리', reason: '응답과 다름', clause: '', fixed: '' };
+    const out = await runStaged(runner({ verify: { issues: [issue] } }).run, input);
+    expect(out.sentences).toContain(S3);
+    expect(out.open).toEqual([issue]);
+  });
+
+  it('글을 쓴 뒤 한도에 걸리면 그때까지의 글을 내고, 쓰기 전이면 그대로 던짐', async () => {
+    const limit = new AiError('rate_limit', '한도');
+    const rescued = await runStaged(runner({ verify: limit, read: { whole: '', parts: [keep(1), { nos: [2], snag: '실시함', verdict: 'rewrite', rewrite: '자갈을 섞어 다시 해 봄.' }, keep(3)] } }).run, input, canRescue);
+    expect(rescued.rescued).toBe(limit);
+    expect(rescued.sentences[1]).toBe('자갈을 섞어 다시 해 봄.');
+    await expect(runStaged(runner({ write: limit }).run, input, canRescue)).rejects.toBe(limit);
+    const refused = new AiError('refusal', '거절');
+    await expect(runStaged(runner({ read: refused }).run, input, canRescue)).rejects.toBe(refused);
+  });
+
+  it('알맹이가 없는 장면은 다른 장면이 넉넉할 때만 뺌', async () => {
+    const empty: MaterialOutput['scenes'][number] = { topic: '토의', steps: [{ kind: '한 일', what: '토의에 참여함' }], questionNos: [3], competency: '해석', activity: '' };
+    const scenesOf = async (scenes: MaterialOutput['scenes']): Promise<number> => {
+      const { run, calls } = runner({ material: { ...material, scenes } });
+      await runStaged(run, input);
+      return (calls[1]!.input as { scenes: unknown[] }).scenes.length;
+    };
+    expect(await scenesOf([...material.scenes, empty])).toBe(2);
+    expect(await scenesOf([material.scenes[0]!, empty])).toBe(2);
+  });
+
+  it('쓸 장면이 없으면 글을 쓰지 않음', async () => {
+    const { run, calls } = runner({ material: { ...material, status: 'insufficient', insufficientReason: '답이 없음', scenes: [] } });
+    expect(await runStaged(run, input)).toMatchObject({ enough: false, insufficientReason: '답이 없음', sentences: [] });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('「까닭」은 부르지 않고 바꿈(조사도 함께)', () => {
+    expect(plainWords('물이 빠지는 까닭을 찾고 까닭은 적고 그 까닭으로 까닭이 됨')).toBe('물이 빠지는 이유를 찾고 이유는 적고 그 이유로 이유가 됨');
+  });
+});
+
+describe('단계마다 받는 것', () => {
+  it('직접 쓴 답이 넉넉하면 보기에서 고른 답은 글감에서 뺌', () => {
+    expect(enoughWritten(input.questions, input.student)).toBe(true);
+    expect(renderAnswers(input.questions, input.student)).not.toContain('표로 정리함');
+    const thin = { ...input.student, answers: input.student.answers.map((a) => (a.no > 2 ? { ...a, text: '모르겠어요 잘 기억이 안 나요' } : a)) };
+    expect(enoughWritten(input.questions, thin)).toBe(false);
+    expect(renderAnswers(input.questions, thin)).toContain('### 보기에서 고른 답');
+  });
+
+  it('글감: 없는 문항·활동·역량을 돌려보내고, 활동은 붙이지 않아도 됨', () => {
+    expect(materialTask.check!(material, input)).toEqual([]);
+    const bad: MaterialOutput = { ...material, scenes: [{ topic: '', steps: [{ kind: '한 일', what: ' ' }], questionNos: [9], competency: '탐구', activity: '토론' }], competencies: [{ name: '창의', reason: '', questionNos: [] }] };
+    const p = materialTask.check!(bad, input).join('\n');
+    for (const x of ['steps가 비어', '없는 문항 번호 9', '「토론」', '창의']) expect(p).toContain(x);
+    expect(materialTask.check!({ ...material, scenes: material.scenes.map((s) => ({ ...s, activity: '' })) }, input)).toEqual([]);
+  });
+
+  it('쓰기: 응답 원문은 주지 않고, 같은 순위에서 고르지 않은 활동은 쓰지 말라고 알림', () => {
+    const base = { ...input, classActivities: ['발표', '보고서 제출'] };
+    const { user } = writeTask.build({ base, scenes: material.scenes });
+    expect(user).toContain('모래와 진흙에 물을 부어 시간을 잼');
+    expect(user).not.toContain('궁금해서');
+    expect(user).toMatch(/쓰지 않을 활동 말\n보고서 제출/);
+    expect(writeTask.build({ base: input, scenes: material.scenes }).user).not.toContain('쓰지 않을 활동 말');
+    expect(writeTask.softCheck!({ sentences: ['시간을 비교함.'] }, { base: input, scenes: material.scenes }).fix.join()).toContain('발표');
+  });
+
+  it('읽기: 문장마다 걸리는 자리를 적지 않으면 돌려보냄', () => {
+    const i = { mode: 'subject' as const, subjectName: '과학', sentences: [S1, S2], hints: [] };
+    expect(readTask.check!({ whole: '', parts: [keep(1), keep(2)] }, i)).toEqual([]);
+    const p = readTask.check!({ whole: '', parts: [{ ...keep(1), snag: ' ' }] }, i).join('\n');
+    expect(p).toContain('1번 문장에서 가장 걸리는 자리');
+    expect(p).toContain('1~2번 문장을 차례대로');
+    expect(readTask.check!({ whole: '', parts: [keep(1), { ...keep(2), verdict: 'rewrite' }] }, i).join()).toContain('새로 쓰지 않음');
+  });
+
+  it('사실 확인: 없는 문장 번호만 돌려보내고, 글자가 다른 인용으로는 다시 부르지 않음', () => {
+    const i = { mode: 'subject' as const, subjectName: '과학', questions: input.questions, student: input.student, sentences: [S1] };
+    const x = { no: 1, kind: 'rule' as const, quote: '없는 구절', reason: '', clause: '', fixed: '' };
+    expect(verifyTask.check!({ issues: [x] }, i)).toEqual([]);
+    expect(verifyTask.check!({ issues: [{ ...x, quote: '물을 부어' }] }, i)).toEqual([]);
+    expect(verifyTask.check!({ issues: [{ ...x, no: 5 }] }, i).join()).toContain('없는 문장 번호');
+  });
+
+  it('코드가 짚은 곳에 문장 번호를 붙여 넘김', () => {
+    const h = readHints(['물 빠지는 법을 순서를 나누어 정리함.', '★ 표시를 붙여 물이 빠지는 시간을 표로 정리하고 모둠 친구들에게 보여 줌.'], input).join('\n');
+    expect(h).toMatch(/1번 문장.*목적어가 겹침/);
+    expect(h).toMatch(/2번 문장.*★/);
+    const picked = { ...input, student: { ...input.student, answers: [{ no: 1, text: '바꿀 조건 하나를 정함, 표로 정리함' }] } };
+    expect(readHints(['바꿀 조건 하나를 정함으로써 물 빠짐을 견줌.'], picked).join()).toContain('「바꿀조건하나를정함」은 설문 보기 글과 똑같음');
+    expect(readHints(['결과를 표로 정리하며 모래에서 물이 더 빨리 빠진다는 점을 찾아냄.'], picked).join()).not.toContain('보기 글');
+  });
+});
+
+describe('코드가 재는 것', () => {
+  const flags = (s: string): string => sentenceFlags(s, { ...input, classActivities: ['발표', '토의'] }).join('\n');
+  it('앞 문장에 기댄 첫머리, 빈 문장, 긴 문장, 활동 둘, 답에 없는 숫자', () => {
+    expect(flags('이 결과를 정리하여 탐구 보고서를 작성함.')).toContain('「이 결과를」');
+    expect(flags('그중 모래에서 물이 가장 빨리 빠진다고 봄.')).toContain('「그중」');
+    expect(flags('실험 결과를 표로 정리함.')).toContain('했다는 말뿐');
+    expect(flags(`${'물이 빠지는 시간을 재고 '.repeat(10)}정리함.`)).toContain('120자가 넘음');
+    expect(flags('물 빠짐을 발표하고 빗물 저장을 주제로 한 토의에서 의견을 냄.')).toContain('활동이 둘 이상');
+    expect(flags('모래에서 물이 37초 만에 빠진다는 점을 찾아냄.')).toContain('숫자 37');
+  });
+  it('짧아도 알맹이가 있는 문장은 짚지 않음', () => {
+    for (const ok of ['알갱이가 크면 물이 빨리 빠진다고 정리함.', '두 흙의 물 빠짐 차이를 비교함.']) expect(flags(ok), ok).toBe('');
+  });
+  it('다시 써도 남으면 선생님 확인으로 내고, ④에도 알려 줌', async () => {
+    const bad = '이 결과를 표로 정리하여 모래에서 물이 빨리 빠진다는 점을 보임.';
+    const { run, calls } = runner({ write: { sentences: [S1, bad, S3] } });
+    const out = await runStaged(run, input);
+    expect((calls[3]!.input as { hints: string[] }).hints.join()).toContain('2번 문장: 「이 결과를」');
+    expect(out.open).toMatchObject([{ no: 2, kind: 'rule', quote: bad }]);
+  });
+});
+
+describe('활동은 답에 드러났을 때만', () => {
+  const role: StagedInput = {
+    ...input, subjectName: '도덕', classActivities: ['역할극', '사례 발표', '보고서 제출', '모둠 토론'],
+    questions: [{ no: 1, text: '상대 입장을 생각해 보는 활동에서 한 일', choice: true }, { no: 2, text: '활동 이름과 새로 알게 된 점' }, { no: 3, text: '다룬 사례와 내 선택' }, { no: 4, text: '대화 주제와 배운 점' }],
+    student: { label: '학생 A', answers: [{ no: 1, text: '역할극에서 상대 역을 맡음' }, { no: 2, text: '강아지 입장 말을 글로 썼어요. 목줄이 짧으면 답답하겠다고 느꼈어요' }, { no: 3, text: '공원 목줄 사례요. 결과를 따져 봤어요. 발표는 못 했어요' }, { no: 4, text: '모둠에서 토론을 했고 사람마다 생각이 달랐어요' }] },
+  };
+  it('답에 나온 활동만 남기고, 보기에서 고른 답에 나온 것도 그 묶음의 장면에 붙임', async () => {
+    expect([...groundsOf(role)]).toEqual([['역할극', { nos: [1, 2], quote: '역할극에서 상대 역을 맡음' }], ['보고서 제출', { nos: [1, 2, 3, 4], quote: '', open: true }], ['모둠 토론', { nos: [4], quote: '모둠에서 토론을 했고 사람마다 생각이 달랐어요' }]].sort((a, b) => role.classActivities!.indexOf(a[0] as string) - role.classActivities!.indexOf(b[0] as string)));
+    const scene = (questionNos: number[], activity: string): MaterialOutput['scenes'][number] => ({ topic: '목줄', steps: [{ kind: '한 일', what: '살핌' }, { kind: '알맹이', what: '답답함' }], questionNos, competency: '탐구', activity });
+    const { run, calls } = runner({ material: { ...material, scenes: [scene([2], '역할극'), scene([3], '역할극'), scene([4], '모둠 토론')] } });
+    await runStaged(run, role);
+    expect((calls[1]!.input as { scenes: { activity: string }[] }).scenes.map((s) => s.activity)).toEqual(['역할극', '', '모둠 토론']);
+    const { user } = materialTask.build(role);
+    expect(user).toContain('역할극 (1, 2번 문항. 답: 역할극에서 상대 역을 맡음)');
+    expect(user).toContain('보고서 제출 (한 번만)');
+    expect(user).not.toContain('사례 발표');
+  });
+  it('답에 없는 발표는 한 장면에만 붙이고, 짝과 다른 내용에 붙은 이름은 이름만 빼게 함', async () => {
+    const base: StagedInput = { ...input, student: { ...input.student, answers: input.student.answers.map((a) => ({ ...a, text: a.text.replace('빠졌다고 발표했다', '빠졌다') })) } };
+    const both = material.scenes.map((s) => ({ ...s, activity: '발표' }));
+    const second = '자갈을 섞어 다시 해 보니 더 빨라짐을 확인하여 발표함.';
+    const { run, calls } = runner({ material: { ...material, scenes: both }, write: { sentences: [S1, second] }, read: { whole: '', parts: [keep(1), keep(2)] } });
+    await runStaged(run, base);
+    expect((calls[1]!.input as { scenes: { activity: string }[] }).scenes.map((s) => s.activity)).toEqual(['발표', '']);
+    const hints = (calls[3]!.input as { hints: string[] }).hints.join('\n');
+    expect(hints).toMatch(/2번 문장: 「발표」은 이 내용에 붙은 활동이 아님/);
+    expect(hints).not.toMatch(/1번 문장: 「발표」/);
+  });
+  it('활동을 붙인 장면이 없으면 활동을 쓰라고 하지 않음', () => {
+    const scenes = material.scenes.map((s) => ({ ...s, activity: '' }));
+    expect(writeTask.softCheck!({ sentences: ['시간을 비교함.'] }, { base: input, scenes }).fix).toEqual([]);
+  });
+});
+
+describe('고치지 못한 자리는 추려서 한 번 더', () => {
+  const X = '모래와 진흙을 의심하여 물을 부어 빠지는 시간을 견줌.';
+  const issue = { no: 1, kind: 'not_in_response' as const, quote: '의심하여', reason: '차례가 바뀜', clause: '', fixed: '' };
+  /** 확인 단계가 부를 때마다 차례로 다른 답을 냄 */
+  const twice = (first: string[], answers: VerifyOutput[]): ReturnType<typeof runner> => {
+    const r = runner({ write: { sentences: first }, read: { whole: '', parts: first.map((_, i) => keep(i + 1)) } });
+    return { calls: r.calls, run: async (task, i, w) => { const out = await r.run(task, i, w); return (task.name === 'verify' ? answers.shift() ?? { issues: [] } : out) as never; } };
+  };
+  it('차례가 바뀐 문장을 고쳐 쓰고, 그래도 못 고치면 선생님 확인', async () => {
+    const good = '모래와 진흙에 물을 부어 빠지는 시간을 견준 뒤 까닭을 의심함.';
+    const a = twice([X, S3], [{ issues: [issue] }, { issues: [{ ...issue, fixed: `1. ${good}` }] }]);
+    const out = await runStaged(a.run, input);
+    expect(a.calls[4]!.input).toMatchObject({ sentences: [X], again: true, hints: ['1번 문장: 차례가 바뀜'] });
+    expect(out.sentences).toEqual([good.replace('까닭을', '이유를'), S3]);
+    expect(out.open).toEqual([]);
+    const b = twice([S3, X], [{ issues: [{ ...issue, no: 2 }] }, { issues: [] }]);
+    expect((await runStaged(b.run, input)).open).toMatchObject([{ no: 2, reason: '차례가 바뀜' }]);
+    expect(b.calls).toHaveLength(5);
+  });
+  it('글감에 적힌 차례와 거꾸로 쓴 문장을 확인 단계에 알림', async () => {
+    const scene: MaterialOutput['scenes'][number] = { topic: '낱말 짐작', questionNos: [2], competency: '탐구', activity: '', steps: [{ kind: '한 일', what: '앞뒤 문장을 보고 줄인다는 뜻으로 짐작함' }, { kind: '한 일', what: '앞머리가 다시라는 말인 줄 알았으나 아니라고 고침' }] };
+    const turned = '앞머리가 다시라는 말이 아니라고 고치고 앞뒤 문장을 보고 줄인다는 뜻을 짐작함.';
+    expect(orderHints([turned], [scene]).join()).toMatch(/1번 문장.*거꾸로/);
+    expect(orderHints(['앞뒤 문장을 보고 줄인다는 뜻으로 짐작한 뒤 앞머리가 다시라는 말은 아니라고 고침.'], [scene])).toEqual([]);
+    const { run, calls } = runner({ material: { ...material, scenes: [scene] }, write: { sentences: [turned] }, read: { whole: '', parts: [keep(1)] } });
+    await runStaged(run, input);
+    expect(calls[3]!.input).toMatchObject({ order: ['낱말 짐작: 앞뒤 문장을 보고 줄인다는 뜻으로 짐작함 → 앞머리가 다시라는 말인 줄 알았으나 아니라고 고침'] });
+    expect(verifyTask.build(calls[3]!.input as never).user).toMatch(/일의 차례[\s\S]*거꾸로/);
+  });
+  it('앞에 붙은 번호 때문에 고친 문장을 버리지 않음', async () => {
+    const fixed = '2. 알갱이가 크면 물이 빨리 빠진다고 정리함.';
+    const a = twice([S1, S3], [{ issues: [{ ...issue, no: 2, quote: '매우', fixed }] }]);
+    expect((await runStaged(a.run, input)).sentences[1]).toBe(fixed.slice(3));
+    expect(a.calls).toHaveLength(4);
+  });
+  it('「이를 통해」로 기댄 문장은 부르지 않고 잇고, 잇지 못하면 앞 문장과 한 덩이로 고침', async () => {
+    expect(joinLeaning(['중간 결과를 출력해 확인함.', '이를 통해 더하는 부분이 잘못되었음을 찾아냄.'])).toEqual(['중간 결과를 출력해 확인하여 더하는 부분이 잘못되었음을 찾아냄.']);
+    const [p, q] = ['모래에 물을 부어 빠지는 시간을 표로 만들어 봄.', '이를 통해 알갱이가 크면 물이 빨리 빠진다는 점을 찾아냄.'];
+    const one = '모래에 물을 부어 빠지는 시간을 표로 만들어 알갱이가 크면 물이 빨리 빠진다는 점을 찾아냄.';
+    const a = twice([p, q], [{ issues: [] }, { issues: [{ ...issue, quote: '이를 통해', fixed: one }] }]);
+    const out = await runStaged(a.run, input);
+    expect((a.calls[4]!.input as { sentences: string[] }).sentences).toEqual([`${p} ${q}`]);
+    expect(out.sentences).toEqual([one]);
+  });
+  it('보기를 풀어 쓴 데서 끝난 문장은 넣을 내용이 없으면 뺌', async () => {
+    const base: StagedInput = { ...input, student: { ...input.student, answers: input.student.answers.map((a) => (a.no === 1 ? { ...a, text: '제목과 단위를 먼저 확인함, 결과를 한 줄로 요약함' } : a)) } };
+    const bare = '제목과 단위를 먼저 살피고 결과를 한 줄로 간추려 요약함.';
+    expect(onlyChosen(bare, base)).toBe(true);
+    expect(onlyChosen('제목과 단위를 먼저 살핀 뒤 모래의 결과를 요약함.', base)).toBe(false);
+    const a = twice([S1, bare, S3], [{ issues: [] }, { issues: [] }]);
+    const out = await runStaged(a.run, base);
+    expect(out.sentences).toEqual([S1, S3]);
+    expect(out.changes.at(-1)).toMatchObject({ before: bare, after: '' });
+  });
+});
+
+describe('제목과 이름에는 작은따옴표', () => {
+  it('큰따옴표와 낫표는 작은따옴표로 바꾸고, 지시에도 같은 규칙이 들어감', () => {
+    expect(tidy('「나의 하루」와 "우리 마을"을 읽고 “왜 쓰는가?”를 주제로 글을 씀.')).toBe('‘나의 하루’와 ‘우리 마을’을 읽고 ‘왜 쓰는가?’를 주제로 글을 씀.');
+    const read = { mode: 'subject' as const, subjectName: '국어', sentences: [S1], hints: [] };
+    for (const t of [materialTask.build(input).system, writeTask.build({ base: input, scenes: material.scenes }).system, readTask.build(read).system]) {
+      expect(t).toContain('작은따옴표(‘ ’)로 묶는다');
+      expect(t).not.toMatch(/따옴표와 가운뎃점 같은 기호는 쓰지/);
+    }
+  });
+  it('묶은 제목 안의 물음표와 목적어 때문에 걸리지 않음', async () => {
+    const s = '‘동네 숲은 누구의 것인가? 우리의 숲’을 읽고 ‘별을 그리는 밤을 걷다’의 장면을 견주어 두 글의 다른 시선을 찾아냄.';
+    const out = await runStaged(runner({ write: { sentences: [s] }, read: { whole: '', parts: [keep(1)] } }).run, input);
+    expect(out).toMatchObject({ sentences: [s], open: [] });
+    expect(readHints([s], input)).toEqual([]);
+  });
+});
+
+describe('글 흐름 규칙', () => {
+  it('겹친 목적어와 「~자라는 글」만 짚음', () => {
+    const p = (s: string): string => flowProblems([s]).join();
+    expect(p('드리블하는 법을 동작을 나누어 익힘.')).toContain('목적어가 겹침');
+    for (const ok of ['가을을 주제로 글을 씀.', '마을 지도를 색을 칠해 완성함.'.replace('색을 칠해', '색칠해'), '표를, 그래프를 차례로 그림.']) expect(p(ok)).not.toContain('목적어가 겹침');
+    expect(p('물을 아껴 쓰고 쓰레기를 줄이자라는 글을 씀.')).toContain('~자는');
+    expect(p('빛을 받으며 자라는 식물을 관찰함.')).not.toContain('~자는');
+  });
+});
+
+describe('다시 쓰는 호출이 실패하면 앞 초안을 살림', () => {
+  const task = {
+    name: 't', retryOnCheck: 1, build: () => ({ system: '', user: 'u', schema: {}, effort: 'low' as const, maxTokens: 10 }),
+    softCheck: () => ({ fix: ['고칠 것'], note: [] }),
+  };
+  const provider = (err: unknown, okFirst = true): Provider => {
+    let n = 0;
+    return {
+      id: 'anthropic', model: 'fake',
+      async generateJSON<T>() {
+        if (n++ === 0 && okFirst) return { data: { v: 1 } as T, usage: emptyUsage(), model: 'fake' };
+        throw err;
+      },
+    };
+  };
+  it.each<AiErrorKind>(['credit', 'rate_limit', 'overloaded', 'network'])('%s 오류면 먼저 받은 글과 알림', async (kind) => {
+    const err = new AiError(kind, '막힘');
+    const out = await runTask(provider(err), task as never, {});
+    expect(out).toMatchObject({ data: { v: 1 }, rescued: err });
+    expect(out.warnings[0]).toBe(UNPOLISHED_NOTE);
+  });
+  it('첫 글부터 실패했거나, 거절·선생님이 멈춘 경우는 그대로 실패', async () => {
+    const limit = new AiError('rate_limit', '한도');
+    await expect(runTask(provider(limit, false), task as never, {})).rejects.toBe(limit);
+    for (const err of [new AiError('refusal', '거절'), new AiError('network', 'This operation was aborted'), new DOMException('멈춤', 'AbortError')]) {
+      await expect(runTask(provider(err), task as never, {})).rejects.toBeTruthy();
+    }
+  });
+});

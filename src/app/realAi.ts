@@ -4,16 +4,20 @@
  * - 모든 키가 막히면 다른 프로바이더로 넘어가지 않고 AiUnavailable(이름과 끝 4자리, 상태만. 키 값 없음).
  */
 import type { Competency, ReviewIssue, Tab, VirtualStudent } from '../types';
-import { setRealAi, setKeyTester, AiUnavailable, noteCalls, noteWarnings, type AiTasks, type AiQuestion, type AiStudent } from './ai';
+import { setRealAi, setKeyTester, AiUnavailable, noteCalls, noteWarnings, type AiTasks, type ToneTasks, type AiQuestion, type AiStudent, type DraftInput, type DraftOutput } from './ai';
 import { listKeys, setKeyStatus, last4, type KeyEntry, type KeyKind } from './keyStore';
 import { work, tab } from './store';
 import {
   KeyRing, KEY_STATUS_LABEL, runTask, maxAttempts, createAnthropicProvider, createGeminiProvider, classifyAnthropicError, classifyGeminiError,
   redactSecrets, redactAiError,
   surveyKeywordsTask, virtualStudentsTask, sentencePairTask, sentencePairReviewTask, styleGuideTask, draftTask, reviewTask,
+  tonePairsTask, finalizeTonePairs, toneDecisionTask, finalizeToneDecision, tonePreviewTask, tonePreviewText,
   sanitizeReviewOutput, reconcileReviewIssues, draftText, obj,
+  runStaged, canRescue, UNPOLISHED_NOTE,
   columnRolesTask, needsColumnRoles, chooseGeminiModels, listGeminiModels, claudeModelFor,
   isAiError,
+  type AiError,
+  type ToneDecision,
   type Provider, type TaskDef, type KeyStatus, type WritingMode, type Question, type StudentResponses,
   type GeminiChoice, type GeminiModelInfo,
 } from '../ai';
@@ -76,7 +80,7 @@ const curTitle = (): string => {
 };
 
 function toQuestions(qs: AiQuestion[]): Question[] {
-  return qs.map((q) => ({ no: q.no, text: q.title }));
+  return qs.map((q) => ({ no: q.no, text: q.title, ...(q.choice ? { choice: true } : {}) }));
 }
 
 function toStudent(s: AiStudent, qs: AiQuestion[]): StudentResponses {
@@ -145,7 +149,7 @@ export async function runWithKeys<In, Out>(task: TaskDef<In, Out>, input: In, we
 /** runWithKeys와 같되 품질 경고(warnings)도 함께 돌려줌 */
 export async function runWithKeysFull<In, Out>(
   task: TaskDef<In, Out>, input: In, weight: Weight, deps: RealAiDeps = {}, opts: { maxAttempts?: number } = {},
-): Promise<{ data: Out; warnings: string[]; calls: number }> {
+): Promise<{ data: Out; warnings: string[]; calls: number; rescued?: AiError }> {
   let calls = 0;
   /** 프로바이더 호출을 세는 겉싸개(키 순환·가벼운 모델로 내려가기까지 모두 셈) */
   const counted = (p: Provider): Provider => {
@@ -205,8 +209,59 @@ const PAIR_REGEN_ATTEMPTS = 2;
 /** 실패한 호출도 프로바이더를 부른 만큼 예산에 넣음(모르면 1) */
 const callsOfError = (err: unknown): number => (err && typeof err === 'object' && typeof (err as { calls?: unknown }).calls === 'number' ? (err as { calls: number }).calls : 1);
 
+/** 정한 말투가 있으면 초안을 단계로 나누어 씀. 한 번에 쓰는 예전 방식과 견줄 때만 끔 */
+let stagedDraft = true;
+export function setStagedDraft(on: boolean): void {
+  stagedDraft = on;
+}
+
+const STAGE3_NAME = { not_in_response: '응답에 없음', exaggerated: '부풀림' } as const;
+
+/** 단계를 나누어 쓰기: 단계마다 키 순환을 거치고, 검수까지 끝난 글을 돌려줌 */
+async function draftInStages(a: DraftInput, tone: ToneDecision, deps: RealAiDeps): Promise<DraftOutput> {
+  let calls = 0;
+  const res = await runStaged(
+    async (task, input, weight) => {
+      if (task.name === 'material' || task.name === 'write' || task.name === 'read' || task.name === 'verify') {
+        a.onPhase?.(task.name);
+      }
+      const r = await runWithKeysFull(task, input, weight, deps);
+      calls += r.calls;
+      return r.data;
+    },
+    {
+      mode: modeOf(a.kind),
+      subjectName: a.title,
+      questions: toQuestions(a.questions),
+      student: toStudent(a.student, a.questions),
+      competencyOrder: a.order,
+      targetBytes: a.targetBytes,
+      maxBytes: a.limitBytes,
+      tone,
+      classActivities: a.classActivities,
+      meansPlan: a.meansPlan,
+      instructions: a.instructions,
+    },
+    // 키가 모두 막힌 것도 한도이므로 앞 단계의 글을 살림
+    (err) => err instanceof AiUnavailable || canRescue(err),
+  );
+  if (!res.enough) return noteCalls({ enough: false, comps: [], picked: [], draft: '' }, calls);
+  const rescued = res.rescued === undefined ? undefined : redactSecrets(res.rescued instanceof Error ? res.rescued.message : '실패', listKeys().map((k) => k.value));
+  const review = res.open.map((x): ReviewIssue => (x.kind === 'rule'
+    ? { stage: 2, quote: x.quote, message: x.reason, basis: x.clause }
+    : { stage: 3, quote: x.quote, message: `${STAGE3_NAME[x.kind]}: ${x.reason}` }));
+  return noteCalls({
+    enough: true,
+    comps: res.competencies.map((c) => ({ name: c.name, reason: c.reason, questions: c.questionNos })),
+    picked: res.picked,
+    draft: res.sentences.join(' '),
+    // 끝까지 읽고 맞대어 보지 못한 글은 검수가 끝난 것으로 치지 않음
+    ...(rescued === undefined ? { staged: { first: res.first, changes: res.changes, review } } : { rescued, warnings: [UNPOLISHED_NOTE] }),
+  }, calls);
+}
+
 /** AiTasks 구현 */
-export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
+export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
   return {
     async keywords({ kind, questions, students }) {
       const out = await runWithKeys(
@@ -338,8 +393,23 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
       return out.text;
     },
 
+    async tonePairs({ kind, questions, materials, seed }) {
+      const input = { mode: modeOf(kind), subjectName: curTitle(), questions: toQuestions(questions), materials, seed };
+      return finalizeTonePairs(input, await runWithKeys(tonePairsTask, input, 'write', deps)).pairs;
+    },
+
+    async toneDecide({ kind, pairs, picks, pastWritings, requests }) {
+      const input = { mode: modeOf(kind), subjectName: curTitle(), pairs, picks, pastWritings, requests };
+      return finalizeToneDecision(input, await runWithKeys(toneDecisionTask, input, 'write', deps)).decision;
+    },
+
+    async tonePreview({ kind, tone, material }) {
+      return tonePreviewText(await runWithKeys(tonePreviewTask, { mode: modeOf(kind), subjectName: curTitle(), tone, material }, 'write', deps));
+    },
+
     async draft(a) {
-      const { data: out, warnings, calls } = await runWithKeysFull(
+      if (stagedDraft && a.tone) return draftInStages(a, a.tone, deps);
+      const { data: out, warnings, calls, rescued } = await runWithKeysFull(
         draftTask,
         {
           mode: modeOf(a.kind),
@@ -353,6 +423,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
           sampleSentences: a.samples,
           classActivities: a.classActivities,
           meansPlan: a.meansPlan,
+          tone: a.tone,
           requests: a.requests,
           instructions: a.instructions,
         },
@@ -367,6 +438,8 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks {
         picked: out.selected,
         draft: draftText(out),
         warnings,
+        // 화면에 보일 수 있으므로 키를 가린 말만
+        ...(rescued ? { rescued: redactAiError(rescued, listKeys().map((k) => k.value)).message } : {}),
       };
       return noteCalls(result, calls);
     },

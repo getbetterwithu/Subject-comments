@@ -1,0 +1,126 @@
+/* 역량 순서 화면: 한 목록에서 끌어서 줄 세우기, 「이 선 아래는 세특에 쓰지 않음」 기준선 */
+.rk-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.75fr);
+  gap: 24px;
+  align-items: start;
+}
+.rk-wrap > * { min-width: 0; }
+.rk-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.rk-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); }
+.rk-sub { margin: 4px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.rk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  position: relative;
+}
+.rk-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm, var(--radius));
+  box-shadow: var(--shadow-sm);
+  user-select: none;
+  transition: box-shadow 160ms var(--spring, ease), border-color 140ms, background 140ms, opacity 140ms;
+}
+.rk-row:hover { border-color: var(--primary); }
+.rk-row:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.rk-row.dragging {
+  position: relative;
+  z-index: 20;
+  border-color: var(--primary);
+  box-shadow: var(--shadow-lg);
+  transition: none;
+}
+.rk-row.unused {
+  background: var(--surface-soft);
+  border-style: dashed;
+  opacity: 0.8;
+}
+.rk-handle {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+.rk-handle:hover { background: var(--surface-soft); color: var(--primary); }
+.rk-row.dragging .rk-handle { cursor: grabbing; color: var(--primary); }
+.rk-no {
+  width: 36px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.rk-row.unused .rk-no { background: var(--active); color: var(--muted); }
+.rk-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rk-acts { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.rk-acts .btn { height: 30px; min-height: 30px; padding: 0 10px; font-size: 13px; }
+.rk-cut {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  padding: 6px 0;
+}
+.rk-cut::before,
+.rk-cut::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  background: var(--danger);
+  opacity: 0.45;
+}
+.rk-cut-badge {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+  padding: 3px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.rk-side { display: flex; flex-direction: column; gap: 16px; }
+.rk-chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.rk-note { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
+.rk-how { margin: 10px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.7; color: var(--ink-2); }
+.rk-next { margin-top: 16px; display: flex; justify-content: flex-end; }
+
+@media (max-width: 960px) {
+  .rk-wrap { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rk-row { transition: none; }
+}
+
+.rk-list{position:relative}.rk-drop-line{position:absolute;left:0;right:0;height:3px;pointer-events:none;background:var(--primary);border-radius:var(--radius);z-index:5}

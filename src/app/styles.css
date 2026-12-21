@@ -1,34 +1,34 @@
-/* 세특 작업실 공통 디자인 토큰 및 화면 스타일 (확정 시안 규격: #F6F5F2 + #1D5C63 딥 틸) */
+/* 세특 작업실 공통 디자인 토큰 (2안 스튜디오 규격: #EFF2F1 쿨 미스트 + #134E55 포레스트 틸) */
 :root {
-  --bg: #F6F5F2;
+  --bg: #EFF2F1;
   --surface: #FFFFFF;
-  --surface-soft: #FAF9F6;
-  --ink: #1F2430;
-  --muted: #5B6472;
-  --line: #E1DED8;
-  --line-strong: #CCC7BE;
-  --primary: #1D5C63;
-  --primary-hover: #16484E;
-  --primary-soft: #E3F0EF;
-  --warn: #B7791F;
+  --surface-soft: #F5F8F7;
+  --ink: #16202A;
+  --muted: #52616E;
+  --line: #D7E0DE;
+  --line-strong: #BFCAC7;
+  --primary: #134E55;
+  --primary-hover: #0E3B40;
+  --primary-soft: #DCF0EE;
+  --warn: #9A6012;
   --warn-soft: #FBF4E6;
   --danger: #B42318;
   --danger-soft: #FDF2F1;
-  --radius: 10px;
-  --shadow-sm: 0 1px 2px rgba(31, 36, 48, 0.04);
-  --shadow-md: 0 2px 8px rgba(31, 36, 48, 0.06);
-  --shadow-lg: 0 12px 32px rgba(31, 36, 48, 0.14);
+  --radius: 14px;
+  --shadow-sm: 0 2px 6px rgba(19, 78, 85, 0.05), 0 1px 2px rgba(22, 32, 42, 0.04);
+  --shadow-md: 0 8px 24px rgba(19, 78, 85, 0.08);
+  --shadow-lg: 0 18px 40px rgba(19, 78, 85, 0.16);
   --ctl: 40px;
 
   /* 호환 별칭(다른 화면·기존 CSS가 참조하는 토큰) */
   --ground: var(--bg);
   --raised: var(--surface-soft);
-  --active: #EAE7E1;
+  --active: #E1E8E6;
   --border: var(--line);
-  --rule: #ECEAE4;
+  --rule: #E7ECEB;
   --control: var(--line-strong);
   --text: var(--ink);
-  --text-2: #3A4252;
+  --text-2: #2D3B48;
   --primary-2: var(--primary-hover);
   --pri: var(--primary);
   --pri-l: var(--primary-soft);
@@ -40,10 +40,10 @@
   --todo-line: #EBD3A5;
   --ok: var(--primary);
   --ok-bg: var(--primary-soft);
-  --ok-line: #BFDCD9;
+  --ok-line: #A9D4D0;
   --neg: var(--danger);
   --r-card: var(--radius);
-  --r-in: 8px;
+  --r-in: 10px;
   --surface-2: var(--surface-soft);
   --ink-2: var(--text-2);
   --line-2: var(--line-strong);
@@ -875,6 +875,7 @@ mark.hot { background: var(--todo-line); }
 }
 .act-chip:hover { border-color: var(--primary); color: var(--primary); }
 .act-chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 700; }
+.act-guide { margin: -8px 0 18px; font-size: 13px; line-height: 1.55; color: var(--muted); }
 
 .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 24px; align-items: start; }
 .sec { margin-top: 20px; }

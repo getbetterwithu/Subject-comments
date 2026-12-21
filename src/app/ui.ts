@@ -50,8 +50,9 @@ export const AI_LATE_TEXT = '평소보다 오래 걸리고 있습니다';
 /** 일마다 시작 시각. 화면을 다시 그려도 지난 시간이 이어지게 key로 기억 */
 const aiSince = new Map<string, number>();
 let aiTick: ReturnType<typeof setInterval> | null = null;
-/** 하는 일이 중간에 바뀌는 표시(초안 쓰기 → 검수 → 다듬기): 1초마다 문구를 다시 읽음 */
+/** 하는 일이 중간에 바뀌는 표시(초안 쓰기 → 검수 → 다듬기): 1초마다 문구와 시작 시각을 다시 읽음 */
 const aiMsgs = new Map<string, () => string>();
+const aiSinces = new Map<string, () => number | undefined>();
 
 /** 「0:07」 */
 export function clockText(sec: number): string {
@@ -78,10 +79,19 @@ function aiUpdate(): void {
     if (aiTick) clearInterval(aiTick);
     aiTick = null;
     aiMsgs.clear();
+    aiSinces.clear();
     return;
   }
   const now = Date.now();
   els.forEach((el) => {
+    const sinceFn = el.dataset.aiMsg ? aiSinces.get(el.dataset.aiMsg) : undefined;
+    if (sinceFn) {
+      const nextSince = sinceFn();
+      if (nextSince !== undefined && String(nextSince) !== el.dataset.aiSince) {
+        el.dataset.aiSince = String(nextSince);
+        el.querySelector('.ai-late')?.remove();
+      }
+    }
     const sec = (now - Number(el.dataset.aiSince)) / 1000;
     const fn = el.dataset.aiMsg ? aiMsgs.get(el.dataset.aiMsg) : undefined;
     const m = fn ? el.querySelector('.ai-msg') : null;
@@ -114,7 +124,7 @@ export function aiParts(msg: string, since: number, extra: Safe | '' = ''): Safe
 /** AI가 일하는 동안 보이는 표시. pct를 주면 진행 막대, 없으면 흐르는 막대. key가 같으면 다시 그려도 시간이 이어짐(setBusy 키를 쓰면 끝날 때 저절로 지움) */
 export function aiLoad(
   msg: string,
-  opts: { pct?: number; count?: string; inline?: boolean; key?: string; since?: number; msgKey?: string; msgOf?: () => string } = {},
+  opts: { pct?: number; count?: string; inline?: boolean; key?: string; since?: number; msgKey?: string; msgOf?: () => string; sinceOf?: () => number | undefined } = {},
 ): Safe {
   const bar =
     opts.pct === undefined
@@ -122,6 +132,7 @@ export function aiLoad(
       : html`<span class="ai-bar"><i style="width:${Math.max(0, Math.min(100, Math.round(opts.pct)))}%"></i></span>`;
   const since = opts.since ?? (opts.key ? aiStart(opts.key) : Date.now());
   if (opts.msgKey && opts.msgOf) aiMsgs.set(opts.msgKey, opts.msgOf);
+  if (opts.msgKey && opts.sinceOf) aiSinces.set(opts.msgKey, opts.sinceOf);
   return html`<div class="ai-load ${opts.inline ? 'inline' : ''}" role="status" aria-live="polite" data-ai-since="${since}"${opts.msgKey ? html` data-ai-msg="${opts.msgKey}"` : ''}>${aiParts(msg, since, html`${opts.count ? html`<span class="ai-cnt">${opts.count}</span>` : ''}${bar}`)}</div>`;
 }
 

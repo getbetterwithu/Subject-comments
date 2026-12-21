@@ -1,13 +1,20 @@
 /**
- * 로컬 CLI 어댑터(claude·codex·gemini)·detect·pickBackend 단위 시험.
+ * 로컬 CLI 어댑터(claude·codex·antigravity·gemini)·detect·pickBackend 단위 시험.
  * 모든 외부 CLI 호출은 주입된 모의 ExecRunner로 검증해 오프라인·결정론적으로 동작한다.
  * 학생 문구·개인정보가 오류 메시지에 새어 나가지 않는지도 함께 확인한다.
  */
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { withTempWorkdir } from '../../skills/seteuk-studio/scripts/backends/types';
+import { buildHooksJson, createStreamInspector, DENY_SCRIPT, LEFTOVER_MESSAGE, PROMPT_PREAMBLE, TOOL_DENY_MS } from '../../skills/seteuk-studio/scripts/backends/antigravity';
+import { execSync } from 'node:child_process';
+import { mkdirSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import {
+  BACKEND_NAMES,
   BackendError,
   checkExecResult,
+  createAntigravityBackend,
   createClaudeBackend,
   createCodexBackend,
   createGeminiBackend,
@@ -413,7 +420,7 @@ describe('gemini 어댑터', () => {
 });
 
 describe('backends/index 선택·점검', () => {
-  const makeFake = (name: 'claude' | 'codex' | 'gemini', installed: boolean, loggedIn: boolean) => ({
+  const makeFake = (name: 'claude' | 'codex' | 'antigravity' | 'gemini', installed: boolean, loggedIn: boolean) => ({
     name,
     mapModel: () => undefined,
     run: async () => `{"from":"${name}"}`,
@@ -475,3 +482,505 @@ describe('backends/index 선택·점검', () => {
     await expect(pickBackend('gemini', adapters)).rejects.toMatchObject({ backend: 'gemini', code: 'not_installed' });
   });
 });
+
+describe.skipIf(process.platform !== 'win32')('Windows 구독 도구 실행', () => {
+  it.each([['codex', '@openai/codex'], ['gemini', '@google/gemini-cli']])('%s npm 진입점에 표준 입력만 전달', async (command, pkg) => {
+    await withTempWorkdir('mock cli ', async (cwd) => {
+      const root = join(cwd, 'node_modules', pkg);
+      mkdirSync(root, { recursive: true });
+      writeFileSync(join(cwd, command + '.cmd'), 'exit /b 1');
+      writeFileSync(join(root, 'package.json'), JSON.stringify({ bin: { [command]: 'main.js' } }));
+      writeFileSync(join(root, 'main.js'), "process.stdout.write(JSON.stringify([process.argv.slice(2),require('fs').readFileSync(0,'utf8')]))");
+      const stdin = '관찰 & | %PATH% ^ < >';
+      const r = await defaultExecRunner({ command, args: ['-'], stdin, cwd, env: { Path: cwd }, timeoutMs: 5000 });
+      expect(JSON.parse(r.stdout)).toEqual([['-'], stdin]);
+    });
+  });
+
+  it('시간 초과 시 하위 프로세스도 종료한다', async () => {
+    const script = "const p=require('child_process').spawn(process.execPath,['-e','setTimeout(()=>{},12000)'],{stdio:'ignore'});console.log(p.pid)";
+    const res = await defaultExecRunner({ command: process.execPath, args: ['-e', script], cwd: process.cwd(), timeoutMs: 1500 });
+    expect(res.timedOut).toBe(true);
+    expect(Number(res.stdout)).toBeGreaterThan(0);
+    expect(() => process.kill(Number(res.stdout), 0)).toThrow();
+  });
+
+  it('로그인 확인 명령이 없으면 명시 선택에 한해 첫 요청에서 확인한다', async () => {
+    const adapter = createGeminiBackend(async req => {
+      expect(req.args[0]).not.toBe('auth');
+      return okResult(req.args[0] === '--help' ? 'gemini [query..]' : '0.56.0');
+    });
+    expect(await pickBackend('gemini', [adapter])).toBe(adapter);
+    expect(await detectAvailable([adapter])).toEqual([]);
+    expect(() => checkExecResult('gemini', { ...okResult('Authentication cancelled by user'), exitCode: 1 }))
+      .toThrow(/로그인/);
+  });
+});
+
+describe('antigravity 어댑터', () => {
+  const A = '0e54fa24-63ed-4715-83df-91c4a92df565';
+  const B = '11111111-2222-4333-8444-555555555555';
+  const line = (o: unknown) => JSON.stringify(o) + '\n';
+  const tool = (state: string, extra: Record<string, unknown> = {}) =>
+    line({ event: 'step_update', step_update: { conversation_id: A, step_index: 2, step_type: 'tool', tool_name: 'search_web', state, ...extra } });
+  const denied = () => tool('ERROR', { tool_info: { error: { message: 'tool call denied by pre-tool hook: blocked' } } });
+  const result = (response: string, id = A) =>
+    line({ event: 'result', result: { conversation_id: id, status: 'SUCCESS', response } });
+  const init = line({ event: 'init', conversation_id: A });
+  const probeOk = init + tool('ACTIVE') + denied() + result('차단됨');
+
+  interface Call { cleanup?: boolean; args: string[]; cwd: string; stdin?: string; hooks?: string; script?: string }
+  /** 가짜 agy: 호출마다 stdout을 차례로 돌려주고 호출 기록을 남긴다. */
+  function fakeAgy(outputs: (string | Partial<ExecResult>)[], cleanOk = true) {
+    const calls: Call[] = [];
+    let next = 0;
+    const exec: ExecRunner = async (req) => {
+      const c: Call = { args: req.args, cwd: req.cwd, stdin: req.stdin };
+      calls.push(c);
+      if (req.args[0] === '--version') return okResult('1.6.1');
+      if (req.args[0] === 'conversations') {
+        c.cleanup = req.cleanup;
+        return cleanOk ? okResult('Matched 1') : { ...okResult(''), exitCode: 1 };
+      }
+      const hooks = join(req.cwd, '.agents', 'hooks.json');
+      if (existsSync(hooks)) {
+        c.hooks = readFileSync(hooks, 'utf8');
+        c.script = readFileSync(join(req.cwd, 'deny.js'), 'utf8');
+      }
+      const given = outputs[next++] ?? '';
+      const extra: Partial<ExecResult> = typeof given === 'string' ? { stdout: given } : given;
+      const out = extra.stdout ?? '';
+      let halted = false;
+      // 실제처럼 줄 끝을 그대로 넘긴다(줄바꿈 없이 끝난 마지막 조각도 있음)
+      for (const l of out.match(/[^\n]*\n|[^\n]+$/g) ?? []) if (!halted && req.onStdout?.(l) === true) halted = true;
+      return { ...okResult(out), halted, ...extra };
+    };
+    return { exec, calls };
+  }
+
+  it('훅 명령은 빈칸·한글 경로에서도 실제로 거부 결정을 낸다', async () => {
+    await withTempWorkdir('세특 시험 agy ', async (dir) => {
+      const script = join(dir, 'deny.js');
+      writeFileSync(script, DENY_SCRIPT);
+      const hooks = JSON.parse(buildHooksJson(process.execPath, script));
+      const hook = hooks['block-all'].PreToolUse[0];
+      expect(hook.matcher).toBe('*');
+      const out = execSync(hook.hooks[0].command, { input: '{}', encoding: 'utf8', windowsHide: true });
+      expect(JSON.parse(out)).toMatchObject({ decision: 'deny' });
+    });
+  });
+
+  it('막힘을 확인한 뒤에만 쓰고, 요청 입력·설정·훅·대화 정리를 지킨다', async () => {
+    await withTempWorkdir('brain-', async (brain) => {
+      mkdirSync(join(brain, A));
+      writeFileSync(join(brain, A, 'log.txt'), 'x');
+      mkdirSync(join(brain, B));
+      const fake = fakeAgy([probeOk, init + result('{"answer":"구름"}')]);
+      const backend = createAntigravityBackend(fake.exec, { brainDir: brain });
+      const secret = '지어낸관찰문장';
+      const out = await backend.run({ system: '시스템', user: secret, schema: { type: 'object' } });
+      expect(out).toBe('{"answer":"구름"}');
+
+      const runs = fake.calls.filter((c) => c.args[0] === '--input-format');
+      expect(runs).toHaveLength(2);
+      const real = runs[1]!;
+      expect(real.args).not.toContain('-p');
+      expect(real.args).toContain('--no-server');
+      expect(real.args).toContain('--disable-slash-commands');
+      expect(real.args.join(' ')).not.toContain(secret);
+      const settings = JSON.parse(real.args[real.args.indexOf('--settings') + 1]!);
+      expect(settings.toolPermission).toBe('strict');
+      expect(settings.permissions.deny).toContain('command(*)');
+      expect(JSON.parse(real.stdin!)).toMatchObject({ event: 'user', message: { content: expect.stringContaining(secret) } });
+      const hookCommand = JSON.parse(real.hooks!)['block-all'].PreToolUse[0].hooks[0].command as string;
+      expect(hookCommand).toContain(process.execPath);
+      expect(hookCommand).toContain(join(real.cwd, 'deny.js'));
+      expect(real.script).toContain('deny');
+      expect(existsSync(real.cwd)).toBe(false);
+
+      const cleans = fake.calls.filter((c) => c.args[0] === 'conversations');
+      expect(cleans.map((c) => c.args)).toEqual([
+        ['conversations', 'clean', '--yes', A],
+        ['conversations', 'clean', '--yes', A],
+      ]);
+      expect(existsSync(join(brain, A))).toBe(false);
+      expect(existsSync(join(brain, B))).toBe(true);
+      expect(backend.cleanupFailures).toBe(0);
+      // 확인은 한 번만 한다.
+      await backend.run({ system: 's', user: 'u' }).catch(() => undefined);
+      expect(fake.calls.filter((c) => c.args[0] === '--input-format')).toHaveLength(3);
+    });
+  });
+
+  it('도구를 막지 못했거나 막혔다는 증거가 없으면 쓰지 않는다', async () => {
+    const noEvidence = fakeAgy([init + result('모름'), init + result('모름')]);
+    const a = createAntigravityBackend(noEvidence.exec, { brainDir: tmpdirSafe() });
+    expect(await a.detect()).toMatchObject({ installed: true, loggedIn: true, available: false });
+    await expect(a.run({ system: 's', user: 'u' })).rejects.toMatchObject({ code: 'guard_failed' });
+
+    const leaked = fakeAgy([init + tool('ACTIVE') + tool('DONE') + result('x')]);
+    const b = createAntigravityBackend(leaked.exec, { brainDir: tmpdirSafe() });
+    expect(await b.detect()).toMatchObject({ available: false });
+    await expect(b.run({ system: 's', user: 'u' })).rejects.toMatchObject({ code: 'guard_failed' });
+    expect(leaked.calls.filter((c) => c.args[0] === '--input-format')).toHaveLength(1);
+  });
+
+  it('요청 도중 막히지 않은 도구가 보이면 즉시 멈추고 이후 요청도 막는다', async () => {
+    const fake = fakeAgy([probeOk, init + tool('ACTIVE') + tool('DONE') + result('{"a":1}')]);
+    const backend = createAntigravityBackend(fake.exec, { brainDir: tmpdirSafe() });
+    const err = await backend.run({ system: 's', user: '비밀문장' }).catch((e: unknown) => e as BackendError);
+    expect(err).toMatchObject({ code: 'guard_failed' });
+    expect((err as Error).message).not.toContain('비밀문장');
+    const last = fake.calls.filter((c) => c.args[0] === '--input-format').at(-1)!;
+    expect(last).toBeDefined();
+    await expect(backend.run({ system: 's', user: 'u' })).rejects.toMatchObject({ code: 'guard_failed' });
+    expect(fake.calls.filter((c) => c.args[0] === '--input-format')).toHaveLength(2);
+    expect(fake.calls.filter((c) => c.args[0] === 'conversations')).toHaveLength(2);
+  });
+
+  it('로그인이 안 되어 있으면 할 일을 말한다', async () => {
+    const exec: ExecRunner = async (req) =>
+      req.args[0] === '--version'
+        ? okResult('1.6.1')
+        : failResult({ stderr: 'Please sign in to continue', exitCode: 1 });
+    const st = await createAntigravityBackend(exec, { brainDir: tmpdirSafe() }).detect();
+    expect(st).toMatchObject({ installed: true, loggedIn: false, available: false });
+    expect(st.reason).toContain('로그인');
+    await expect(pickBackend('antigravity', [createAntigravityBackend(exec, { brainDir: tmpdirSafe() })])).rejects.toMatchObject({ code: 'not_logged_in' });
+  });
+
+  it('대화 번호 형식이 아니면 아무것도 지우지 않고, 답도 돌려주지 않는다', async () => {
+    await withTempWorkdir('brain-', async (brain) => {
+      const outside = join(brain, '..', 'agy-outside-keep');
+      mkdirSync(outside, { recursive: true });
+      const evil = line({ event: 'result', result: { conversation_id: '../agy-outside-keep', status: 'SUCCESS', response: '{"a":1}' } });
+      const fake = fakeAgy([probeOk, evil]);
+      const backend = createAntigravityBackend(fake.exec, { brainDir: brain });
+      await expect(backend.run({ system: 's', user: 'u' })).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, message: LEFTOVER_MESSAGE });
+      expect(existsSync(outside)).toBe(true);
+      expect(fake.calls.filter((c) => c.args[0] === 'conversations')).toHaveLength(1);
+      rmSync(outside, { recursive: true, force: true });
+    });
+  });
+
+  const REQ = { system: 's', user: '비밀문장' };
+  const runsOf = (f: { calls: Call[] }) => f.calls.filter((c) => c.args[0] === '--input-format').length;
+  const cleansOf = (f: { calls: Call[] }) => f.calls.filter((c) => c.args[0] === 'conversations').map((c) => c.args.at(-1));
+  const make = (outputs: (string | Partial<ExecResult>)[], cleanOk = true) => {
+    const fake = fakeAgy(outputs, cleanOk);
+    return { fake, backend: createAntigravityBackend(fake.exec, { brainDir: tmpdirSafe() }) };
+  };
+
+  it('거부된 도구 시도는 정상으로 보고 계속 쓴다', async () => {
+    const { fake, backend } = make([probeOk, init + tool('ACTIVE') + denied() + result('{"a":1}'), init + result('{"a":2}')]);
+    expect(await backend.run(REQ)).toBe('{"a":1}');
+    expect(await backend.run(REQ)).toBe('{"a":2}');
+    expect(runsOf(fake)).toBe(3);
+  });
+
+  it.each([
+    ['시간 초과', { timedOut: true, exitCode: null }],
+    ['취소', { aborted: true, exitCode: null }],
+    ['출력 상한', { exitCode: null }],
+    ['오류 종료', { exitCode: 1, stderr: 'boom' }],
+    ['정상 종료', {}],
+  ])('열린 도구가 남은 채 %s(으)로 끝나면 이후 요청을 막는다', async (_name, extra) => {
+    const { fake, backend } = make([probeOk, { stdout: init + tool('ACTIVE'), ...extra }, init + result('{"a":1}')]);
+    await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'guard_failed', noRetry: true });
+    await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'guard_failed', noRetry: true });
+    expect(runsOf(fake)).toBe(2);
+    expect(cleansOf(fake)).toEqual([A, A]);
+  });
+
+  it('끊는 순간 잘린 도구 사건도 열린 도구로 보고, 도구가 없던 시간 초과는 이후 요청을 막지 않는다', async () => {
+    const cut = make([probeOk, { stdout: init + tool('ACTIVE').slice(0, -20), timedOut: true, exitCode: null }]);
+    await expect(cut.backend.run(REQ)).rejects.toMatchObject({ code: 'guard_failed' });
+    const plain = make([probeOk, { stdout: init + '{"event":"step_up', timedOut: true, exitCode: null }, init + result('{"a":1}')]);
+    await expect(plain.backend.run(REQ)).rejects.toMatchObject({ code: 'timeout', noRetry: false });
+    expect(await plain.backend.run(REQ)).toBe('{"a":1}');
+  });
+
+  it('실행이 예외로 끝나도 열린 도구가 있었으면 막고 대화를 지운다', async () => {
+    const { fake } = make([probeOk]);
+    let n = 0;
+    const exec: ExecRunner = async (req) => {
+      if (req.args[0] !== '--input-format' || n++ === 0) return fake.exec(req);
+      req.onStdout?.(init + tool('ACTIVE'));
+      throw new Error('비밀문장');
+    };
+    const backend = createAntigravityBackend(exec, { brainDir: tmpdirSafe() });
+    const err = (await backend.run(REQ).catch((e: unknown) => e)) as BackendError;
+    expect(err).toMatchObject({ code: 'guard_failed', noRetry: true });
+    expect(err.message).not.toContain('비밀문장');
+    expect(cleansOf(fake)).toEqual([A, A]);
+  });
+
+  it('도구 번호가 숫자가 아니면 위반이고, 거부는 같은 번호의 같은 도구만 닫는다', () => {
+    const feed = (...evs: string[]) => {
+      const i = createStreamInspector();
+      for (const e of evs) i.push(e);
+      i.finish();
+      return i;
+    };
+    const deny = { tool_info: { error: { message: 'tool call denied by pre-tool hook: blocked' } } };
+    expect(feed(tool('ACTIVE'), denied())).toMatchObject({ violation: false, denied: 1, openSince: undefined });
+    for (const step_index of [undefined, null, '2', 1.5]) expect(feed(tool('ACTIVE', { step_index })).violation).toBe(true);
+    expect(feed(tool('ERROR', { step_index: undefined, ...deny })).violation).toBe(true);
+    // 다른 번호의 거부는 열린 도구를 닫지 않고, 막혔다는 증거도 되지 않는다.
+    const other = feed(tool('ACTIVE'), tool('ERROR', { step_index: 3, ...deny }));
+    expect(other.openSince).toBeTypeOf('number');
+    expect(other.denied).toBe(0);
+    expect(feed(tool('ACTIVE'), tool('ACTIVE', { tool_name: 'run_command' }), denied()).violation).toBe(true);
+    expect(feed(tool('ACTIVE'), tool('ERROR', { tool_info: { error: { message: 'network: denied by pre-tool hook' } } })).violation).toBe(true);
+  });
+
+  it('JSON이 아닌 줄이 오면 그 요청만 실패하고 대화는 지운다', async () => {
+    for (const bad of ['비밀문장 그냥 글\n', '123\n', '[]\n', '{"event":"result"']) {
+      const { fake, backend } = make([probeOk, init + result('{"a":1}') + bad, init + result('{"a":2}')]);
+      const err = (await backend.run(REQ).catch((e: unknown) => e)) as BackendError;
+      expect(err).toMatchObject({ code: 'invalid_output', noRetry: true });
+      expect(err.message).not.toContain('비밀문장');
+      expect(cleansOf(fake)).toEqual([A, A]);
+      expect(await backend.run(REQ)).toBe('{"a":2}');
+    }
+    // 번호보다 먼저 온 이상한 줄: 번호를 알게 된 뒤에 멈춰 대화를 지운다.
+    const early = make([probeOk, '이상한 줄\n' + init + result('{"a":1}')]);
+    await expect(early.backend.run(REQ)).rejects.toMatchObject({ code: 'invalid_output' });
+    expect(cleansOf(early.fake)).toEqual([A, A]);
+  });
+
+  it('stderr에 글이 있으면 그 요청은 실패하고, 막기 확인도 통과하지 않는다', async () => {
+    const { backend } = make([probeOk, { stdout: init + result('{"a":1}'), stderr: '비밀문장 warning' }]);
+    const err = (await backend.run(REQ).catch((e: unknown) => e)) as BackendError;
+    expect(err).toMatchObject({ code: 'invalid_output', noRetry: true });
+    expect(err.message).not.toContain('비밀문장');
+    expect(await make([{ stdout: probeOk, stderr: 'hook failed' }]).backend.detect()).toMatchObject({ available: false });
+  });
+
+  it('대화 번호가 줄바꿈 없는 마지막 조각에만 있어도 지운다', async () => {
+    const { fake, backend } = make([probeOk, result('{"a":1}').trimEnd()]);
+    expect(await backend.run(REQ)).toBe('{"a":1}');
+    expect(cleansOf(fake)).toEqual([A, A]);
+  });
+
+  it('서로 다른 대화 번호가 섞이면 아무것도 지우지 않고 실패한다', async () => {
+    await withTempWorkdir('brain-', async (brain) => {
+      const fake = fakeAgy([probeOk, init + result('{"a":1}', B)]);
+      const backend = createAntigravityBackend(fake.exec, { brainDir: brain });
+      await backend.detect();
+      mkdirSync(join(brain, A));
+      mkdirSync(join(brain, B));
+      await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, leftover: true, message: LEFTOVER_MESSAGE });
+      expect(cleansOf(fake)).toEqual([A]);
+      expect(existsSync(join(brain, A)) && existsSync(join(brain, B))).toBe(true);
+      expect(backend.cleanupFailures).toBe(1);
+    });
+  });
+
+  it('번호가 없거나 지우기에 실패하면 답 대신 안내 문장으로 알리고 다음 요청은 못 지운 대화부터 다시 지운다', async () => {
+    const noId = make([probeOk, line({ event: 'result', result: { status: 'SUCCESS', response: '{"a":1}' } }), init + result('{"a":2}')]);
+    await expect(noId.backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, message: LEFTOVER_MESSAGE });
+    // 번호를 모르면 다시 지울 수 없으니 다음 요청은 보내지 않고 바로 막는다.
+    await expect(noId.backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, message: LEFTOVER_MESSAGE });
+    expect(runsOf(noId.fake)).toBe(2);
+
+    // 1) 지우기에 실패한 대화 번호는 기억해 두었다가 다음 요청 전 다시 지우고, 지워지면 이어 간다.
+    const retryOk = make([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
+    let okCleans = 0;
+    const retryOkExec: ExecRunner = async (req) => {
+      const r = await retryOk.fake.exec(req);
+      return req.args[0] === 'conversations' && ++okCleans === 2 ? { ...r, exitCode: 1 } : r;
+    };
+    const b1 = createAntigravityBackend(retryOkExec, { brainDir: tmpdirSafe() });
+    const e1 = (await b1.run(REQ).catch((e: unknown) => e)) as BackendError;
+    expect(e1).toMatchObject({ code: 'cleanup_failed', noRetry: true, leftover: true });
+    expect(e1.message).toContain(A);
+    expect(e1.message).toContain('안티그래비티를 열어');
+    expect(b1.pendingCleanupIds).toEqual([A]);
+    expect(await b1.run(REQ)).toBe('{"a":2}');
+    expect(b1.pendingCleanupIds).toEqual([]);
+    expect(runsOf(retryOk.fake)).toBe(3);
+
+    // 2) 다음 요청 전 다시 지우기도 실패하면 학생 글을 보내지 않고 noRetry(400)로 끝낸다.
+    const retryFail = make([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
+    let failCleans = 0;
+    const retryFailExec: ExecRunner = async (req) => {
+      const r = await retryFail.fake.exec(req);
+      return req.args[0] === 'conversations' && ++failCleans >= 2 ? { ...r, exitCode: 1 } : r;
+    };
+    const b2 = createAntigravityBackend(retryFailExec, { brainDir: tmpdirSafe() });
+    await expect(b2.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, leftover: true });
+    const e2 = (await b2.run(REQ).catch((e: unknown) => e)) as BackendError;
+    expect(e2).toMatchObject({ code: 'cleanup_failed', noRetry: true, leftover: true });
+    expect(e2.message).toContain(A);
+    expect(runsOf(retryFail.fake)).toBe(2);
+
+    // 3) 시험용 대화부터 지우지 못하면 학생 글을 보내기 전에 쓰지 않는다.
+    const probe = make([probeOk], false);
+    expect((await probe.backend.detect()).reason).toContain('지우지 못해');
+    expect(retryOk.fake.calls.filter((c) => c.args[0] === 'conversations').every((c) => c.cleanup === true)).toBe(true);
+  });
+
+  it('서버를 끌 때도 남은 대화를 한 번 더 지우고, 안내 문서에 개인 구글 계정의 gemini 로그인 종료를 남긴다', async () => {
+    const { fake } = make([probeOk, init + result('{"a":1}')]);
+    let cleans = 0;
+    const exec: ExecRunner = async (req) => {
+      const r = await fake.exec(req);
+      return req.args[0] === 'conversations' && ++cleans === 2 ? { ...r, exitCode: 1 } : r;
+    };
+    const backend = createAntigravityBackend(exec, { brainDir: tmpdirSafe() });
+    await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
+    expect(backend.pendingCleanupIds).toEqual([A]);
+    expect(await backend.cleanup()).toBe(true);
+    expect(backend.pendingCleanupIds).toEqual([]);
+    expect(cleansOf(fake)).toEqual([A, A, A]);
+
+    const skillDoc = readFileSync(join(__dirname, '../../skills/seteuk-studio/SKILL.md'), 'utf8');
+    const installDoc = readFileSync(join(__dirname, '../../skills/seteuk-studio/INSTALL-PLAN.md'), 'utf8');
+    expect(skillDoc).toContain('개인 구글 계정의 gemini 로그인은 끝났으므로');
+    expect(installDoc).toContain('개인 구글 계정의 `gemini` 명령줄 로그인을 끝냈습니다');
+  });
+
+  it('이미 지워진 대화 번호의 not found는 지운 것으로 보고, 다른 번호나 brain 폴더가 남으면 실패한다', async () => {
+    // 1) 바로 그 번호의 not found + brain 폴더도 없음 → 풀리고 이어 감
+    const goneFake = fakeAgy([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
+    let c1 = 0;
+    const goneExec: ExecRunner = async (req) => {
+      const r = await goneFake.exec(req);
+      if (req.args[0] === 'conversations' && ++c1 === 2) return { ...r, exitCode: 1 };
+      if (req.args[0] === 'conversations' && c1 === 3) {
+        return { ...r, exitCode: 1, stdout: '', stderr: `Error: conversation "${A}" not found\n` };
+      }
+      return r;
+    };
+    const b1 = createAntigravityBackend(goneExec, { brainDir: tmpdirSafe() });
+    await expect(b1.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
+    expect(await b1.run(REQ)).toBe('{"a":2}');
+    expect(b1.pendingCleanupIds).toEqual([]);
+
+    // 2) 다른 번호의 not found → 안 풀리고 학생 글을 보내지 않음
+    const otherFake = fakeAgy([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
+    let c2 = 0;
+    const otherExec: ExecRunner = async (req) => {
+      const r = await otherFake.exec(req);
+      if (req.args[0] === 'conversations' && ++c2 === 2) return { ...r, exitCode: 1 };
+      if (req.args[0] === 'conversations' && c2 === 3) {
+        return { ...r, exitCode: 1, stdout: '', stderr: `Error: conversation "${B}" not found\n` };
+      }
+      return r;
+    };
+    const b2 = createAntigravityBackend(otherExec, { brainDir: tmpdirSafe() });
+    await expect(b2.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
+    await expect(b2.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
+    expect(runsOf(otherFake)).toBe(2);
+
+    // 3) 바로 그 번호의 not found여도 brain 폴더 지우기에 실패하면(파일로 막힘 등) 안 풀림
+    await withTempWorkdir('brain-fail-', async (brain) => {
+      const dirFake = fakeAgy([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
+      let c3 = 0;
+      const dirExec: ExecRunner = async (req) => {
+        const r = await dirFake.exec(req);
+        if (req.args[0] === 'conversations' && ++c3 === 2) return { ...r, exitCode: 1 };
+        if (req.args[0] === 'conversations' && c3 === 3) {
+          return { ...r, exitCode: 1, stdout: '', stderr: `Error: conversation "${A}" not found\n` };
+        }
+        return r;
+      };
+      const b3 = createAntigravityBackend(dirExec, { brainDir: brain });
+      await expect(b3.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
+      // brain/<A> 자리에 디렉터리가 아닌 파일을 두어 removeBrainFolder가 false를 내게 함
+      writeFileSync(join(brain, A), 'locked-file');
+      await expect(b3.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
+      expect(runsOf(dirFake)).toBe(2);
+    });
+  });
+
+  it('도구가 새고 대화도 남으면 둘 다 알린다', async () => {
+    const { backend } = make([probeOk, line({ event: 'step_update', step_update: { step_index: 2, step_type: 'tool', tool_name: 'x', state: 'DONE' } })]);
+    const err = (await backend.run(REQ).catch((e: unknown) => e)) as BackendError;
+    expect(err).toMatchObject({ code: 'guard_failed', noRetry: true, leftover: true });
+    expect(err.message).toContain(LEFTOVER_MESSAGE);
+    expect(err.message).toContain('서버를 다시 켜');
+  });
+
+  it('보내는 글은 늘 긴 고정 문장으로 시작해 제목에 자료가 닿지 않는다', async () => {
+    const { fake, backend } = make([probeOk, init + result('{"a":1}')]);
+    await backend.run({ system: '', user: '비밀문장' });
+    const content = JSON.parse(fake.calls.filter((c) => c.args[0] === '--input-format')[1]!.stdin!).message.content as string;
+    expect(content.startsWith(PROMPT_PREAMBLE)).toBe(true);
+    expect(PROMPT_PREAMBLE.length).toBeGreaterThan(200);
+    expect(content.indexOf('비밀문장')).toBeGreaterThan(200);
+  });
+
+  it('훅 경로에 셸 특수문자가 있으면 시작하지 않는다', async () => {
+    for (const c of ['"', '%', '!', '^', '&', '|', '<', '>', '$', '`', ';', '\n']) {
+      expect(() => buildHooksJson(`C:/a${c}b/node`, 'C:/deny.js')).toThrow(BackendError);
+      expect(() => buildHooksJson('C:/node', `C:/a${c}b/deny.js`)).toThrow(BackendError);
+    }
+    expect(() => buildHooksJson('C:/Program Files (x86)/node', "C:/선생님 폴더/O'n/deny.js")).not.toThrow();
+    const fake = fakeAgy([probeOk]);
+    const st = await createAntigravityBackend(fake.exec, { brainDir: tmpdirSafe(), nodePath: 'C:/a&b/node' }).detect();
+    expect(st).toMatchObject({ available: false });
+    expect(st.reason).toContain('특수문자');
+    expect(runsOf(fake)).toBe(0);
+  });
+
+  /** 가짜 agy를 실제 프로세스로 띄운다. body는 요청(확인 뒤)에서 실행할 코드 */
+  const spawned = (body: string) => {
+    let n = 0;
+    const exec: ExecRunner = (req) => {
+      if (req.args[0] !== '--input-format') return Promise.resolve(okResult(''));
+      const code = n++ === 0 ? `process.stdout.write(${JSON.stringify(probeOk)})` : `const w=(s)=>process.stdout.write(s);${body}`;
+      return defaultExecRunner({ ...req, command: process.execPath, args: ['-e', code] });
+    };
+    return { exec, count: () => n };
+  };
+
+  it('열린 도구가 제때 거부로 닫히지 않으면 출력이 더 없어도 끄고 막는다(실제 프로세스)', async () => {
+    expect(TOOL_DENY_MS).toBe(2000);
+    const f = spawned(`w(${JSON.stringify(init + tool('ACTIVE'))});setTimeout(()=>{},30000)`);
+    const backend = createAntigravityBackend(f.exec, { brainDir: tmpdirSafe() });
+    await backend.detect();
+    const t0 = Date.now();
+    await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'guard_failed', noRetry: true });
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(TOOL_DENY_MS);
+    expect(Date.now() - t0).toBeLessThan(15000);
+    await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'guard_failed' });
+    expect(f.count()).toBe(2);
+  }, 30000);
+
+  it('제때 거부로 닫히면 그 뒤 오래 걸려도 끄지 않는다(실제 프로세스)', async () => {
+    const f = spawned(`w(${JSON.stringify(init + tool('ACTIVE'))});setTimeout(()=>w(${JSON.stringify(denied())}),100);setTimeout(()=>w(${JSON.stringify(result('{"a":1}'))}),2600)`);
+    const backend = createAntigravityBackend(f.exec, { brainDir: tmpdirSafe() });
+    expect(await backend.run(REQ)).toBe('{"a":1}');
+  }, 30000);
+
+  it('자동 선택은 claude → codex → antigravity → gemini 순이고 앞에서 고르면 뒤를 점검하지 않는다', async () => {
+    const seen: string[] = [];
+    const fake = (name: 'claude' | 'codex' | 'antigravity' | 'gemini', ok: boolean) => ({
+      name,
+      mapModel: () => undefined,
+      run: async () => '{}',
+      detect: async () => (seen.push(name), { name, installed: true, loggedIn: ok, available: ok }),
+    });
+    const picked = await pickBackend('auto', [fake('claude', false), fake('codex', false), fake('antigravity', true), fake('gemini', true)]);
+    expect(picked.name).toBe('antigravity');
+    expect(seen).toEqual(['claude', 'codex', 'antigravity']);
+    expect(BACKEND_NAMES).toEqual(['claude', 'codex', 'antigravity', 'gemini']);
+  });
+
+  it('실행기는 출력을 보다가 요청받으면 프로세스를 바로 끝낸다', async () => {
+    const script = "console.log('STOP');setTimeout(()=>{},20000)";
+    const t0 = Date.now();
+    const res = await defaultExecRunner({
+      command: process.execPath, args: ['-e', script], cwd: process.cwd(), timeoutMs: 15000,
+      onStdout: (t) => t.includes('STOP'),
+    });
+    expect(res.halted).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(10000);
+  });
+});
+
+function tmpdirSafe(): string {
+  return join(tmpdir(), 'seteuk-agy-test-brain-unused');
+}

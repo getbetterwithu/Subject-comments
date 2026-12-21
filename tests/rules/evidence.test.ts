@@ -86,3 +86,11 @@ describe('한 번에 보기', () => {
     expect(f.map((x) => `${x.sentence}:${x.kind}`)).toEqual(['2:evidence-mismatch', '1:degree-word']);
   });
 });
+
+describe('정도어 「꾸준히」', () => {
+  const s = [{ text: '팔굽혀펴기를 꾸준히 하여 기록을 늘림.', questionNos: [1], evidence: '9개' }];
+  it('응답에 횟수나 기간이 없으면 알리고, 있으면 괜찮음', () => {
+    expect(checkDegreeWords(s, [{ no: 1, text: '팔굽혀펴기 5개에서 9개가 됐다' }]).map((x) => x.kind)).toEqual(['degree-word']);
+    expect(checkDegreeWords(s, [{ no: 1, text: '일주일에 세 번씩 팔굽혀펴기를 했다' }])).toEqual([]);
+  });
+});

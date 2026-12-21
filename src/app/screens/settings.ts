@@ -93,7 +93,7 @@ registerScreen({
     // 키가 없으면 목록 칸을 그리지 않음(빈 칸 아래 구분선만 남지 않게)
     const ai = html`${keys.length ? html`<div id="keys">${keys.map((k, i) => keyRow(k, i))}</div>` : ''}
       ${needsReload() ? html`<div class="line"><span class="err grow">새 접속 주소는 새로 고친 뒤부터 쓸 수 있습니다</span><button type="button" class="btn primary" data-act="reload">새로 고침</button></div>` : ''}
-      <div class="line col"><label class="field-lab" for="kvalue">API 키 붙여 넣기 <b data-role="kind"></b></label>
+      <div class="line col"><label class="field-lab" for="kvalue">API 키 붙여 넣기 <span class="opt-tag">선택 · 구독 AI 대신 직접 키를 쓸 때만 입력</span> <b data-role="kind"></b></label>
         <div class="addrow"><input class="input" id="kvalue" type="password" autocomplete="off" spellcheck="false"><button type="button" class="btn primary" data-act="add">추가</button></div>
         ${keyErr ? html`<p class="err" style="margin-top:8px">${keyErr}</p>` : ''}</div>
       <div class="line">${toggle('remember', s.remember, '이 컴퓨터에 기억')}<span class="state">${s.remember ? REMEMBER_ON : REMEMBER_OFF}</span></div>`;
@@ -147,7 +147,7 @@ registerScreen({
         </nav>
         <div class="set-main">
           ${section('work', cur, workSum, thisWork)}
-          ${section('ai', cur, `${keys.length}개 등록됨`, ai)}
+          ${section('ai', cur, keys.length ? `${keys.length}개 등록됨` : '선택 · 구독 연결 사용 시 입력 불필요', ai)}
           ${section('priv', cur, s.maskDefault ? '학번·이름 가림' : '학번과 이름을 그대로 전송합니다', priv)}
           ${section('ban', cur, banned.length ? `${banned.length}개 · 작업이 바뀌어도 남습니다` : '작업이 바뀌어도 남습니다', ban)}
           ${section('wipe', cur, driveOn() ? '드라이브 사본은 남습니다.' : '', wipe)}

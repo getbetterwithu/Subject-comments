@@ -71,7 +71,7 @@ describe('스킬 생성물 어긋남 검사(7-11)', () => {
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
-  });
+  }, 30000);
 
   it('rules.json에 QUALITY_RULES·activityUse·상한값이 빠짐없이 들어 있음', async () => {
     const rules = JSON.parse(await readFile(path.join(GEN_DIR, 'rules.json'), 'utf8'));

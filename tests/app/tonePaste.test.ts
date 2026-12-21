@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import '../../src/app/screens/upload';
 import '../../src/app/screens/tone';
-import { mountShell, show } from '../../src/app/router';
+import { mountShell, show as routeShow, refresh } from '../../src/app/router';
 import { clearAll, emptyState, replaceState, state, update } from '../../src/app/store';
 import { cellsFromTsv, mergeIntoSamples, MAX_TONE_SAMPLES, pasteCells, sortCells } from '../../src/app/screens/tone.logic';
 
@@ -11,6 +11,9 @@ const B = '조사한 사례를 바탕으로 에너지 전환 과정을 도식으
 const C = '모둠 토의에서 근거를 들어 자신의 의견을 논리적으로 주장함.';
 const D = '그래프의 기울기 의미를 축의 단위와 연결하여 해석함.';
 
+function show(id: import('../../src/types').ScreenId) {
+ if(id === 'tone'){ update((_w,s)=>{s.screen=id});refresh(); }else routeShow(id);
+}
 const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
 const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
 const samples = () => state().works.subj.tone.samples;

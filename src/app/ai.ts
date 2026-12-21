@@ -5,12 +5,15 @@
  */
 import type { Competency, VirtualStudent, CompEvidence, ReviewIssue, Tab } from '../types';
 import type { DetectedSurvey, SheetTable } from '../survey/types';
+import type { ToneDecision, TonePair, TonePick } from '../ai/tasks/tone';
 import { mockAi } from './mockAi';
 import type { KeyEntry } from './keyStore';
 
 export interface AiQuestion {
   no: number;
   title: string;
+  /** 보기에서 고르는 문항 */
+  choice?: boolean;
 }
 /** 이름을 가린 학생 한 명 */
 export interface AiStudent {
@@ -18,6 +21,9 @@ export interface AiStudent {
   label: string;
   answers: Record<number, string>;
 }
+
+/** 단계를 나누어 초안을 쓸 때 현재 진행 중인 단계 */
+export type DraftStage = 'material' | 'write' | 'read' | 'verify';
 
 export interface DraftInput {
   kind: Tab;
@@ -44,6 +50,10 @@ export interface DraftInput {
   classActivities?: string[];
   /** 4회차: 수단 순위 계획 */
   meansPlan?: import('../rules/activityUse').MeansPlan;
+  /** 문장 고르기로 정한 말투(가린 글). 있으면 styleGuide·samples 대신 이것을 따름 */
+  tone?: ToneDecision;
+  /** 단계를 나누어 쓸 때 단계가 바뀔 때마다 알림 */
+  onPhase?: (stage: DraftStage) => void;
 }
 
 /** 한 문장에서 고른 표현 이력 한 칸 */
@@ -62,9 +72,23 @@ export interface DraftOutput {
   draft: string;
   /** 다시 써도 남은 품질 사유·경고(근거 인용·말투·문장 품질·순위). 없으면 빈 목록 또는 없음 */
   warnings?: string[];
+  /** 다시 쓰는 호출이 실패해 먼저 받은 글을 냈을 때, 그 실패의 이유 */
+  rescued?: string;
+  /** 단계를 나누어 쓴 글이면 검수까지 끝난 결과. 있으면 검수와 자동 수정을 다시 부르지 않음 */
+  staged?: { first: string; changes: { before: string; after: string; reason: string }[]; review: ReviewIssue[] };
 }
 
-export interface AiTasks {
+/** 문장 고르기와 말투 확인이 부르는 일 */
+export interface ToneTasks {
+  /** 문장 고르기 10문제(한 가지만 다른 두 문장씩) */
+  tonePairs(a: { kind: Tab; questions: AiQuestion[]; materials: string[]; seed: number }): Promise<TonePair[]>;
+  /** 고른 것·버린 것·예전 세특·고친 말 → 말투 결정 */
+  toneDecide(a: { kind: Tab; pairs: TonePair[]; picks: TonePick[]; pastWritings: string[]; requests: string[] }): Promise<ToneDecision>;
+  /** 정한 말투로 쓴 짧은 글. material은 담을 사실(없으면 지어냄) */
+  tonePreview(a: { kind: Tab; tone: ToneDecision; material: string[] }): Promise<string>;
+}
+
+export interface AiTasks extends Partial<ToneTasks> {
   /** 역량 후보 16개 */
   keywords(a: { kind: Tab; questions: AiQuestion[]; students: AiStudent[] }): Promise<Competency[]>;
   /** 서로 다른 역량 조합의 가상 학생 3명 */
@@ -148,6 +172,13 @@ export function ai(): AiTasks {
   if (isMock()) return mockAi;
   if (!real) throw new AiUnavailable('API 키가 없습니다');
   return real;
+}
+
+/** 문장 고르기와 말투 확인용 창구. 이 일들을 못 하는 연결이면 오류 */
+export function toneAi(): ToneTasks {
+  const { tonePairs, toneDecide, tonePreview } = ai();
+  if (!tonePairs || !toneDecide || !tonePreview) throw new AiUnavailable('지금 연결로는 말투를 정할 수 없습니다');
+  return { tonePairs, toneDecide, tonePreview };
 }
 
 /* ───── 설정 화면의 「시험」 단추 ───── */

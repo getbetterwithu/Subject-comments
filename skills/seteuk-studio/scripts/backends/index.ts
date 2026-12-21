@@ -4,10 +4,12 @@
  */
 import { claudeBackend, createClaudeBackend, mapClaudeModel } from './claude';
 import { codexBackend, createCodexBackend, mapCodexModel } from './codex';
+import { antigravityBackend, createAntigravityBackend, mapAntigravityModel } from './antigravity';
 import { geminiBackend, createGeminiBackend, mapGeminiModel } from './gemini';
 import {
   BACKEND_NAMES,
   BackendError,
+  trackBackend,
   type BackendAdapter,
   type BackendName,
   type BackendPreference,
@@ -19,19 +21,24 @@ export * from './types';
 export {
   claudeBackend,
   codexBackend,
+  antigravityBackend,
   geminiBackend,
   createClaudeBackend,
   createCodexBackend,
+  createAntigravityBackend,
   createGeminiBackend,
   mapClaudeModel,
   mapCodexModel,
+  mapAntigravityModel,
   mapGeminiModel,
 };
 
+/** 서버를 끌 때 모두 같은 방법으로 끊고 뒷정리를 기다리도록 세어 두는 어댑터 */
 export const BACKENDS: Record<BackendName, BackendAdapter> = {
-  claude: claudeBackend,
-  codex: codexBackend,
-  gemini: geminiBackend,
+  claude: trackBackend(claudeBackend),
+  codex: trackBackend(codexBackend),
+  antigravity: trackBackend(antigravityBackend),
+  gemini: trackBackend(geminiBackend),
 };
 
 export function isBackendName(value: string): value is BackendName {
@@ -56,7 +63,7 @@ export async function detectAvailable(adapters?: readonly BackendAdapter[]): Pro
 
 /**
  * 요청한 백엔드(또는 'auto')를 점검해 실행 가능한 어댑터를 돌려준다.
- * 'auto'는 claude → codex → gemini 순으로 첫 번째 사용 가능한 도구를 고른다.
+ * 'auto'는 claude → codex → antigravity → gemini 순으로 첫 번째 사용 가능한 도구를 고른다.
  */
 export async function pickBackend(
   preference: BackendPreference = 'auto',
@@ -73,29 +80,36 @@ export async function pickBackend(
     if (!status.installed) {
       throw new BackendError(preference, 'not_installed', `${preference} CLI가 설치되어 있지 않습니다.`);
     }
-    if (!status.loggedIn) {
-      throw new BackendError(preference, 'not_logged_in', `${preference} 로그인이 필요합니다.`);
+    if (!status.loggedIn && !status.authDeferred) {
+      throw new BackendError(preference, 'not_logged_in', status.reason ?? `${preference} 로그인이 필요합니다.`);
+    }
+    if (!status.available && !status.authDeferred) {
+      throw new BackendError(preference, 'guard_failed', status.reason ?? `${preference}를 쓸 수 없습니다.`);
     }
     return adapter;
   }
 
-  const statuses = await detect(list);
-  for (let i = 0; i < statuses.length; i += 1) {
-    if (statuses[i]?.available) return list[i]!;
+  // 순서대로 점검하다 처음 쓸 수 있는 도구에서 멈춘다(뒤의 도구는 점검 비용이 들 수 있다).
+  const statuses: BackendStatus[] = [];
+  for (const adapter of list) {
+    const status = await adapter.detect();
+    if (status.available) return adapter;
+    statuses.push(status);
   }
 
-  const anyInstalled = statuses.find((s) => s.installed);
-  if (anyInstalled) {
+  const installed = statuses.filter((s) => s.installed);
+  if (installed.length > 0) {
+    const notes = installed.filter((s) => s.reason).map((s) => `${s.name}: ${s.reason}`).join(' / ');
     throw new BackendError(
-      anyInstalled.name,
+      installed[0]!.name,
       'not_logged_in',
-      '로그인된 로컬 CLI 도구(claude, codex, gemini)가 없습니다. 먼저 로그인하세요.',
+      `로그인된 로컬 CLI 도구(claude, codex, antigravity, gemini)가 없습니다. 먼저 로그인하세요.${notes ? ` (${notes})` : ''}`,
     );
   }
   throw new BackendError(
     'claude',
     'not_installed',
-    '설치된 로컬 CLI 도구(claude, codex, gemini)가 없습니다.',
+    '설치된 로컬 CLI 도구(claude, codex, antigravity, gemini)가 없습니다.',
   );
 }
 

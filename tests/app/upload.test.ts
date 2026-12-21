@@ -246,7 +246,7 @@ describe('설문 올리기 화면', () => {
     expect(sum.exported).toBe(2);
     expect(sum.input.subject!.map((r) => r.studentId)).toEqual(['20101', '20102']);
     const outWb = buildWorkbook(sum.input);
-    const outAoa = XLSX.utils.sheet_to_json<unknown[]>(outWb.Sheets['과목']!, { header: 1 });
+    const outAoa = XLSX.utils.sheet_to_json<unknown[]>(outWb.Sheets['통합과학']!, { header: 1 });
     expect(outAoa.length).toBe(3); // 머리 + 2명
     expect(outAoa.slice(1).map((r) => r[0])).toEqual(['20101', '20102']);
 

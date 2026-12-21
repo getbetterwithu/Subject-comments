@@ -39,6 +39,21 @@ export function exportFileName(subjectName: string, date: Date = new Date(), clu
   return `${safe}_${club ? '동아리' : '세특'}_${ymd(date)}.xlsx`;
 }
 
+/** 엑셀 시트 이름(못 쓰는 글자 \ / ? * [ ] : 와 양끝 ' 제거, 31자 한도) */
+export function exportSheetName(name: string, fallback = '과목'): string {
+  const clean = name
+    .replace(/[\\/?*[\]:\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^'+|'+$/g, '')
+    .trim()
+    .slice(0, 31)
+    .trim()
+    .replace(/^'+|'+$/g, '')
+    .trim();
+  return clean || fallback;
+}
+
 function byId<T extends { studentId: string }>(rows: T[]): T[] {
   return [...rows].sort((a, b) => a.studentId.localeCompare(b.studentId, 'ko', { numeric: true }));
 }
@@ -50,13 +65,16 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
     const aoa = [SUBJECT_HEAD, ...byId(input.subject).map((r) => [r.studentId, r.name, r.text, niceBytes(r.text)])];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = [{ wch: 8 }, { wch: 8 }, { wch: 100 }, { wch: 7 }];
-    XLSX.utils.book_append_sheet(wb, ws, '과목');
+    XLSX.utils.book_append_sheet(wb, ws, exportSheetName(input.subjectName, '과목'));
   }
   if (input.club && input.club.length) {
     const aoa = [CLUB_HEAD, ...byId(input.club).map((r) => [r.studentId, r.name, r.clubName, r.text, niceBytes(r.text)])];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = [{ wch: 8 }, { wch: 8 }, { wch: 14 }, { wch: 100 }, { wch: 7 }];
-    XLSX.utils.book_append_sheet(wb, ws, '동아리');
+    const clubLabel = input.club[0]?.clubName || input.subjectName;
+    let sheet = exportSheetName(clubLabel, '동아리');
+    if (wb.SheetNames.includes(sheet)) sheet = exportSheetName(`${sheet} 동아리`, '동아리');
+    XLSX.utils.book_append_sheet(wb, ws, sheet);
   }
   if (wb.SheetNames.length === 0) throw new Error('내보낼 결과가 없습니다.');
   return wb;

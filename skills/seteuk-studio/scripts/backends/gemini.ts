@@ -119,6 +119,18 @@ export function createGeminiBackend(exec: ExecRunner = defaultExecRunner): Backe
     }
 
     const version = cleanVersionLine(verRes.stdout || verRes.stderr);
+    // 일부 버전은 auth status를 질문으로 처리한다. 자동 선택은 검증된 로그인만 사용한다.
+    if (process.platform === 'win32') {
+      const help = await exec({
+        command: 'gemini', args: ['--help'], cwd: tmpdir(), timeoutMs: DETECT_TIMEOUT_MS, env: safeCliEnv(),
+      });
+      if (help.exitCode === 0 && !/gemini\s+auth\b/i.test(help.stdout)) {
+        return {
+          name: 'gemini', installed: true, loggedIn: false, available: false, version,
+          authDeferred: true, reason: '로그인은 첫 요청 때 확인합니다.',
+        };
+      }
+    }
     const authRes = await exec({
       command: 'gemini',
       args: ['auth', 'status'],

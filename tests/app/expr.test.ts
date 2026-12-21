@@ -9,7 +9,7 @@ import '../../src/app/screens/expr';
 import '../../src/app/screens/work';
 import '../../src/app/screens/export';
 import '../../src/app/screens/settings';
-import { mountShell, show, setTab } from '../../src/app/router';
+import { mountShell, show as routeShow, refresh, setTab } from '../../src/app/router';
 import { state, replaceState, emptyState, clearAll, work, update } from '../../src/app/store';
 import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
@@ -21,6 +21,12 @@ import {
   type ExprPlay,
 } from '../../src/app/screens/expr.logic';
 
+// 예전 저장본에 남는 구형 표현 계산·편집 부품은 새 이동 경로와 별도로 시험한다.
+function show(id: import('../../src/types').ScreenId) {
+ if (id === 'tone' || id === 'expr') {
+   update((_w,s)=>{s.screen=id});refresh();
+ } else routeShow(id);
+}
 const order = ['가', '나', '다', '라', '마'];
 const vs: VirtualStudent[] = [
   { name: '가상1', answers: { 1: 'a' }, comps: ['다', '가', '나'] },
@@ -169,7 +175,7 @@ async function setup(t: 'subj' | 'club' = 'subj') {
   replaceState(emptyState());
   document.body.innerHTML = '<div id="app"></div>';
   mountShell(document.getElementById('app')!);
-  if (t === 'club') setTab('club');
+  if (t === 'club') update((_w,s)=>{s.tab='club'});
   show('upload');
   await takeFile(xlsxFile(t === 'club' ? '방송반.xlsx' : '통합과학.xlsx'), t);
   const names = ['자료 해석', '협업 조율', '탐구 설계', '진로 연결', '끈기'];
@@ -210,24 +216,24 @@ describe('말투 화면', () => {
   it('말투 분석: 결과를 같은 화면에서 보인 뒤 「다음 단계」로 표현 월드컵', async () => {
     await setup();
     show('tone');
-    expect(($('.task-nav [data-nav="next"]') as HTMLButtonElement).disabled).toBe(true);
+    expect($('.task-nav [data-nav="next"]')).toBeNull();
     const ta = $('textarea.big') as HTMLTextAreaElement;
     ta.value = '산화 환원 실험에서 변인을 통제하여 결과를 정리함.';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     show('tone');
     $('[data-act="analyze"]')!.click();
     expect($('.ai-load')?.textContent).toContain('AI가 말투를 분석하고 있어요');
-    expect(($('.task-nav [data-nav="next"]') as HTMLButtonElement).disabled).toBe(true);
+    expect($('.task-nav [data-nav="next"]')).toBeNull();
     await flush();
     expect(work().tone.used).toBe(true);
     expect(work().styleGuide).toContain('명사형');
     expect(state().screen).toBe('tone');
     expect($('.tone-result:not(.empty)')).not.toBeNull();
-    $('.task-nav [data-nav="next"]')!.click();
-    expect(state().screen).toBe('expr');
+    expect(work().tone.samples[0]).toContain('산화 환원');
+    expect(state().screen).toBe('tone');
   });
 
-  it('건너뛰기: 동아리 탭도 표현 월드컵으로, 지침 비움', async () => {
+  it('구형 부품은 새 단계 이동을 제공하지 않고 저장된 동아리 지침을 보존', async () => {
     await setup('club');
     update((w) => {
       w.styleGuide = '예전 지침';
@@ -235,10 +241,10 @@ describe('말투 화면', () => {
     show('tone');
     $('[data-act="skip"]')!.click();
     expect(work().tone.used).toBe(false);
-    expect(work().tone.skipped).toBe(true);
-    expect(work().styleGuide).toBe('');
-    expect(state().screen).toBe('expr');
-    expect($('#steps .step.skip .skip-tag')?.textContent).toBe('건너뜀');
+    expect(work().tone.skipped).toBeUndefined();
+    expect(work().styleGuide).toBe('예전 지침');
+    expect(state().screen).toBe('tone');
+    expect(($('[data-act="skip"]') as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -306,7 +312,7 @@ describe('표현 월드컵 화면', () => {
     expect($('.ai-load')?.textContent).toContain('AI가 말투를 살피고 있어요');
     await flush();
     expect(work().styleGuide).toContain('문장 끝');
-    expect(state().screen).toBe('work');
+    expect(state().screen).toBe('expr');
   });
 
   it('요청 칩: 이 문장 요청과 앞에서 이어진 요청을 나눠 보임, 다듬기 취소', async () => {
@@ -343,10 +349,10 @@ describe('표현 월드컵 화면', () => {
     update((w) => {
       w.cup = null;
     });
-    show('expr');
-    expect(state().screen).toBe('cup');
-    const exprBtn = $('#steps [data-go="expr"]') as HTMLButtonElement;
+    routeShow('pairs');
+    expect(state().screen).toBe('work');
+    const exprBtn = $('#steps [data-go="pairs"]') as HTMLButtonElement;
     expect(exprBtn.disabled).toBe(true);
-    expect(exprBtn.getAttribute('title')).toBe('역량 월드컵에서 순서를 먼저 확정해 주세요');
+    expect(exprBtn.getAttribute('title')).toBe('역량 순서 정하기에서 순서를 먼저 확정해 주세요');
   });
 });

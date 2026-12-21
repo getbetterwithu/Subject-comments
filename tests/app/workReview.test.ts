@@ -9,7 +9,7 @@ import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { detectSurvey } from '../../src/survey/detect';
 import {
-  reviewInfo, visible, groups, overlapWords, FILTERS, OVERLAP_NAME, FIX_INSTRUCTION,
+  reviewInfo, visible, groups, overlapWords, FILTERS, OVERLAP_NAME, FRAME_NAME, FIX_INSTRUCTION,
   type WorkWithActivities, type StudentWithActivities,
 } from '../../src/app/screens/work.logic';
 import type { SheetTable } from '../../src/survey/types';
@@ -82,6 +82,17 @@ describe('검토 계산', () => {
 });
 
 describe('검토 화면', () => {
+  it('세 학생의 글이 같은 문장 꼴이면 확인할 곳에 세고 상세에 보임. 없으면 줄도 없음', () => {
+    expect(document.querySelector('#checks')?.textContent).not.toContain(FRAME_NAME);
+    const texts = ['물의 높이가 다르다고 판단하며 눈금의 차이를 근거로 듦.', '햇빛이 더 세다고 판단하며 그림자의 길이를 근거로 듦.', '소리가 작아졌다고 판단하며 종이의 떨림을 근거로 듦.'];
+    update((w) => texts.forEach((draft, i) => Object.assign(student(w, i), { draft, status: '초안', review: [], reviewedDraft: draft })));
+    const info = reviewInfo('subj', work());
+    expect(info.map((i) => i.kinds)).toEqual([[FRAME_NAME], [FRAME_NAME], [FRAME_NAME], []]);
+    expect(info[0]!.todo).toBe(1);
+    expect(FIX_INSTRUCTION[FRAME_NAME]).toContain('없는 내용을 더하지 말 것');
+    show('work');
+    expect(document.querySelector('#checks')?.textContent).toContain('3명의 초안이 첫 문장에서 「판단하며 … 근거로 … 듦」 틀을 되풀이함');
+  });
   it('확인 진행, 왼쪽 학생 목록 표시, 겹치는 문장 경고, 조건부 버튼 자리 고정(비활성)', () => {
     expect($('#prog')?.textContent).toContain('0 / 4');
     const tiles = $$('#rows [data-row]');
@@ -89,7 +100,8 @@ describe('검토 화면', () => {
     expect(tiles.map((t) => t.classList.contains('has'))).toEqual([true, true, false, false]);
     expect(tiles[3]!.classList.contains('thin')).toBe(true);
     expect($$('#checks .rv-more .row')[3]!.textContent).toContain('2명에게 같은 문장');
-    expect($('#pills')?.textContent).toContain('확인할 곳 1');
+    expect($('#pills')?.textContent).toContain('확인할 곳 3');
+    expect($('#checks')?.textContent).toContain('선생님 확인 3건');
     // 조건부 버튼(다시 검수·되돌리기)은 자리에 두고 필요 없으면 비활성
     expect(($('[data-act="review"]') as HTMLButtonElement).disabled).toBe(true);
     expect(($('[data-act="restore"]') as HTMLButtonElement).disabled).toBe(true);
@@ -198,10 +210,10 @@ describe('틀', () => {
       w.expr = { students: [], play: { done: true }, chosen: ['고른 문장임.'], requests: [] };
     });
     show('work');
-    expect(cls()).toEqual(['done', 'done', 'skip', 'done', 'cur', 'next']);
+    expect(cls()).toEqual(['done', 'done', 'done', 'skip', 'cur', 'next']);
     expect($('#mstep')?.textContent).toBe('작업 표5 / 6');
     show('settings');
-    expect(cls()).toEqual(['done', 'done', 'skip', 'done', 'cur', 'next']);
+    expect(cls()).toEqual(['done', 'done', 'done', 'skip', 'cur', 'next']);
     expect($('#steps .step.on')).toBeNull();
     expect($('#setBtn')?.classList.contains('on')).toBe(true);
   });

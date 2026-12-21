@@ -1,16 +1,16 @@
-/** 역량 월드컵 화면 (확정 안 1: 왼쪽 두 후보 대결 · 오른쪽 대진 흐름, 부전승 표시). */
-import type { Competency, Tab, Work } from '../../types';
+/** 역량 순서 화면: 추출한 역량을 한 목록에 놓고 끌어서(또는 단추·방향키로) 줄 세움. 바꿀 때마다 저장 */
+import './rank.css';
+import type { Tab, Work } from '../../types';
 import { copyOf } from '../copy';
-import { registerScreen, refresh, show, nextStep, advance, stepLabel, setStepNext } from '../router';
-import { stepState } from '../steps.logic';
-import { html, on, raw, aiLoad, isBusy, setBusy, pressTwice, type Safe } from '../ui';
+import { registerScreen, refresh, nextStep, advance, stepLabel, setStepNext } from '../router';
+import { html, on, aiLoad, isBusy, setBusy, pressTwice, type Safe } from '../ui';
 import { state, update, work, tab } from '../store';
 import { ai } from '../ai';
 import { maskQuestions } from '../workLogic';
+import { aiInputs, newPlay, validOrder } from './cup.logic';
 import {
-  aiInputs, acceptPlay, newPlay, curPair, matchesLeft, roundByeIndex,
-  choose, undo, ranking, ROUND_NAME, type Bracket, type Play,
-} from './cup.logic';
+  initialRank, restoreRank, savedOrder, moveUp, moveDown, moveTop, skip, useAgain, dropAt, type Rank,
+} from './rank.logic';
 
 /* ───── 후보 불러오기 ───── */
 
@@ -28,8 +28,9 @@ async function loadCandidates(t: Tab): Promise<void> {
     const cands = await ai().keywords({ kind: t, questions: maskQuestions(w, questions), students });
     const list = cands.filter((c) => c && c.name);
     if (!list.length) throw new Error(`설문 응답에서 근거가 확인된 ${copyOf(t).competency} 후보가 없습니다. 쓸 문항이나 응답을 확인해 주세요.`);
+    // 받은 직후에는 아직 저장하지 않아 단계 막대가 완료로 보이지 않고, 순서를 옮기거나 「다음 단계」를 누를 때 저장함
     update((_w, s) => {
-      s.works[t].cup = { candidates: list, play: newPlay(list.length, list), order: list.length === 1 ? [0] : null };
+      s.works[t].cup = { candidates: list, play: newPlay(list.length, list), order: null };
     });
   } catch (e) {
     cupError[t] = (e as Error)?.message || `${copyOf(t).competency} 후보를 받지 못했습니다`;
@@ -39,178 +40,66 @@ async function loadCandidates(t: Tab): Promise<void> {
   }
 }
 
+/* ───── 저장된 순서 읽기·쓰기 ───── */
+
+/**
+ * 저장본의 순서. 옛 대결 순서는 그대로, 대결하다 만 것·없는 것은 받은 순서.
+ * saved가 false면 아직 저장되지 않은 순서(그리는 쪽이 저장함).
+ */
+function currentRank(w: Work): { rank: Rank; saved: boolean } {
+  const cup = w.cup!;
+  const n = cup.candidates.length;
+  const order = validOrder(cup.candidates, cup.order, cup.play);
+  const r = order ? restoreRank(n, order, cup.used) : null;
+  return r ? { rank: r, saved: true } : { rank: initialRank(n), saved: false };
+}
+
+function persist(r: Rank): void {
+  update((x) => {
+    if (!x.cup) return;
+    x.cup.order = savedOrder(r);
+    x.cup.used = r.used;
+    x.cup.play = newPlay(x.cup.candidates.length, x.cup.candidates);
+  });
+}
+
+/** 다시 그린 뒤 손이 있던 자리(역량·단추)로 초점을 돌려줌 */
+let pendingFocus: { cand: number; act?: string } | null = null;
+
 /* ───── 그리기 ───── */
 
-const ARROW_CIRCLE_SVG =
-  '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">' +
-  '<circle cx="9" cy="9" r="7.5" stroke="#0071E3" stroke-width="1.6"/>' +
-  '<path d="M7.5 6L10.8 9L7.5 12" stroke="#0071E3" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const HANDLE_SVG = html`<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="4" r="1.2"/><circle cx="10.5" cy="4" r="1.2"/><circle cx="5.5" cy="8" r="1.2"/><circle cx="10.5" cy="8" r="1.2"/><circle cx="5.5" cy="12" r="1.2"/><circle cx="10.5" cy="12" r="1.2"/></svg>`;
 
-function lead(done: boolean): Safe {
-  const c = copyOf(tab());
-  if (done) {
-    return html`<p class="lead">완성된 ${c.competency} 순서를 확인한 뒤 <span class="em-ask">「이 순서로 확정」</span>을 누르세요.</p>`;
-  }
-  return html`<p class="lead">두 ${c.competency} 가운데 ${c.recordShort}에 <span class="em-key">먼저 담고 싶은 쪽</span>을 누르세요.</p>`;
-}
+const cutLine = (record: string): Safe => html`<div class="rk-cut" data-cut><span class="rk-cut-badge">이 선 아래는 ${record}에 쓰지 않음</span></div>`;
 
-function card(c: Competency): Safe {
-  return html`<div>
-      <span class="chip acc">${c.core}</span>
-      <div class="kw">${c.name}</div>
-      ${c.example ? html`<div class="ex"><span class="from">설문 응답 예</span>${c.example}</div>` : ''}
-    </div>
-    <div class="pick-foot"><span>이 ${copyOf(tab()).competency} 선택</span>${raw(ARROW_CIRCLE_SVG)}</div>`;
-}
-
-/** 라운드 진행 흐름 요약 SVG (후보 수 유동 대응: 7강→4강→결승 등) */
-function roundFlowSvg(b: Bracket): Safe {
-  const rounds: number[] = [];
-  let r = b.n;
-  while (r >= 2) {
-    rounds.push(r);
-    if (r === 2) break;
-    r = Math.ceil(r / 2);
-  }
-  if (!rounds.length) return html``;
-  const cols = rounds.length;
-  const w = 320;
-  const stepX = cols > 1 ? (w - 84) / (cols - 1) : 0;
-  const nodes = rounds.map((rn, idx) => {
-    const cx = cols > 1 ? 42 + idx * stepX : 160;
-    const isCur = b.phase === 'main' && b.round === rn;
-    const isDone = b.done || b.round < rn || (b.phase === 'third' && rn > 2);
-    const hasBye = rn > 2 && rn % 2 === 1;
-    const label = ROUND_NAME[rn] ?? `${rn}강`;
-    const fill = isCur ? '#0071E3' : isDone ? '#E7F2FF' : '#FFFFFF';
-    const stroke = isCur || isDone ? '#0071E3' : '#D4D4DB';
-    const txtColor = isCur ? '#FFFFFF' : isDone ? '#0071E3' : '#63636B';
-    const line = idx < cols - 1
-      ? `<line x1="${cx + 28}" y1="24" x2="${cx + stepX - 28}" y2="24" stroke="${isDone ? '#0071E3' : '#D4D4DB'}" stroke-width="2"/>`
-      : '';
-    const byeTag = hasBye
-      ? `<text x="${cx}" y="52" font-size="10" font-weight="700" fill="#B7791F" text-anchor="middle">부전승 1</text>`
-      : '';
-    return `${line}<rect x="${cx - 28}" y="10" width="56" height="28" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>` +
-      `<text x="${cx}" y="28" font-size="11.5" font-weight="700" fill="${txtColor}" text-anchor="middle">${label}</text>${byeTag}`;
-  }).join('');
-  return html`<div class="brk-svg-wrap"><svg viewBox="0 0 ${w} 60" width="100%" height="58" role="img" aria-label="라운드 진행 흐름">${raw(nodes)}</svg></div>`;
-}
-
-function bracketList(cands: Competency[], b: Bracket): Safe {
-  const [pa, pc] = b.done ? [-1, -1] : curPair(b);
-  const byeIdx = roundByeIndex(b);
-  const alive = new Set(b.phase === 'third' ? [...b.pool, ...b.sf] : [...b.pool, ...b.next]);
-  return html`${cands.slice(0, b.n).map((c, i) => {
-    const o = b.out[i];
-    const isSf = b.sf.includes(i);
-    const isPlaying = !b.done && (i === pa || i === pc);
-    const isBye = i === byeIdx;
-    const live = alive.has(i) || (isSf && b.third === null);
-    const liCls = isPlaying ? 'playing' : isBye ? 'bye' : live || isSf ? '' : 'out';
-    const st = isPlaying
-      ? html`<span class="st-txt alive">지금 대결</span>`
-      : isBye
-        ? html`<span class="st-txt bye-txt">부전승</span>`
-        : live
-          ? html`<span class="st-txt alive">남음</span>`
-          : isSf
-            ? html`<span class="st-txt">${i === b.third ? '3위' : '4위'}</span>`
-            : html`<span class="st-txt">${ROUND_NAME[o ?? 0] ?? `${o}강`} 탈락</span>`;
-    return html`<li class="${liCls}"><span>${c.name}</span>${st}</li>`;
-  })}`;
-}
-
-function playView(cands: Competency[], p: Play, respondents: number): Safe {
-  const b = p.b;
-  const [a, c] = curPair(b);
-  const byeIdx = roundByeIndex(b);
-  let label: string;
-  let total: number;
-  let idx: number;
-  if (b.phase === 'third') {
-    label = '3·4위전';
-    total = 1;
-    idx = 0;
-  } else {
-    label = ROUND_NAME[b.round] ?? `${b.round}강`;
-    total = Math.floor(b.round / 2);
-    idx = total - Math.floor(b.pool.length / 2);
-  }
-  const dots = Array.from({ length: total }, (_, i) => html`<i class="${i < idx ? 'd' : i === idx ? 'now' : ''}"></i>`);
-  return html`<div class="grid2 cupl">
-      <div class="stage-box">
-        <div class="round">
-          <div class="round-left">
-            <span class="round-badge">${total > 1 ? `${label} · ${idx + 1} / ${total}경기` : label}</span>
-            <div class="dots" aria-hidden="true">${dots}</div>
-            ${byeIdx !== null && cands[byeIdx] ? html`<span class="chip warn">부전승: ${cands[byeIdx]!.name}</span>` : ''}
-          </div>
-          <span>남은 대결 ${matchesLeft(b)}경기</span>
-        </div>
-        <div class="cup">
-          <button type="button" class="pick" data-win="${a}" data-lose="${c}">${card(cands[a]!)}</button>
-          <div class="vs"><span class="vs-badge" aria-hidden="true">VS</span></div>
-          <button type="button" class="pick" data-win="${c}" data-lose="${a}">${card(cands[c]!)}</button>
-        </div>
-        <div class="stage-foot">
-          <span class="sample-note">후보 ${b.n}개 · 응답 ${respondents}명</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn" data-act="undo" ${p.hist.length ? '' : 'disabled'}>이전 대결</button>
-            <button type="button" class="btn" data-act="reset">대결 다시 시작</button>
-          </div>
-        </div>
-      </div>
-      <aside class="brk-panel" aria-label="전체 대진 흐름">
-        <div class="label"><span>대진 흐름</span><span class="opt-tag">후보 ${b.n}개</span></div>
-        ${roundFlowSvg(b)}
-        <ul class="brk">${bracketList(cands, b)}</ul>
-        <div class="brk-legend">
-          <span class="leg-item"><i class="leg-dot" style="background:var(--primary)"></i>지금 대결</span>
-          <span class="leg-item"><i class="leg-dot" style="background:var(--primary-soft);border:1px solid var(--primary)"></i>남음</span>
-          <span class="leg-item"><i class="leg-dot" style="background:var(--warn-soft);border:1px solid var(--warn)"></i>부전승</span>
-          <span class="leg-item"><i class="leg-dot" style="background:var(--line)"></i>탈락</span>
-        </div>
-      </aside>
-    </div>`;
-}
-
-/** 적용 예: 역량이 여럿 보이는 학생과 둘만 보이는 학생 */
-function applyExamples(cands: Competency[], order: number[]): Safe {
-  const pos = (i: number): number => order.indexOf(i);
-  // 후보가 적으면 보이는 역량 수가 줄어드므로 제목의 개수는 실제로 보이는 수로
-  const pickSets: number[][] = [[0, 2, 5, 8, 12], [9, 3]].map((set) => set.filter((i) => i < cands.length));
-  return html`${pickSets
-    .filter((set) => set.length >= 2)
-    .map((set) => {
-      const sorted = [...set].sort((x, y) => pos(x) - pos(y));
-      return html`<div class="ap"><div class="ap-t">${copyOf(tab()).competency} ${set.length}개가 보이는 학생</div><div class="chips">${sorted.map(
-        (i, k) => html`<span class="chip ${k < 2 ? 'acc' : ''}"><b>${k + 1}</b> ${cands[i]!.name}</span>`,
-      )}</div></div>`;
-    })}`;
-}
-
-function doneView(cands: Competency[], order: number[]): Safe {
-  return html`<div class="grid2 cupd">
-      <div class="card">
-        <div class="label"><span>${copyOf(tab()).cupOrderLabel}</span><span class="opt-tag">${order.length}개 완료</span></div>
-        <ol class="final">${order.map(
-          (i, k) => html`<li class="${k < 3 ? 'top' : ''}"><span class="no">${k + 1}</span><span class="nm">${cands[i]!.name}</span><span class="chip">${cands[i]!.core}</span></li>`,
-        )}</ol>
-      </div>
-      <div class="card soft">
-        ${cands.length >= 3 ? html`<div class="label"><span>적용 예</span><span class="opt-tag">상위 1~2개 우선 반영</span></div>${applyExamples(cands, order)}` : ''}
-        <div class="btns">
-          <button type="button" class="btn" data-act="reset">대결 다시 시작</button>
-          <button type="button" class="btn primary" data-act="save">이 순서로 확정</button>
-        </div>
+function rowView(w: Work, r: Rank, k: number): Safe {
+  const cand = r.order[k]!;
+  const c = w.cup!.candidates[cand]!;
+  const unused = k >= r.used;
+  const zoneTop = unused ? r.used : 0;
+  const zoneBottom = unused ? r.order.length - 1 : r.used - 1;
+  return html`<div class="rk-row${unused ? ' unused' : ''}" data-cand="${cand}" data-pos="${k}" tabindex="0" aria-label="${unused ? `쓰지 않음, ${c.name}` : `${k + 1}위 ${c.name}`}">
+      <span class="rk-handle" data-handle title="끌어서 순서 바꾸기" aria-hidden="true">${HANDLE_SVG}</span>
+      <span class="rk-no">${unused ? '제외' : String(k + 1)}</span>
+      <span class="rk-name">${c.name}</span>
+      ${c.core ? html`<span class="chip">${c.core}</span>` : ''}
+      <div class="rk-acts">
+        <button type="button" class="btn" data-act="top" ${k === 0 ? 'disabled' : ''}>맨 위로</button>
+        <button type="button" class="btn" data-act="up" aria-label="${c.name} 위로" ${k === zoneTop ? 'disabled' : ''}>▲</button>
+        <button type="button" class="btn" data-act="down" aria-label="${c.name} 아래로" ${k === zoneBottom ? 'disabled' : ''}>▼</button>
+        <button type="button" class="btn" data-act="toggle" ${!unused && r.used <= 1 ? 'disabled' : ''}>${unused ? '다시 쓰기' : '쓰지 않음'}</button>
       </div>
     </div>`;
 }
 
-function playOf(w: Work): Play | null {
-  // 예전 저장본(candidateKey 없음)도 후보 수가 맞으면 받아 줌(acceptPlay가 키를 채움)
-  return acceptPlay(w.cup?.candidates ?? [], w.cup?.play);
+function listView(w: Work, r: Rank, record: string): Safe {
+  const rows: Safe[] = [];
+  for (let k = 0; k < r.order.length; k++) {
+    if (k === r.used) rows.push(cutLine(record));
+    rows.push(rowView(w, r, k));
+  }
+  if (r.used === r.order.length) rows.push(cutLine(record));
+  return html`${rows}`;
 }
 
 registerScreen({
@@ -222,13 +111,15 @@ registerScreen({
     const w = work();
     const cands = w.cup?.candidates ?? [];
 
+    const title = html`<h2 class="h2">${c.competency} 순서 정하기</h2>`;
+
     if (!w.cup || cands.length === 0) {
       if (!isBusy(`cup:${t}`) && !cupError[t]) void loadCandidates(t);
       const body = cupError[t]
         ? html`<p class="err">${cupError[t]}</p><div class="btns"><button type="button" class="btn primary" data-act="retry">다시 시도</button></div>`
-        : aiLoad(`AI가 응답에서 ${c.competency}을 찾고 있어요`, { key: `cup:${t}` });
-      root.innerHTML = html`<h2 class="h2">${c.cupTitle}</h2>${lead(false)}${body}`.s;
-      setStepNext({ why: `${c.competency} 후보를 받은 뒤 순서를 확정해 주세요` });
+        : aiLoad(`응답에서 ${c.competency}을 찾고 있어요`, { key: `cup:${t}` });
+      root.innerHTML = html`${title}${body}`.s;
+      setStepNext({ why: `${c.competency} 후보를 받은 뒤 순서를 정할 수 있습니다` });
       on(root, 'click', '[data-act=retry]', () => {
         cupError[t] = '';
         void loadCandidates(t);
@@ -237,41 +128,154 @@ registerScreen({
       return;
     }
 
-    let p = playOf(w);
-    if (!p) {
-      p = newPlay(cands.length, cands);
-      const fresh = p;
-      update((x) => { if (x.cup) { x.cup.play = fresh; x.cup.order = cands.length === 1 ? [0] : null; } });
-    }
-    const respondents = w.survey?.detected.students.length ?? 0;
-    const body = p.b.done ? doneView(cands, ranking(p.b)) : playView(cands, p, respondents);
-    root.innerHTML = html`<h2 class="h2">${c.cupTitle}</h2>${lead(p.b.done)}${body}`.s;
-    // 순서를 확정해야 다음 단계로(확정하면 자동으로 넘어감)
-    setStepNext(stepState(w, 'cup') === 'done' ? {} : { why: p.b.done ? '「이 순서로 확정」을 눌러 주세요' : '대결을 끝까지 고른 뒤 「이 순서로 확정」을 눌러 주세요' });
+    const cur = currentRank(w);
+    let r = cur.rank;
+    // 열기만 해서는 옛 대진 자료를 덮어쓰지 않음. 명시한 이동·선택 때 저장함.
+    const n = r.order.length;
+    const next = nextStep('cup');
 
-    const setPlay = (np: Play): void => {
-      update((x) => { if (x.cup) { x.cup.play = np; x.cup.order = cands.length === 1 ? [0] : null; } });
+    root.innerHTML = html`${title}
+      <div class="rk-wrap">
+        <section class="card">
+          <div class="rk-toolbar">
+            <div>
+              <h3 class="rk-title">추출한 ${c.competency} ${n}개 줄 세우기</h3>
+              <p class="rk-sub">처음 순서는 받은 순서입니다. 끌어서 놓거나 위·아래 단추, 방향키(↑↓)로 옮기세요. 바꿀 때마다 저장됩니다.</p>
+            </div>
+            <button type="button" class="btn sm" data-act="reset">받은 순서로 되돌리기</button>
+          </div>
+          <div class="rk-list" id="rkList">${listView(w, r, c.recordShort)}</div>
+        </section>
+        <aside class="rk-side">
+          <section class="card">
+            <h3 class="rk-title">순서 요약</h3>
+            <div class="rk-chips">
+              <span class="chip acc">${c.recordShort}에 쓸 ${c.competency} ${r.used}개</span>
+              <span class="chip">쓰지 않음 ${n - r.used}개</span>
+            </div>
+            <p class="rk-note">위에 있는 ${c.competency}일수록 ${c.recordShort} 문장 앞쪽과 핵심 내용에 먼저 담습니다. 기준선 아래로 내린 ${c.competency}은 초안을 쓸 때 빼고 씁니다.</p>
+          </section>
+          <section class="card soft">
+            <h3 class="rk-title">이동 방법</h3>
+            <ul class="rk-how">
+              <li>왼쪽 점 여섯 개 손잡이를 잡아 위아래로 끕니다. 기준선을 넘기면 쓰지 않음으로 바뀝니다.</li>
+              <li>한 칸씩 옮길 때는 <strong>▲ / ▼</strong>, 바로 1위로 보낼 때는 <strong>맨 위로</strong>를 누릅니다.</li>
+              <li>줄을 선택한 뒤 키보드 <strong>↑ / ↓</strong>, <strong>Home</strong>(맨 위로)으로도 움직입니다.</li>
+            </ul>
+          </section>
+        </aside>
+      </div>`.s;
+    // 순서는 바뀔 때마다 저장되므로 따로 확정하지 않아도 다음 단계가 열려 있음. 미저장 옛 대진은 누를 때 저장함
+    setStepNext({
+      why: cur.saved ? undefined : '',
+      note: cur.saved ? undefined : '다음 단계를 누르면 지금 순서가 저장됩니다',
+      onNext: () => {
+        const cur = currentRank(w);
+        if (!cur.saved) persist(cur.rank);
+        advance('cup', `${c.competency} 순서를 저장했습니다. 다음은 ${stepLabel(nextStep('cup'))}입니다`);
+      },
+    });
+
+    if (pendingFocus) {
+      const pf = pendingFocus;
+      pendingFocus = null;
+      // 라우터가 화면을 붙인 다음에 초점을 줌
+      queueMicrotask(() => {
+        if (!root.isConnected) return;
+        const row = root.querySelector<HTMLElement>(`.rk-row[data-cand="${pf.cand}"]`);
+        const btn = pf.act ? row?.querySelector<HTMLElement>(`[data-act="${pf.act}"]:not([disabled])`) : null;
+        (btn ?? row)?.focus();
+      });
+    }
+
+    const live = (): Rank => currentRank(work()).rank;
+    const commit = (nr: Rank, from: Rank, focus?: { cand: number; act?: string }): void => {
+      if (nr === from) return;
+      persist(nr);
+      pendingFocus = focus ?? null;
       refresh();
     };
 
-    on(root, 'click', '.pick', (el) => {
-      const cur = playOf(work());
-      if (!cur) return;
-      setPlay(choose(cur, Number(el.dataset.win), Number(el.dataset.lose)));
-    });
     on(root, 'click', '[data-act]', (el) => {
-      const cur = playOf(work());
       const act = el.dataset.act;
-      if (act === 'undo' && cur) setPlay(undo(cur));
-      else if (act === 'reset') {
-        if (cur && cur.hist.length > 0 && !pressTwice(el, '모두 지우기')) return;
-        setPlay(newPlay(cands.length, cands));
-      } else if (act === 'save') {
-        if (!cur?.b.done) return;
-        const order = ranking(cur.b);
-        update((x) => void (x.cup && (x.cup.order = order)));
-        advance('cup', `${c.competency} 순서를 확정했습니다. 다음은 ${stepLabel(nextStep('cup'))}입니다`);
+      const rowEl = el.closest<HTMLElement>('.rk-row');
+      if (act === 'next') {
+        advance('cup', `${c.competency} 순서를 저장했습니다. 다음은 ${stepLabel(nextStep('cup'))}입니다`);
+        return;
       }
+      if (act === 'reset') {
+        const base = live();
+        const changed = base.order.some((v, i) => v !== i) || base.used !== base.order.length;
+        if (changed && !pressTwice(el, '순서 모두 되돌리기')) return;
+        persist(initialRank(base.order.length));
+        refresh();
+        return;
+      }
+      if (!rowEl) return;
+      r = live();
+      const pos = Number(rowEl.dataset.pos);
+      const cand = r.order[pos]!;
+      if (act === 'top') commit(moveTop(r, pos), r, { cand, act: 'top' });
+      else if (act === 'up') commit(moveUp(r, pos), r, { cand, act: 'up' });
+      else if (act === 'down') commit(moveDown(r, pos), r, { cand, act: 'down' });
+      else if (act === 'toggle') commit(pos < r.used ? skip(r, pos) : useAgain(r, pos), r, { cand, act: 'toggle' });
+    });
+
+    on<KeyboardEvent>(root, 'keydown', '.rk-row', (el, ev) => {
+      if (ev.target !== el || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      const pos = Number(el.dataset.pos);
+      r = live();
+      let nr: Rank | null = null;
+      if (ev.key === 'ArrowUp') nr = moveUp(r, pos);
+      else if (ev.key === 'ArrowDown') nr = moveDown(r, pos);
+      else if (ev.key === 'Home') nr = moveTop(r, pos);
+      if (!nr) return;
+      ev.preventDefault();
+      commit(nr, r, { cand: r.order[pos]! });
+    });
+
+    // 끌기: 손잡이를 잡은 줄의 가운데가 놓인 자리와 기준선 위아래로 새 자리를 정함
+    on<PointerEvent>(root, 'pointerdown', '[data-handle]', (handle, ev) => {
+      if (ev.button) return;
+      const row = handle.closest<HTMLElement>('.rk-row');
+      const list = row?.parentElement;
+      if (!row || !list) return;
+      ev.preventDefault();
+      const rows = [...list.querySelectorAll<HTMLElement>('.rk-row')];
+      const rects = rows.map((x) => x.getBoundingClientRect());
+      const cut = list.querySelector<HTMLElement>('[data-cut]')?.getBoundingClientRect();
+      const from = rows.indexOf(row);
+      const mid = (rc: DOMRect): number => rc.top + rc.height / 2;
+      const startY = ev.clientY;
+      let dy = 0;
+      row.classList.add('dragging');
+      handle.setPointerCapture?.(ev.pointerId);
+      const indicator=document.createElement('div');indicator.className='rk-drop-line';indicator.setAttribute('aria-hidden','true');list.append(indicator);
+      const onMove = (e: PointerEvent): void => {
+        dy = e.clientY - startY;
+        row.style.transform = `translateY(${dy}px)`;
+        const y=mid(rects[from]!)+dy;const others=rects.filter((_,i)=>i!==from);const slot=others.filter(rc=>mid(rc)<y).length;
+        const top=slot<others.length?others[slot]!.top:others.at(-1)?.bottom??rects[from]!.bottom;
+        indicator.style.top=(top-list.getBoundingClientRect().top+list.scrollTop)+'px';
+      };
+      const end = (apply: boolean): void => {
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onUp);
+        handle.removeEventListener('pointercancel', onCancel);
+        indicator.remove();
+        row.classList.remove('dragging');
+        row.style.transform = '';
+        if (!apply) return;
+        const y = mid(rects[from]!) + dy;
+        const slot = rects.filter((rc, i) => i !== from && mid(rc) < y).length;
+        const before = live();
+        commit(dropAt(before, from, slot, !!cut && y > mid(cut)), before, { cand: before.order[from]! });
+      };
+      const onUp = (): void => end(true);
+      const onCancel = (): void => end(false);
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onUp);
+      handle.addEventListener('pointercancel', onCancel);
     });
   },
 });

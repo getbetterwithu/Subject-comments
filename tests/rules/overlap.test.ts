@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { findOverlaps, overlapsFor, wordSimilarity, words } from '../../src/rules/overlap';
+import { findOverlaps, overlapsFor, wordSimilarity, words, findTemplateRepeats } from '../../src/rules/overlap';
 
 describe('어절 비교', () => {
   it('문장부호를 떼고 어절로 나눔', () => {
@@ -49,5 +49,31 @@ describe('여러 초안 사이 겹치는 구절', () => {
   it('한 학생 기준으로 보기', () => {
     expect(overlapsFor('3', docs).map((o) => o.ids)).toEqual([['3', '4']]);
     expect(overlapsFor('2', docs)).toHaveLength(1);
+  });
+});
+
+describe('내용만 다르고 틀이 같은 문장', () => {
+  const doc = (id: string, text: string) => ({ id, text });
+  const same = [
+    doc('가', '물의 높이가 다르다고 판단하며 눈금의 차이를 근거로 듦. 흙을 체로 거름.'),
+    doc('나', '햇빛이 더 세다고 판단하며 그림자의 길이를 근거로 듦. 잎의 수를 적음.'),
+    doc('다', '소리가 작아졌다고 판단하며 종이의 떨림을 근거로 듦. 병을 흔들어 봄.'),
+  ];
+  it('세 명이 넘게 같은 틀이면 자리와 함께 알림. findOverlaps에는 안 걸리는 꼴', () => {
+    expect(findOverlaps(same)).toEqual([]);
+    expect(findTemplateRepeats(same)).toHaveLength(1);
+    const hit = findTemplateRepeats(same).find((x) => x.pattern === '「판단하며 … 근거로 … 듦」');
+    expect(hit?.ids).toEqual(['가', '나', '다']);
+    expect(hit?.reason).toContain('첫 문장');
+  });
+  it('글자까지 같은 문장은 겹치는 문장으로만 알리고 여기서 또 알리지 않음', () => {
+    const copy = ['가', '나', '다'].map((id) => doc(id, same[0]!.text));
+    expect(findOverlaps(copy).length).toBeGreaterThan(0);
+    expect(findTemplateRepeats(copy)).toEqual([]);
+  });
+  it('두 명뿐이거나 큰 반에서 드물면 알리지 않음', () => {
+    expect(findTemplateRepeats(same.slice(0, 2))).toEqual([]);
+    const others = Array.from({ length: 10 }, (_, i) => doc(`${i}`, `${i}번 병의 물을 식힘.`));
+    expect(findTemplateRepeats([...same, ...others])).toEqual([]);
   });
 });

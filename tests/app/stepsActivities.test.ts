@@ -21,7 +21,7 @@ import { resetSettingsCache } from '../../src/app/settings';
 import { clearKeys } from '../../src/app/keyStore';
 import type { Work } from '../../src/types';
 
-const ANSWER = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 정리함';
+const ANSWER = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 정리해 탐구 보고서로 냄';
 
 function withSurvey(w: Work = emptyWork()): Work {
   w.survey = {
@@ -72,19 +72,19 @@ describe('단계 완료 판정(실제로 끝낸 것만)', () => {
 describe('잠금 까닭과 지금 할 일', () => {
   it('설문 전에는 까닭이 「설문을 먼저」, 표현 월드컵은 역량 순서가 있어야 열림', () => {
     const w = emptyWork();
-    expect(lockReason(w, 'cup')).toBe('설문을 먼저 올려 주세요');
+    expect(lockReason(w, 'cup')).toBe('응답 파일을 먼저 올려 주세요');
     withSurvey(w);
     expect(lockReason(w, 'cup')).toBeNull();
-    expect(lockReason(w, 'expr')).toBe('역량 월드컵에서 순서를 먼저 확정해 주세요');
+    expect(lockReason(w, 'expr')).toBe('역량 순서 정하기에서 순서를 먼저 확정해 주세요');
     w.cup = { candidates: [{ name: '가', core: '지식정보처리', example: '' }], play: null, order: [0] };
     expect(lockReason(w, 'expr')).toBeNull();
   });
   it('화면마다 지금 할 일 한 줄', () => {
     const w = withSurvey();
     expect(todoLine(w, 'upload')).toBe('사용할 문항을 선택하고 수업 활동을 입력해 주세요');
-    expect(todoLine(w, 'tone')).toBe('예전 세특을 붙여 넣으면 같은 말투로 초안을 씁니다');
+    expect(todoLine(w, 'tone')).toBe('결정된 말투를 확인하고 그대로 쓸지 다듬을지 정하세요');
     expect(todoLine(w, 'work')).toBe('학생별 초안 확인');
-    expect(todoLine(emptyWork(), 'upload')).toBe('설문 파일을 올려 주세요');
+    expect(todoLine(emptyWork(), 'upload')).toBe('설문 응답 파일을 올려 주세요');
   });
 });
 

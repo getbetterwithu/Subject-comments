@@ -4,9 +4,18 @@ import { html, on, download, flash } from '../ui';
 import { work, tab, update } from '../store';
 import { exportXlsx } from '../../export/xlsx';
 import { art, bindArchive, driveSave, fileSave, message } from './archive';
-import { summarize } from './export.logic';
+import { summarize, type ExportSummary } from './export.logic';
+import { CHECK_NOTICE } from './rank.logic';
 
 const fmt = (n: number): string => n.toLocaleString('ko-KR');
+
+function skippedText(s: ExportSummary): string {
+  const parts: string[] = [];
+  if (s.notEnough) parts.push(`근거 부족 ${fmt(s.notEnough)}명`);
+  if (s.noDraft) parts.push(`초안 없음 ${fmt(s.noDraft)}명`);
+  if (s.noRoom) parts.push(`한도 없음 ${fmt(s.noRoom)}명`);
+  return parts.join(', ');
+}
 
 registerScreen({
   id: 'export',
@@ -25,13 +34,17 @@ registerScreen({
       </div>`,
     );
     const done = sum.exported > 0 && !sum.noDraft && !sum.notEnough && !sum.noRoom;
+    const skipped = skippedText(sum);
+    const staleNote = sum.staleReview ? ` 이 가운데 ${fmt(sum.staleReview)}명은 다시 검수하기 전 글입니다.` : '';
     root.innerHTML = html`<div class="sc-page">
       <div class="sc-grid">
         <section class="sc-card sc-hero sc-finish"><div>
           <span class="sc-tag">${done ? '초안 작성 완료' : '초안 작성 현황'}</span>
           <h2>${sum.input.subjectName}</h2>
-          <p>${sum.exported ? `학생 ${fmt(sum.exported)}명의 초안이 준비되었습니다.` : '내려받을 초안이 없습니다.'}</p>
+          <p>${sum.exported ? `학생 ${fmt(sum.exported)}명의 초안이 준비되었습니다.${skipped ? ` (${skipped}은 빠집니다.)` : ''}${staleNote}` : '내려받을 초안이 없습니다.'}</p>
+          <p class="batch-why" id="checkNotice">${CHECK_NOTICE}</p>
           <div class="sc-actions"><button type="button" class="btn primary" data-act="xlsx" ${sum.exported ? '' : 'disabled'}>엑셀 내려받기</button></div>
+          <p class="sc-message" id="exportMsg" role="status"></p>
         </div>${art(done)}</section>
         <section class="sc-card"><h2>작업 보관</h2><p>이어서 편집하려면 작업 파일을 저장하세요.</p>
           <div class="sc-actions">${fileSave()}${driveSave()}</div>
@@ -61,6 +74,10 @@ registerScreen({
       try {
         const { fileName, data } = exportXlsx(s.input);
         download(fileName, new Blob([data as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        const msg = root.querySelector<HTMLElement>('#exportMsg');
+        const skipped = skippedText(s);
+        const staleNote = s.staleReview ? ` · 다시 검수 전 글 ${fmt(s.staleReview)}명 포함` : '';
+        if (msg) msg.textContent = `엑셀 파일(${fileName})을 내려받았습니다.${skipped ? ` (${skipped}은 빠졌습니다)` : ''}${staleNote}`;
       } catch {
         flash(el, '내려받기 실패');
       }

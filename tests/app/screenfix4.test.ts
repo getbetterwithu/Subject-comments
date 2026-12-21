@@ -47,7 +47,7 @@ describe('1. 근거 부족 학생은 어디서나 「근거 부족」', () => {
     const infos = reviewInfo('subj', state().works.subj);
     expect(infos.map((i) => i.status)).toEqual(['대기', '대기', '대기', '근거 부족']);
     expect($('#batchWhy')!.textContent).toBe('제외: 근거 부족 1명');
-    expect(FILTERS.map((f) => f.label)).toEqual(['전체', '확인할 곳', '바이트 초과', '근거 부족', '확인 전']);
+    expect(FILTERS.map((f) => f.label)).toEqual(['전체', '확인할 학생', '바이트 초과', '근거 부족', '확인 전']);
     const thinBtn = $('#filters [data-f="thin"]')!;
     expect(thinBtn.querySelector('.c')!.textContent).toBe('1');
     const tiles = $$('#rows [data-row]');
@@ -100,7 +100,7 @@ describe('3. 작업이 없으면 화면만 옮겨도 저장 표시가 바뀌지 
     expect(state().savedAt).toBeNull();
     expect($('[data-sc-time]')!.textContent).toBe('저장 전');
     expect(state().screen).toBe('settings');
-    expect(state().tab).toBe('club');
+    expect(state().tab).toBe('subj');
   });
 
   it('작업이 있으면 화면을 옮길 때 지금처럼 저장함', async () => {

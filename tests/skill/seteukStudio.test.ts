@@ -128,8 +128,8 @@ describe('세특 작업실 스킬', () => {
     expect(html).toContain('응답 1번');
     expect(html).toContain('textarea data-row="1"');
     const wb = XLSX.read(readFileSync(join(out, 'result.xlsx')));
-    expect(wb.SheetNames).toEqual(['과목', '검수']);
-    const sheet = XLSX.utils.sheet_to_json<string[]>(wb.Sheets['과목']!, { header: 1 });
+    expect(wb.SheetNames).toEqual(['통합과학', '검수']);
+    const sheet = XLSX.utils.sheet_to_json<string[]>(wb.Sheets['통합과학']!, { header: 1 });
     expect(sheet[0]![0]).toBe('응답 번호');
     expect(sheet[1]![0]).toBe('1');
     expect(String(sheet[1]![2])).toContain('모둠에서 측정하고');
@@ -280,7 +280,9 @@ describe('화면 연결부의 개인정보 보호', () => {
       expect(page).toContain(`'sha256-${createHash('sha256').update(boot).digest('base64')}'`);
       const policy = /connect-src ([^";]+)/.exec(page)?.[1]?.trim().split(/\s+/);
       expect(policy).toContain("'self'");
-      expect(policy?.every(token => token === "'self'" || token === 'https://127.0.0.1')).toBe(true);
+      expect(policy).toContain('https://forms.googleapis.com');
+      expect(policy).toContain('https://sheets.googleapis.com');
+      expect(policy?.every(token => token === "'self'" || token === 'https://127.0.0.1' || token === 'https://forms.googleapis.com' || token === 'https://sheets.googleapis.com')).toBe(true);
       expect(page).toContain('/api/roster');
       expect(page).toContain('/api/ai');
       const post = (path: string, data: unknown, from = origin) => fetch(origin + path, {

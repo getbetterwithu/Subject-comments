@@ -1,10 +1,10 @@
 /**
  * 화면으로 진행: 앱 빌드본을 이 컴퓨터(127.0.0.1)에만 띄우고, 앱의 AI 호출을 /api/ai 연결부가 받아
- * 구독 로그인된 도구(claude·codex·gemini CLI)로 답한다. API 키는 받지도 쓰지도 않는다.
+ * 구독 로그인된 도구(claude·codex·antigravity·gemini CLI)로 답한다. API 키는 받지도 쓰지도 않는다.
  *
  * 앱 코드(src/)는 고치지 않는다. 앱에 이미 있는 「직접 설정(호환 주소)」 연결을 그대로 쓴다.
  * - 빌드본 index.html의 맨 앞 스크립트(접속 허용 정책)만 이 서버용으로 바꿔 끼운다.
- *   · 접속처는 이 서버('self')뿐: 앱이 바깥 주소(AI·구글)로 직접 나가지 못한다.
+ *   · AI 요청과 명부는 이 서버('self')로만 보내고, 바깥 연결은 선생님이 단추를 눌러 요청할 때 쓰는 구글 설문·구글 시트(드라이브) 두 곳만 연다.
  *   · 연결 목록 맨 위에 「내 컴퓨터」 연결(주소 <이 서버>/api/ai, 값은 키가 아닌 자리표시)을 넣는다.
  *   · 앱이 이 브라우저에 자동 저장한 작업(IndexedDB)에서 올린 설문 표를 읽어 이 서버(POST /api/roster)로 보낸다.
  *     서버는 그 표에서 이름·학번만 뽑아 메모리에 두고(파일로 남기지 않음) 표는 버린다.
@@ -21,7 +21,7 @@ import { identityGuard } from './studio';
 
 /* ───── 어댑터(backends/)와 맞춘 모양 ───── */
 
-export const BACKENDS = ['claude', 'codex', 'gemini'] as const;
+export const BACKENDS = ['claude', 'codex', 'antigravity', 'gemini'] as const;
 export type BackendName = (typeof BACKENDS)[number];
 type Effort = 'low' | 'medium' | 'high';
 
@@ -60,7 +60,7 @@ const AUTOSAVE_WAIT_MS = 500;
  */
 const ROSTER_SENDER = `var F=window.fetch.bind(window),L="",T=0,P=[];function post(b){return F("/api/roster",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(function(r){if(!r.ok)throw new Error("roster")})}function g(f){return new Promise(function(ok,no){var bad=function(){f?no(new Error("roster")):ok()};try{var r=indexedDB.open("seteuk-studio",1);r.onupgradeneeded=function(){r.result.createObjectStore("kv")};r.onerror=bad;r.onsuccess=function(){var d=r.result;try{var q=d.transaction("kv","readonly").objectStore("kv").get("state");q.onerror=function(){d.close();bad()};q.onsuccess=function(){d.close();var v=q.result,n=Date.now();if(!v||!v.works||(!f&&v.savedAt===L&&n-T<1e4))return ok();var t=[];["subj","club"].forEach(function(k){var s=v.works[k]&&v.works[k].survey;if(s&&s.table)t.push({table:s.table,detected:s.detected||null})});if(!t.length)return ok();L=v.savedAt;T=n;post({surveys:t}).then(ok,function(){L="";bad()})}}catch(x){d.close();bad()}}}catch(x){bad()}})}setInterval(g,1e3);g();var A=Blob.prototype.arrayBuffer;Blob.prototype.arrayBuffer=function(){var me=this,p=A.call(me);if(typeof File!=="undefined"&&me instanceof File&&/\\.(xlsx|xls|csv)$/i.test(me.name)){var q=p.then(function(buf){var u=new Uint8Array(buf),c=[],i;for(i=0;i<u.length;i+=32768)c.push(String.fromCharCode.apply(null,u.subarray(i,i+32768)));return post({files:[btoa(c.join(""))]})});P.push(q);q.catch(function(){})}return p};window.fetch=function(u,o){var s=typeof u==="string"?u:u&&u.url?u.url:String(u);if(s.indexOf("/api/ai/")<0)return F(u,o);var w=P.splice(0);return Promise.all(w).then(function(){return new Promise(function(r){setTimeout(r,${AUTOSAVE_WAIT_MS})})}).then(function(){return g(1)}).then(function(){return F(u,o)})};`;
 
-/** 이 서버용 맨 앞 스크립트: 접속처를 이 서버로만 묶고, 「내 컴퓨터」 연결을 맨 위에 둔다 */
+/** 이 서버용 맨 앞 스크립트: 접속처를 이 서버와 구글 설문·시트(드라이브) API로 묶고, 「내 컴퓨터」 연결을 맨 위에 둔다 */
 export function bootScript(): string {
   const entry = {
     id: BRIDGE_ID,
@@ -82,8 +82,8 @@ export function bootScript(): string {
   // 이 서버에서는 키를 쓰지 않음: 「내 컴퓨터」 줄의 「끝자리 …」와 「API 키 붙여 넣기」 칸을 숨김(앱 정책 style-src 'unsafe-inline')
   const css = `[data-key="${BRIDGE_ID}"] .ktail{display:none}.line.col:has(#kvalue){display:none}`;
   // main.ts는 정책이 「connect-src https://」로 시작하는지 본다. 같은 컴퓨터의 https 주소를 앞에 두고(아무 데도 나가지 않음)
-  // 실제로 쓰는 곳은 'self'(이 서버) 하나뿐
-  return `(function(){var e=${JSON.stringify(entry)};e.gateway.baseUrl=location.origin+"/api/ai";function w(s){try{var v=JSON.parse(s.getItem("seteuk.keys")||"[]");if(!Array.isArray(v))v=[];v=v.filter(function(k){return k&&k.id!=="${BRIDGE_ID}"});v.unshift(e);s.setItem("seteuk.keys",JSON.stringify(v))}catch(x){}}w(sessionStorage);w(localStorage);var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="connect-src https://127.0.0.1 'self'";document.head.appendChild(m);var y=document.createElement("style");y.textContent=${JSON.stringify(css)};document.head.appendChild(y);${ROSTER_SENDER}})();`;
+  // AI 요청과 명부는 'self'(이 서버)로만 보내고, 바깥 연결은 구글 설문(설문 틀)·구글 시트(드라이브 저장·불러오기) 두 곳만 연다
+  return `(function(){var e=${JSON.stringify(entry)};e.gateway.baseUrl=location.origin+"/api/ai";function w(s){try{var v=JSON.parse(s.getItem("seteuk.keys")||"[]");if(!Array.isArray(v))v=[];v=v.filter(function(k){return k&&k.id!=="${BRIDGE_ID}"});v.unshift(e);s.setItem("seteuk.keys",JSON.stringify(v))}catch(x){}}w(sessionStorage);w(localStorage);var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="connect-src https://127.0.0.1 'self' https://forms.googleapis.com https://sheets.googleapis.com";document.head.appendChild(m);var y=document.createElement("style");y.textContent=${JSON.stringify(css)};document.head.appendChild(y);${ROSTER_SENDER}})();`;
 }
 
 const sha = (s: string): string => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`;
@@ -206,11 +206,21 @@ export interface BridgeOptions {
   log?: (line: string) => void;
 }
 
+const CLOSING_MESSAGE = '작업실 서버를 끄는 중이라 보내지 않았습니다. 서버를 다시 켜 주세요.';
+
+/** 어댑터가 다시 부르면 안 된다고 표시한 실패의 고정 문구. 모듈이 따로 불려 와 instanceof 대신 모양으로 본다 */
+function noRetryMessage(e: unknown): string | null {
+  const x = e as { name?: unknown; noRetry?: unknown; message?: unknown } | null;
+  return x?.name === 'BackendError' && x.noRetry === true && typeof x.message === 'string' ? x.message : null;
+}
+
 const STOP_MESSAGE = '학생 식별 정보가 감지되어 AI 연결을 멈췄습니다. 서버를 다시 켜 주세요.';
 
 /** /api/ai 연결부. 명부가 오기 전에는 보내지 않고, 식별 정보가 한 번이라도 걸리면 그 뒤 요청은 모두 막는다 */
 export class LocalBridge {
   stopped = false;
+  /** 서버를 끄는 중: 새 요청을 도구로 보내지 않음 */
+  closing = false;
   calls = 0;
   private active = 0;
   private waiters: (() => void)[] = [];
@@ -228,6 +238,11 @@ export class LocalBridge {
     this.stopped = true;
     this.o.log?.(`멈춤: ${what}에서 학생 식별 정보가 감지되었습니다. 이후 AI 요청을 모두 막습니다.`);
     // 기다리던 요청도 깨워서 막히게 함
+    this.waiters.splice(0).forEach((w) => w());
+  }
+  /** 끄기 시작: 기다리던 요청도 깨워서 보내지 않게 함 */
+  close(): void {
+    this.closing = true;
     this.waiters.splice(0).forEach((w) => w());
   }
   private async rosterReady(): Promise<boolean> {
@@ -250,6 +265,7 @@ export class LocalBridge {
   async handle(raw: string): Promise<[number, unknown]> {
     const fail = (status: number, type: ErrType, message: string): [number, unknown] => [status, { type: 'error', error: { type, message } }];
     if (this.stopped) return fail(400, 'invalid_request_error', STOP_MESSAGE);
+    if (this.closing) return fail(400, 'invalid_request_error', CLOSING_MESSAGE);
     let input: RunInput;
     try {
       input = toRunInput(JSON.parse(raw) as MessagesBody);
@@ -270,6 +286,10 @@ export class LocalBridge {
       this.release();
       return fail(400, 'invalid_request_error', STOP_MESSAGE);
     }
+    if (this.closing) {
+      this.release();
+      return fail(400, 'invalid_request_error', CLOSING_MESSAGE);
+    }
     // 기다리는 사이 새 명부가 왔을 수 있으므로 보내기 직전 최신 명부로 한 번 더 검사
     if (!this.passes(input)) {
       this.release();
@@ -282,7 +302,15 @@ export class LocalBridge {
     try {
       text = await this.o.adapter.run(input);
       this.calls++;
-    } catch {
+    } catch (e) {
+      // 다시 부르면 대화가 더 남거나 막힌 도구를 또 부를 수 있는 실패는 400: 앱은 529·5xx·408·연결 실패만 다시 시도하고
+      // 400은 문구를 그대로 보이며 끝냄(src/ai/providers/anthropic.ts classifyAnthropicError, src/ai/keys.ts run)
+      const fixed = noRetryMessage(e);
+      if (fixed !== null) {
+        this.o.log?.(`실패(다시 시도하지 않음): ${name} ${model} ${secs()}초. ${fixed}`);
+        return fail(400, 'invalid_request_error', fixed);
+      }
+      if (this.closing) return fail(400, 'invalid_request_error', CLOSING_MESSAGE);
       // 오류 원문은 학생 글이 섞일 수 있어 넘기지 않음. 앱은 이 종류를 잠시 뒤 다시 시도함
       this.o.log?.(`실패: ${name} ${model} ${secs()}초`);
       return fail(529, 'overloaded_error', `${name} 응답을 받지 못했습니다.`);
@@ -411,7 +439,7 @@ export function parseServeArgs(argv: string[]): ServeOptions {
     };
     if (a === '--backend') {
       const b = need();
-      if (b !== 'auto' && !(BACKENDS as readonly string[]).includes(b)) throw new StudioError('--backend는 claude, codex, gemini, auto 중 하나입니다.');
+      if (b !== 'auto' && !(BACKENDS as readonly string[]).includes(b)) throw new StudioError('--backend는 claude, codex, antigravity, gemini, auto 중 하나입니다.');
       o.backend = b as ServeOptions['backend'];
     } else if (a === '--port') {
       const n = Number(need());
@@ -456,4 +484,63 @@ export async function serve(argv: string[], deps: ServeDeps) {
   const bridge = new LocalBridge({ adapter, roster, parallel: o.parallel, log, rosterWaitMs: deps.rosterWaitMs });
   const { server, url } = await startServer(html, bridge, roster, o.port, log);
   return { server, url, backend: adapter.name, bridge, roster };
+}
+
+/* ───── 끄기 ───── */
+
+/** 신호마다 뒷정리를 기다리는 상한. 창을 닫으면(SIGHUP) 윈도우가 몇 초 뒤 강제로 끝내므로 짧게 둠 */
+export const STOP_LIMIT_MS = { SIGINT: 15_000, SIGBREAK: 15_000, SIGTERM: 15_000, SIGHUP: 4_000 } as const;
+type StopSignal = keyof typeof STOP_LIMIT_MS;
+
+export interface StopDeps {
+  /** 진행 중인 요청을 끊고 임시 폴더·대화 지우기가 끝나기를 상한까지 기다림. backends/types.ts의 shutdownBackends */
+  shutdown: (limitMs: number) => Promise<{ done: boolean; leftover: boolean }>;
+  /** 이미 뜬 서버(아직 켜는 중이면 없음) */
+  current: () => { server: Server; bridge: LocalBridge } | undefined;
+  /** 켜는 중에 만든 임시 폴더 등 마지막에 치울 것 */
+  cleanup?: () => void;
+  log?: (line: string) => void;
+  exit?: (code: number) => void;
+}
+
+/** 끄기 신호(Ctrl+C, Ctrl+Break, 창 닫기)를 받으면 뒷정리를 마치고 끝냄. 켜는 중에도 듣도록 맨 먼저 부름. 끄는 중인지 돌려줌 */
+export function installStop(d: StopDeps): { readonly stopping: boolean } {
+  const log = d.log ?? ((l: string) => console.error(l));
+  const exit = d.exit ?? ((code: number) => process.exit(code));
+  let stopping = false;
+  const stop = async (signal: StopSignal): Promise<void> => {
+    // 여러 번 눌러도 하던 정리를 이어 감(상한이 있어 멈춰 있지 않음)
+    if (stopping) return;
+    stopping = true;
+    // 창이 닫혀 글을 쓸 곳이 없어도 정리는 끝까지 함
+    process.stdout.on('error', () => {});
+    process.stderr.on('error', () => {});
+    log('끄는 중입니다. 진행 중인 요청을 멈추고 정리합니다.');
+    let ok = false;
+    try {
+      const cur = d.current();
+      cur?.bridge.close();
+      cur?.server.close();
+      const r = await d.shutdown(STOP_LIMIT_MS[signal]);
+      ok = r.done;
+      if (r.leftover || !r.done) {
+        log('안티그래비티로 글을 쓰던 중이었다면 이 컴퓨터의 안티그래비티 대화 목록에 그 글이 남았을 수 있습니다. 안티그래비티를 열어 방금 만들어진 대화를 직접 지워 주세요.');
+      }
+      // 끊긴 요청의 마지막 응답이 화면에 닿을 만큼만 기다리고 남은 연결을 닫음
+      await new Promise((done) => setTimeout(done, 100));
+      cur?.server.closeAllConnections();
+    } finally {
+      try {
+        d.cleanup?.();
+      } finally {
+        exit(ok ? 0 : 1);
+      }
+    }
+  };
+  for (const signal of Object.keys(STOP_LIMIT_MS) as StopSignal[]) process.on(signal, () => void stop(signal));
+  return {
+    get stopping() {
+      return stopping;
+    },
+  };
 }

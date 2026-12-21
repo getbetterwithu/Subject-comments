@@ -1,6 +1,7 @@
 /** 가짜 AI 응답(키 없이 화면을 돌려 보기 위한 것). 받은 응답에서 글을 골라 그럴듯하게 돌려줌 */
 import type { AiTasks, AiStudent } from './ai';
 import type { Competency, VirtualStudent } from '../types';
+import { finalizeToneDecision, finalizeTonePairs } from '../ai/tasks';
 
 let delay = 900;
 /** 시험에서는 0으로 */
@@ -102,6 +103,21 @@ export const mockAi: AiTasks = {
     ]
       .filter(Boolean)
       .join('\n');
+  },
+
+  async tonePairs({ kind, seed }) {
+    await wait();
+    return finalizeTonePairs({ mode: kind === 'club' ? 'club' : 'subject', subjectName: '', seed }, null).pairs;
+  },
+
+  async toneDecide({ kind, pairs, picks, pastWritings, requests }) {
+    await wait();
+    return finalizeToneDecision({ mode: kind === 'club' ? 'club' : 'subject', subjectName: '', pairs, picks, pastWritings, requests }, null).decision;
+  },
+
+  async tonePreview({ tone }) {
+    await wait();
+    return tone.samples.slice(0, 3).map((s) => s.text).join(' ');
   },
 
   async draft({ student, order, targetBytes, instructions }) {

@@ -1,4 +1,4 @@
-/** 표현 월드컵 화면 (확정 안 1: 왼쪽 고정 근거·접이식 선택한 문장, 오른쪽 두 표현 세로 비교). */
+/** 문장 고르기 화면 (확정 안 1: 왼쪽 고정 근거·접이식 선택한 문장, 오른쪽 두 표현 세로 비교). */
 import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, advance, stepLabel, setStepNext } from '../router';
 import { stepState } from '../steps.logic';
@@ -234,7 +234,7 @@ registerScreen({
     root.classList.add('body');
     const w = work();
     const order = compOrder(w);
-    const head = html`<h2 class="h2">표현 월드컵</h2>`;
+    const head = html`<h2 class="h2">문장 고르기</h2>`;
 
     if (!order.length) {
       const c = copyOf(tab());

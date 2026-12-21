@@ -105,6 +105,7 @@ export const DEGREE_WORDS: readonly { label: string; inText: RegExp; inAnswer: R
   { label: '탁월', inText: /탁월|뛰어(남|난|나게)|우수|훌륭|월등|출중/, inAnswer: /탁월|뛰어|우수|훌륭|월등|최고|가장 잘/ },
   { label: '매우', inText: /매우|아주|굉장히|상당히|무척|몹시/, inAnswer: /매우|아주|굉장히|상당히|무척|몹시|엄청|너무|진짜|정말/ },
   { label: '철저히', inText: /완벽|철저|빈틈없/, inAnswer: /완벽|철저|빈틈|꼼꼼/ },
+  { label: '꾸준히', inText: /꾸준|성실히|성실하게|끊임없이/, inAnswer: /꾸준|성실|열심|계속|매일|날마다|매주|매번|일주일|하루|번씩|끊임없/ },
   { label: '폭넓게', inText: /폭넓|광범위/, inAnswer: /폭넓|넓|다양|여러/ },
 ];
 

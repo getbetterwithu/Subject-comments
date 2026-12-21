@@ -16,9 +16,11 @@ export const LENGTH_TOLERANCE = 0.25;
 
 /** 문장을 마침표·물음표·느낌표 뒤 공백, 줄바꿈에서 자른다. 숫자 속 마침표(3.5)는 자르지 않는다. */
 export function splitSentences(text: string): string[] {
-  return text
+  // 따옴표로 묶은 제목 안의 물음표(‘왜 쓰는가? 나의 기록’)에서는 자르지 않음
+  const held = text.replace(/‘[^‘’\n]*’/g, (q) => q.replace(/ /g, '\uE000'));
+  return held
     .split(/\r?\n+|(?<=[.!?。])\s+/)
-    .map((s) => s.trim())
+    .map((s) => s.replace(/\uE000/g, ' ').trim())
     .filter(Boolean);
 }
 
@@ -148,4 +150,96 @@ export function renderToneProfile(profile: ToneProfile | null): string {
     `- 끝맺음 분포: ${ends}`,
     `- 초안 문장은 샘플에 나온 끝맺음으로 끝낸다. 샘플에 없는 끝맺음으로 끝나는 문장은 전체의 15% 이하여야 한다.`,
   ].join('\n');
+}
+
+// ───────── 결정한 말투와 견주기(접수19) ─────────
+// 10문제에서 정해진 것 가운데 코드로 잴 수 있는 것만 본다: 끝맺음 갈래, 잇기·나누기, 역량을 말로 밝히는지, 꾸미는 말.
+// 어순(활동 먼저·배운 점 먼저)과 낱말 수준(쉬운 말·교과 용어)은 코드로 믿을 만하게 잴 수 없어 재지 않는다.
+
+/** act: 한 일로 맺음(~을 설명함) / shown: 드러난 모습으로 맺음(~하는 모습이 돋보임) */
+export type EndingClass = 'act' | 'shown';
+
+const SHOWN_ENDING_RE =
+  /(?:보임|드러남|드러냄|돋보임|나타남|엿보임|두드러짐|인상적임|뛰어남|우수함|탁월함|훌륭함|갖춤|지님|역량이\s*있음|능력이\s*있음|힘이\s*있음|태도가\s*있음)$/;
+
+export const endingClass = (sentence: string): EndingClass => (SHOWN_ENDING_RE.test(stripEnd(sentence)) ? 'shown' : 'act');
+
+/** 역량·태도를 이름으로 밝힌 말(「자료 해석력」「조정 능력」). 중력·마찰력 같은 교과 용어는 세지 않게 목록으로 둠 */
+const NAMED_TRAIT_RE =
+  /(?:사고|탐구|해석|분석|표현|소통|이해|추론|창의|실행|설계|해결|관찰|판단|통찰|문해|집중|협업|기획|조정|활용|응용|적용)력(?=$|[\s,.을를이가으과와])|(?:능력|역량|태도|자세|자질|안목|면모|감각|책임감|끈기|성실성|주도성|창의성)(?=$|[\s,.을를이가으과와])|(?:하는|내는|보는|읽는|쓰는|잇는|찾는|푸는)\s+힘(?=$|[\s,.을를이가])/;
+
+export const namesTrait = (sentence: string): boolean => NAMED_TRAIT_RE.test(sentence);
+
+const MODIFIER_RE =
+  /(?:^|\s)(?:차근차근|꼼꼼히|꼼꼼하게|세심하게|세밀하게|구체적으로|체계적으로|논리적으로|적극적으로|주도적으로|능동적으로|자발적으로|성실히|성실하게|열심히|끈기\s*있게|끝까지|깊이|깊이\s*있게|충실히|충실하게|알차게|또렷하게|명확하게|분명하게|정확하게|정성껏|스스로|자세히|자세하게|면밀히|면밀하게|신중하게|매우|크게|훌륭하게|능숙하게|효과적으로|창의적으로|비판적으로|조리\s*있게|짜임새\s*있게|촘촘히|촘촘하게|찬찬히|풍부하게|설득력\s*있게)(?=\s)/g;
+
+/** 꾸미는 말(어떻게 했는지 붙이는 부사어) 수 */
+export const countModifiers = (sentence: string): number => (sentence.match(MODIFIER_RE) ?? []).length;
+
+/** 코드가 재는 말투 목표. 정하지 않은 칸은 비워 둠(비면 재지 않음) */
+export interface ToneTargets {
+  ending?: EndingClass;
+  join?: 'joined' | 'split';
+  focus?: 'act' | 'named';
+  modifier?: 'plain' | 'rich';
+}
+
+/** 「나누기」를 고른 선생님의 초안에서 한 문장이 이보다 길면 둘로 나누게 함(공백 포함) */
+export const SPLIT_SENTENCE_MAX_CHARS = 80;
+/** 「잇기」를 고른 선생님의 초안에서 문장 길이 중앙값이 이보다 짧으면 잇게 함 */
+export const JOINED_MEDIAN_MIN_CHARS = 58;
+
+/** 초안 문장이 정한 말투에서 어긋난 곳. fix는 다시 쓸 이유, note는 기록만 */
+export function compareToneTargets(targets: ToneTargets, draftSentences: readonly string[]): { fix: string[]; note: string[] } {
+  const fix: string[] = [];
+  const note: string[] = [];
+  const ss = draftSentences.map((s) => s.trim()).filter(Boolean);
+  if (!ss.length) return { fix, note };
+  const at = (test: (s: string) => boolean): number[] => ss.flatMap((s, i) => (test(s) ? [i + 1] : []));
+
+  if (targets.ending) {
+    const shown = at((s) => endingClass(s) === 'shown');
+    if (targets.ending === 'act') {
+      // 세 문장 이상이면 한 문장은 봐줌(드러난 특성을 쓰는 자리)
+      const allowed = ss.length >= 3 ? 1 : 0;
+      for (const n of shown.slice(allowed)) fix.push(`문장 ${n}: 「드러남·보임」류로 맺음 — 이 선생님은 학생이 한 일로 맺는 쪽을 고름. 같은 내용을 응답에 있는 한 일로 맺을 것`);
+    } else {
+      const need = Math.max(1, Math.floor(ss.length / 2));
+      const act = at((s) => endingClass(s) === 'act');
+      const lack = Math.max(0, need - shown.length);
+      for (const n of lack ? act.slice(-lack) : []) {
+        fix.push(`문장 ${n}: 한 일로만 맺음 — 이 선생님은 드러난 모습으로 맺는 쪽을 고름. 같은 내용을 「~하는 모습이 돋보임」, 「~하는 점이 드러남」처럼 맺을 것`);
+      }
+    }
+  }
+  if (targets.join === 'split') {
+    for (const n of at((s) => sentenceLength(s) > SPLIT_SENTENCE_MAX_CHARS)) {
+      fix.push(`문장 ${n}: ${sentenceLength(ss[n - 1]!)}자로 김 — 이 선생님은 나누어 쓰는 쪽을 고름. 이 문장은 둘로 나눌 것`);
+    }
+  } else if (targets.join === 'joined' && ss.length >= 2) {
+    const m = median(ss.map(sentenceLength));
+    if (m < JOINED_MEDIAN_MIN_CHARS) {
+      const short = ss.map((s, i) => ({ n: i + 1, len: sentenceLength(s) })).sort((a, b) => a.len - b.len)[0]!;
+      fix.push(`문장 ${short.n}: 문장이 짧게 끊김(중앙값 ${Math.round(m)}자) — 이 선생님은 한 문장으로 잇는 쪽을 고름. 앞뒤 문장과 이을 것`);
+    }
+  }
+  if (targets.focus) {
+    const named = at(namesTrait);
+    if (targets.focus === 'act') {
+      const allowed = ss.length >= 3 ? 1 : 0;
+      for (const n of named.slice(allowed)) fix.push(`문장 ${n}: 역량·태도를 이름으로 밝힘 — 이 선생님은 한 일만 쓰는 쪽을 고름. 역량 이름을 빼고 한 일로 쓸 것`);
+    } else if (!named.length) {
+      fix.push(`문장 ${ss.length}: 역량을 말로 밝힌 문장이 하나도 없음 — 이 선생님은 드러난 역량을 말로 밝히는 쪽을 고름. 응답이 뒷받침하는 만큼만 밝힐 것`);
+    }
+  }
+  if (targets.modifier) {
+    const total = ss.reduce((a, s) => a + countModifiers(s), 0);
+    if (targets.modifier === 'plain' && total > 1) {
+      for (const n of at((s) => countModifiers(s) > 0)) fix.push(`문장 ${n}: 꾸미는 말이 있음 — 이 선생님은 담백한 쪽을 고름. 꾸미는 말을 뺄 것`);
+    } else if (targets.modifier === 'rich' && total === 0) {
+      // 응답에 없는 정도를 지어내게 할 수 있어 다시 쓰게 하지 않음
+      note.push('꾸미는 말이 하나도 없음(이 선생님은 꾸미는 말이 있는 쪽을 고름)');
+    }
+  }
+  return { fix, note };
 }

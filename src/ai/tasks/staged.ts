@@ -1,0 +1,665 @@
+// 초안을 네 단계로 나누어 씀(정한 말투가 있을 때): 글감 고르기 → 쓰기 → 낯선 눈으로 읽기 → 응답·기재요령과 맞대기.
+// 한 번에 모든 규칙을 지키게 하면 지시가 길어져 문장이 딱딱해지므로, 단계마다 한 가지 일만 시키고
+// 코드로 확실히 잡히는 것(특수문자, 금지어, 끝맺음, 되풀이)은 지시에서 빼고 코드가 짚어 ③에 넘김.
+
+import { checkText, niceBytes, type RecordKind } from '../../rules/check';
+import { RANK1, RANK2, type ActivityGround, activityGround, activityMissingReason, meansProblems, renderMeansPlan, sizeRange, usedActivities, type MeansPlan } from '../../rules/activityUse';
+import { checkQuality, shortSentenceIssues } from '../../rules/qualityRules';
+import { flowProblems } from '../../rules/naturalFlow';
+import { splitSentences } from '../../rules/toneMatch';
+import {
+  type Question, type StudentResponses, type TaskDef, type WritingMode,
+  NAME_QUOTES, cleanList, clubBodyProblems, compName, int, intArr, modeFocus, modeName, modeTerms, obj, renderQuestions, renderStudent, str, strArr,
+} from './common';
+import { type ToneDecision, renderToneDecision } from './tone';
+
+export interface StagedInput {
+  mode: WritingMode;
+  recordKind?: RecordKind;
+  subjectName: string;
+  questions: Question[];
+  student: StudentResponses;
+  competencyOrder: string[];
+  targetBytes: number;
+  maxBytes: number;
+  tone: ToneDecision;
+  classActivities?: string[];
+  meansPlan?: MeansPlan;
+  /** 이 학생 「다시 만들기」에서 선생님이 한 지시(오래된 것 → 최신) */
+  instructions?: string[];
+}
+
+// ───────── ① 글감 고르기 ─────────
+
+/** 알맹이: 알아내거나 판단하거나 해낸 것 */
+export interface SceneStep { kind: '한 일' | '알맹이'; what: string }
+export interface Scene {
+  /** 무엇을 다루었나 */
+  topic: string;
+  /** 일이 일어난 차례대로. 한 일과 알맹이를 따로 모으면 차례가 사라지므로 한 줄로 늘어놓음 */
+  steps: SceneStep[];
+  questionNos: number[];
+  competency: string;
+  /** 문장을 맺을 활동(목록의 글자 그대로). 없으면 빈 문자열 */
+  activity: string;
+}
+export interface MaterialOutput {
+  status: 'ok' | 'insufficient';
+  insufficientReason: string;
+  scenes: Scene[];
+  competencies: { name: string; reason: string; questionNos: number[] }[];
+}
+
+const MAX_SCENES = 5;
+const factsOf = (s: Scene): string[] => cleanList(s.steps.map((x) => x.what));
+const coreOf = (s: Scene): string[] => cleanList(s.steps.filter((x) => x.kind === '알맹이').map((x) => x.what));
+const flat = (x: string): string => x.replace(/\s+/g, '');
+
+/** 직접 쓴 답이 이만큼이면 보기에서 고른 답은 글감에서 뺌(고른 문구를 옮긴 문장이 반마다 똑같고 어색해짐) */
+export const ENOUGH_WRITTEN = 3;
+/** 장면이 될 만한 답의 글자 수(공백 뺌) */
+const WRITTEN_CHARS = 12;
+const NOTHING_RE = /^(?:없|모르|모름|몰라|해당없음|글쎄)/;
+
+export function enoughWritten(questions: readonly Question[], student: StudentResponses): boolean {
+  const choice = new Set(questions.filter((q) => q.choice).map((q) => q.no));
+  return student.answers.filter((a) => !choice.has(a.no) && [...flat(a.text)].length >= WRITTEN_CHARS && !NOTHING_RE.test(flat(a.text))).length >= ENOUGH_WRITTEN;
+}
+
+/** 직접 쓴 답과 보기에서 고른 답을 나누어 보임(표시가 없으면 한 묶음). 직접 쓴 답이 넉넉하면 고른 답은 뺌 */
+export function renderAnswers(questions: readonly Question[], student: StudentResponses): string {
+  const choice = new Set(questions.filter((q) => q.choice).map((q) => q.no));
+  if (!choice.size) return renderStudent(student);
+  const part = (want: boolean): string => renderStudent({ ...student, answers: student.answers.filter((a) => choice.has(a.no) === want) });
+  if (enoughWritten(questions, student)) return part(false);
+  return `### 직접 쓴 답\n${part(false)}\n\n### 보기에서 고른 답(반 학생이 모두 같은 문구를 냄)\n${part(true)}`;
+}
+
+/** 체크된 활동 가운데 학생 답에 드러난 것과 그 자리. 드러나지 않은 활동은 쓰지 않음 */
+export function groundsOf(input: Pick<StagedInput, 'classActivities' | 'questions' | 'student'>): Map<string, ActivityGround> {
+  const answered = input.questions.map((q) => ({ no: q.no, title: q.text, answer: input.student.answers.find((a) => a.no === q.no)?.text ?? '', ...(q.choice ? { choice: true } : {}) }));
+  return new Map(cleanList(input.classActivities).flatMap((a) => {
+    const g = activityGround(a, answered);
+    return g ? [[a, g] as const] : [];
+  }));
+}
+
+export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
+  name: 'material',
+  retryOnCheck: 1,
+  prefix: '',
+  build: (input) => {
+    const mt = modeTerms(input.mode);
+    const acts = [...groundsOf(input)];
+    return {
+      effort: 'low',
+      maxTokens: 5000,
+      schema: obj({
+        status: { type: 'string', enum: ['ok', 'insufficient'] },
+        insufficientReason: str,
+        scenes: { type: 'array', items: obj({ topic: str, steps: { type: 'array', items: obj({ kind: { type: 'string', enum: ['한 일', '알맹이'] }, what: str }) }, questionNos: intArr, competency: str, activity: str }) },
+        competencies: { type: 'array', items: obj({ name: str, reason: str, questionNos: intArr }) },
+      }),
+      system: `# 작업: 글감 고르기
+
+학생 한 명의 설문 응답에서 ${modeName(input.mode, input.subjectName)}에 쓸 장면을 고른다. 글은 쓰지 않는다. 고른 글감만 보고 다른 사람이 글을 쓴다.
+
+- 장면 하나는 한 주제를 두고 학생이 한 일 전체다. 같은 주제를 다룬 답이 여러 문항에 흩어져 있으면 한 장면으로 모은다. 보통 4개, 많아도 ${MAX_SCENES}개를 고르고, 응답이 적으면 한두 개만 고른다. 응답을 모두 옮기는 일이 아니다. 고르지 않은 답은 버린다.
+- 학생이 스스로 판단한 것, 고친 것, 견준 것, 이유를 밝힌 것이 있는 장면을 먼저 고른다. 표로 정리했다, 자료를 찾았다, 토의에 참여했다처럼 했다는 말뿐이고 내용이 없는 것은 장면으로 삼지 않는다. 조건이 비슷하면 역량 순서가 앞선 것을 고른다.
+- 가장 뚜렷한 장면을 맨 앞에 둔다. 문항 차례를 따르지 않는다.
+- topic은 무엇을 다루었나다. steps에는 있었던 일을 일어난 차례대로 하나씩 적는다. 무엇을 어떻게 했는지는 「한 일」, 무엇을 알아내거나 판단하거나 해냈는지는 「알맹이」로 표시하되, 종류끼리 모으지 말고 차례를 지킨다. 응답에 처음, 그다음, 나중 같은 말이 있으면 그 차례를 따르고, 없으면 응답에 적힌 순서대로 둔다. 예상이 빗나가거나 막혔다가 고친 일, 생각이 흔들리거나 바뀐 일은 그 앞뒤를 모두 적는다. 응답에 있는 것만 적고 없으면 비운다. 이유는 응답이 이유라고 말한 것만 이유로 적고, 두 일을 매끄럽게 이으려고 사정을 지어 넣지 않는다. 학생이 쓴 말이 가리키는 범위를 넓히거나 좁히지 않는다. 글을 쓰는 사람이 장면을 바로 떠올릴 수 있게 누가 무엇을 했는지 분명히 적는다.
+- 알맹이가 하나도 없는 장면은 고르지 않는다. 응답이 적어 그런 장면뿐일 때만 한 일로 채운다. 응답이 흐릿해 뜻이 하나로 잡히지 않는 말, 아직 헷갈린다거나 더 궁금하다는 말, 책에 그렇게 나온다는 덧붙임은 적지 않는다. 사건, 작품, 실험의 이름은 학생이 쓴 표기 하나로 맞춘다.
+- ${NAME_QUOTES} 이름은 학생이 쓴 그대로 적고, 이름이 아니라 학생이 한 말이면 무엇에 관한 것인지로 풀어 적는다. 어려운 낱말을 쉬운 말로 바꾼 일은 낱말을 옮기지 말고 그렇게 했다고만 적는다.
+- 「보기에서 고른 답」이 따로 있으면 직접 쓴 답이 적은 학생이다. 고른 답으로 장면을 만들되 구체적인 내용을 보태지 않고, 직접 쓴 답에 구체적인 내용이 있으면 그것을 함께 적고, 무엇을 두고 한 일인지 알 수 없는 것은 뺀다.
+- 가족, 뉴스, 영상처럼 ${mt.outside}에서 얻은 것은 이름을 빼고 적는다. 점수와 등급, 학생 이름은 적지 않는다.
+- activity: 그 장면에 붙일 활동. 목록의 글자 그대로 적는다. 목록에는 그 활동이 드러난 문항 번호가 붙어 있다. 그 문항의 답으로 만든 장면에만 붙이고, 다른 주제의 장면이나 학생이 한 방식과 다른 장면에는 빈 문자열을 둔다. 「한 번만」이라고 적힌 활동은 남에게 내보일 만한 결과나 의견이 있는 장면 하나에만 붙인다. 어울리는 장면이 없으면 하나도 붙이지 않는다. 붙일 때는 학생이 그 활동에서 맡거나 한 일을 steps에 함께 적는다.
+- competencies: 역량 순서 목록에서 응답에 근거가 있는 것 모두. 이름은 목록 그대로, reason은 응답 속 장면으로 한 줄(40자 안팎, 명사형 어미).
+- 쓸 장면이 하나도 없으면 status를 insufficient로 하고 이유를 한 문장으로 적는다.${modeFocus(input.mode, 'draft', input.questions)}`,
+      user: [
+        `## 역량 순서(1위부터)\n${input.competencyOrder.map((c, i) => `${i + 1}. ${compName(c)}`).join('\n')}`,
+        `## 활동 목록\n${acts.map(([a, g]) => `- ${a} (${g.open ? '한 번만' : `${g.nos.join(', ')}번 문항${g.quote ? `. 답: ${g.quote}` : ''}`})`).join('\n') || '(없음)'}`,
+        input.meansPlan && acts.length > 1 ? `## 붙일 수 있는 활동이 여럿일 때 고르는 순서\n${renderMeansPlan(input.meansPlan)}` : '',
+        `## 문항\n${renderQuestions(input.questions)}`,
+        `## 학생 응답\n${renderAnswers(input.questions, input.student)}`,
+        cleanList(input.instructions).length ? `## 선생님이 이 학생에게 부탁한 것\n${cleanList(input.instructions).map((x) => `- ${x}`).join('\n')}` : '',
+      ].filter(Boolean).join('\n\n'),
+    };
+  },
+  check: (out, input) => {
+    if (out.status !== 'ok') return out.insufficientReason.trim() ? [] : ['insufficient인데 이유가 없음'];
+    const p: string[] = [];
+    const nos = new Set(input.student.answers.map((a) => a.no));
+    const order = new Set(input.competencyOrder.map(compName));
+    const acts = [...groundsOf(input).keys()];
+    if (!out.scenes.length) p.push('ok인데 장면이 없음');
+    out.scenes.forEach((s, i) => {
+      if (!factsOf(s).length) p.push(`장면 ${i + 1}: steps가 비어 있음`);
+      for (const n of s.questionNos) if (!nos.has(n)) p.push(`장면 ${i + 1}: 없는 문항 번호 ${n}`);
+      if (s.activity.trim() && !acts.includes(s.activity.trim())) p.push(`장면 ${i + 1}: 활동 목록에 없는 활동 「${s.activity}」`);
+    });
+    for (const c of out.competencies) if (!order.has(compName(c.name))) p.push(`순서 목록에 없는 역량 ${c.name}`);
+    return p;
+  },
+};
+
+// ───────── ② 쓰기 ─────────
+
+export interface WriteInput { base: StagedInput; scenes: Scene[] }
+export interface WriteOutput { sentences: string[] }
+
+/** 소유자가 절대 쓰지 않는 말은 부르지 않고 바로 바꿈(받침이 달라 조사도 함께) */
+export const plainWords = (s: string): string => s
+  .replace(/까닭(은|이|을|과|으로)(?![가-힣])/g, (_, p: string) => `이유${({ 은: '는', 이: '가', 을: '를', 과: '와', 으로: '로' } as Record<string, string>)[p]}`)
+  .replace(/까닭/g, '이유');
+
+/** AI가 준 문장의 겉모양을 부르지 않고 바로잡음: 앞에 붙은 번호, 큰따옴표와 낫표, 절대 쓰지 않는 말 */
+export const tidy = (s: string): string => plainWords(s.trim().replace(/^\d{1,2}(?:번 문장:|[.)])\s+/, ''))
+  .replace(/「([^「」\n]+)」|『([^『』\n]+)』|“([^“”\n]+)”|"([^"\n]+)"|(?<![A-Za-z0-9])'([^'\n]+)'(?![A-Za-z])/g, (_, ...m: (string | undefined)[]) => `‘${m.slice(0, 5).find((x) => x !== undefined)}’`);
+
+const bodyOf = (sentences: readonly string[]): string => sentences.map((s) => s.trim()).filter(Boolean).join(' ');
+
+/** 글감이 목표보다 적으면 목표 대신 「글감만큼」을 알림 */
+function lengthNote(input: WriteInput): string {
+  const { targetBytes, maxBytes } = input.base;
+  const material = niceBytes(input.scenes.flatMap(factsOf).join(' '));
+  const chars = (b: number): number => Math.floor(b / 3);
+  return material < targetBytes
+    ? `글감이 적으므로 채우려고 늘이지 않는다. ${chars(Math.round(material * 1.1))}자 안팎이면 충분하고 ${chars(maxBytes)}자를 넘지 않는다.`
+    : `${chars(targetBytes)}자 안팎(${chars(sizeRange(targetBytes).min)}~${chars(Math.min(maxBytes, sizeRange(targetBytes).max))}자).`;
+}
+
+/** 같은 순위의 활동은 하나만 쓰므로, 고르지 않은 쪽을 미리 알림 */
+function skippedMeans(input: WriteInput): string {
+  const acts = cleanList(input.base.classActivities);
+  const picked = input.scenes.map((s) => s.activity.trim());
+  const skip = [RANK1, RANK2].flatMap((rank) => {
+    const on = rank.filter((a) => acts.includes(a));
+    const use = on.find((a) => picked.includes(a));
+    return on.length > 1 && use ? on.filter((a) => a !== use) : [];
+  });
+  return skip.length ? `## 이번 글에서 쓰지 않을 활동 말\n${skip.join(', ')}(글감에 나와도 다른 한 일로 씀)` : '';
+}
+
+export const writeTask: TaskDef<WriteInput, WriteOutput> = {
+  name: 'write',
+  retryOnCheck: 1,
+  prefix: '',
+  build: (input) => {
+    const b = input.base;
+    const mt = modeTerms(b.mode);
+    return {
+      effort: 'medium',
+      maxTokens: 6000,
+      schema: obj({ sentences: strArr }),
+      system: `# 작업: ${modeName(b.mode, b.subjectName)} 쓰기
+
+당신은 글을 잘 쓰는 고등학교 교사다. 수업에서 지켜본 학생 한 명을 글감만으로 쓴다. 다른 교사와 입학사정관이 한 번 읽고 그 학생의 모습을 떠올릴 수 있으면 잘 쓴 글이다.
+
+- 글감에 있는 사실만 쓴다. 이유, 결과, 태도, 정도를 보태지 않고, 글감에 따로 적힌 두 사실을 원인과 결과로 엮지 않는다. 일이 일어난 차례를 바꾸지 않고, 글감의 말이 가리키는 범위를 넓히거나 좁히지 않는다(제목은 제목으로, 우리 반은 우리 반으로). 학생의 입말은 교사가 쓰는 말로 바꾼다. 글감을 모두 쓸 필요는 없다. 문장을 어색하게 만드는 자잘한 사실은 버린다.
+- 장면 하나를 한 문장으로 쓴다. 문장 하나에 무엇을 다루었고, 무엇을 했고, 무엇을 알아냈는지가 함께 있어야 한다. 대개 50~80자다. 한 일과 거기서 알아낸 것을 두 문장으로 끊지 않는다. 120자가 넘을 때만 둘로 나누고, 그때는 두 문장 모두 무엇을 해서 무엇을 알아냈는지 갖춘다. 이를 통해, 이 과정에서처럼 앞 문장에 기대어 시작하지 않는다. 서로 다른 장면은 한 문장에 잇지 않는다.
+- 두 자료를 비교함, 결과를 표로 정리함, 토의에 참여함처럼 했다는 말로 끝나는 빈 문장을 두지 않는다. 짧게 끊는 말투라도 그렇다.
+- 글감의 1), 2), 3)은 일이 일어난 차례다. 나중 일을 먼저 한 것처럼 쓰지 않는다. 2)를 먼저 쓰고 그 뒤에 1)을 했다고 쓰면 틀린 글이 된다. 알아낸 것을 앞에 두는 짜임을 쓸 때도 무엇이 먼저였는지 헷갈리지 않아야 한다. 이유는 글감이 이유라고 한 것만, 그 판단 바로 앞에 쓴다. 두 일을 매끄럽게 이으려고 글감에 없는 사정이나 움직임을 지어 넣지 않는다.
+- 교사가 곁에서 본 일을 쓴다. 속마음만으로 문장을 맺지 않는다. 학생을 가리키는 주어는 쓰지 않는다.
+- 문장은 「~함」 같은 명사형으로 맺고, 끝말과 짜임이 이어서 겹치지 않게 한다. 가운뎃점 같은 기호는 쓰지 않는다. 사건, 작품, 실험의 이름은 글감에 적힌 표기 그대로 쓴다.
+- ${NAME_QUOTES}
+- 활동이 적힌 장면에는 그 활동 이름을 한 번 넣는다. 발표함, 보고서로 제출함처럼 맺거나 어떤 주제의 토의에서처럼 앞에 두고, 문장 끝에는 알맹이가 오게 한다. 활동을 마무리함, 활동에 참여함으로 맺지 않는다. 활동이 적히지 않은 장면에는 발표, 토의, 보고서 같은 방식을 붙이지 않는다.
+- 말투는 선생님이 고른 것이다. 글 전체에서 그 결이 느껴지게 하되, 문장이 어색해지는 자리에서는 따르지 않는다. 고른 문장의 구절을 옮기지 않는다.
+- 다 쓴 뒤 소리 내어 읽는다. 사람이 실제로 쓰지 않을 말이나 두 번 읽어야 뜻이 잡히는 문장은 처음부터 다시 쓴다.${b.mode === 'club' ? `\n- 동아리 이름과 이수시간은 ${mt.record}에 쓰지 않는다. 맡은 역할을 먼저 쓴다.` : ''}
+
+짜임을 보여 주는 보기(내용과 낱말은 옮기지 않는다)
+- 글감: 종이 다리 만들기 / 1) 한 일: 가운데가 자꾸 내려앉아 접는 모양을 바꿈 / 2) 알맹이: 물결 모양으로 접으면 더 무거운 것을 버팀
+- 문장: 종이 다리의 가운데가 자꾸 내려앉자 접는 모양을 바꾸어 가며 견주어 보고, 물결 모양으로 접을 때 더 무거운 것을 버틴다는 점을 찾아냄.
+
+sentences에 한 문장씩 차례로 넣는다.`,
+      user: [
+        `## 선생님의 말투\n${renderToneDecision(b.tone) || '(정한 규칙 없음)'}`,
+        `## 글감\n${input.scenes.map((s, i) => `장면 ${i + 1}: ${s.topic.trim()}${s.activity.trim() ? ` (활동: ${s.activity.trim()})` : ''}\n${s.steps.filter((x) => x.what.trim()).map((x, k) => `${k + 1}) ${x.kind}: ${x.what.trim()}`).join('\n')}`).join('\n\n')}`,
+        skippedMeans(input),
+        `## 분량\n${lengthNote(input)}`,
+        cleanList(b.instructions).length ? `## 선생님이 이 학생에게 부탁한 것(먼저 지킴. 뒤의 것이 앞섬)\n${cleanList(b.instructions).map((x) => `- ${x}`).join('\n')}` : '',
+      ].filter(Boolean).join('\n\n'),
+    };
+  },
+  check: (out, input) => {
+    const text = bodyOf(out.sentences);
+    if (!text) return ['문장이 없음'];
+    const p = input.base.mode === 'club' ? clubBodyProblems(text, input.base.subjectName) : [];
+    const bytes = niceBytes(text);
+    if (bytes > input.base.maxBytes) p.push(`너무 김(${bytes}바이트, 한도 ${input.base.maxBytes}바이트). 장면을 덜어 낼 것`);
+    return p;
+  },
+  softCheck: (out, input) => {
+    const acts = cleanList(input.base.classActivities);
+    const text = bodyOf(out.sentences);
+    const miss = activityMissingReason(text, cleanList(input.scenes.map((s) => s.activity)));
+    return { fix: [...(miss ? [miss] : []), ...(input.base.meansPlan ? meansProblems(text, acts, input.base.meansPlan.top).block : [])], note: [] };
+  },
+  retryNote: (prev) => `## 앞에 쓴 글\n${prev.sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n- 위에서 짚은 곳만 고친다.`,
+};
+
+// ───────── ③ 낯선 눈으로 읽기 ─────────
+
+export interface ReadInput {
+  mode: WritingMode;
+  subjectName: string;
+  sentences: string[];
+  /** 코드가 짚은 곳(문장 번호 붙음) */
+  hints: string[];
+  instructions?: string[];
+}
+export interface ReadOutput {
+  /** 글 한 편으로 읽었을 때 걸리는 점 */
+  whole: string;
+  /** 문장 하나 또는 합쳐야 할 이웃 문장 묶음마다 하나 */
+  parts: { nos: number[]; snag: string; verdict: 'keep' | 'rewrite' | 'drop'; rewrite: string }[];
+}
+
+export const readTask: TaskDef<ReadInput, ReadOutput> = {
+  name: 'read',
+  retryOnCheck: 1,
+  prefix: '',
+  build: (input) => ({
+    effort: 'medium',
+    maxTokens: 6000,
+    schema: obj({ whole: str, parts: { type: 'array', items: obj({ nos: intArr, snag: str, verdict: { type: 'string', enum: ['keep', 'rewrite', 'drop'] }, rewrite: str }) } }),
+    system: `# 작업: 처음 보는 글 읽고 고치기
+
+당신은 국어 교사이고, 다른 교사가 쓴 ${modeName(input.mode, input.subjectName)}을 학교생활기록부에 올리기 전에 마지막으로 읽는다. 한 번 올리면 고칠 수 없으므로 후하게 넘기지 않는다. 모범 사례 모음에 다른 교사들의 글과 나란히 실려도 튀지 않을 글인지가 기준이다. 먼저 글 한 편을 끝까지 읽고, 그다음 문장마다 소리 내어 읽으며 가장 걸리는 자리를 찾아 적은 뒤 그대로 올릴지 정한다.
+
+글 한 편에서 걸리는 것
+- 한 일을 차례로 적은 활동 기록처럼 토막토막 끊긴다.
+- 한 문장만 떼어 읽으면 무엇에 관한 일인지, 무엇을 알아냈는지 알 수 없다. 이를 통해, 이 결과를, 그중, 두 번째 실험처럼 앞 문장에 기대는 문장도 그렇다. 비교했다, 정리했다, 참여했다는 말만 있고 무엇을 찾아내거나 판단했는지가 옆 문장에 따로 있으면 두 문장은 하나여야 한다.
+- 이웃한 문장이 같은 말을 한다. 같은 사건이나 작품을 다른 표기로 적었다.
+- 모른다거나 더 궁금하다는 말처럼 이 학생을 보여 주지 않는 문장이 있다.
+
+문장에서 걸리는 것
+- 한 번 읽어서 뜻이 잡히지 않는다. 앞뒤 사정을 모르는 사람에게는 무슨 일인지 알 수 없다.
+- 주어, 목적어, 서술어가 서로 맞지 않는다. 꾸미는 말이 무엇을 꾸미는지 헷갈린다.
+- 사람이 실제로 쓰지 않는 말이나 번역한 듯한 말이 있다. 말을 일부러 꼬거나 줄인 티가 난다.
+- 이유와 판단, 먼저 한 일과 나중에 한 일이 뒤섞여 무엇이 먼저인지 헷갈린다.
+- 서로 다른 활동을 한 문장에 이었다. 한 문장이 120자를 넘으면 그런지부터 본다.
+- 앞에서 한 말을 다시 하거나 앞 문장과 같은 꼴로 맺는다.
+- 생활기록부에 올리기에는 말이 가볍거나 유치하다.
+
+- whole: 글 한 편으로 읽었을 때 가장 아쉬운 점 하나.
+- parts: 모든 문장을 차례대로 한 번씩 넣는다. nos는 문장 번호이고, 합쳐야 할 이웃 문장은 번호를 함께 넣는다. 합친 문장이 너무 길어지면 합치지 않는다.
+- snag: 그 문장에서 가장 걸리는 자리를 글에서 그대로 옮기고, 왜 걸리는지 짧게 적는다. 좋은 문장이라도 가장 약한 자리를 하나 적는다. 비워 두지 않는다.
+- verdict: 걸리는 자리가 위에 적은 것에 들면 rewrite. 처음 보는 사람도 한 번에 읽고 넘어가고 다른 낱말이 더 나아 보이는 정도면 keep. 합칠 문장은 언제나 rewrite. 이웃 문장과 되풀이만 되거나, 이 학생을 보여 주지 않거나, 무엇을 한 일인지 알 수 없으면 drop.
+- rewrite: verdict가 rewrite일 때만 그 문장을 새로 쓴다. 낱말만 바꾸지 말고 같은 사실을 가장 자연스러운 우리말로 다시 짠다. 서로 다른 활동이 섞인 문장은 나누되, 나눈 문장이 저마다 무엇을 해서 무엇을 알아냈는지 갖추지 못하면 나누지 않는다. 문장에 적힌 사실만 쓰고 새로운 사실, 이유, 평가를 보태지 않는다. 먼저 한 일과 나중에 한 일의 차례, 말이 가리키는 범위도 바꾸지 않고, 매끄럽게 하려고 두 일을 이유나 결과로 새로 엮지 않는다. 걸림돌이 되는 군더더기는 버려도 된다. 새로 쓴 문장도 앞 문장에 기대어 시작하지 않는다. 문장은 명사형으로 맺고, 말씨는 다른 문장들과 어울리게 한다. 사건과 작품 이름의 표기는 바꾸지 않는다. 다 고친 뒤 처음부터 이어 읽어, 이웃한 두 문장이 같은 말을 하지 않게 한다. 나머지는 빈 문자열.
+- ${NAME_QUOTES} 가운뎃점 같은 기호도 쓰지 않는다. 이름 안에 든 숫자와 점은 그대로 둔다.`,
+    user: [
+      `## 글\n${input.sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
+      input.hints.length ? `## 미리 짚힌 곳(정말 걸리는지 읽고 정함. 기호, 쓰면 안 되는 말, 문장 끝맺음은 꼭 고침)\n${input.hints.map((h) => `- ${h}`).join('\n')}` : '',
+      cleanList(input.instructions).length ? `## 글쓴이가 받은 부탁(어기지 않게)\n${cleanList(input.instructions).map((x) => `- ${x}`).join('\n')}` : '',
+    ].filter(Boolean).join('\n\n'),
+  }),
+  check: (out, input) => {
+    const p: string[] = [];
+    const nos = out.parts.flatMap((x) => x.nos);
+    if (nos.join() !== input.sentences.map((_, i) => i + 1).join()) p.push(`parts에 1~${input.sentences.length}번 문장을 차례대로 한 번씩 넣을 것`);
+    for (const x of out.parts) {
+      const at = `${x.nos.join('·')}번 문장`;
+      if (!x.snag.trim()) p.push(`${at}에서 가장 걸리는 자리를 적지 않음`);
+      if (x.verdict === 'rewrite' && !x.rewrite.trim()) p.push(`${at}을 새로 쓰지 않음`);
+    }
+    return p;
+  },
+};
+
+// ───────── ④ 응답·기재요령과 맞대기 ─────────
+
+export interface VerifyInput {
+  mode: WritingMode;
+  subjectName: string;
+  questions: Question[];
+  student: StudentResponses;
+  classActivities?: string[];
+  sentences: string[];
+  /** 다시 쓴 뒤에도 코드에 걸리는 곳(문장 번호 붙음) */
+  hints?: string[];
+  /** 답에서 뽑아 둔 일의 차례(장면마다 한 줄) */
+  order?: string[];
+  /** 앞에서 고치지 못한 자리만 추려 한 번 더 고치는 중 */
+  again?: boolean;
+}
+export interface VerifyIssue {
+  no: number;
+  kind: 'not_in_response' | 'exaggerated' | 'rule';
+  quote: string;
+  reason: string;
+  /** 기재요령 조항(kind가 rule일 때) */
+  clause: string;
+  /** 고친 문장 전체. 고칠 수 없으면 빈 문자열 */
+  fixed: string;
+}
+export interface VerifyOutput { issues: VerifyIssue[] }
+
+export const verifyTask: TaskDef<VerifyInput, VerifyOutput> = {
+  name: 'verify',
+  retryOnCheck: 1,
+  build: (input) => {
+    const mt = modeTerms(input.mode);
+    return {
+      effort: 'low',
+      maxTokens: 6000,
+      schema: obj({
+        issues: { type: 'array', items: obj({ no: int, kind: { type: 'string', enum: ['not_in_response', 'exaggerated', 'rule'] }, quote: str, reason: str, clause: str, fixed: str }) },
+      }),
+      system: `# 작업: ${modeName(input.mode, input.subjectName)} 사실 확인
+
+글을 문장마다 학생 응답과 맞대어 보고, 틀린 곳만 낸다. 틀린 곳이 없으면 빈 목록을 낸다. 억지로 찾지 않는다. 문장이 매끄러운지는 보지 않는다.
+
+- not_in_response: 응답에 없는 활동, 결과, 이유, 수치, 역할을 썼거나, 누가 무엇을 했는지가 응답과 다르다. 일이 일어난 차례를 바꾸었거나, 응답이 잇지 않은 두 일을 이유와 결과로 엮었거나, 응답에 없는 움직임이나 사정을 덧붙였다. 문장마다 무엇이 먼저이고 무엇이 나중인지 응답과 하나씩 맞추어 본다.
+- exaggerated: 응답이 말한 정도보다 크게 썼거나, 학생이 쓴 말이 가리키는 범위를 넓히거나 좁혔다(강아지를 반려동물로, 우리 반을 학생들로, 바다를 태평양으로).
+- rule: 위 기재요령에 어긋난다(clause에 조항 번호). 성적과 등급, 교사가 볼 수 없는 속마음만으로 된 문장, 교사를 높인 말도 여기에 넣고 clause는 「선생님 기준」으로 적는다.
+
+틀린 것이 아닌 것
+- 응답 내용을 교사가 본 행동(정리함, 설명함, 판단함)으로 옮기거나 수업에서 쓰는 말로 바꾼 것. 뜻과 범위가 같으면 낱말이 달라도 된다.
+- 선생님이 확인한 ${mt.activity} 이름을, 응답에서 그 활동으로 한 일에 붙인 것. 발표와 보고서 제출은 확인한 목록에 있으면 응답에 없어도 한 번은 붙일 수 있다. 응답이 다른 주제나 다른 방식으로 했다고 한 일에 붙였으면 not_in_response로 내고, 이름만 빼고 나머지는 살린 fixed를 낸다.
+- 문항이 물은 상황을 바탕으로 쓴 것, 응답의 일부를 쓰지 않은 것.
+
+「코드가 짚은 곳」이 있으면 그 문장도 rule로 내고(clause는 「선생님 기준」), 짚은 자리만 고친 fixed를 낸다. 정말 문제가 아니면 내지 않는다. 보기를 풀어 쓴 데서 끝난다고 짚은 문장은 그 문항에 학생이 직접 쓴 구체적인 내용을 넣어 고친다. 넣을 것이 없으면 fixed를 비운다.
+${input.again ? '\n이번에 받은 글은 앞에서 걸렸는데 고치지 못한 자리만 추린 것이다. 번호마다 짚은 곳을 고친 fixed를 꼭 낸다. 한 번호에 문장이 둘 들어 있으면 응답에 맞게 한 문장으로 합쳐 120자 안으로 쓴다.\n' : ''}
+quote는 글에서 그대로 옮긴 구절, reason은 한 문장, fixed는 그 문장에서 틀린 말만 빼거나 응답에 있는 말과 차례로 바로잡은 문장 전체다(앞에 번호를 붙이지 않는다). 한 문장에 틀린 곳이 여럿이면 fixed에는 모두 고친 같은 문장을 넣는다. 나머지는 글자 그대로 두고, 빼고 난 자리의 앞뒤가 자연스럽게 이어지게 한다. 다른 문장을 기대지 않고도 무엇에 관한 일인지 알 수 있어야 한다.${modeFocus(input.mode, 'review', input.questions)}`,
+      user: `## 문항\n${renderQuestions(input.questions)}\n\n## 학생 응답\n${renderStudent(input.student)}\n\n## 선생님이 확인한 활동\n${cleanList(input.classActivities).map((a) => `- ${a}`).join('\n') || '(없음)'}${input.order?.length ? `\n\n## 답에서 뽑은 일의 차례(응답과 다르면 응답이 앞섬)\n${input.order.map((x) => `- ${x}`).join('\n')}` : ''}\n\n## 글\n${input.sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}${input.hints?.length ? `\n\n## 코드가 짚은 곳\n${input.hints.map((h) => `- ${h}`).join('\n')}` : ''}`,
+    };
+  },
+  // 인용이 글자까지 맞지 않는 것은 다시 부르지 않고 받는 쪽에서 문장 전체로 바꿈
+  check: (out, input) => out.issues.flatMap((x) => (input.sentences[x.no - 1] ? [] : [`없는 문장 번호 ${x.no}`])),
+};
+
+// ───────── 이어 돌리기 ─────────
+
+export interface StagedChange { before: string; after: string; reason: string }
+export interface StagedResult {
+  enough: boolean;
+  insufficientReason: string;
+  competencies: MaterialOutput['competencies'];
+  picked: string[];
+  /** ②가 처음 쓴 글 */
+  first: string;
+  sentences: string[];
+  /** ③·④에서 고친 것 */
+  changes: StagedChange[];
+  /** 고치지 못해 선생님이 볼 것 */
+  open: VerifyIssue[];
+  /** 뒤 단계가 실패해 앞 단계 글을 그대로 냈으면 그 오류 */
+  rescued?: unknown;
+}
+
+/** 작업 하나를 부르는 함수(키 순환과 모델 고르기는 부르는 쪽이 맡음) */
+export type StageRunner = <I, O>(task: TaskDef<I, O>, input: I, weight: 'write' | 'light') => Promise<O>;
+
+/** 꼭 고쳐야 할 것(기호, 금지어, 끝맺음, 문장 품질 막음) */
+function hardHits(text: string, input: StagedInput): string[] {
+  const acts = cleanList(input.classActivities);
+  return [
+    ...checkText(text, { kind: input.recordKind ?? (input.mode === 'club' ? 'club' : 'subject') }).issues.filter((i) => i.kind !== 'bytes').map((i) => `「${i.text}」 ${i.rule}`),
+    ...checkQuality(text, { activities: acts, questionTexts: input.questions.map((q) => q.text) }).filter((q) => q.level === 'block').map((q) => q.reason),
+  ];
+}
+
+const LONG_SENTENCE_CHARS = 120;
+/** 보기 글과 이만큼 넘게 이어서 같으면(공백 뺌) 옮긴 것 */
+export const COPIED_RUN_CHARS = 8;
+
+function copiedRun(s: string, chosen: readonly string[]): string[] {
+  const t = flat(s);
+  for (const c of chosen.flatMap((x) => x.split(/[,，\n]/)).map(flat)) {
+    for (let i = 0; i + COPIED_RUN_CHARS < c.length; i++) {
+      let n = COPIED_RUN_CHARS + 1;
+      if (!t.includes(c.slice(i, i + n))) continue;
+      while (i + n < c.length && t.includes(c.slice(i, i + n + 1))) n++;
+      return [`「${c.slice(i, i + n)}」은 설문 보기 글과 똑같음. 다른 말로 풀어 쓸 것`];
+    }
+  }
+  return [];
+}
+
+/** 앞 문장이 없으면 무엇을 가리키는지 모르는 첫머리 */
+const DANGLING_RE = /^(?:이를 (?:통해|바탕으로|토대로|근거로)|이 과정에서|이 활동(?:에서|을 통해)|이에|이로써|이렇게|그 결과(?:로)?|그리하여|또한 이를)(?=[\s,])|^(?:이|그|해당|위) (?:결과|자료|글|기록|실험|조사|활동|연표|표|그림|그래프|운동|사건|문제|의견|판단)(?:을|를|은|는|이|가|에|로|으로|도|의)(?=\s)|^그중(?=\s)|^그 가운데|^두 번째 /;
+/** 활동 이름만 있기 쉬운 끝말. 이만큼 짧으면 알맹이가 없음 */
+const EMPTY_END_RE = /(?:비교|정리|참여|확인|조사|작성|관찰|수행|제출|발표|측정|기록)함\.?$|(?:만듦|읽음|그림|씀|봄)\.?$/;
+const EMPTY_CHARS = 28;
+/** 알맹이가 있다는 표시(「~다고 정리함」, 「차이를 비교함」) */
+const CONTENT_RE = /[다라자]고\s|[다라]는\s|[음임함됨짐]을\s|(?:이유|원인|까닭|차이|규칙|공통점|방법)[을를]\s/;
+const numbersOf = (s: string): string[] => s.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) ?? [];
+
+/** 낱말의 앞 두 글자(조사와 어미가 달라도 같은 말로 봄). 숫자와 영문은 통째로 */
+const stems = (t: string): Set<string> => new Set((t.match(/[가-힣]{2,}|[A-Za-z]+|\d+/g) ?? []).map((w) => (/[가-힣]/.test(w) ? w.slice(0, 2) : w.toLowerCase())));
+
+const sameWords = (a: string, b: string): number => { const y = stems(b); return [...stems(a)].filter((x) => y.has(x)).length; };
+
+/** 했다는 말뿐인 짧은 문장 */
+const hollow = (s: string): boolean => [...s.trim()].length < EMPTY_CHARS && EMPTY_END_RE.test(s.trim()) && !CONTENT_RE.test(s);
+
+/** 문항 보기를 풀어 쓴 데서 끝나고 학생이 직접 쓴 내용이 하나도 없음 */
+export function onlyChosen(s: string, input: Pick<StagedInput, 'questions' | 'student'>): boolean {
+  const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
+  if (!choice.size) return false;
+  const of = (want: boolean): Set<string> => stems(input.student.answers.filter((a) => choice.has(a.no) === want).map((a) => a.text).join(' '));
+  const picked = of(true);
+  const asked = stems(input.questions.map((q) => q.text).join(' '));
+  const own = [...of(false)].filter((x) => !picked.has(x) && !asked.has(x));
+  const mine = stems(s);
+  return own.length > 0 && !own.some((x) => mine.has(x)) && [...mine].filter((x) => picked.has(x)).length >= 2;
+}
+
+/** 문장 하나만 보고 코드가 확실히 재는 것. 끝까지 남으면 선생님 확인으로 감 */
+export function sentenceFlags(s: string, input: StagedInput): string[] {
+  const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
+  const chosen = input.student.answers.filter((a) => choice.has(a.no)).map((a) => a.text);
+  const known = new Set(numbersOf([...input.student.answers.map((a) => a.text), ...input.questions.map((q) => q.text), ...cleanList(input.instructions)].join(' ')));
+  const strange = [...new Set(numbersOf(s))].filter((n) => !known.has(n));
+  const acts = usedActivities(s, cleanList(input.classActivities));
+  const len = [...s.trim()].length;
+  const head = DANGLING_RE.exec(s.trim());
+  return [
+    ...(head ? [`「${head[0].trim()}」이 무엇을 가리키는지 이 문장만으로는 알 수 없음. 가리키는 것을 바로 쓰거나 앞 문장과 합칠 것`] : []),
+    ...(hollow(s) ? ['했다는 말뿐임. 무엇을 알아냈는지가 든 이웃 문장과 합칠 것'] : []),
+    ...(len > LONG_SENTENCE_CHARS ? [`${LONG_SENTENCE_CHARS}자가 넘음. 서로 다른 활동이 섞였으면 나눌 것`] : []),
+    ...(acts.length > 1 ? [`활동이 둘 이상임(${acts.join(', ')}). 문장마다 하나만 둘 것`] : []),
+    ...(strange.length ? [`학생 답에 없는 숫자 ${strange.join(', ')}`] : []),
+    ...copiedRun(s, chosen),
+    ...(onlyChosen(s, input) ? ['문항 보기를 풀어 쓴 데서 끝남. 이 학생이 직접 쓴 내용이 든 이웃 문장과 합치거나 뺄 것'] : []),
+  ];
+}
+
+/** 이웃한 두 문장이 이만큼 같은 말을 쓰면 한 활동을 둘로 끊은 것 */
+const SAME_SCENE_WORDS = 4;
+function splitScenes(sentences: readonly string[]): string[] {
+  return sentences.slice(1).flatMap((s, i) => {
+    const both = sameWords(sentences[i]!, s);
+    return both >= SAME_SCENE_WORDS && both >= Math.min(stems(sentences[i]!).size, stems(s).size) * 0.4 ? [`${i + 1}·${i + 2}번 문장: 같은 활동을 둘로 끊은 듯함. 한쪽에 알맹이가 없으면 합칠 것`] : [];
+  });
+}
+
+/** ③에 넘길 짚은 곳(문장 번호를 붙임) */
+export function readHints(sentences: readonly string[], input: StagedInput): string[] {
+  const at = (msgs: string[], i: number): string[] => msgs.map((m) => `${i + 1}번 문장: ${m}`);
+  return [
+    ...sentences.flatMap((s, i) => at(hardHits(s, input), i)),
+    ...sentences.flatMap((s, i) => at(shortSentenceIssues(s).map((x) => x.reason), i)),
+    ...sentences.flatMap((s, i) => at(sentenceFlags(s, input), i)),
+    ...splitScenes(sentences),
+    ...flowProblems(sentences).map((m) => m.replace(/^문장 (\d+)/, '$1번 문장')),
+  ];
+}
+
+/** 알맹이가 없는 장면은 다른 장면이 둘 이상 남을 때 뺌. 활동 이름은 그 활동이 드러난 답으로 만든 장면에만 남김 */
+function usable(scenes: Scene[], grounds: ReadonlyMap<string, ActivityGround>): Scene[] {
+  const full = scenes.filter((s) => coreOf(s).length);
+  let opened = false;
+  return (full.length >= 2 ? full : scenes).map((s) => {
+    const g = grounds.get(s.activity.trim());
+    const ok = !!g && s.questionNos.some((n) => g.nos.includes(n)) && !(g.open && (opened || !coreOf(s).length));
+    if (ok && g.open) opened = true;
+    return ok ? s : { ...s, activity: '' };
+  });
+}
+
+/** 글감의 앞뒤 일이 문장에서 뒤바뀐 듯한 자리. 앞에 둔 목적어(「~다는 점을 ~하여 알아냄」)일 수도 있어 ④가 응답을 보고 정함 */
+export function orderHints(sentences: readonly string[], scenes: readonly Scene[]): string[] {
+  return sentences.flatMap((s, i) => {
+    const best = scenes.map((c) => ({ c, n: sameWords(factsOf(c).join(' '), s) })).sort((a, b) => b.n - a.n)[0];
+    if (!best || best.n < 4) return [];
+    const words = s.match(/[가-힣]{2,}|[A-Za-z]+|\d+/g) ?? [];
+    const keyed = words.map((w) => [...stems(w)][0] ?? '');
+    const facts = factsOf(best.c);
+    // 그 일에만 나오는 낱말이 문장에서 놓인 자리의 평균
+    const at = facts.map((f, k) => {
+      const others = stems(facts.filter((_, j) => j !== k).join(' '));
+      const spots = [...stems(f)].filter((x) => !others.has(x)).map((x) => keyed.indexOf(x)).filter((n) => n >= 0);
+      return spots.length >= 2 ? spots.reduce((a, b) => a + b, 0) / spots.length : -1;
+    });
+    for (let k = 1; k < at.length; k++) {
+      const j = at.findIndex((x, m) => m < k && x > at[k]! && at[k]! >= 0);
+      if (j >= 0) return [`${i + 1}번 문장: 글감에서는 「${facts[j]}」가 먼저이고 「${facts[k]}」가 나중인데 문장에는 거꾸로 나옴. 일이 일어난 차례가 응답과 다르게 읽히면 바로잡을 것`];
+    }
+    return [];
+  });
+}
+
+/** 글감에서 정한 짝과 다른 내용에 붙은 활동 이름. 짝이 뚜렷이 다를 때만 */
+export function misplacedActivity(s: string, scenes: readonly Scene[], grounds: ReadonlyMap<string, ActivityGround>): string[] {
+  return usedActivities(s, [...grounds.keys()]).flatMap((a) => {
+    const best = scenes.map((c) => ({ c, n: sameWords(`${c.topic} ${factsOf(c).join(' ')}`, s) })).sort((x, y) => y.n - x.n)[0];
+    const g = grounds.get(a)!;
+    if (!best || best.n < 3 || best.c.activity.trim() === a) return [];
+    if (!g.open && best.c.questionNos.some((n) => g.nos.includes(n))) return [];
+    return [`「${a}」은 이 내용에 붙은 활동이 아님. 활동 이름만 빼고 나머지는 살릴 것`];
+  });
+}
+
+/** 「~함. 이를 통해 ~」는 부르지 않고 한 문장으로 이음(120자 안일 때만) */
+export function joinLeaning(sentences: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const s of sentences) {
+    const prev = out.at(-1);
+    const m = /^(?:이를 (?:통해|바탕으로|토대로)|이 과정에서|그 결과),?\s+(.+)$/.exec(s);
+    const one = prev && m && /함\.$/.test(prev) ? `${prev.replace(/함\.$/, '하여')} ${m[1]}` : '';
+    if (one && [...one].length <= LONG_SENTENCE_CHARS) out[out.length - 1] = one;
+    else out.push(s);
+  }
+  return out;
+}
+
+/** 새 문장을 받아도 되는가: 꼭 고칠 것이 늘지 않고 너무 길어지지 않음 */
+function acceptable(before: string, after: string, input: StagedInput): boolean {
+  if (!after.trim() || hardHits(after, input).length > hardHits(before, input).length) return false;
+  // 합치다가 너무 길어진 것
+  const longest = (t: string): number => Math.max(...splitSentences(t).map((x) => [...x.trim()].length));
+  return longest(after) <= LONG_SENTENCE_CHARS || longest(before) > LONG_SENTENCE_CHARS;
+}
+
+/** 고치는 동안의 문장 하나와, 아직 풀지 못한 지적 */
+interface Line {
+  text: string;
+  issues: VerifyIssue[];
+  /** ③이 걸린다고 했으나 고친 문장을 받지 못한 이유 */
+  stuck?: string;
+  /** 코드가 한 덩이로 묶은 두 문장(끝내 못 고치면 나뉜 뒤 코드가 다시 짚음) */
+  leaning?: boolean;
+}
+const ownRule = (quote: string, reason: string): VerifyIssue => ({ no: 0, kind: 'rule', quote, reason, clause: '선생님 기준', fixed: '' });
+
+/**
+ * ①~④를 차례로. ①·②가 실패하면 그대로 던지고, ③·④가 실패하면(canRescue) 그때까지의 글을 냄.
+ * 보통 네 번 부름. ④까지 하고도 고치지 못한 자리가 있을 때만 그 자리만 추려 한 번 더 부르고, 그래도 남으면 선생님이 봄.
+ */
+export async function runStaged(run: StageRunner, given: StagedInput, canRescue: (err: unknown) => boolean = () => false): Promise<StagedResult> {
+  const grounds = groundsOf(given);
+  // 답에 드러나지 않은 활동은 처음부터 없는 것으로 봄
+  const input: StagedInput = { ...given, classActivities: [...grounds.keys()] };
+  const mat = await run(materialTask, input, 'light');
+  const none = { competencies: mat.competencies, picked: [], first: '', sentences: [], changes: [], open: [] };
+  if (mat.status !== 'ok') return { enough: false, insufficientReason: mat.insufficientReason, ...none };
+  const scenes = usable(mat.scenes.slice(0, MAX_SCENES), grounds);
+  const wrote = await run(writeTask, { base: input, scenes }, 'write');
+  const split = (texts: string[]): string[] => joinLeaning(texts.map(tidy).flatMap(splitSentences).map((s) => s.trim()).filter(Boolean));
+  let lines: Line[] = split(wrote.sentences).map((text) => ({ text, issues: [] }));
+  const texts = (): string[] => lines.map((l) => l.text);
+  const first = bodyOf(texts());
+  const changes: StagedChange[] = [];
+  const softFlags = (s: string): string[] => [...sentenceFlags(s, input), ...misplacedActivity(s, scenes, grounds)];
+  const flagsOf = (s: string): string[] => [...hardHits(s, input), ...softFlags(s)];
+  const done = (rescued?: unknown): StagedResult => ({
+    enough: true, insufficientReason: '', competencies: mat.competencies,
+    picked: [...new Set(scenes.map((s) => compName(s.competency)).filter(Boolean))],
+    first, sentences: texts(), changes,
+    open: rescued === undefined || lines.some((l) => l.issues.length) ? lines.flatMap((l, i) => [...l.issues, ...(rescued === undefined ? softFlags(l.text).map((m) => ownRule(l.text, m)) : [])].map((x) => ({ ...x, no: i + 1 }))) : [],
+    ...(rescued === undefined ? {} : { rescued }),
+  });
+  const verify = (sentences: string[], hints: string[], again = false): Promise<VerifyOutput> => run(verifyTask, {
+    mode: input.mode, subjectName: input.subjectName, questions: input.questions, student: input.student, classActivities: input.classActivities, sentences, hints, order: scenes.map((s) => `${s.topic.trim()}: ${factsOf(s).join(' → ')}`), ...(again ? { again } : {}),
+  }, 'light');
+  /** 지적마다 고친 문장을 받음. 받지 못한 지적은 문장에 남김 */
+  const apply = (l: Line, found: VerifyIssue[]): Line => {
+    if (!found.length) return l;
+    const xs = found.map((x) => (flat(l.text).includes(flat(x.quote)) ? x : { ...x, quote: l.text }));
+    // 한 문장에 여럿이면 고친 문장이 하나로 모일 때만 씀
+    const fixes = [...new Set(xs.map((x) => tidy(x.fixed)).filter(Boolean))];
+    const fixed = fixes.length === 1 ? fixes[0]! : '';
+    if (!fixed || fixed === l.text || !acceptable(l.text, fixed, input)) return { ...l, issues: [...l.issues, ...xs] };
+    changes.push({ before: l.text, after: fixed, reason: xs.map((x) => x.reason.trim()).join(' ') });
+    return { text: fixed, issues: [] };
+  };
+  try {
+    const read = await run(readTask, { mode: input.mode, subjectName: input.subjectName, sentences: texts(), hints: readHints(texts(), input), instructions: input.instructions }, 'write');
+    const seen = texts();
+    lines = read.parts.flatMap((r): Line[] => {
+      const own = r.nos.map((n) => seen[n - 1]!);
+      const keep = own.map((text) => ({ text, issues: [] }));
+      const s = own.join(' ');
+      if (r.verdict === 'keep') return keep;
+      if (r.verdict === 'drop') {
+        if (r.nos.length === seen.length) return keep;
+        changes.push({ before: s, after: '', reason: r.snag.trim() });
+        return [];
+      }
+      const neat = split([r.rewrite]);
+      // 합치려다 못 한 것은 한 덩이로 두었다가 ④ 뒤에 함께 고침
+      if (!acceptable(s, neat.join(' '), input)) return [{ text: s, issues: [], stuck: r.snag.trim() }];
+      changes.push({ before: s, after: neat.join(' '), reason: r.snag.trim() });
+      return neat.map((text) => ({ text, issues: [] }));
+    });
+    // 문장을 모두 빼라고 했으면 따르지 않음
+    if (!lines.length) {
+      lines = seen.map((text) => ({ text, issues: [] }));
+      changes.length = 0;
+    }
+    const ver = await verify(texts(), [...lines.flatMap((l, i) => flagsOf(l.text).map((m) => `${i + 1}번 문장: ${m}`)), ...orderHints(texts(), scenes)]);
+    lines = lines.map((l, i) => apply(l, ver.issues.filter((x) => x.no === i + 1)));
+
+    const why = (l: Line): string[] => [...l.issues.map((x) => x.reason.trim()), ...flagsOf(l.text), ...(l.stuck ? [l.stuck] : []), ...(l.leaning ? ['두 문장이 서로 기대어 따로 읽히지 않음. 한 문장으로 합칠 것'] : [])];
+    // 앞 문장에 기대는 문장과, 했다는 말뿐이면서 앞 문장과 같은 일을 다룬 문장은 앞 문장과 한 덩이로 고침
+    lines = lines.reduce<Line[]>((out, l) => {
+      const prev = out.at(-1);
+      if (prev && (DANGLING_RE.test(l.text) || ((hollow(l.text) || hollow(prev.text)) && sameWords(prev.text, l.text) >= 2))) {
+        out[out.length - 1] = { text: `${prev.text} ${l.text}`, issues: [...prev.issues, ...l.issues], stuck: [prev.stuck, l.stuck].filter(Boolean).join(' '), leaning: true };
+      } else out.push(l);
+      return out;
+    }, []);
+    const left = lines.map((l, i) => ({ l, i, why: why(l) })).filter((x) => x.why.length);
+    if (left.length) {
+      const again = await verify(left.map((x) => x.l.text), left.flatMap((x, k) => x.why.map((m) => `${k + 1}번 문장: ${m}`)), true)
+        .catch((err: unknown) => { if (!canRescue(err)) throw err; return { issues: [] }; });
+      left.forEach(({ l, i }, k) => {
+        const xs = again.issues.filter((x) => x.no === k + 1);
+        const next = apply({ ...l, issues: [] }, xs);
+        lines[i] = next.text === l.text ? { ...l, issues: l.issues.length ? l.issues : xs.length ? xs : l.stuck ? [ownRule(l.text, l.stuck)] : [] } : next;
+      });
+      // 보기를 풀어 쓴 데서 끝난 문장은 넣을 내용이 없으면 뺌
+      for (const l of [...lines]) {
+        if (lines.length < 3 || !onlyChosen(l.text, input)) continue;
+        lines = lines.filter((x) => x !== l);
+        changes.push({ before: l.text, after: '', reason: '문항 보기를 풀어 쓴 데서 끝나고 이 학생만의 내용이 없음' });
+      }
+    }
+    lines = lines.flatMap((l) => splitSentences(l.text).map((text, k) => ({ text, issues: k ? [] : l.issues })));
+  } catch (err) {
+    if (!canRescue(err)) throw err;
+    return done(err);
+  }
+  return done();
+}

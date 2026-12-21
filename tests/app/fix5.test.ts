@@ -8,7 +8,7 @@ import '../../src/app/screens/cup';
 import '../../src/app/screens/tone';
 import '../../src/app/screens/expr';
 import '../../src/app/screens/work';
-import { mountShell, show } from '../../src/app/router';
+import { mountShell, show as routeShow, refresh } from '../../src/app/router';
 import { clearAll, emptyState, replaceState, state, update, work, student, importJson, exportJson } from '../../src/app/store';
 import { setMock, setRealAi, type AiTasks, type DraftInput } from '../../src/app/ai';
 import { mockAi, setMockDelay } from '../../src/app/mockAi';
@@ -24,6 +24,10 @@ import {
 } from '../../src/app/workLogic';
 import type { Work, VirtualStudent } from '../../src/types';
 
+function show(id: import('../../src/types').ScreenId) {
+ if (id === 'tone' || id === 'expr') { update((_w,s)=>{s.screen=id});refresh(); }
+ else routeShow(id);
+}
 const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
 const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
 const flush = async (n = 6) => {

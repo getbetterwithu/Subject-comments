@@ -1,5 +1,5 @@
 import type { ColumnInfo, ColumnRole, Confidence, DetectedSurvey, RoleSource, SheetTable } from './types';
-import { buildSurvey, isChoiceColumn, looksIdentity, splitIdName, SURNAMES } from './detect';
+import { buildSurvey, isChoiceColumn, looksIdentity, mayHoldNames, splitIdName, SURNAMES } from './detect';
 
 // ───────────────────────── AI 보조: 칸 역할 묻기 ─────────────────────────
 
@@ -152,7 +152,22 @@ export function buildColumnRoleQuery(
 // ───────────────────────── 역할 바꾸기(선생님·AI) ─────────────────────────
 
 /** 바꿀 역할. choice를 주면 객관식 표시도 바꿈 */
-export type RoleChange = ColumnRole | { role: ColumnRole; choice?: boolean };
+export type RoleChange = ColumnRole | { role: ColumnRole; choice?: boolean; reason?: string };
+
+function defaultRoleReason(role: ColumnRole, choice?: boolean): string {
+  switch (role) {
+    case 'id': return '학번 칸으로 판단함';
+    case 'name': return '학생 이름 칸으로 판단함';
+    case 'idName': return '학번·이름 칸으로 판단함';
+    case 'grade': return '학년 칸으로 판단함';
+    case 'class': return '반 칸으로 판단함';
+    case 'number': return '번호 칸으로 판단함';
+    case 'meta': return '설문 관리용 칸으로 판단함';
+    case 'exclude': return '초안 근거에서 제외할 칸으로 판단함';
+    case 'question': return choice ? '객관식 문항으로 판단함' : '서술형 문항으로 판단함';
+    default: return '';
+  }
+}
 
 /**
  * 칸 역할을 바꾸고 판별 결과(문항 번호·문항·학생별 학번·이름·답)를 다시 계산하는 순수 함수.
@@ -171,8 +186,14 @@ export function applyColumnRoles(
   const columns: ColumnInfo[] = detected.columns.map((c) => {
     const ch = changes[c.col];
     if (ch === undefined) return { ...c };
-    const { role, choice } = typeof ch === 'string' ? { role: ch, choice: undefined } : ch;
+    const { role, choice, reason } = typeof ch === 'string' ? { role: ch, choice: undefined, reason: undefined } : ch;
     const next: ColumnInfo = { ...c, confidence: 'high', source };
+    if (source === 'ai') {
+      const r = reason?.trim() || defaultRoleReason(role, choice);
+      if (r) next.reason = r;
+    } else {
+      delete next.reason;
+    }
     if (role === 'exclude' && c.role === 'meta') return next;
     next.role = role;
     if (role !== 'meta') delete next.metaKind;
@@ -199,6 +220,7 @@ export function aiRoleToChange(role: AiColumnRole): { role: ColumnRole; choice?:
 /**
  * AI 답을 반영. 확신 high인 답만 바꾸고(source 'ai'), low인 답은 그대로 둬 선생님이 확인.
  * 묻지 않은 칸, 알 수 없는 낱말, 선생님이 이미 정한 칸은 무시.
+ * 학생 이름이 든 칸일 수 있으면 AI가 문항이라고 해도 바꾸지 않음(선생님만 바꿀 수 있음).
  */
 export function applyAiColumnRoles(
   table: SheetTable,
@@ -213,7 +235,8 @@ export function applyAiColumnRoles(
     if (askedCols && !askedCols.has(a.col)) continue;
     const cur = detected.columns.find((c) => c.col === a.col);
     if (!cur || cur.source === 'teacher') continue;
-    changes[a.col] = aiRoleToChange(a.role);
+    if ((a.role === 'question' || a.role === 'choice') && cur.role !== 'question' && mayHoldNames(table, detected.columns, a.col)) continue;
+    changes[a.col] = { ...aiRoleToChange(a.role), ...(a.reason?.trim() ? { reason: a.reason.trim() } : {}) };
   }
   return applyColumnRoles(table, detected, changes, 'ai');
 }

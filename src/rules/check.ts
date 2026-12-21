@@ -103,8 +103,11 @@ function endsWithNominal(word: string): boolean {
 export function sentenceSpans(text: string): { start: number; end: number }[] {
   const spans: { start: number; end: number }[] = [];
   let start = 0;
+  // 작은따옴표로 묶은 제목 안의 물음표에서는 문장을 끊지 않음
+  const quoted = [...text.matchAll(/‘[^‘’\n]*’/g)].map((m) => [m.index!, m.index! + m[0].length] as const);
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
+    if (quoted.some(([a, b]) => i > a && i < b)) continue;
     const isEnd =
       ch === '\n' ||
       ((ch === '.' || ch === '?' || ch === '!') &&
@@ -145,7 +148,7 @@ const SYMBOL_RE =
   /[①-⓿❶-➓←-⇿■-◿☀-➿⬀-⯿※•‣⁃㈀-㋿♩-♯]|\p{Extended_Pictographic}/gu;
 
 /** 줄 머리 번호: 1. 1) (1) 가. 가) - * • ㄱ. Ⅰ. */
-const NUMBERING_RE = /^[ \t]*(?:\(?\d{1,2}[.)]|\(\d{1,2}\)|[가-하][.)]|\([가-하]\)|[ㄱ-ㅎ][.)]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅰⅱⅲⅳⅴ]+[.)]?|[-*+•▪▸]\s)/gmu;
+const NUMBERING_RE = /^[ \t]*(?:\(?\d{1,2}(?:\.(?!\d)|\))|\(\d{1,2}\)|[가-하][.)]|\([가-하]\)|[ㄱ-ㅎ][.)]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅰⅱⅲⅳⅴ]+[.)]?|[-*+•▪▸]\s)/gmu;
 
 const URL_RE = /[A-Za-z][A-Za-z0-9+.-]*:\/\/\S+/g;
 const TIME_PREFIX_RE = /(?:오전|오후|아침|새벽|낮|저녁|밤|시각|AM|PM|am|pm)\s*$/;
@@ -261,7 +264,7 @@ const BANNED: BannedPattern[] = [
   },
   {
     category: '상호명',
-    re: new RegExp(`주식회사|㈜|\\(주\\)|[A-Za-z]+\\s(?:Inc|Corp|Co|Ltd)\\.?|${KB}(?:${wordList(COMPANIES)})(?![A-Za-z])`, 'g'),
+    re: new RegExp(`주식회사|㈜|\\(주\\)|[A-Za-z]+\\s(?:Inc|Corp|Co|Ltd)\\.?|${KB}(?:${wordList(COMPANIES.filter((c) => c !== '아마존'))}|아마존(?!\\s?(?:강|유역|지역|열대|우림|밀림|분지|일대)))(?![A-Za-z])`, 'g'),
     rule: RULES.company,
   },
 ];

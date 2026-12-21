@@ -186,7 +186,7 @@ describe.runIf(fs.existsSync(SCI))('처음부터 끝까지(모의 AI, 통합과�
     click.mockRestore();
     expect(name).toMatch(/^통합과학_세특_\d{8}\.xlsx$/);
     const wb = XLSX.read(new Uint8Array(await blobs[0]!.arrayBuffer()), { type: 'array' });
-    const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['과목']!, { header: 1 });
+    const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['통합과학']!, { header: 1 });
     expect(aoa[0]).toEqual(['학번', '이름', '최종 세특', '바이트']);
     const w = work();
     const withDraft = Object.values(w.students).filter((x) => x.draft && x.status !== '근거 부족').length;

@@ -28,11 +28,11 @@ describe('내보내기', () => {
     });
     expect(fileName).toBe('통합과학_세특_20261216.xlsx');
     const wb = XLSX.read(data, { type: 'array' });
-    expect(wb.SheetNames).toEqual(['과목', '동아리']);
-    const s = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['과목'], { header: 1 });
+    expect(wb.SheetNames).toEqual(['통합과학', '방송반']);
+    const s = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['통합과학'], { header: 1 });
     expect(s[0]).toEqual(['학번', '이름', '최종 세특', '바이트']);
     expect(s[1]).toEqual(['10201', '김가나', '탐구함.\n발표함.', 21]);
-    const c = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['동아리'], { header: 1 });
+    const c = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['방송반'], { header: 1 });
     expect(c[0]).toEqual(['학번', '이름', '동아리명', '최종 특기사항', '바이트']);
     expect(c[1]).toEqual(['10301', '박마바', '방송반', '촬영함.', 10]);
   });

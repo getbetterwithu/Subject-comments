@@ -48,7 +48,7 @@ export function buildXlsx(r: Report): Uint8Array {
   const wb = done.length
     ? buildWorkbook({ subjectName: r.title, subject: done.map((x) => ({ studentId: String(x.no), name: '', text: x.draft })) })
     : XLSX.utils.book_new();
-  const ws = wb.Sheets['과목'];
+  const ws = wb.SheetNames[0] ? wb.Sheets[wb.SheetNames[0]] : undefined;
   if (ws) {
     ws['A1'] = { t: 's', v: '응답 번호' };
     ws['B1'] = { t: 's', v: '이름(직접 입력)' };

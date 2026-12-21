@@ -12,7 +12,8 @@ import {
 } from '../../skills/seteuk-studio/scripts/serve';
 import { parseSurveyFile, detectSurvey } from '../../src/survey';
 import { readFileSync } from 'node:fs';
-import { createAnthropicProvider } from '../../src/ai';
+import { createAnthropicProvider, KeyRing } from '../../src/ai';
+import { BackendError } from '../../skills/seteuk-studio/scripts/backends/types';
 
 const NAMES = ['김하늘', '이바다'];
 const IDS = ['10101', '10102'];
@@ -73,14 +74,57 @@ describe('빌드본 바꿔 끼우기', () => {
     expect(after).not.toContain('api.anthropic.com');
   });
 
-  it('접속처는 이 컴퓨터뿐이고, 「내 컴퓨터」 연결을 맨 위에 넣음(키 값 없음)', () => {
+  it('접속처는 이 컴퓨터와 구글 설문·시트 API뿐이고, 그 밖의 바깥 주소는 막으며 「내 컴퓨터」 연결을 맨 위에 넣음(키 값 없음)', () => {
     const boot = bootScript();
-    expect(boot).toContain(`connect-src https://127.0.0.1 'self'`);
-    expect(boot).not.toMatch(/googleapis|anthropic\.com|openai/);
+    expect(boot).toContain(`connect-src https://127.0.0.1 'self' https://forms.googleapis.com https://sheets.googleapis.com`);
+    expect(boot).not.toMatch(/anthropic\.com|openai|generativelanguage|example\.invalid/);
+    // 와일드카드(*)나 스킴 전체 허용(https: )이 들어가면 안 됨
+    const policy = /connect-src ([^";]+)/.exec(boot)?.[1]?.trim().split(/\s+/) ?? [];
+    expect(policy).toEqual(['https://127.0.0.1', "'self'", 'https://forms.googleapis.com', 'https://sheets.googleapis.com']);
     expect(boot).toContain('"kind":"gateway"');
     expect(boot).toContain('location.origin+"/api/ai"');
     // 앱 main.ts가 보는 정책 모양(connect-src https://로 시작)
     expect(/(^|;)\s*connect-src\s+https:\/\//.test(`connect-src https://127.0.0.1 'self'`)).toBe(true);
+  });
+
+  it('스킬 화면에서는 단추를 누르기 전까지 구글 시트(드라이브)로 나가지 않고, 드라이브 저장을 부를 때만 나감', async () => {
+    await import('../../src/app/screens/start');
+    const { mountShell, show } = await import('../../src/app/router');
+    const { saveToDrive } = await import('../../src/app/driveFlow');
+    const urls: string[] = [];
+    const orig = window.fetch;
+    window.fetch = (async (u: RequestInfo | URL) => {
+      urls.push(String(u));
+      return new Response('{}');
+    }) as typeof fetch;
+    const origAB = Blob.prototype.arrayBuffer;
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    try {
+      new Function(bootScript())();
+      document.body.innerHTML = '<div id="app"></div>';
+      mountShell(document.getElementById('app')!);
+      show('start');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(urls.some((u) => u.includes('googleapis.com'))).toBe(false);
+
+      const driveUrls: string[] = [];
+      await saveToDrive({
+        requestToken: async () => ({ accessToken: 'fictional-token', expiresAt: Date.now() + 60_000 }),
+        fetch: async (u) => {
+          driveUrls.push(u);
+          if (u.includes('/spreadsheets') && !u.includes('/values')) {
+            return { ok: true, status: 200, json: async () => ({ spreadsheetId: 'sp1' }), text: async () => '' };
+          }
+          return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+        },
+      });
+      expect(driveUrls.length).toBeGreaterThan(0);
+      expect(driveUrls.every((u) => u.startsWith('https://sheets.googleapis.com/'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      window.fetch = orig;
+      Blob.prototype.arrayBuffer = origAB;
+    }
   });
 
   it('실제 빌드본(vite.config.ts의 CSP_BOOT)도 바꿔 끼움', async () => {
@@ -308,6 +352,54 @@ describe('연결부', () => {
     const [status, res] = await bridge.handle(body('학생 A'));
     expect(status).toBe(529);
     expect(JSON.stringify(res)).not.toContain('학생 글 원문');
+  });
+
+  it('다시 부르면 안 되는 실패는 400과 고정 문장으로 알리고, 앱은 다시 시도하지 않으며 그 문장을 보임', async () => {
+    let calls = 0;
+    const text = '안티그래비티 대화 목록에 이번 글이 남았을 수 있습니다.';
+    const bridge = new LocalBridge({
+      adapter: adapter(async () => { calls++; throw new BackendError('antigravity', 'cleanup_failed', text, { noRetry: true }); }, 'antigravity'),
+      roster: rosterOf(),
+    });
+    const params = { system: '작업 지시', cacheable: '고정 지식', user: '학생 A', effort: 'medium' as const, maxTokens: 1000, schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false } };
+    const viaApp = (b: LocalBridge) => new KeyRing('anthropic', [{ id: 'k', value: 'local-bridge' }]).run(
+      (apiKey) => createAnthropicProvider({
+        apiKey, model: 'claude-opus-5-5', baseUrl: 'http://127.0.0.1:1/api/ai', refusalFallback: false,
+        fetch: async (_u, init) => {
+          const [status, res] = await b.handle(String(init?.body));
+          return new Response(JSON.stringify(res), { status, headers: { 'content-type': 'application/json' } });
+        },
+      }).generateJSON(params),
+      { sleep: async () => {} },
+    );
+    const r = await viaApp(bridge);
+    expect(r).toMatchObject({ status: 'error', error: { kind: 'bad_request', status: 400 } });
+    expect((r as { error: Error }).error.message).toContain(text);
+    expect(calls).toBe(1);
+    // 견주기: 529로 돌려주는 보통 실패는 앱이 세 번 더 부름
+    let plain = 0;
+    await viaApp(new LocalBridge({ adapter: adapter(async () => { plain++; throw new BackendError('antigravity', 'timeout', 'x'); }, 'antigravity'), roster: rosterOf() }));
+    expect(plain).toBe(4);
+  });
+
+  it('끄기 시작하면 기다리던 요청도 새 요청도 도구로 보내지 않음', async () => {
+    const started: string[] = [];
+    let cut!: () => void;
+    const bridge = new LocalBridge({
+      adapter: adapter((i) => { started.push(i.user); return new Promise((_ok, no) => (cut = () => no(new Error('취소')))); }),
+      roster: rosterOf(),
+      parallel: 1,
+    });
+    const first = bridge.handle(body('학생 A'));
+    const queued = bridge.handle(body('학생 B'));
+    await new Promise((r) => setTimeout(r, 20));
+    bridge.close();
+    cut();
+    for (const r of [await first, await queued, await bridge.handle(body('학생 C'))]) {
+      expect(r[0]).toBe(400);
+      expect(JSON.stringify(r[1])).toContain('끄는 중');
+    }
+    expect(started).toEqual(['학생 A']);
   });
 
   it('동시에 부르는 수를 지킴', async () => {

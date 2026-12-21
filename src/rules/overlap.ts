@@ -537,6 +537,57 @@ function endingSignature(text: string): string {
     .join(' → ');
 }
 
+/** 이음말로 끝나는 어절(「읽으며」, 「판단하여」). 짧은 말(「하고」)은 어디에나 나와 뺌 */
+const LINK_WORD = /^[가-힣]{2,}(?:며|여|해|고|서|자|으나)$|^(?:근거로|바탕으로|통해|통하여|따라|위해)$/;
+/** 반에서 이 비율 넘게 나와야 되풀이로 봄 */
+const FRAME_SHARE = 0.3;
+
+/** 한 문장의 틀: 이음말과 끝말의 짝(「판단하며 … 듦」). 사이에 든 내용은 보지 않음 */
+function frames(sentence: string): string[] {
+  const ws = words(sentence);
+  const last = ws[ws.length - 1];
+  if (!last || ws.length < 4) return [];
+  return [...new Set(ws.slice(0, -1).filter((w) => LINK_WORD.test(w) && !/에서$/.test(w)).map((w) => `${w} … ${last}`))];
+}
+
+/** 첫 문장·끝 문장·글 전체에서 내용만 다르고 틀이 같은 문장. findOverlaps는 이어진 어절만 보므로 이것을 놓침 */
+function frameRepeats(docs: OverlapDoc[], minDocs: number): TemplateRepeat[] {
+  const need = Math.max(minDocs, Math.ceil(docs.length * FRAME_SHARE));
+  interface Hit { ids: Set<string>; first: number; last: number; at: string[]; texts: Set<string> }
+  const where = new Map<string, Hit>();
+  for (const doc of docs) {
+    const ss = sentenceSpans(doc.text).map(({ start, end }) => doc.text.slice(start, end).trim()).filter(Boolean);
+    ss.forEach((s, i) => {
+      for (const f of frames(s)) {
+        const w: Hit = where.get(f) ?? { ids: new Set(), first: 0, last: 0, at: [], texts: new Set() };
+        if (!w.ids.has(doc.id)) {
+          w.ids.add(doc.id);
+          w.at.push(`${doc.id}:${i}`);
+          w.texts.add(words(s).join(' '));
+          if (i === 0) w.first++;
+          if (i === ss.length - 1) w.last++;
+        }
+        where.set(f, w);
+      }
+    });
+  }
+  // 같은 자리의 틀은 하나로 합침(「판단하며 … 듦」 + 「근거로 … 듦」 → 「판단하며 … 근거로 … 듦」)
+  const merged = new Map<string, [string, Hit]>();
+  for (const [f, w] of where) {
+    // 글자까지 같은 문장은 findOverlaps가 이미 알리므로 서로 다른 문장만 셈
+    if (w.texts.size < need) continue;
+    const [link, last] = f.split(' … ') as [string, string];
+    const key = `${last}|${w.at.join()}`;
+    const had = merged.get(key);
+    merged.set(key, had ? [had[0].replace(/[^…]*$/, ` ${link} … ${last}`), had[1]] : [f, w]);
+  }
+  return [...merged.values()].map(([f, w]) => {
+    const n = w.ids.size;
+    const at = w.first === n ? '첫 문장에서 ' : w.last === n ? '끝 문장에서 ' : '';
+    return { level: 'warn' as const, pattern: `「${f}」`, ids: [...w.ids], reason: `${n}명의 초안이 ${at}「${f}」 틀을 되풀이함.` };
+  });
+}
+
 /**
  * 여러 학생 초안 사이에서 같은 문장 틀(「처음에는 X를 어렵게 느낌. 이후 이해함.」 또는 3문장 이상 동일한 어미 배열)이
  * 반복되는 묶음을 경고(warn)로 탐지한다.
@@ -566,7 +617,8 @@ export function findTemplateRepeats(docs: OverlapDoc[], minDocs = 3): TemplateRe
   }
 
   for (const [sig, ids] of byEndingSig) {
-    if (ids.length >= minDocs) {
+    // 글자까지 같은 글은 findOverlaps가 이미 알리므로 서로 다른 글이 그만큼 있을 때만
+    if (new Set(docs.filter((d) => ids.includes(d.id)).map((d) => d.text.trim())).size >= minDocs) {
       out.push({
         level: 'warn',
         pattern: `어미 배열(${sig})`,
@@ -576,5 +628,6 @@ export function findTemplateRepeats(docs: OverlapDoc[], minDocs = 3): TemplateRe
     }
   }
 
+  out.push(...frameRepeats(docs, minDocs));
   return out.sort((a, b) => b.ids.length - a.ids.length || a.pattern.localeCompare(b.pattern));
 }

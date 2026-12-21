@@ -60,10 +60,16 @@ describe('특수문자·문단 번호', () => {
   it('줄 머리 번호', () => {
     const r = checkText('1. 실험함.\n가) 발표함.\n- 정리함.', { kind: 'subject' });
     expect(r.issues.filter((i) => i.kind === 'numbering').map((i) => i.text)).toEqual(['1.', '가)', '-']);
+    // 이름 안의 점은 번호가 아님
+    expect(checkText('3.1운동을 다룬 두 자료를 비교함.', { kind: 'subject' }).issues.filter((i) => i.kind === 'numbering')).toEqual([]);
   });
 });
 
 describe('금지어', () => {
+  it('아마존은 회사일 때만', () => {
+    expect(banned('아마존의 물류를 조사함.')).toEqual(['아마존']);
+    expect(banned('아마존 지역의 기후와 아마존강을 지도에서 찾음.')).toEqual([]);
+  });
   it('걸려야 하는 말', () => {
     expect(banned('과학 탐구 대회에서 금상을 받음.')).toEqual(['대회', '금상']);
     expect(banned('TOEIC 900점, 토플 응시함.')).toEqual(['TOEIC', '토플']);
@@ -101,4 +107,11 @@ describe('금지어', () => {
     expect(i.rule.length).toBeGreaterThan(10);
     expect(i.rule).not.toContain('\n');
   });
+});
+
+it('작은따옴표는 특수문자로 걸리지 않고 3바이트로 셈', () => {
+  const s = '‘왜 쓰는가?’를 주제로 글을 씀.';
+  expect(checkText(s, { kind: 'subject' }).issues).toEqual([]);
+  expect(niceBytes('‘’')).toBe(6);
+  expect(niceBytes(s)).toBe(new TextEncoder().encode(s).length);
 });

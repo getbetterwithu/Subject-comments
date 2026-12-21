@@ -1,5 +1,5 @@
 /** 설문 올리기 화면 (Opus A 담당). 규칙은 docs/UI.md */
-import type { SurveySlice, Tab } from '../../types';
+import type { SurveySlice, Tab, ToneWork, Work } from '../../types';
 import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, setStepNext, refreshNav, type StepNext } from '../router';
 import { html, on, raw, pickFile, flash, isBusy, setBusy, pressTwice, aiLoad, ICON, type Safe } from '../ui';
@@ -9,7 +9,7 @@ import { parseSurveyFile, detectSurvey } from '../../survey';
 import { byteLimit, niceBytes } from '../../rules/check';
 import { ai } from '../ai';
 import {
-  guessTitle, changeRole, needsCheck, roleChoiceOf, ROLE_CHOICES, ROLE_LABEL,
+  guessTitle, matchSurveyTemplate, applyTemplateChoiceKinds, changeRole, needsCheck, roleChoiceOf, ROLE_CHOICES, ROLE_LABEL,
   pickDuplicate, timestampOf, answerPreview, shownFileName, type RoleChoice,
 } from './upload.logic';
 
@@ -30,27 +30,51 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
   refresh();
   try {
     const table = parseSurveyFile(await file.arrayBuffer());
-    let detected = detectSurvey(table);
+    const curState = state();
+    const madeHere = (curState.forms ?? []).flatMap((f) => f.template.items.flatMap((it) => [it.choice.question, it.write.question]));
+    let detected = detectSurvey(table, undefined, madeHere);
     if (!detected.questions.length || !detected.students.length) throw new Error('empty');
+    const tplMatch = matchSurveyTemplate(detected.questions, curState.forms, curState.formId);
+    if (tplMatch?.choiceMap.size) {
+      detected = applyTemplateChoiceKinds(table, detected, tplMatch.choiceMap);
+    }
     // 코드가 확신하지 못한 칸만 AI에 물어 바꿔 끼움. 못 쓰면 코드 판별 그대로(선생님이 표에서 정함)
     try {
       detected = await ai().columnRoles({ table, detected });
     } catch {
       /* 키 없음 등 */
     }
+    const prevWork = curState.works[t];
+    const teacherKeptTitle =
+      editedTitleFor[t] && editedTitleFor[t] === prevWork.survey && prevWork.survey.title.trim()
+        ? prevWork.survey.title.trim()
+        : '';
+    const inferredTitle = tplMatch?.subject || guessTitle(file.name);
     const slice: SurveySlice = {
       fileName: file.name,
       table,
       detected,
       useQuestions: detected.questions.map((q) => q.no),
-      title: guessTitle(file.name),
+      title: teacherKeptTitle || inferredTitle,
       common: false,
       firstSemester: '',
     };
+    editedTitleFor[t] = null;
     update((_w, s) => {
-      // 새 설문이면 그 뒤 단계 결과는 맞지 않으므로 비움.
+      const prev = s.works[t];
+      const prevTitle = prev.survey?.title.trim() ?? '';
+      const nextTitle = slice.title.trim();
+      const sameSubject = !!prevTitle && !!nextTitle && prevTitle === nextTitle;
+      const prevApplied = prev.pairs?.applied;
+      pendingTone[t] = sameSubject && prev.pairs && prevApplied
+        ? { title: nextTitle, toneWork: structuredClone({ ...prev.pairs, decision: prevApplied, confirmed: true, applied: prevApplied }), forSurvey: slice }
+        : null;
+      pendingRole[t] = null;
+      // 새 설문이면 그 뒤 단계 결과(역량·문장 고르기·말투·초안)는 비움(기본은 새로 고르기).
       // 작업 객체를 새로 만들어, 옛 설문으로 돌던 초안 만들기가 끝나도 새 설문 학생에 끼어들지 않게 함
-      s.works[t] = { ...s.works[t], survey: slice, cup: null, expr: null, students: {}, selected: null };
+      const next: Work = { ...prev, survey: slice, cup: null, expr: null, styleGuide: '', students: {}, selected: null };
+      delete next.pairs;
+      s.works[t] = next;
       // 수업 활동 목록이 비어 있으면 기본 활동을 미리 채움(✕로 지우거나 직접 추가). 이미 있는 목록은 그대로
       // 「모든 학생 공통」 기본값도 기본 목록 데이터대로 함께 채움
       if (!s.works[t].activities?.length) {
@@ -79,16 +103,23 @@ const upError: Record<Tab, string> = { subj: '', club: '' };
 const upNote: Record<Tab, string> = { subj: '', club: '' };
 /** 초안이 있는데 다른 파일을 놓았을 때: 「초안 지우고 다른 파일」로 확인받기 전까지 기다리는 파일 */
 const pendingDrop: Record<Tab, File | null> = { subj: null, club: null };
+/** 같은 과목(또는 동아리) 새 응답을 올렸을 때, 전에 확정한 말투를 이어 쓸지 고르기 전까지 보관 */
+const pendingTone: Record<Tab, { title: string; toneWork: ToneWork; forSurvey: SurveySlice } | null> = { subj: null, club: null };
+/** 선생님이 과목명 입력칸을 직접 고친 설문 참조(덮어쓰기 방지) */
+const editedTitleFor: Record<Tab, SurveySlice | null> = { subj: null, club: null };
 
 export const BAD_FILE_MESSAGE = '.xlsx · .xls · .csv 파일만 올릴 수 있습니다';
 
-/** 메시지 줄(오류·안내·놓은 파일 확인) */
+/** 메시지 줄(오류·안내·놓은 파일 확인·이전 말투 이어 쓰기 선택) */
 function dropMessages(t: Tab): Safe {
   const p = pendingDrop[t];
+  const pt = pendingTone[t];
   return html`${upError[t] ? html`<p class="err" role="alert">${upError[t]}</p>` : ''}${
     upNote[t] ? html`<p class="up-note" role="status">${upNote[t]}</p>` : ''
   }${p
-    ? html`<div class="up-confirm" role="alert"><span>「${p.name}」로 바꾸면 지금 초안·월드컵 결과가 지워집니다.</span><span class="grow"></span><button type="button" class="btn" data-act="dropCancel">취소</button><button type="button" class="btn danger" data-act="dropConfirm">초안 지우고 다른 파일</button></div>`
+    ? html`<div class="up-confirm" role="alert"><span>「${p.name}」로 바꾸면 지금 초안·선택 결과가 지워집니다.</span><span class="grow"></span><button type="button" class="btn" data-act="dropCancel">취소</button><button type="button" class="btn danger" data-act="dropConfirm">초안 지우고 다른 파일</button></div>`
+    : ''}${pt && work().survey === pt.forSurvey
+    ? html`<div class="up-confirm" id="toneCarry" role="region" aria-label="전에 정한 말투 이어 쓰기"><span>「${pt.title}」에서 전에 확정한 말투가 있습니다. 기본은 새로 고르기입니다.</span><span class="grow"></span><button type="button" class="btn primary" data-act="toneNew">새로 고르기</button><button type="button" class="btn" data-act="toneKeep">전에 정한 말투를 이어 쓰기</button></div>`
     : ''}`;
 }
 
@@ -224,7 +255,7 @@ function roleTable(sv: SurveySlice, t: Tab): Safe {
     }
     const marks = [
       needsCheck(c) ? html` <span class="chip warn">확인 필요</span>` : '',
-      c.source === 'ai' ? html` <span class="chip line">AI 판단</span>` : '',
+      c.source === 'ai' ? html` <span class="chip line" title="${c.reason ?? ''}">AI 판단</span>${c.reason ? html` <span class="opt-tag">${c.reason}</span>` : ''}` : '',
     ];
     return html`<tr class="${cur === 'exclude' ? 'off' : ''}" data-row-col="${c.col}"><td class="qn">${c.no ?? '—'}</td><td>${c.title || '(제목 없음)'}${marks}</td>${lenCell}<td>${roleSelect(sv, c.col, c.title, cur, pend?.col === c.col ? pend.choice : null)}</td></tr>`;
   });
@@ -271,11 +302,11 @@ function activityCard(acts: string[], common: readonly string[], t: Tab): Safe {
         })}</div>`
       : html`<p class="up-hint" style="margin:0">${c.activityEmptyHint}</p>`}
     <div class="act-add"><input class="input" id="actIn" aria-label="${c.activityLabel}" placeholder="${c.activityPlaceholder}" autocomplete="off"><button type="button" class="btn" data-act="actAdd">추가</button></div>
-    <p class="up-hint">학생별 참여는 작업 표에서 체크하며, 입력한 활동 이름만 초안에 쓰입니다. 「모든 학생 공통」을 켠 활동은 모든 학생이 체크된 채로 시작하고, 학생별로 끌 수 있습니다.</p>
+    <p class="up-hint">${t === 'subj' ? '「발표」와 「보고서 제출」은 예시로 미리 체크해 두었습니다. 수업에서 하지 않은 활동은 「모든 학생 공통」을 끄거나 ×로 빼고, 더 한 활동은 위에서 「추가」해 주세요. ' : '하지 않은 활동은 ×로 빼고, 더 한 활동은 위에서 「추가」해 주세요. 「모든 학생 공통」을 켠 활동은 모든 학생이 체크된 채로 시작합니다. '}체크한 활동은 학생이 답에 쓰지 않았어도 ${c.recordShort}에 들어갈 수 있으니 초안을 만들기 전에 확인해 주세요. 학생마다 다르게 하려면 「작업 표」의 각 학생 화면 위 「참여한 활동」에서 칩을 눌러 끄거나 켜고, 초안을 이미 만든 뒤에 활동을 바꾸면 글이 저절로 바뀌지 않으므로 「다시 만들기」를 눌러 반영해 주세요.</p>
   </div>`;
 }
 
-/** 머리 줄 「다음 단계: 역량 월드컵」의 켜짐·까닭·설명 */
+/** 머리 줄 「다음 단계: 역량 순서 정하기」의 켜짐·까닭·설명 */
 function uploadNext(t: Tab): StepNext {
   const sv = work().survey;
   const name = copyOf(t).titleLabel;
@@ -338,7 +369,7 @@ registerScreen({
       : w.survey
         ? loadedView(w.survey, t, w.activities ?? [])
         : emptyView(t);
-    root.innerHTML = html`<h2 class="h2">설문 올리기</h2>${body}`.s;
+    root.innerHTML = html`<h2 class="h2">응답 올리기</h2>${body}`.s;
     setStepNext(uploadNext(t));
 
     const addActivity = (): void => {
@@ -385,6 +416,14 @@ registerScreen({
         pendingDrop[t] = null;
         upNote[t] = '';
         refresh();
+      } else if (act === 'toneNew') {
+        pendingTone[t] = null;
+        refresh();
+      } else if (act === 'toneKeep') {
+        const pt = pendingTone[t];
+        pendingTone[t] = null;
+        if (pt && work().survey === pt.forSurvey) update((x) => void (x.pairs = pt.toneWork));
+        refresh();
       }
       else if (act === 'actAdd') addActivity();
       else if (act === 'applyRole') {
@@ -394,7 +433,7 @@ registerScreen({
         refresh();
       }
       else if (act === 'other') {
-        // 초안이 있으면 한 번 더 눌러야 다른 파일로 바꿈(월드컵·표현 월드컵·초안이 지워지므로)
+        // 초안이 있으면 한 번 더 눌러야 다른 파일로 바꿈(선택·문장 고르기·초안이 지워지므로)
         if (hasDrafts(t) && !pressTwice(el, '초안 지우고 다른 파일')) return;
         upError[t] = '';
         void choose();
@@ -443,7 +482,12 @@ registerScreen({
 
     on(root, 'input', '[data-act=title]', (el) => {
       const v = (el as HTMLInputElement).value;
-      update((x) => void (x.survey && (x.survey.title = v)));
+      update((x) => {
+        if (x.survey) {
+          x.survey.title = v;
+          editedTitleFor[t] = v.trim() ? x.survey : null;
+        }
+      });
       // 머리 줄의 「다음 단계」 켜짐·까닭만 고침(입력칸은 다시 그리지 않음)
       refreshNav(uploadNext(t));
     });

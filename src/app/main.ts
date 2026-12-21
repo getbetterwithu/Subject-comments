@@ -1,15 +1,20 @@
 import './styles.css';
 import './styles.claude.css';
 import './styles.codex.css';
-import './styles.apple.css';
+import './styles.studio.css';
 import './screens/start';
+// 새 화면(과목 고르기 · 문항 고치기 · 설문 만들기 · 문장 고르기 · 말투 확인) 연결 자리:
+import './screens/subject';
+import './screens/questions';
+import './screens/formMake';
 import './screens/upload';
 import './screens/cup';
-import './screens/tone';
-import './screens/expr';
+import './screens/pairs';
+import './screens/toneCheck';
 import './screens/work';
 import './screens/export';
 import './screens/settings';
+
 import { mountShell } from './router';
 import { loadSaved, saveNow, setMemoryOnly, replaceState, setInitial, isDirty, emptyState } from './store';
 import { settings } from './settings';

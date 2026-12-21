@@ -5,8 +5,24 @@ import {
   driveAvailable, redirectUriOf, parseSpreadsheetId, createSpreadsheet, saveToSpreadsheet, loadLatest,
   humanRows, humanSheetFor, stateJson, colName, CHUNK, DriveError, SHEETS_API, DRIVE_SCOPE,
   rememberSpreadsheet, rememberedSpreadsheet, forgetSpreadsheet, LOGIN_FAILED, POPUP_CLOSED_TICKS,
+  OAUTH_TIMEOUT_MS, OAUTH_ACK_TIMEOUT_MS, OAUTH_ORPHAN_MESSAGE, OAUTH_ERROR_ORPHAN_MESSAGE,
 } from '../../src/drive';
 import type { OAuthEnv, ChannelLike, FetchLike, SheetsClient, DriveConfig } from '../../src/drive';
+import fs from 'node:fs';
+import { DRIVE_CONNECT_ORIGINS } from '../../src/drive/config';
+
+it('설문 API는 실제 접속 정책에 포함하고 로그인 범위는 유지', () => {
+ const config = fs.readFileSync('vite.config.ts', 'utf8');
+ const boot = /const CSP_BOOT = (`[\s\S]*?`);/.exec(config)![1]!;
+ let content = '';
+ new Function('document','localStorage','sessionStorage',new Function('return ' + boot)())({
+  createElement:()=>({}), head:{appendChild:(m: {content:string})=>{content=m.content}}
+ }, {getItem:()=>null},{getItem:()=>null});
+ expect(content.split(' ')).toContain('https://forms.googleapis.com');
+ expect(DRIVE_CONNECT_ORIGINS).toContain('https://forms.googleapis.com');
+ expect(DRIVE_SCOPE).toBe('https://www.googleapis.com/auth/drive.file');
+
+});
 import { demoState } from '../../src/app/demo';
 import { fakeSheets } from './fakeSheets';
 import { emptyState } from '../../src/app/store';
@@ -18,11 +34,13 @@ const LOC = { protocol: 'https:', hostname: 'seteuk.example.org', origin: 'https
 function fakeEnv(over: Partial<OAuthEnv> = {}) {
   const channels: ChannelLike[] = [];
   const opened: string[] = [];
-  const timers: (() => void)[] = [];
+  const timers = new Map<number, { fn: () => void; ms: number }>();
+  let nextTimerId = 1;
   const intervals = new Map<number, () => void>();
   let t = 1_000_000;
   const env: OAuthEnv & {
-    opened: string[]; fireTimers(): void; broadcast(m: unknown): void; advance(ms: number): void; closed: boolean; replaced: string[];
+    opened: string[]; fireTimers(): void; fireTimersAt(ms: number): void; timerDelays(): number[];
+    broadcast(m: unknown): void; sent: unknown[]; notices: string[]; advance(ms: number): void; closed: boolean; replaced: string[];
     /** 연 로그인 창(closed를 바꿔 닫힘 흉내) */
     popup: { closed: boolean };
     focused: boolean;
@@ -33,6 +51,8 @@ function fakeEnv(over: Partial<OAuthEnv> = {}) {
     opened,
     closed: false,
     replaced: [],
+    sent: [],
+    notices: [],
     popup: { closed: false },
     focused: true,
     open: (url) => {
@@ -42,7 +62,7 @@ function fakeEnv(over: Partial<OAuthEnv> = {}) {
     channel: () => {
       const ch: ChannelLike = {
         onmessage: null,
-        postMessage: (m) => env.broadcast(m),
+        postMessage: (m) => { env.sent.push(m); env.broadcast(m); },
         close: () => {
           const i = channels.indexOf(ch);
           if (i >= 0) channels.splice(i, 1);
@@ -53,11 +73,14 @@ function fakeEnv(over: Partial<OAuthEnv> = {}) {
     },
     random: () => 'state-123',
     now: () => t,
-    setTimeout: (fn) => {
-      timers.push(fn);
-      return timers.length;
+    setTimeout: (fn, ms) => {
+      const id = nextTimerId++;
+      timers.set(id, { fn, ms });
+      return id;
     },
-    clearTimeout: () => {},
+    clearTimeout: (id) => {
+      timers.delete(id as number);
+    },
     setInterval: (fn) => {
       const id = intervals.size + 1 + Math.floor(Math.random() * 1e6);
       intervals.set(id, fn);
@@ -71,12 +94,15 @@ function fakeEnv(over: Partial<OAuthEnv> = {}) {
       for (let i = 0; i < n; i++) [...intervals.values()].forEach((f) => f());
     },
     intervalCount: () => intervals.size,
+    timerDelays: () => [...timers.values()].map((x) => x.ms),
     location: { ...LOC },
     replaceUrl: (u) => env.replaced.push(u),
     closeWindow: () => {
       env.closed = true;
     },
-    fireTimers: () => timers.splice(0).forEach((f) => f()),
+    showNotice: (text) => { env.notices.push(text); },
+    fireTimers: () => { const list = [...timers.entries()]; timers.clear(); list.forEach(([, x]) => x.fn()); },
+    fireTimersAt: (ms) => { for (const [id, x] of [...timers.entries()]) { if (x.ms <= ms) { timers.delete(id); x.fn(); } } },
     broadcast: (m) => [...channels].forEach((c) => c.onmessage?.({ data: m })),
     advance: (ms) => {
       t += ms;
@@ -129,9 +155,13 @@ describe('구글 로그인(토큰 흐름)', () => {
     expect(new URL(env.opened[0]).searchParams.get('state')).toBe('state-123');
     // 팝업 창 쪽: 같은 출처 페이지가 시작되며 handleOAuthRedirect
     const popup = fakeEnv({ location: { ...LOC, hash: '#access_token=ya29.secret-token&expires_in=3600&state=state-123' } });
-    popup.broadcast = env.broadcast;
+    popup.channel = env.channel;
     expect(handleOAuthRedirect(popup)).toBe(true);
     expect(popup.closed).toBe(true);
+    expect(popup.notices).toEqual([]);
+    const ackSent = env.sent.find((x) => (x as { type?: string })?.type === 'ack');
+    expect(ackSent).toEqual({ type: 'ack', state: 'state-123' });
+    expect(JSON.stringify(ackSent)).not.toContain('secret-token');
     expect(popup.replaced).toEqual(['https://seteuk.example.org/app/']); // 주소창에서 토큰 지움
     const tok = await p;
     expect(tok.accessToken).toBe('ya29.secret-token');
@@ -225,6 +255,84 @@ describe('구글 로그인(토큰 흐름)', () => {
     const env = fakeEnv({ location: { ...LOC, hash: '#demo' } });
     expect(handleOAuthRedirect(env)).toBe(false);
     expect(env.closed).toBe(false);
+  });
+
+  it('5분 넘어(10분 뒤) 돌아온 답도 받고, 15분 넘으면 timeout으로 끝남', async () => {
+    expect(OAUTH_TIMEOUT_MS).toBe(15 * 60 * 1000);
+    const env1 = fakeEnv();
+    const p1 = requestToken(CFG, env1);
+    expect(env1.timerDelays()).toEqual([15 * 60 * 1000]);
+    env1.advance(10 * 60 * 1000);
+    env1.fireTimersAt(6 * 60 * 1000);
+    const popup = fakeEnv({ location: { ...LOC, hash: '#access_token=ya29.after10m&expires_in=3600&state=state-123' } });
+    popup.channel = env1.channel;
+    expect(handleOAuthRedirect(popup)).toBe(true);
+    expect(popup.closed).toBe(true);
+    await expect(p1).resolves.toMatchObject({ accessToken: 'ya29.after10m' });
+
+    forgetToken();
+    const env2 = fakeEnv();
+    const p2 = requestToken(CFG, env2);
+    env2.advance(15 * 60 * 1000 + 1);
+    env2.fireTimersAt(15 * 60 * 1000);
+    await expect(p2).rejects.toMatchObject({ kind: 'timeout', message: LOGIN_FAILED });
+  });
+
+  it('원래 창이 없거나 state가 다르면 신호를 보내지 않고, 팝업은 2초 뒤 닫히지 않은 채 안내를 보이며 토큰은 화면에 없음', async () => {
+    const orphan = fakeEnv({ location: { ...LOC, hash: '#access_token=ya29.orphan-secret&expires_in=3600&state=state-orphan' } });
+    expect(handleOAuthRedirect(orphan)).toBe(true);
+    expect(orphan.replaced).toEqual(['https://seteuk.example.org/app/']);
+    expect(orphan.closed).toBe(false);
+    expect(orphan.timerDelays()).toEqual([OAUTH_ACK_TIMEOUT_MS]);
+    expect(OAUTH_ACK_TIMEOUT_MS).toBe(2000);
+    orphan.fireTimers();
+    expect(orphan.closed).toBe(false);
+    expect(orphan.notices).toEqual([OAUTH_ORPHAN_MESSAGE]);
+    expect(orphan.notices.join()).not.toContain('orphan-secret');
+
+    const opener = fakeEnv({ random: () => 'state-new' });
+    const p = requestToken(CFG, opener);
+    const oldPopup = fakeEnv({ location: { ...LOC, hash: '#access_token=ya29.old-secret&expires_in=3600&state=state-old' } });
+    oldPopup.channel = opener.channel;
+    expect(handleOAuthRedirect(oldPopup)).toBe(true);
+    expect(opener.sent.filter((x) => (x as { type?: string })?.type === 'ack')).toEqual([]);
+    oldPopup.fireTimers();
+    expect(oldPopup.closed).toBe(false);
+    expect(oldPopup.notices).toEqual([OAUTH_ORPHAN_MESSAGE]);
+    expect(oldPopup.notices.join()).not.toContain('old-secret');
+
+    document.body.innerHTML = '<div id="app"></div>';
+    const domPopup = fakeEnv({ location: { ...LOC, hash: '#access_token=ya29.dom-secret&expires_in=3600&state=state-dom' }, showNotice: undefined });
+    expect(handleOAuthRedirect(domPopup)).toBe(true);
+    domPopup.fireTimers();
+    expect(domPopup.closed).toBe(false);
+    expect(document.getElementById('app')?.textContent).toBe(OAUTH_ORPHAN_MESSAGE);
+    expect(document.body.textContent).not.toContain('dom-secret');
+
+    const newPopup = fakeEnv({ location: { ...LOC, hash: '#access_token=ya29.new-secret&expires_in=3600&state=state-new' } });
+    newPopup.channel = opener.channel;
+    expect(handleOAuthRedirect(newPopup)).toBe(true);
+    expect(newPopup.closed).toBe(true);
+    await expect(p).resolves.toMatchObject({ accessToken: 'ya29.new-secret' });
+  });
+
+  it('로그인 실패나 취소로 돌아왔을 때 원래 창이 없으면 성공 문구 대신 실패 안내를 보임', () => {
+    const errPopup = fakeEnv({ location: { ...LOC, hash: '#error=access_denied&state=state-err-orphan' } });
+    expect(handleOAuthRedirect(errPopup)).toBe(true);
+    expect(errPopup.replaced).toEqual(['https://seteuk.example.org/app/']);
+    expect(errPopup.closed).toBe(false);
+    errPopup.fireTimers();
+    expect(errPopup.closed).toBe(false);
+    expect(errPopup.notices).toEqual([OAUTH_ERROR_ORPHAN_MESSAGE]);
+    expect(errPopup.notices[0]).toContain('구글 로그인을 마치지 못했습니다');
+    expect(errPopup.notices[0]).not.toContain('구글 로그인은 됐지만');
+
+    document.body.innerHTML = '<div id="app"></div>';
+    const domErrPopup = fakeEnv({ location: { ...LOC, hash: '#error=access_denied&state=state-err-dom' }, showNotice: undefined });
+    expect(handleOAuthRedirect(domErrPopup)).toBe(true);
+    domErrPopup.fireTimers();
+    expect(domErrPopup.closed).toBe(false);
+    expect(document.getElementById('app')?.textContent).toBe(OAUTH_ERROR_ORPHAN_MESSAGE);
   });
 });
 

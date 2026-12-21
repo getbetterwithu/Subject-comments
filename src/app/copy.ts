@@ -21,6 +21,7 @@ export interface ModeCopy {
   toneEmptyGuide: string;
   todoUploadLoaded: string;
   todoCupPick: string;
+  todoPairs: string;
   todoTone: string;
   todoExport: string;
   cupOrderLabel: string;
@@ -37,7 +38,7 @@ export const MODE_COPY: Record<Tab, ModeCopy> = {
     tabName: '과목 세특',
     recordShort: '세특',
     competency: '역량',
-    cupTitle: '역량 월드컵',
+    cupTitle: '역량 순서 정하기',
     titleLabel: '과목명',
     defaultTitle: '과목',
     activityLabel: '수업 활동',
@@ -51,13 +52,14 @@ export const MODE_COPY: Record<Tab, ModeCopy> = {
     toneRetryHint: '말투가 다르면 예전 세특을 고친 뒤 다시 분석해 주세요.',
     toneEmptyGuide: '예전 세특을 넣고 「말투 분석」을 누르면',
     todoUploadLoaded: '사용할 문항을 선택하고 수업 활동을 입력해 주세요',
-    todoCupPick: '두 역량 가운데 세특에 먼저 담고 싶은 쪽을 누르세요',
-    todoTone: '예전 세특을 붙여 넣으면 같은 말투로 초안을 씁니다',
+    todoCupPick: '세특에 먼저 담고 싶은 역량 순으로 줄 세우세요',
+    todoPairs: '두 문장 가운데 더 자연스럽게 읽히는 쪽을 고르세요',
+    todoTone: '결정된 말투를 확인하고 그대로 쓸지 다듬을지 정하세요',
     todoExport: '세특 초안을 엑셀로 내려받으세요',
     cupOrderLabel: '세특에 쓰는 역량 순서',
     saveFileName: '세특_작업.json',
-    saveWorkNoteSolo: '과목과 동아리 작업을 함께 보관합니다.',
-    saveWorkNoteFileOnly: '과목과 동아리 작업을 함께 보관합니다.',
+    saveWorkNoteSolo: '작업과 만든 설문을 함께 보관합니다.',
+    saveWorkNoteFileOnly: '작업과 만든 설문을 파일로 보관합니다.',
     driveTitleSuffix: '세특 작업',
   },
   club: {
@@ -65,7 +67,7 @@ export const MODE_COPY: Record<Tab, ModeCopy> = {
     tabName: '동아리 특기사항',
     recordShort: '특기사항',
     competency: '활동 역량',
-    cupTitle: '활동 역량 월드컵',
+    cupTitle: '활동 역량 순서 정하기',
     titleLabel: '동아리명',
     defaultTitle: '동아리',
     activityLabel: '동아리 활동',
@@ -79,8 +81,9 @@ export const MODE_COPY: Record<Tab, ModeCopy> = {
     toneRetryHint: '말투가 다르면 예전 특기사항을 고친 뒤 다시 분석해 주세요.',
     toneEmptyGuide: '예전 특기사항을 넣고 「말투 분석」을 누르면',
     todoUploadLoaded: '사용할 문항을 선택하고 동아리 활동을 입력해 주세요',
-    todoCupPick: '두 활동 역량 가운데 특기사항에 먼저 담고 싶은 쪽을 누르세요',
-    todoTone: '예전 특기사항을 붙여 넣으면 같은 말투로 초안을 씁니다',
+    todoCupPick: '특기사항에 먼저 담고 싶은 활동 역량 순으로 줄 세우세요',
+    todoPairs: '두 문장 가운데 더 자연스럽게 읽히는 쪽을 고르세요',
+    todoTone: '결정된 말투를 확인하고 그대로 쓸지 다듬을지 정하세요',
     todoExport: '동아리 특기사항 초안을 엑셀로 내려받으세요',
     cupOrderLabel: '특기사항에 쓰는 활동 역량 순서',
     saveFileName: '동아리_특기사항_작업.json',

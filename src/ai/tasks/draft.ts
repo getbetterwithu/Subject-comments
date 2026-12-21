@@ -4,12 +4,14 @@ import { niceBytes } from '../../rules/check';
 import { evidenceFindings } from '../../rules/evidence';
 import { activityMissingReason, MAX_ACTIVITIES_PER_DRAFT, meansProblems, renderMeansPlan, sizeFixable, sizeRange, sizeReason, usedActivities, type MeansPlan } from '../../rules/activityUse';
 import { checkQuality, shortSentenceIssues, SHORT_SENTENCE_CHARS, splitSentences as qualitySplit } from '../../rules/qualityRules';
-import { compareTone, measureTone, renderToneProfile, splitSentences as toneSplit } from '../../rules/toneMatch';
+import { copiedChoices, flowProblems, paddingProblem, ungroundedTelling } from '../../rules/naturalFlow';
+import { compareTone, compareToneTargets, measureTone, renderToneProfile, splitSentences as toneSplit } from '../../rules/toneMatch';
 import {
   type ComplianceItem, type Question, type SoftProblems, type StudentResponses, type TaskDef, type WritingMode,
   CUMULATIVE_REQUEST_RULES, checkCompliance, compName, cleanList, clubBodyProblems, complianceSchema, intArr, modeFocus, modeName, modeTerms,
   obj, renderQuestions, renderRequests, renderStudent, requestFailMessage, str, strArr,
 } from './common';
+import { type ToneDecision, NATURAL_FIRST, renderToneDecision, toneTargets } from './tone';
 
 export interface DraftInput {
   mode: WritingMode;
@@ -25,6 +27,8 @@ export interface DraftInput {
   maxBytes: number;
   /** 표현 월드컵에서 고른 샘플 문장 원문 전부. 말투의 본보기(요약보다 앞섬). */
   sampleSentences?: string[];
+  /** 10문제로 결정한 말투. 있으면 sampleSentences·styleGuide 대신 이것을 따름. 없으면(옛 저장본) 예전 방식 그대로 */
+  tone?: ToneDecision;
   /** 선생님이 이 학생에게 체크한 교실 활동(체크된 것만, 목록의 글자 그대로). 없으면 교실 활동 이름을 쓰지 않음. */
   classActivities?: string[];
   /** 4회차: 수단 순위 계획(1순위·2순위 후보, 3순위 허용). 없으면 순위 규칙 없이 씀 */
@@ -37,9 +41,9 @@ export interface DraftInput {
   instruction?: string;
 }
 
-/** 이 학생 초안이 지킬 요청 전부: 월드컵 요청 → 이 학생 지시. 겹치면 뒤 자리 하나만. */
+/** 이 학생 초안이 지킬 요청 전부: 말투를 고친 말 → 월드컵 요청 → 이 학생 지시. 겹치면 뒤 자리 하나만. */
 export function draftRequests(input: DraftInput): string[] {
-  const xs = [...cleanList(input.requests), ...cleanList([...(input.instructions ?? []), input.instruction])];
+  const xs = [...cleanList(input.tone?.requests), ...cleanList(input.requests), ...cleanList([...(input.instructions ?? []), input.instruction])];
   const seen = new Set<string>();
   const out: string[] = [];
   for (let i = xs.length - 1; i >= 0; i--) {
@@ -102,7 +106,7 @@ const EMPTY_ANSWER = /^(없음|없다|없어요|모르겠[다음어요]*|몰라�
 const BEFORE_CUE = /처음|전에는|이전|예전|원래|처음엔|초반/;
 const AFTER_CUE = /이후|하고 나서|하고나서|점점|차츰|점차|이제|나중|그 뒤|달라|바뀌|알게|깨닫|늘었|나아|좋아졌/;
 const TRANSITION_TEXT = /(처음|이전|초기|초반)[^.]*?(이후|점차|차츰|점점|나중|그 뒤|이제)/;
-const OUTSIDE_SOURCE = /뉴스|유튜브|유튜버|인터넷 영상|(?<![가-힣])집에서?|엄마|아빠|어머니|아버지|부모님|할머니|할아버지|가족|누나|언니|오빠|동생|삼촌|이모|고모/;
+const OUTSIDE_SOURCE = /(?<!카드\s?)뉴스|유튜브|유튜버|인터넷 영상|(?<![가-힣])집에서?|엄마|아빠|어머니|아버지|부모님|할머니|할아버지|가족|누나|언니|오빠|동생|삼촌|이모|고모/;
 
 /** 문장 수·어려움·처음→이후·교실 밖 출처. 모두 경고(재시도 사유가 아님)이며 문장 번호와 이름을 붙임. */
 export function structureWarnings(out: DraftOutput, input: DraftInput): { fix: string[]; note: string[] } {
@@ -241,6 +245,10 @@ export function remapSentenceNo(msg: string, owners: readonly number[], sentence
   });
 }
 
+/** 말투의 본보기 문장: 결정한 말투가 있으면 거기서 고른 문장 */
+const toneSamples = (input: DraftInput): string[] =>
+  input.tone ? input.tone.samples.map((s) => s.text) : cleanList(input.sampleSentences);
+
 /** 품질 사유(재시도 사유는 fix, 기록만은 note). 형식 오류는 check가 맡음. */
 export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblems {
   if (out.status !== 'ok') return { fix: [], note: [] };
@@ -249,16 +257,36 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   for (const f of evidenceFindings(out.sentences, input.student.answers)) (f.level === 'fix' ? fix : note).push(f.message);
   // 말투: sentences[] 한 요소에 여러 문장이 있어도 문장 단위로 재고, 번호는 sentences[] 기준으로 되돌림
   const toneOwners = pieceOwners(out.sentences, toneSplit);
-  const tone = compareTone(cleanList(input.sampleSentences), out.sentences.flatMap((s) => toneSplit(s.text)));
-  fix.push(...tone.fix.map((m) => remapSentenceNo(m, toneOwners, out.sentences)));
-  note.push(...tone.note);
+  const toneSentences = out.sentences.flatMap((s) => toneSplit(s.text));
+  const once: string[] = [];
+  if (input.tone) {
+    // 기계처럼 읽히는 자리와 응답에 없는 「설명함」을 말투보다 먼저 봄. 한 번만 다시 쓰게 함
+    once.push(...[
+      ...flowProblems(toneSentences),
+      ...ungroundedTelling(toneSentences, [...input.student.answers.map((a) => a.text), ...cleanList(input.classActivities)]),
+    ].map((m) => remapSentenceNo(m, toneOwners, out.sentences)));
+    // 글은 멀쩡하고 반에서 겹치면 작업 표의 「겹치는 문장」이 알리므로, 다시 쓰게 하지 않고 기록만 함
+    note.push(...copiedChoices(toneSentences, splitAnswers(input).chosen).map((m) => remapSentenceNo(m, toneOwners, out.sentences)));
+    const padded = paddingProblem(niceBytes(draftText(out)), materialBytes(input), input.targetBytes);
+    if (padded) once.push(padded);
+    // 결정한 말투: 확신이 높거나 보통인 규칙만 한 번 다시 쓰게 하고, 한 번만 물은 축은 기록만
+    const remap = (m: string): string => remapSentenceNo(m, toneOwners, out.sentences);
+    const firm = compareToneTargets(toneTargets(input.tone), toneSentences);
+    const all = compareToneTargets(toneTargets(input.tone, 'low'), toneSentences);
+    once.push(...firm.fix.map(remap));
+    note.push(...[...all.fix.filter((m) => !firm.fix.includes(m)), ...all.note].map(remap));
+  } else {
+    const tone = compareTone(cleanList(input.sampleSentences), toneSentences);
+    fix.push(...tone.fix.map((m) => remapSentenceNo(m, toneOwners, out.sentences)));
+    note.push(...tone.note);
+  }
   const st = structureWarnings(out, input);
   fix.push(...st.fix);
   note.push(...st.note);
   // 공통 문장 품질 규칙(qualityRules): block은 다시 쓰기 사유, warn은 기록만
   const qOwners = pieceOwners(out.sentences, qualitySplit);
   for (const q of checkQuality(draftText(out), {
-    samples: cleanList(input.sampleSentences),
+    samples: toneSamples(input),
     activities: cleanList(input.classActivities),
     questionTexts: input.questions.map((x) => x.text),
   })) {
@@ -274,7 +302,8 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   // 7-9 결정: 분량이 목표를 크게 넘으면 다시 씀
   // 4회차: 분량이 목표 ±10%를 벗어나면 다시 씀(모자랄 때 지어내지 않음)
   const size = sizeReason(niceBytes(draftText(out)), input.targetBytes);
-  const material = niceBytes(input.student.answers.map((x) => x.text).join(' '));
+  // 새 말투로 쓰는 글은 직접 쓴 답이 목표만큼 있을 때만 늘리게 함(고른 보기 문구로 분량을 채우지 않게)
+  const material = input.tone ? niceBytes(splitAnswers(input).written.join(' ')) : materialBytes(input);
   if (size) (sizeFixable(niceBytes(draftText(out)), input.targetBytes, material) ? fix : note).push(size);
   // 4회차: 수단 순위(같은 순위 중복·상위권 밖 문제 만들기는 다시 씀, 누락·선택 확인은 기록)
   if (input.meansPlan) {
@@ -288,7 +317,7 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   note.push(...rankProblems(out, input));
   const capNote = capacityCompetencyNote(out, input);
   if (capNote) note.push(capNote);
-  return { fix, note };
+  return once.length ? { fix, note, once } : { fix, note };
 }
 
 /** 다시 쓸 때: 앞 응답을 번호 붙여 보여 주고 걸린 문장만 고치게 함. */
@@ -300,10 +329,49 @@ export function draftRetryNote(prev: DraftOutput, problems: string[]): string {
   return [
     '## 앞 응답의 문장(번호는 위 까닭의 문장 번호와 같음)',
     lines.join('\n') || '(문장 없음)',
-    `- 고칠 곳은 ${which}뿐이다. 나머지 문장은 글자 그대로 두고, 문장 수와 순서도 바꾸지 않는다.`,
+    problems.some((p) => /둘로 나눌 것|앞뒤 문장과 이을 것|합치거나|합칠 것|문장을 나눌 것|두 문장으로 나눌 것/.test(p))
+      ? `- 고칠 곳은 ${which}과 나누거나 이을 때 맞닿는 문장뿐이다. 나머지 문장은 글자 그대로 두고, 전체 순서와 분량은 바꾸지 않는다.`
+      : `- 고칠 곳은 ${which}뿐이다. 나머지 문장은 글자 그대로 두고, 문장 수와 순서도 바꾸지 않는다.`,
     '- 고친 문장은 evidence를 학생 응답 원문에서 다시 그대로 따오고, 응답에 없는 내용은 빼서 응답이 말한 크기만큼만 쓴다.',
     '- 나머지 항목(status, evidencedCompetencies, selected, compliance)은 까닭에서 지적하지 않았다면 앞 응답 그대로 낸다.',
   ].join('\n');
+}
+
+/** 결정한 말투가 있을 때의 우선순위. 규칙 본문은 user의 「이 선생님의 말투」에 있음 */
+const TONE_PRIORITY = `## 말투의 우선순위
+공통 작성 규칙과 소유자 문장 규칙 > 선생님이 말로 고친 것 > 자연스러운 우리말 > 정한 규칙 > 가볍게 따를 것 순으로 따른다. 앞 순위와 부딪치면 뒤 순위를 따르지 않는다.
+- 「이 선생님의 말투」는 선생님이 두 문장 가운데 하나씩 골라 정한 것이다. 모든 학생의 글이 한 선생님이 쓴 것처럼 읽히게 한다.
+- 정한 규칙마다 응답에 잘 맞는 자리를 골라 한 번은 드러낸다. 응답에 맞는 자리가 전혀 없는 규칙만 뺀다.
+- 규칙마다 붙은 고른 문장과 버린 문장을 견주어 무엇이 다른지 읽는다. 본보기 문장의 내용(소재, 활동, 역량 이름)은 가져오지 않는다.
+- 말투는 같은 사실을 어떻게 쓰느냐의 문제다. 말투를 맞추려고 응답에 없는 사실, 정도, 역량을 더하지 않는다.
+- 문장을 여는 순서가 어느 쪽이든 발표나 보고서 같은 수단은 문장 끝에 둔다. 한 일로만 쓰는 말투이면 짜임의 「드러난 특성」을 역량 이름으로 쓰지 않고 한 일로 보여 준다.
+- 「정하지 않은 것」은 한쪽으로 몰지 않는다. 거기에 적히지 않은 버릇을 새로 만들지도 않는다.
+
+${NATURAL_FIRST}
+- 여기서 자료는 학생 응답과 선생님이 확인한 활동이다. 확인한 활동에 발표나 보고서가 있으면 그 수단으로 맺는 것은 지어낸 것이 아니다.
+
+## 한 반이 함께 읽히는 글
+- 같은 설문에 답한 학생이 한 반이다. 문항 차례대로 한 문장씩 늘어놓으면 모든 학생의 글이 같은 글이 된다. 이 학생만의 구체적인 내용(제목, 이유, 숫자, 바꾼 것)이 가장 뚜렷한 장면으로 시작하고, 나머지도 내용이 이어지는 차례로 놓는다. 역량 순서는 무엇을 담을지 고르는 기준이지 문장의 차례가 아니다.
+- 보기에서 고른 답은 반 학생들이 글자까지 똑같이 낸 말이다. 글감은 직접 쓴 답에서 고른다. 직접 쓴 답에 이미 나온 일은 고른 답을 덧붙이지 않고, 직접 쓴 답에 없는 일만 낱말을 바꾸어 한 구절로 녹인다. 직접 쓴 답이 거의 없는 학생이면 고른 것 가운데 몇 가지를 풀어 짧게 쓴다.
+- 문항의 물음에 나온 말을 문장에 옮기지 않는다. 무엇을 하는 수업이었는지 설명하는 말로 문장을 열지도 않는다.
+- 낱말 하나뿐인 답은 그 낱말이 가리키는 것 이상으로 풀지 않는다. 무엇을 뜻하는지 분명하지 않으면 뺀다.
+- 분량은 한도이지 채울 양이 아니다. 응답이 적은 학생의 글은 짧은 것이 맞다.`;
+
+/** 학생 응답의 크기(바이트) */
+const materialBytes = (input: DraftInput): number => niceBytes(input.student.answers.map((x) => x.text).join(' '));
+
+/** 보기에서 고른 답과 직접 쓴 답을 나눔(문항에 표시가 없으면 모두 직접 쓴 답) */
+function splitAnswers(input: DraftInput): { chosen: string[]; written: string[] } {
+  const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
+  const of = (want: boolean): string[] => input.student.answers.filter((a) => choice.has(a.no) === want).map((a) => a.text);
+  return { chosen: of(true), written: of(false) };
+}
+
+/** 새 말투로 쓸 때: 직접 쓴 답을 앞에, 보기에서 고른 답을 뒤에 따로 보임 */
+function renderSplit(input: DraftInput): string {
+  const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
+  const part = (want: boolean): string => renderStudent({ ...input.student, answers: input.student.answers.filter((a) => choice.has(a.no) === want) });
+  return `### 직접 쓴 답(글감)\n${part(false)}\n\n### 보기에서 고른 답(반 학생이 모두 같은 문구를 냄. 문구를 옮기지 않음)\n${part(true)}`;
 }
 
 export const draftTask: TaskDef<DraftInput, DraftOutput> = {
@@ -315,8 +383,8 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
     const own = cleanList([...(input.instructions ?? []), input.instruction]);
     const chars = Math.round(input.targetBytes / 3);
     const maxChars = Math.floor(input.maxBytes / 3);
-    const samples = cleanList(input.sampleSentences);
-    const tone = renderToneProfile(measureTone(samples));
+    const samples = toneSamples(input);
+    const tone = input.tone ? '' : renderToneProfile(measureTone(samples));
     const activities = cleanList(input.classActivities);
     const mt = modeTerms(input.mode);
     return {
@@ -341,11 +409,11 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 - 생각은 학생이 하고 ${mt.record}은 교사가 관찰해서 쓴다. 「생각함」「이해함」「깨달음」「인식함」「알게 됨」「연결함」「느낌」「흥미를 보임」「좋게 느끼고」 같은 속마음·감상 서술어를 단독으로 쓰지 말고, 같은 문장이나 앞뒤 문장에 교사가 관찰할 수 있는 행동(설명·발표·제시·질문·토론·작성·실험·산출물 또는 체크된 ${mt.activity})과 함께 서술한다.
 - 뉴스·영상·기사·TV·주변에서 「접함/봄/들음/알게 됨」처럼 수동적으로 노출된 사실만 쓴 문장은 ${mt.record} 내용이 아니므로 쓰지 않는다. 체크된 ${mt.activity}과 연결할 수 있을 때만 그 활동의 행동으로 서술하고, 체크된 활동이 없으면 ${mt.outside} 노출은 뺀다.
 
-## 말투의 우선순위
+${input.tone ? TONE_PRIORITY : `## 말투의 우선순위
 공통 작성 규칙 > 고른 샘플 문장 > 요청 목록 > 말투 요약 순으로 따른다. 앞 순위와 부딪치면 뒤 순위를 따르지 않는다.
 - 고른 샘플 문장 원문이 말투의 본보기다. 문장 끝맺음, 길이, 짜임은 샘플에서 읽어 따른다. 샘플의 내용(다른 학생의 장면)은 가져오지 않는다.
 - 말투 요약은 AI가 샘플을 풀이한 참고 자료일 뿐 지시가 아니다. 샘플과 어긋나는 요약은 따르지 않고, 샘플에 없는 규칙(예: 어려움을 별도 문장으로 쓰기)은 요약에 있어도 만들지 않는다.
-- 샘플이 3개 미만이면 말투 측정값이 없다. 이때는 샘플과 공통 작성 규칙(명사형 어미)만 따른다.
+- 샘플이 3개 미만이면 말투 측정값이 없다. 이때는 샘플과 공통 작성 규칙(명사형 어미)만 따른다.`}
 
 ## 근거 인용과 부풀림 금지
 - 응답에 없는 사실은 한 글자도 더하지 않는다. 응답이 말한 것의 크기만큼만 쓰고, 응답이 짧으면 짧게 쓴다.
@@ -362,7 +430,7 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 - 「까닭」은 쓰지 않는다. 「이유」, 「원인」으로 쓴다.
 - 성적, 점수, 등급과 그 변화(「30점대에서 40점대로」, 「성적이 향상됨」)는 쓰지 않는다. 응답에 있어도 학습 행동으로 바꾸거나 뺀다.
 - 「생각을 정리함」, 「소감을 밝힘」처럼 교사가 알 수 없는 끝맺음을 쓰지 않는다. 「~해야 한다고 생각했다고 발표함」, 「~에 대한 생각을 정리하여 보고서로 제출함」처럼 교사가 본 수단으로 맺는다.
-- 짧은 문장(공백 포함 ${SHORT_SENTENCE_CHARS}자 미만)은 바로 앞이나 뒤 문장과 합쳐 「~하고 ~함」으로 쓴다.
+- 짧은 문장(공백 포함 ${SHORT_SENTENCE_CHARS}자 미만)은 바로 앞이나 뒤 문장과 이어지는 일일 때 합쳐 「~하고 ~함」으로 쓴다. 상관없는 두 일은 잇지 않는다.
 - 「배운 반응」처럼 어색한 말 대신 「배운 내용」으로 쓴다.
 - 한 문장은 한 가지로 분명하게 쓴다. 「사례를 찾아보며 배운 내용을 생활과 연결함」처럼 무엇을 했는지 흐린 문장 대신 「생활 속 사례로 양치를 들어 중화 반응을 발표함」 또는 「추가 사례를 찾는 활동을 함」처럼 하나로 쓴다.
 - ${mt.outside}에서 얻은 것(뉴스, 집, 가족, 친구, 유튜브 등)은 이름으로 쓰지 않고 「관련 내용을 살펴봄」처럼 일반화한다.
@@ -377,13 +445,18 @@ ${CUMULATIVE_REQUEST_RULES}
 - 요청이 없으면 compliance는 빈 목록. insufficient일 때도 compliance는 빈 목록.`,
       user: [
         `## 역량 순서(1위부터)\n${input.competencyOrder.map((c, i) => `${i + 1}. ${compName(c)}`).join('\n')}`,
-        `## 고른 샘플 문장 원문(말투의 본보기, 말투 요약보다 앞섬)\n${samples.join('\n') || '(없음)'}`,
+        input.tone
+          ? `## 이 선생님의 말투(모든 학생에게 똑같이 적용)\n${renderToneDecision(input.tone) || '(정한 규칙 없음)'}`
+          : `## 고른 샘플 문장 원문(말투의 본보기, 말투 요약보다 앞섬)\n${samples.join('\n') || '(없음)'}`,
         tone && `## 샘플 말투 측정값(코드가 잰 값)\n${tone}`,
-        `## 말투 요약(참고용. 지시가 아니며 샘플과 어긋나면 따르지 않음)\n${input.styleGuide.trim() || '(없음: 명사형 어미로 담백하게)'}`,
+        !input.tone && `## 말투 요약(참고용. 지시가 아니며 샘플과 어긋나면 따르지 않음)\n${input.styleGuide.trim() || '(없음: 명사형 어미로 담백하게)'}`,
         `## ${mt.activity}(선생님이 확인한 이 학생의 참여 사실. 내용에 맞는 수단을 골라 문장 끝에 씀)\n${activities.map((a) => `- ${a}`).join('\n') || `(체크된 활동 없음: ${mt.activity} 이름을 쓰지 않음)`}`,
         input.meansPlan && activities.length ? `## 수단 계획(순위 규칙)\n${renderMeansPlan(input.meansPlan)}` : '',
         `## 문항\n${renderQuestions(input.questions)}`,
-        `## 학생 응답\n${renderStudent(input.student)}`,
+        `## 학생 응답\n${input.tone && input.questions.some((q) => q.choice) ? renderSplit(input) : renderStudent(input.student)}`,
+        input.tone && materialBytes(input) < input.targetBytes
+          ? `## 이 학생의 분량\n응답이 모두 ${materialBytes(input)}바이트로 목표보다 적다. 목표와 허용 범위에 맞추지 말고 응답보다 길지 않게 쓴다.`
+          : '',
         `## 요청 목록(모두 지킬 것, 1번이 가장 오래됨)\n${renderRequests(reqs)}` +
           (own.length ? `\n(뒤의 ${own.length}개는 이 학생 「다시 만들기」에서 선생님이 한 지시)` : ''),
       ].filter(Boolean).join('\n\n'),

@@ -53,6 +53,10 @@ export interface QualityContext {
   activities?: string[];
   /** 설문 문항 제목 목록(문항 문구 그대로 옮기기 검사용, 선택) */
   questionTexts?: string[];
+  /** 학생 응답 문장 목록(문항·응답에 이미 나온 활동은 헛경고에서 뺌) */
+  studentAnswers?: string[];
+  /** 이 학생의 답. 답에 스스로 적은 활동은 목록에 없어도 묻지 않음 */
+  answers?: string[];
 }
 
 export interface QualityRuleMatch {
@@ -198,13 +202,14 @@ function detectDifficultyEcho(sentences: readonly string[]): QualityRuleMatch[] 
 /** 교실 활동 이름으로 보는 말 */
 const ACTIVITY_NAME_RE = /발표|보고서|구술|인터뷰|면담|토론|토의|포스터|프레젠테이션|캠페인|역할극|모의재판/g;
 
-/** 활동 목록이 주어졌을 때 목록 밖 활동 이름. 목록이 없으면 보지 않음(프롬프트가 일반화를 맡음) */
+/** 활동 목록이 주어졌을 때 목록·문항·학생 응답에 없는 활동 이름. 목록이 없으면 보지 않음 */
 function detectActivityOutsideList(sentences: readonly string[], ctx?: QualityContext): QualityRuleMatch[] {
   const acts = (ctx?.activities ?? []).map((a) => a.trim()).filter(Boolean);
   if (!acts.length) return [];
+  const known = [...acts, ...(ctx?.questionTexts ?? []), ...(ctx?.studentAnswers ?? []), ...(ctx?.answers ?? [])];
   const out: QualityRuleMatch[] = [];
   sentences.forEach((s, idx) => {
-    const names = [...new Set([...s.matchAll(ACTIVITY_NAME_RE)].map((m) => m[0]))].filter((n) => !acts.some((a) => a.includes(n)));
+    const names = [...new Set([...s.matchAll(ACTIVITY_NAME_RE)].map((m) => m[0]))].filter((n) => !known.some((k) => k.includes(n)));
     if (names.length) out.push({ sentenceNo: idx + 1, reason: `체크된 활동 목록에 없는 활동 이름(${names.join(', ')}) — 실제로 했는지 확인 필요.` });
   });
   return out;
@@ -230,7 +235,7 @@ function detectAdjacent1WordRepeat(sentences: readonly string[]): QualityRuleMat
 }
 
 const STRONG_COLLOQUIAL_RE =
-  /(?<![가-힣])(?:오락가락|헷갈려|헷갈리|신경\s?써|생각보다|급급|아는\s?척|되게|엄청|진짜|엄마|아빠)/g;
+  /(?<![가-힣])(?:오락가락|헷갈려|헷갈리|신경\s?써|생각보다|급급|아는\s?척|되게(?!\s*(?:하|만들|끔))|엄청|진짜|엄마|아빠)/g;
 
 const WEAK_HEDGE_RE = /(?<![가-힣])(?:조금씩?|어느\s?정도|많이|차근차근|더\s?잘)(?=$|[^가-힣]|은|는|이|가|을|를|에|도|만)/g;
 
@@ -418,7 +423,7 @@ function detectShortSentence(sentences: readonly string[]): QualityRuleMatch[] {
   const out: QualityRuleMatch[] = [];
   sentences.forEach((s, idx) => {
     const n = [...s.trim()].length;
-    if (n > 0 && n < SHORT_SENTENCE_CHARS) out.push({ sentenceNo: idx + 1, reason: `짧은 문장(${n}자) — 바로 앞이나 뒤 문장과 합쳐 「~하고 ~함」으로 쓸 것.` });
+    if (n > 0 && n < SHORT_SENTENCE_CHARS) out.push({ sentenceNo: idx + 1, reason: `짧은 문장(${n}자) — 바로 앞이나 뒤 문장과 이어지는 일이면 「~하고 ~함」으로 합치고, 상관없는 일이면 그대로 둘 것.` });
   });
   return out;
 }
@@ -515,7 +520,20 @@ function detectQuestionEcho(sentences: readonly string[], ctx?: QualityContext):
 
 /** 1인칭 셀프 학생부 표현(인용부호 안 직접 발화는 제외) */
 // 「우리 반」은 교사가 쓰는 정상 표현이라 넣지 않음(저는·나는·제가·내가만)
-const FIRST_PERSON_SELF_RE = /(?<![가-힣])(?:저는|나는|제가|내가)(?=$|[^가-힣])/;
+const FIRST_PERSON_SELF_RE = /(?<![가-힣])(?:저는|나는|제가|내가)(?=$|[^가-힣])/g;
+
+/** 「불 때 나는 소리」의 나는은 동사 관형형이다. 관형어와 명사가 함께 있을 때만 제외한다. */
+function firstPersonSelf(text: string): RegExpExecArray | undefined {
+  FIRST_PERSON_SELF_RE.lastIndex = 0;
+  return [...text.matchAll(FIRST_PERSON_SELF_RE)].find((m) => {
+    if (m[0] !== '나는') return true;
+    const before = text.slice(0, m.index).trimEnd();
+    const after = text.slice(m.index! + 2);
+    const attributive = /(?:때|뒤|후|에서|으로|면|면서)$/.test(before) &&
+      /^\s+(?:소리|냄새|향기|빛|열|연기|기포)(?=$|[가-힣\s.,])/.test(after);
+    return !attributive;
+  });
+}
 
 function stripQuoted(s: string): string {
   return s.replace(/['‘“「"][^'’”」"]*['’”」"]/g, '');
@@ -1086,7 +1104,7 @@ export const QUALITY_RULES: readonly QualityRule[] = [
     detect: (sentences) => {
       const out: QualityRuleMatch[] = [];
       sentences.forEach((s, idx) => {
-        const m = FIRST_PERSON_SELF_RE.exec(stripQuoted(s));
+        const m = firstPersonSelf(stripQuoted(s));
         if (m) {
           out.push({
             sentenceNo: idx + 1,

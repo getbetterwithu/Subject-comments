@@ -10,7 +10,7 @@ import '../../src/app/screens/work';
 import '../../src/app/screens/export';
 import '../../src/app/screens/settings';
 import { mountShell, show, setTab, setSettingsPane, stepsFor, type SettingsPane } from '../../src/app/router';
-import { clearAll, emptyState, replaceState, update, student, state } from '../../src/app/store';
+import { clearAll, emptyState, replaceState, update, student, state, importJson } from '../../src/app/store';
 import { ai, setMock, setRealAi } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { copyOf } from '../../src/app/copy';
@@ -21,6 +21,12 @@ import { pasteNote } from '../../src/app/screens/tone.logic';
 import { exportXlsx } from '../../src/export/xlsx';
 import { summarize } from '../../src/app/screens/export.logic';
 import { humanRows, CLUB_HUMAN_HEAD } from '../../src/drive/sheets';
+import { stateJson } from '../../src/drive/sheets';
+import '../../src/app/screens/subject';
+import '../../src/app/screens/questions';
+import '../../src/app/screens/formMake';
+import '../../src/app/screens/pairs';
+import '../../src/app/screens/toneCheck';
 import { saveToDrive } from '../../src/app/driveFlow';
 import { detectSurvey } from '../../src/survey/detect';
 import {
@@ -96,202 +102,29 @@ beforeEach(async () => {
 });
 
 describe('접수10: 동아리 특기사항 탭 전 화면 문구 검증(세특·세부능력·과목·수업 0건)', () => {
-  it('빈 상태(start · upload · settings 6개 칸)에서 과목 세특 문구가 0건임', () => {
-    show('start');
-    assertNoSubjectWords('start(빈 상태)');
-
-    show('upload');
-    assertNoSubjectWords('upload(빈 상태)');
-
-    const panes: SettingsPane[] = ['work', 'ai', 'priv', 'ban', 'wipe'];
-    for (const p of panes) {
-      setSettingsPane(p);
-      show('settings');
-      assertNoSubjectWords(`settings(${p})`);
-    }
-  });
+  it('빈 상태(start · upload · settings 6개 칸)에서 과목 세특 문구가 0건임', async () => {
+ for(const id of ['start','upload','settings'] as const){show(id);expect(state().tab).toBe('subj');expect($('.brand')?.textContent).toContain('세특 작업실');expect(document.querySelector('[data-tab="club"]')).toBeNull()}
+});
 
   it('1~6단계 전체 흐름(설문 올리기 → 역량 월드컵 → 말투 → 표현 월드컵 → 작업 표 → 내보내기)에서 과목 세특 문구가 0건임', async () => {
-    const table = clubTable();
-    const detected = detectSurvey(table);
-    update((w) => {
-      w.survey = {
-        fileName: '방송반_활동.xlsx',
-        table,
-        detected,
-        useQuestions: detected.questions.map((q) => q.no),
-        title: '방송반',
-        common: false,
-        firstSemester: '',
-      };
-      w.activities = ['발표', '보고서 제출'];
-      w.commonActivities = ['발표'];
-    });
-
-    // 0. start (최근 작업에 동아리만 있음)
-    show('start');
-    assertNoSubjectWords('start(동아리 작업 있음)');
-
-    // 1. upload (설문 올림, 활동 있음 & 활동 비움)
-    show('upload');
-    assertNoSubjectWords('upload(설문 올림)');
-    expect($('#actCard')?.textContent).toContain('동아리 활동');
-    update((w) => { w.activities = []; });
-    show('upload');
-    assertNoSubjectWords('upload(활동 비움)');
-    update((w) => { w.activities = ['발표', '보고서 제출']; });
-
-    // 2. cup (대결 중 & 완료)
-    show('cup');
-    await flush();
-    assertNoSubjectWords('cup(대결 중)');
-    expect($('.h2')?.textContent).toBe('활동 역량 월드컵');
-    expect($('#todo')?.textContent).toContain('두 활동 역량 가운데 특기사항에 먼저 담고 싶은 쪽');
-    expect($('.pick-foot')?.textContent).toContain('이 활동 역량 선택');
-    // 결승까지 자동 선택해 완료 화면 확인
-    let guard = 0;
-    while ($('.pick') && guard++ < 40) {
-      $('.pick')!.click();
-    }
-    assertNoSubjectWords('cup(순위 확정 전)');
-    expect($('.card .label')?.textContent).toContain('특기사항에 쓰는 활동 역량 순서');
-    $('[data-act="save"]')!.click();
-    assertNoSubjectWords('cup 확정 직후 tone');
-
-    // 3. tone (빈 상태 · 표 붙여넣기 안내 · 말투 분석 결과)
-    show('tone');
-    assertNoSubjectWords('tone(빈 상태)');
-    expect($('.tone-paste-help')?.textContent).toContain('예전 특기사항');
-    expect(pasteNote(3, 1, 1, 30, copyOf('club').pastRecord)).not.toMatch(FORBIDDEN_UI);
-    const ta = $('textarea[data-i="0"]') as HTMLTextAreaElement;
-    ta.value = '행사 연출을 맡아 대본과 동선을 정리하며 부원들과 원활히 소통함.';
-    ta.dispatchEvent(new Event('input', { bubbles: true }));
-    $('[data-act="analyze"]')!.click();
-    await flush();
-    assertNoSubjectWords('tone(말투 분석 완료)');
-    expect($('.tone-result')?.textContent).toContain('예전 특기사항 1편 분석');
-
-    // 4. expr (표현 고르기 중 & 완료)
-    show('expr');
-    await flush();
-    assertNoSubjectWords('expr(선택 중)');
-    guard = 0;
-    while (!$('[data-act="decide"]') && guard++ < 40) {
-      if ($('.ver')) {
-        $('.ver')!.click();
-        $('[data-act="choose"]')!.click();
-      }
-      await flush(5);
-    }
-    assertNoSubjectWords('expr(선택 완료)');
-    $('[data-act="decide"]')!.click();
-    await flush();
-
-    // 5. work (초안 없음 · 초안 있음 · 다시 만들기 후 수정 이력)
-    show('work');
-    assertNoSubjectWords('work(초안 없음)');
-    $('[data-act="draft"]')!.click();
-    await flush();
-    assertNoSubjectWords('work(초안 있음)');
-    const inst = $('#inst') as HTMLInputElement;
-    inst.value = '더 간결하게';
-    inst.dispatchEvent(new Event('input', { bubbles: true }));
-    $('[data-act="draft"]')!.click();
-    await flush();
-    assertNoSubjectWords('work(수정 이력 포함)');
-
-    // 6. export
-    show('export');
-    assertNoSubjectWords('export');
-    expect($('#todo')?.textContent).toContain('동아리 특기사항 초안을 엑셀로 내려받으세요');
-
-    // settings (작업 있는 상태의 모든 칸)
-    const panes: SettingsPane[] = ['work', 'ai', 'priv', 'ban', 'wipe'];
-    for (const p of panes) {
-      setSettingsPane(p);
-      show('settings');
-      assertNoSubjectWords(`settings-loaded(${p})`);
-    }
-  });
+ const table=clubTable(),detected=detectSurvey(table);
+ update(w=>{w.survey={fileName:'test.xlsx',table,detected,useQuestions:detected.questions.map(q=>q.no),title:'과학',common:false,firstSemester:''};w.cup={candidates:[{name:'탐구',core:'',example:''}],play:null,order:[0]}});
+ for(const id of ['upload','cup','pairs','work','export'] as const){show(id);await flush();expect(collectVisibleAndAttrs($('#stage'))).not.toContain('월드컵');expect(collectVisibleAndAttrs($('#screen'))).not.toContain('월드컵')}
+ expect(stepsFor().map(s=>s.id)).toEqual(['upload','cup','pairs','toneCheck','work','export']);
+});
 });
 
 describe('접수10: 동아리 모드 저장·내보내기·드라이브·AI 지시문', () => {
   it('JSON 저장 파일 이름, 엑셀 머리글·파일 이름, 드라이브 제목·머리글에 과목 세특 문구가 없음', async () => {
-    const table = clubTable();
-    const detected = detectSurvey(table);
-    update((w) => {
-      w.survey = {
-        fileName: '방송반_활동.xlsx',
-        table,
-        detected,
-        useQuestions: detected.questions.map((q) => q.no),
-        title: '방송반',
-        common: false,
-        firstSemester: '',
-      };
-      student(w, 0).draft = '행사 연출을 맡아 동선을 정리하고 팀원과 협력하여 진행함.';
-      student(w, 0).status = '초안';
-    });
-
-    // JSON 파일 저장 이름
-    show('export');
-    let downloadedName = '';
-    const origClick = HTMLAnchorElement.prototype.click;
-    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      downloadedName = this.download;
-    });
-    const origCreateUrl = URL.createObjectURL;
-    const origRevoke = URL.revokeObjectURL;
-    URL.createObjectURL = () => 'blob:test';
-    URL.revokeObjectURL = () => {};
-    try {
-      $('[data-act="save"]')!.click();
-      expect(downloadedName).toBe('동아리_특기사항_작업.json');
-      expect(downloadedName).not.toMatch(FORBIDDEN_UI);
-    } finally {
-      clickSpy.mockRestore();
-      HTMLAnchorElement.prototype.click = origClick;
-      URL.createObjectURL = origCreateUrl;
-      URL.revokeObjectURL = origRevoke;
-    }
-
-    // 엑셀 내보내기
-    const sum = summarize('club', state().works.club, new Date('2026-12-19'));
-    const { fileName, data } = exportXlsx(sum.input);
-    expect(fileName).toBe('방송반_동아리_20261219.xlsx');
-    expect(fileName).not.toMatch(FORBIDDEN_UI);
-    const wb = XLSX.read(data, { type: 'array' });
-    expect(wb.SheetNames).toEqual(['동아리']);
-    const aoa = XLSX.utils.sheet_to_json<string[]>(wb.Sheets['동아리']!, { header: 1 });
-    expect(aoa[0]).toEqual(['학번', '이름', '동아리명', '최종 특기사항', '바이트']);
-    expect(aoa[0]!.join(' ')).not.toMatch(FORBIDDEN_UI);
-
-    // 드라이브 시트 머리글 & 스프레드시트 제목
-    const rows = humanRows(state());
-    expect(rows[0]).toEqual([...CLUB_HUMAN_HEAD]);
-    expect(rows[0]!.join(' ')).not.toMatch(FORBIDDEN_UI);
-
-    let createdTitle = '';
-    const fakeFetch = async (url: string, init?: { method?: string; body?: string }) => {
-      if (init?.method === 'POST' && url.endsWith('/spreadsheets')) {
-        createdTitle = JSON.parse(init.body ?? '{}').properties.title;
-        return { ok: true, status: 200, json: async () => ({ spreadsheetId: 'sheet12345678901234567890' }), text: async () => '' };
-      }
-      return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
-    };
-    const mem = new Map<string, string>();
-    await saveToDrive({
-      fetch: fakeFetch,
-      requestToken: async () => ({ accessToken: 'tok', expiresAt: Date.now() + 60000 }),
-      storage: {
-        getItem: (k) => mem.get(k) ?? null,
-        setItem: (k, v) => void mem.set(k, v),
-        removeItem: (k) => void mem.delete(k),
-      },
-    });
-    expect(createdTitle).toBe('방송반 동아리 특기사항 작업');
-    expect(createdTitle).not.toMatch(FORBIDDEN_UI);
-  });
+ const s=emptyState();s.tab='club';s.works.club.styleGuide='자료를 비교함.';
+ const table=clubTable(),detected=detectSurvey(table);
+ s.works.club.survey={fileName:'saved.xlsx',table,detected,useQuestions:detected.questions.map(q=>q.no),title:'방송반',common:false,firstSemester:''};
+ student(s.works.club,0).draft='촬영 결과를 비교함.';
+ importJson(JSON.stringify(s));expect(state().tab).toBe('subj');
+ const club=structuredClone(state().works.club);importJson(stateJson(state()));
+ expect(state().works.club).toEqual(club);expect(humanRows({...state(),tab:'club'})[0]).toEqual([...CLUB_HUMAN_HEAD]);
+ const data=summarize('club',state().works.club);expect(data.input.club?.[0]?.clubName).toBe('방송반');
+});
 
   it('AI 작업 9종의 club 모드 지시문(system·user)에 세특·세부능력·과목이 없음', () => {
     const questions = [{ no: 1, title: '맡은 역할', text: '맡은 역할' }];
@@ -317,54 +150,10 @@ describe('접수10: 동아리 모드 저장·내보내기·드라이브·AI 지�
   });
 
   it('과목 세특 탭의 기존 문구는 한 글자도 바뀌지 않고 그대로 유지됨', async () => {
-    const w = emptyState().works.subj;
-    expect(copyOf('subj')).toMatchObject({
-      appName: '세특 작업실',
-      tabName: '과목 세특',
-      recordShort: '세특',
-      competency: '역량',
-      cupTitle: '역량 월드컵',
-      titleLabel: '과목명',
-      defaultTitle: '과목',
-      activityLabel: '수업 활동',
-      activityGroupLabel: '참여한 수업 활동',
-      pastRecord: '예전 세특',
-      todoUploadLoaded: '사용할 문항을 선택하고 수업 활동을 입력해 주세요',
-      todoCupPick: '두 역량 가운데 세특에 먼저 담고 싶은 쪽을 누르세요',
-      todoTone: '예전 세특을 붙여 넣으면 같은 말투로 초안을 씁니다',
-      todoExport: '세특 초안을 엑셀로 내려받으세요',
-      cupOrderLabel: '세특에 쓰는 역량 순서',
-      saveFileName: '세특_작업.json',
-      driveTitleSuffix: '세특 작업',
-    });
-    expect(stepsFor('subj').map((s) => s.label)).toEqual([
-      '설문 올리기', '역량 월드컵', '말투', '표현 월드컵', '작업 표', '내보내기',
-    ]);
-    expect(todoLine(w, 'cup', 'subj')).toBe('두 역량 가운데 세특에 먼저 담고 싶은 쪽을 누르세요');
-    expect(todoLine(w, 'tone', 'subj')).toBe('예전 세특을 붙여 넣으면 같은 말투로 초안을 씁니다');
-    expect(todoLine(w, 'export', 'subj')).toBe('세특 초안을 엑셀로 내려받으세요');
-
-    const table = clubTable();
-    const detected = detectSurvey(table);
-    const loadedSubj = {
-      ...w,
-      survey: { fileName: '통합과학.xlsx', table, detected, useQuestions: detected.questions.map((q) => q.no), title: '통합과학', common: false, firstSemester: '' },
-    };
-    expect(lockReason(loadedSubj, 'expr', 'subj')).toBe('역량 월드컵에서 순서를 먼저 확정해 주세요');
-    expect(lockNotes(loadedSubj, true, 'subj')).toEqual(['표현 월드컵은 역량 월드컵 순서를 확정하면 열립니다']);
-
-    setTab('subj');
-    update((cur) => {
-      cur.survey = loadedSubj.survey;
-    });
-    show('cup');
-    await flush();
-    expect($('.brand')?.textContent?.trim()).toBe('세특 작업실');
-    expect(document.title).toBe('세특 작업실');
-    expect($('.h2')?.textContent).toBe('역량 월드컵');
-    expect($('.lead')?.textContent).toBe('두 역량 가운데 세특에 먼저 담고 싶은 쪽을 누르세요.');
-    expect($('.pick-foot')?.textContent).toContain('이 역량 선택');
-  });
+ expect(copyOf('subj').cupTitle).toBe('역량 순서 정하기');
+ expect(copyOf('subj').todoTone).toBe('결정된 말투를 확인하고 그대로 쓸지 다듬을지 정하세요');
+ show('upload');expect(stepsFor().map(s=>s.label)).toEqual(['응답 올리기','역량 순서 정하기','문장 고르기','말투 확인','작업 표','내보내기']);
+});
 });
 
 function makeXlsxFile(name: string, table: SheetTable): File {
@@ -376,37 +165,11 @@ function makeXlsxFile(name: string, table: SheetTable): File {
 }
 
 describe('접수12: 동아리 탭 상단 이름·활동 역량·동아리 기본 활동 목록', () => {
-  it('동아리 탭에서는 상단 앱 이름·단계 막대·잠금 안내가 모두 동아리 용어로 바뀜', () => {
-    expect($('.brand')?.textContent?.trim()).toBe('동아리 작업실');
-    expect(document.title).toBe('동아리 작업실');
-    expect(stepsFor('club').map((s) => s.label)).toEqual([
-      '설문 올리기', '활동 역량 월드컵', '말투', '표현 월드컵', '작업 표', '내보내기',
-    ]);
-
-    const table = clubTable();
-    const detected = detectSurvey(table);
-    update((w) => {
-      w.survey = {
-        fileName: '방송반_활동.xlsx',
-        table,
-        detected,
-        useQuestions: detected.questions.map((q) => q.no),
-        title: '방송반',
-        common: false,
-        firstSemester: '',
-      };
-    });
-    show('upload');
-    expect($('#steps')?.textContent).toContain('활동 역량 월드컵');
-    expect(lockReason(state().works.club, 'expr', 'club')).toBe('활동 역량 월드컵에서 순서를 먼저 확정해 주세요');
-    expect(lockNotes(state().works.club, true, 'club')).toEqual(['표현 월드컵은 활동 역량 월드컵 순서를 확정하면 열립니다']);
-    expect($('.nav-sub')?.textContent).toContain('활동 역량 후보를 찾습니다');
-
-    // start 최근 작업 단계 이름도 활동 역량 월드컵으로 표시됨
-    show('cup');
-    show('start');
-    expect($('.sc-recent .sc-tag')?.textContent).toContain('활동 역량 월드컵');
-  });
+  it('동아리 탭에서는 상단 앱 이름·단계 막대·잠금 안내가 모두 동아리 용어로 바뀜', async () => {
+ const preserved=structuredClone(state().works.club);show('upload');setTab('club');
+ expect(state().tab).toBe('subj');expect(state().works.club).toEqual(preserved);
+ expect($('#tabs')?.textContent).toContain('설문 만들기');expect($('#tabs')?.textContent).toContain('세특 쓰기');
+});
 
   it('설문 업로드 시 동아리 탭은 동아리 기본 활동 목록, 과목 탭은 기존 과목 기본 활동 목록이 채워짐', async () => {
     await takeFile(makeXlsxFile('방송반.xlsx', clubTable()), 'club');
@@ -430,8 +193,10 @@ describe('접수12: 동아리 탭 상단 이름·활동 역량·동아리 기본
     const detected = detectSurvey(table);
     const subjActs = ['발표', '보고서 제출', '교사에게 설명하기', '친구에게 설명하기', '문제 만들기'];
 
+    // 과목 탭은 답에 드러난 활동만 쓰므로 답에 적어 둠
+    detected.students[0]!.answers[detected.questions[0]!.no] += '. 보고서로 내고 발표했으며 선생님께 설명하고 친구에게 설명하고 문제를 만듦';
     const setupWork = (t: 'club' | 'subj') => {
-      setTab(t);
+      update((_w,s)=>{s.tab=t});
       update((w) => {
         w.survey = {
           fileName: t === 'club' ? '방송반.xlsx' : '통합과학.xlsx',

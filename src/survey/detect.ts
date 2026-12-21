@@ -154,7 +154,7 @@ interface IdentityGuess {
 }
 
 /**
- * 학번·이름 칸 판별. 제목에 학번·이름·성명이 있으면(길이 상관없이) 값을 보고 정함:
+ * 학번·이름 칸 판별. 제목이 학생 자신의 학번·이름을 물으면(길이 상관없이) 값을 보고 정함:
  * 섞인 값·이름만·학번만을 합친 비율이 IDENTITY_RATIO 이상이면 학번·이름 칸, 아니면 「확인 필요」.
  * 제목에 없으면 값의 비율로만 판별(못 미치면 문항).
  */
@@ -178,6 +178,109 @@ function identityGuess(header: string, values: string[], identitySeen: boolean):
   // 제목 없이 섞인 값과 이름만 있는 값이 함께 있는 칸
   if (idName > 0 && idName + nameOnly >= IDENTITY_RATIO) return { role: 'idName', confidence: 'low' };
   return null;
+}
+
+/**
+ * 제목의 「이름」이 누구·무엇의 이름인지.
+ * - self: 응답한 학생 자신(「이름」「학번과 이름을 쓰세요」)이거나 무엇의 이름인지 안 적힌 제목
+ * - other: 다른 사람(「모둠원 이름을 쓰세요」). 문항도 학생 칸도 아니므로 늘 「확인 필요」
+ * - thing: 물건·활동(「정리한 자료의 이름과, …」)
+ * - unknown: 위 어디에도 없는 말(「로봇의 이름과 …」), 또는 물건 이름과 함께 친구 등이 나오는 제목
+ */
+export type NameOwner = 'self' | 'other' | 'thing' | 'unknown';
+
+const SELF_OWNER = /(학생|본인|자신|자기|작성자|응답자|참여자|참가자|제출자|학년|번호)$|^(나|내|저|제|너|네|우리|\d*반|\d*번)$/;
+const OTHER_PERSON = /(모둠원|조원|팀원|부원|구성원|친구|짝꿍|짝|동료|멤버|급우|선배|후배|모둠장|조장|팀장|반장|부장|발표자|도우미|파트너)/;
+const OTHER_OWNER = new RegExp(`(${OTHER_PERSON.source}|선생님|선생|교사|담임|부모님|부모|보호자|가족|사람|상대방|상대)(들)?$|^분(들)?$`);
+const THING_OWNER =
+  /(자료|활동|실험|도구|재료|음식|요리|작품|노래|악기|매체|소설|영화|사건|사료|기록|지역|나라|도시|장소|프로그램|게임|종목|운동|경기|주제|단원|개념|공식|제품|물건|장면|기술|기법|직업|문화재|유물|유적|유적지|그림|사진|영상|기사|사이트|단어|한자|성어|보고서|프로젝트|그래프|도형|식물|동물|물질|기구|장치|발명품|행사|대회|수업|과제)$/;
+/** 한 글자라 다른 말의 끝과 겹치는 것은 낱말 전체가 같을 때만 */
+const THING_WORD = /^(것|곡|책|글|시|앱|춤|법칙)$/;
+
+export function nameOwner(title: string, known = false): NameOwner {
+  const h = cleanTitle(title);
+  if (/학번/.test(h)) return 'self';
+  const found = [...h.matchAll(/이름|성명/g)].map((m): NameOwner => {
+    // 「매체(영상·광고 등)의 이름」 → 「매체」
+    const before = h.slice(0, m.index).trimEnd().replace(/의$/, '').trimEnd().replace(/\s*\([^()]*\)$/, '');
+    const word = /[가-힣A-Za-z0-9]+$/.exec(before)?.[0] ?? '';
+    if (word === '') return 'self';
+    if (OTHER_OWNER.test(word)) return 'other';
+    if (THING_OWNER.test(word) || THING_WORD.test(word)) return 'thing';
+    return SELF_OWNER.test(word) ? 'self' : 'unknown';
+  });
+  for (const o of ['self', 'other'] as const) if (found.length === 0 || found.includes(o)) return o;
+  if (OTHER_PERSON.test(h)) return 'unknown';
+  return known || !found.includes('unknown') ? 'thing' : 'unknown';
+}
+
+/** 사람 이름 꼴: 흔한 성 + 두 글자(두 글자 성이면 네 글자까지) */
+function namelike(word: string): boolean {
+  const n = [...word].length;
+  if (!/^[가-힣]+$/.test(word)) return false;
+  return (n === 3 && SURNAMES.has(word[0]!)) || ((n === 3 || n === 4) && SURNAMES.has(word.slice(0, 2)));
+}
+
+/** 짧은 답을 낱말로 나눔(「김가나, 이다라」「김가나와 이다라」) */
+const words = (v: string): string[] =>
+  v.split(/[\s,，、·/&+]+/).map((w) => w.replace(/[.!~]+$/, '')).filter(Boolean);
+const bare = (w: string): string => (/^[가-힣]{4,6}$/.test(w) ? w.replace(/(이랑|하고|이와|와|과|랑|이|은|는|가)$/, '') : w);
+
+/** 답 하나가 이 길이(글자)까지면 이름만 적은 답일 수 있음 */
+const NAME_LIST_MAX_LEN = 40;
+/** 물건 이름을 묻는 칸에서, 명단에 없는 이름 꼴이 이만큼이면 확인 필요 */
+const NAMELIKE_LIMIT = 0.3;
+
+/** 표에서 찾은 학생 이름(이름 칸·학번 이름 칸·학생 자신의 이름을 묻는 확인 필요 칸) */
+function rosterNames(table: SheetTable, columns: ColumnInfo[]): Set<string> {
+  const names = new Set<string>();
+  for (const c of columns) {
+    if (c.role !== 'name' && c.role !== 'idName' && !(c.role === 'unsure' && nameOwner(c.title) === 'self')) continue;
+    for (const r of table.rows) {
+      const v = (r[c.col] ?? '').trim();
+      if (!looksIdentity(v)) continue;
+      const { name } = splitIdName(v);
+      if ([...name].length >= 2) names.add(name);
+    }
+  }
+  return names;
+}
+
+/** 「이름」을 묻는 칸의 답에 학생 이름이 들어 있는지. 애매하면 true(확인 필요로 둠) */
+function holdsNames(values: string[], owner: NameOwner, roster: Set<string>): boolean {
+  if (owner === 'self' || owner === 'other') return true;
+  const xs = nonEmpty(values);
+  if (xs.length === 0) return false;
+  // 이름을 아는 학생이 응답의 절반이 안 되면 명단으로 가릴 수 없으므로 이름 꼴이 하나만 있어도 확인
+  const strict = owner === 'unknown' || roster.size * 2 < xs.length;
+  const counts = new Map<string, number>();
+  for (const x of xs) counts.set(x, (counts.get(x) ?? 0) + 1);
+  let suspects = 0;
+  for (const x of xs) {
+    const m = ID_NAME_RE.exec(x);
+    // 「1592 임진왜란」은 두고 「10201 홍길동」「1201 홍길동」은 이름
+    if (m && ((m[1] ?? m[4]!).length > 4 || namelike(m[2] ?? m[3]!))) return true;
+    if (/\d+\s*(학년|반|번)/.test(x) && [...x].length <= 20 && namelike(splitIdName(x).name)) return true;
+    if ([...x].length > NAME_LIST_MAX_LEN) continue;
+    const ws = words(x);
+    const isRoster = (w: string) => roster.has(w) || roster.has(bare(w));
+    const isName = (w: string) => isRoster(w) || namelike(w) || namelike(bare(w));
+    const all = ws.length > 0 && ws.every(isName);
+    if (all && ws.some(isRoster)) return true;
+    if (strict && ws.some(isRoster)) return true;
+    if (all && ws.length > 1) return true;
+    // 명단에 없고 여러 학생이 똑같이 쓴 말(「방정식」)은 이름으로 보지 않음
+    if (all && (strict || counts.get(x) === 1)) suspects++;
+  }
+  if (strict ? suspects > 0 : suspects / xs.length >= NAMELIKE_LIMIT) return true;
+  return owner === 'unknown' && ratio(xs, (v) => NAME_ONLY_RE.test(v)) >= 0.5;
+}
+
+/** 이 칸을 문항으로 바꾸면 학생 이름이 AI에 나갈 수 있는지(제목에 학번·이름이 있는 칸만 봄) */
+export function mayHoldNames(table: SheetTable, columns: ColumnInfo[], col: number): boolean {
+  const c = columns.find((x) => x.col === col);
+  if (!c || !/학번|이름|성명/.test(c.title)) return false;
+  return holdsNames(table.rows.map((r) => r[col] ?? ''), nameOwner(c.title), rosterNames(table, columns));
 }
 
 /** 학년·반·번호가 따로 있는 칸 */
@@ -210,20 +313,32 @@ export function isChoiceColumn(values: string[]): boolean {
   const xs = nonEmpty(values);
   if (xs.length < CHOICE.minAnswers) return false;
   if (xs.some((v) => [...v].length > CHOICE.maxLen * 3)) return false;
-  const limit = (n: number) => Math.max(2, Math.min(CHOICE.maxOptions, Math.floor(n * 0.6)));
+  const strictLimit = Math.max(2, Math.min(CHOICE.maxOptions, Math.floor(xs.length * 0.6)));
+  const looseLimit = Math.max(4, Math.min(CHOICE.maxOptions, Math.ceil(xs.length * 0.7)));
   const distinct = new Set(xs);
+  const counts = new Map<string, number>();
+  for (const x of xs) counts.set(x, (counts.get(x) ?? 0) + 1);
+  const repeatedOption = [...counts.entries()].some(([k, n]) => n >= 2 && !/^(없음|해당\s?없음|-+)$/.test(k));
   if (
     xs.every((v) => [...v].length <= CHOICE.maxLen) &&
     distinct.size >= 2 &&
-    distinct.size <= limit(xs.length) &&
-    distinct.size < xs.length
+    distinct.size < xs.length &&
+    (distinct.size <= strictLimit || (distinct.size <= looseLimit && repeatedOption))
   ) {
     return true;
   }
   if (xs.some((v) => /,\s/.test(v))) {
     const tokens = xs.flatMap((v) => v.split(/\s*,\s+/)).filter((t) => t !== '');
     const td = new Set(tokens);
-    if (tokens.every((t) => [...t].length <= CHOICE.maxLen) && td.size <= CHOICE.maxOptions + 3 && td.size <= tokens.length * 0.5) {
+    const tCounts = new Map<string, number>();
+    for (const tk of tokens) tCounts.set(tk, (tCounts.get(tk) ?? 0) + 1);
+    const repeatedToken = [...tCounts.entries()].some(([k, n]) => n >= 2 && !/^(없음|해당\s?없음|-+)$/.test(k));
+    if (
+      tokens.every((t) => [...t].length <= CHOICE.maxLen) &&
+      td.size <= CHOICE.maxOptions + 3 &&
+      td.size < tokens.length &&
+      (td.size <= tokens.length * 0.5 || (td.size <= Math.ceil(tokens.length * 0.7) && repeatedToken))
+    ) {
       return true;
     }
   }
@@ -245,8 +360,14 @@ function questionConfidence(header: string, values: string[]): Confidence {
   return 'high';
 }
 
-/** 칸마다 역할·확신을 정함(번호는 아직). 코드 판별만 */
-export function classifyColumns(table: SheetTable): ColumnInfo[] {
+/**
+ * 칸마다 역할·확신을 정함(번호는 아직). 코드 판별만.
+ * knownQuestions: 이 앱에서 만든 설문의 문항 제목. 낯선 물건 이름을 물어도 문항인 줄 앎
+ */
+export function classifyColumns(table: SheetTable, knownQuestions: readonly string[] = []): ColumnInfo[] {
+  const known = new Set(knownQuestions.map(cleanTitle));
+  /** 사람 이름이 아닌 「이름」을 묻는 칸: 학생 이름을 다 찾은 뒤에 문항인지 정함 */
+  const askThing = new Map<ColumnInfo, NameOwner>();
   const colValues = (c: number) => table.rows.map((r) => r[c] ?? '');
   const titles = table.headers.map((h) => cleanTitle(h).replace(/\s+/g, ''));
   // 학년·반 칸이 있으면 「번호」는 출석 번호
@@ -268,6 +389,15 @@ export function classifyColumns(table: SheetTable): ColumnInfo[] {
       if (roster.role !== 'unsure') identitySeen = true;
       return;
     }
+    if (/이름|성명/.test(title)) {
+      const owner = nameOwner(title, known.has(title));
+      if (owner !== 'self') {
+        const c: ColumnInfo = { col, header, title, role: 'unsure', confidence: 'low', source: 'code' };
+        columns.push(c);
+        if (owner !== 'other') askThing.set(c, owner);
+        return;
+      }
+    }
     const idg = identityGuess(header, values, identitySeen);
     if (idg) {
       columns.push({ col, header, title, role: idg.role, confidence: idg.confidence, source: 'code' });
@@ -284,6 +414,16 @@ export function classifyColumns(table: SheetTable): ColumnInfo[] {
       source: 'code',
     });
   });
+
+  const roster = askThing.size ? rosterNames(table, columns) : new Set<string>();
+  for (const [c, owner] of askThing) {
+    const values = colValues(c.col);
+    if (holdsNames(values, owner, roster)) continue;
+    c.role = 'question';
+    c.choice = isChoiceColumn(values);
+    // 물건 이름을 묻는 칸의 짧은 답은 위에서 이미 이름인지 봤으므로 다시 묻지 않음
+    c.confidence = owner === 'thing' ? 'high' : questionConfidence(c.header, values);
+  }
 
   // 학번·이름 칸이 없으면 메타 칸(이메일·참여자)도 학생을 가릴 단서이므로 확인 대상
   const hasIdentity = columns.some((c) => c.role === 'idName' || c.role === 'id' || c.role === 'name' || (c.role === 'number' && columns.some((x) => x.role === 'class')));
@@ -465,6 +605,10 @@ export function buildSurvey(table: SheetTable, cols: ColumnInfo[], dupPicks?: Re
 }
 
 /** 시트 표 → 칸 역할(확신 포함), 문항(원래 번호 유지), 학생별 답 */
-export function detectSurvey(table: SheetTable, dupPicks?: Record<string, number>): DetectedSurvey {
-  return buildSurvey(table, classifyColumns(table), dupPicks);
+export function detectSurvey(
+  table: SheetTable,
+  dupPicks?: Record<string, number>,
+  knownQuestions?: readonly string[],
+): DetectedSurvey {
+  return buildSurvey(table, classifyColumns(table, knownQuestions), dupPicks);
 }

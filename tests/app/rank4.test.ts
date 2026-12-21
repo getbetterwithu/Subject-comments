@@ -134,7 +134,7 @@ describe('작업 표 흐름(workLogic)', () => {
   afterEach(() => { setPolishRunner(null); setRealAi(null); });
 
   it('초안 요청에 수단 계획이 가고, 상위권 판정은 반 안 응답 분량으로', async () => {
-    const w = makeWork(RICH2);
+    const w = makeWork([`${RICH2[0]!} 이 내용을 보고서로 내고 발표했으며 관련 문제를 만들었다`, ...RICH2.slice(1)]);
     expect(isTopStudent(w, 0)).toBe(true);
     expect(isTopStudent(w, 1)).toBe(false);
     expect(meansPlanOf(w, 0).third).toEqual(['문제 만들기']);
@@ -157,7 +157,7 @@ describe('작업 표 흐름(workLogic)', () => {
     expect(student(w, 0).draft).toBe(good);
   });
 
-  it('응답이 모자란 학생은 분량을 늘리라고 다시 쓰게 하지 않고 「선생님 확인(분량)」만 남김(지어내기 방지)', async () => {
+  it('응답이 모자란 학생은 분량을 늘리라고 다시 쓰게 하지 않고 짧은 응답 안내만 남김(지어내기 방지)', async () => {
     const w = makeWork(MID);
     const ok = '철이 산소와 결합해 녹스는 산화 반응을 관찰하고 전자 이동 원리를 정리하여 보고서로 제출하고 그 내용을 교사에게 설명함.';
     setRealAi(stubAi(ok));
@@ -166,7 +166,7 @@ describe('작업 표 흐름(workLogic)', () => {
     await runDraft('subj', w, 0);
     expect(polish).not.toHaveBeenCalled();
     const sum = reviewSummary('subj', w, 0, false);
-    expect(sum.state).toBe('check');
-    expect(sum.items.map((x) => x.reason).join()).toContain('분량: 분량 부족');
+    expect(sum.items.some((x) => x.reason.includes('분량'))).toBe(false);
+    expect(sum.shortNote).toBe('응답이 적어 글이 짧습니다');
   });
 });

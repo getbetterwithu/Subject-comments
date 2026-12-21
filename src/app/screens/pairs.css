@@ -1,0 +1,81 @@
+/* 문장 고르기 */
+.pr-bar {
+  position: sticky;
+  top: 62px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 16px;
+  padding: 14px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+}
+.pr-prog, .pr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.pr-meter { width: 180px; max-width: 40vw; height: 8px; overflow: hidden; border-radius: 999px; background: var(--active); }
+.pr-meter i { display: block; height: 100%; background: var(--primary); transition: width 200ms ease; }
+.pr-tools .btn[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+.pr-start { max-width: 760px; margin: 0 0 16px; }
+.pr-start .btn { margin-top: 14px; }
+.pr-help { margin: 8px 0; font-size: 13.5px; color: var(--muted); }
+
+.pr-past { margin-bottom: 16px; padding: 12px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.pr-past summary { cursor: pointer; font-weight: 700; }
+.pr-past-row { margin: 10px 0; }
+.pr-past-row textarea { width: 100%; }
+.pr-past-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+.pr-list { display: flex; flex-direction: column; gap: 14px; }
+.pr-card { padding: 18px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.pr-no { margin-bottom: 10px; font-size: 13.5px; font-weight: 800; color: var(--primary); font-variant-numeric: tabular-nums; }
+.pr-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.pr-opt {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-in);
+  background: var(--surface-soft);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms, background 140ms, box-shadow 140ms;
+}
+.pr-opt:hover { border-color: var(--primary); background: var(--surface); }
+.pr-opt:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.pr-opt.on { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 1px var(--primary); }
+.pr-text { font-size: 15.5px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+.pr-foot { padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--muted); }
+.pr-opt.on .pr-foot { color: var(--primary); border-top-color: var(--primary); }
+.pr-bar-note { flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--muted); }
+.pr-sample-note { margin: 0 0 12px; font-size: 13.5px; color: var(--muted); }
+.show-diff .pr-diff {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #FEF3C7;
+  color: #7C2D12;
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 #D97706;
+}
+.show-diff .pr-opt.on .pr-diff {
+  background: #FDE68A;
+  color: #451A03;
+  box-shadow: inset 0 -2px 0 #B45309;
+}
+
+@media (max-width: 900px) {
+  .pr-opts { grid-template-columns: minmax(0, 1fr); }
+  .pr-bar { position: static; }
+  .pr-tools .btn.primary { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pr-meter i, .pr-opt { transition: none; }
+}

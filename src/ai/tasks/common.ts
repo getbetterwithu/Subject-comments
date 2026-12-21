@@ -6,6 +6,8 @@ export type WritingMode = 'subject' | 'club';
 export interface Question {
   no: number;
   text: string;
+  /** 보기에서 고르는 문항. 반 학생들의 답이 글자까지 같음 */
+  choice?: boolean;
 }
 
 /** AI로 보내는 한 학생의 응답. label은 「학생 A」처럼 가린 이름. */
@@ -23,11 +25,15 @@ export const CORE_COMPETENCIES = [
   '공동체 역량',
 ] as const;
 
+/** 소유자 결정(2026-12-21): 제목과 이름에는 작은따옴표를 씀 */
+export const NAME_QUOTES = '책, 작품, 글, 노래의 제목과 활동, 프로젝트, 토론 주제에 붙은 이름은 작은따옴표(‘ ’)로 묶는다(‘교실에 화분이 꼭 필요한가’를 주제로). 강조하려고 묶지 않고, 발표나 모둠 실험 같은 평범한 활동 이름도 묶지 않는다. 큰따옴표와 「」는 쓰지 않는다.';
+
 /** 모든 문장 생성 작업에 공통으로 붙는 작성 규칙. 지식 문서와 함께 캐시됨. */
 export const COMMON_WRITING_RULES = `# 이 도구에서 문장을 쓸 때 지킬 규칙
 
 - 모든 문장은 명사형 어미(~함, ~임, ~음, ~보임, ~드러남 등)로 끝낸다.
-- 가운뎃점(·, ･), 글머리 기호, 번호, 괄호 강조, 따옴표 강조 같은 특수문자를 쓰지 않는다. 나열은 「와」, 「과」, 쉼표로 한다.
+- 가운뎃점(·, ･), 글머리 기호, 번호, 괄호 강조 같은 특수문자를 쓰지 않는다. 나열은 「와」, 「과」, 쉼표로 한다.
+- ${NAME_QUOTES}
 - 학생 응답에 없는 사실(활동, 결과물, 수치, 횟수, 역할, 감정)을 새로 만들지 않는다.
 - 응답 내용을 「정리함」, 「해석함」, 「설명함」, 「제안함」처럼 교사가 관찰한 행동 동사로 옮기는 것은 허용한다.
 - 응답보다 정도를 부풀리지 않는다(「조금 이해함」을 「깊이 이해함」으로 쓰지 않음). 「탁월함」, 「매우 뛰어남」 같은 근거 없는 최상급 평가를 붙이지 않는다.
@@ -49,6 +55,8 @@ export interface TaskRequest {
 
 export interface TaskDef<In, Out> {
   name: string;
+  /** 고정 지식 대신 맨 앞에 둘 글. 기재요령이 필요 없는 작업은 빈 문자열(지시가 짧을수록 글이 나음) */
+  prefix?: string;
   build(input: In): TaskRequest;
   /** 스키마로 잡지 못하는 규칙 검사. 문제 목록을 돌려주면 형식 오류로 처리. */
   check?(output: Out, input: In): string[];
@@ -73,6 +81,8 @@ export interface TaskDef<In, Out> {
 export interface SoftProblems {
   fix: string[];
   note: string[];
+  /** 첫 응답에서만 다시 요청하는 사유(말투). 다시 받은 뒤에도 남으면 기록만 해서 부르는 횟수가 한 번 넘게 늘지 않음 */
+  once?: string[];
 }
 
 /** check에 끝내 걸렸을 때의 공통 문장. */

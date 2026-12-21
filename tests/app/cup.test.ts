@@ -14,7 +14,9 @@ import { state, replaceState, emptyState, clearAll, work, update } from '../../s
 import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
-import { newPlay, choose, ranking, undo, matchesLeft, curPair, bracketSize, aiInputs, roundByeIndex } from '../../src/app/screens/cup.logic';
+import { newPlay, choose, ranking, undo, matchesLeft, curPair, bracketSize, aiInputs } from '../../src/app/screens/cup.logic';
+import { compOrder } from '../../src/app/workLogic';
+import { compOrder as exprCompOrder } from '../../src/app/screens/expr.logic';
 
 function xlsxFile(name: string): File {
   const aoa = [
@@ -33,7 +35,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const $ = (s: string) => document.querySelector(s) as HTMLElement | null;
 const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
 
-describe('역량 월드컵', () => {
+describe('역량 순서 화면', () => {
   it('16강 대진: 16번 대결, 이전, 최종 순서 16개', () => {
     let p = newPlay(16);
     expect(matchesLeft(p.b)).toBe(16);
@@ -72,7 +74,7 @@ describe('역량 월드컵', () => {
     expect(ranking(p.b).length).toBe(8);
   });
 
-  it('화면: 가짜 AI로 후보를 받아 끝까지 고르고 순서를 정함', async () => {
+  it('화면: 후보를 받으면 한 목록에 받은 순서로 놓이고 바로 저장됨', async () => {
     setMock(true);
     setMockDelay(0);
     await clearAll();
@@ -90,23 +92,22 @@ describe('역량 월드컵', () => {
     expect($('.ai-load')).not.toBeNull();
     await flush();
     await flush();
-    expect($$('.pick').length).toBe(2);
-    expect($('.sample-note')?.textContent).toBe('후보 16개 · 응답 3명');
-    expect($('.lead')?.textContent).toBe('두 역량 가운데 세특에 먼저 담고 싶은 쪽을 누르세요.');
-    for (let i = 0; i < 16; i++) $$('.pick')[0]!.click();
-    expect($('.final')).not.toBeNull();
-    expect($$('.final li').length).toBe(16);
-    expect($('[data-act=save]')?.textContent).toBe('이 순서로 확정');
-    $('[data-act=save]')!.click();
-    expect(work().cup!.order!.length).toBe(16);
-    expect(state().screen).toBe('tone');
-    // 돌아오면 정한 순서가 보임
-    show('cup');
-    expect($$('.final li').length).toBe(16);
-    expect($$('.ap-t').map((e) => e.textContent)).toEqual(['역량 5개가 보이는 학생', '역량 2개가 보이는 학생']);
+    // 받자마자 처음 순서(받은 순서)가 저장되어 따로 확정하지 않아도 다음 단계가 열림
+    expect($$('.rk-row').length).toBe(16);
+    expect($$('.rk-row').map((r) => r.dataset.cand)).toEqual(Array.from({ length: 16 }, (_, i) => String(i)));
+    expect(work().cup!.order).toBeNull();
+    expect(work().cup!.used).toBeUndefined();
+    expect($('#todo')?.textContent).not.toContain('확정한 역량 순서를 확인하세요');
+    expect(($('[data-nav="next"]') as HTMLButtonElement).disabled).toBe(false);
+    // 횟수를 모르므로 지어 보이지 않음
+    expect($('.rk-wrap')?.textContent).not.toMatch(/응답 \d+명/);
+    expect($('.rk-sub')?.textContent).toContain('처음 순서는 받은 순서입니다');
+    expect($('.rk-wrap')?.textContent).not.toContain('월드컵');
+    expect($('.h2')?.textContent).toBe('역량 순서 정하기');
+    expect($('.rk-cut-badge')?.textContent).toBe('이 선 아래는 세특에 쓰지 않음');
   });
 
-  it('후보가 8개면 적용 예 제목도 보이는 수(3개)대로', async () => {
+  const setup = async (n: number, extra: { order?: number[] | null; used?: number; play?: unknown } = {}) => {
     setMock(true);
     setMockDelay(0);
     await clearAll();
@@ -114,39 +115,95 @@ describe('역량 월드컵', () => {
     document.body.innerHTML = '<div id="app"></div>';
     mountShell(document.getElementById('app')!);
     await takeFile(xlsxFile('통합과학.xlsx'), 'subj');
-    const cands = Array.from({ length: 8 }, (_, i) => ({ name: `역량${i}`, core: '지식정보처리', example: '' }));
-    let p = newPlay(8, cands);
-    while (!p.b.done) {
-      const [a, b] = curPair(p.b);
-      p = choose(p, a, b);
-    }
-    update((w) => void (w.cup = { candidates: cands, play: p, order: null }));
+    const cands = Array.from({ length: n }, (_, i) => ({ name: `역량${i}`, core: '지식정보처리', example: '' }));
+    update((w) => void (w.cup = { candidates: cands, play: extra.play ?? null, order: extra.order ?? null, ...(extra.used !== undefined ? { used: extra.used } : {}) }));
     show('cup');
-    expect($$('.ap-t').map((e) => e.textContent)).toEqual(['역량 3개가 보이는 학생']);
-    expect($$('.ap .chip').length).toBe(3);
+    return cands;
+  };
+  const names = () => $$('.rk-row .rk-name').map((e) => e.textContent);
+
+  it('단추: 맨 위로·▲▼·쓰지 않음/다시 쓰기가 바뀔 때마다 저장되고, 마지막 하나는 내릴 수 없음', async () => {
+    await setup(3);
+    $$('.rk-row')[2]!.querySelector<HTMLElement>('[data-act=top]')!.click();
+    expect(names()).toEqual(['역량2', '역량0', '역량1']);
+    expect(work().cup!.order).toEqual([2, 0, 1]);
+    $$('.rk-row')[0]!.querySelector<HTMLElement>('[data-act=down]')!.click();
+    expect(work().cup!.order).toEqual([0, 2, 1]);
+    $$('.rk-row')[2]!.querySelector<HTMLElement>('[data-act=toggle]')!.click();
+    expect(work().cup!.used).toBe(2);
+    expect($$('.rk-row.unused').map((r) => r.querySelector('.rk-name')?.textContent)).toEqual(['역량1']);
+    expect($$('.rk-row.unused')[0]!.querySelector('.rk-no')?.textContent).toBe('제외');
+    // 기준선은 쓰는 역량과 쓰지 않는 역량 사이에 있음
+    const kids = [...$('#rkList')!.children].map((e) => e.classList.contains('rk-cut') ? '선' : e.querySelector('.rk-name')?.textContent);
+    expect(kids).toEqual(['역량0', '역량2', '선', '역량1']);
+    $$('.rk-row')[0]!.querySelector<HTMLElement>('[data-act=toggle]')!.click();
+    expect(work().cup!.used).toBe(1);
+    expect($$('.rk-row')[0]!.querySelector<HTMLButtonElement>('[data-act=toggle]')!.disabled).toBe(true);
+    $$('.rk-row')[2]!.querySelector<HTMLElement>('[data-act=toggle]')!.click();
+    expect(work().cup!.used).toBe(2);
+    expect(compOrder(work())).toEqual(['역량2', '역량1']);
+    expect(exprCompOrder(work())).toEqual(['역량2', '역량1']);
   });
 
-  it('홀수 후보(7개)는 부전승 표시와 라운드 흐름 SVG를 보이고 7개 순위를 모두 확정함', async () => {
-    setMock(true);
-    setMockDelay(0);
-    await clearAll();
-    replaceState(emptyState());
-    document.body.innerHTML = '<div id="app"></div>';
-    mountShell(document.getElementById('app')!);
-    await takeFile(xlsxFile('통합과학.xlsx'), 'subj');
-    const cands = Array.from({ length: 7 }, (_, i) => ({ name: `역량${i + 1}`, core: '지식정보처리', example: `예시 ${i + 1}` }));
-    const p0 = newPlay(7, cands);
-    expect(roundByeIndex(p0.b)).toBe(6);
-    update((w) => void (w.cup = { candidates: cands, play: p0, order: null }));
-    show('cup');
-    expect($('.round')?.textContent).toContain('부전승: 역량7');
-    expect($('.brk-svg-wrap svg')).not.toBeNull();
-    expect($('.brk li.bye')?.textContent).toContain('부전승');
-    expect($('[data-act="undo"]')?.textContent).toBe('이전 대결');
-    expect($('[data-act="reset"]')?.textContent).toBe('대결 다시 시작');
-    let guard = 0;
-    while (!$('.final') && guard++ < 20) $$('.pick')[0]!.click();
-    expect($$('.final li').length).toBe(7);
-    expect($('[data-act="save"]')?.textContent).toBe('이 순서로 확정');
+  it('방향키(↑↓)와 Home으로 옮기고 같은 역량에 초점이 남음', async () => {
+    await setup(4);
+    const key = (pos: number, k: string) => $$('.rk-row')[pos]!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    key(1, 'ArrowDown');
+    expect(work().cup!.order).toEqual([0, 2, 1, 3]);
+    await flush();
+    expect((document.activeElement as HTMLElement).dataset.cand).toBe('1');
+    key(2, 'ArrowUp');
+    expect(work().cup!.order).toEqual([0, 1, 2, 3]);
+    key(3, 'Home');
+    expect(work().cup!.order).toEqual([3, 0, 1, 2]);
+    key(0, 'ArrowUp');
+    expect(work().cup!.order).toEqual([3, 0, 1, 2]);
+  });
+
+  it('끌기: 기준선을 넘기면 쓰지 않음으로, 되돌려 놓으면 다시 씀', async () => {
+    await setup(3);
+    const drag = (pos: number, toY: number) => {
+      const rows = $$('.rk-row');
+      rows.forEach((r, i) => { r.getBoundingClientRect = () => ({ top: i * 50, height: 40, bottom: i * 50 + 40, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON: () => '' }) as DOMRect; });
+      const cut = $('[data-cut]');
+      if (cut) cut.getBoundingClientRect = () => ({ top: 160, height: 20, bottom: 180, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON: () => '' }) as DOMRect;
+      const h = rows[pos]!.querySelector<HTMLElement>('[data-handle]')!;
+      const ev = (type: string, y: number) => { const e = new Event(type, { bubbles: true, cancelable: true }); Object.assign(e, { clientY: y, button: 0, pointerId: 1 }); h.dispatchEvent(e); };
+      const y0 = pos * 50 + 20;
+      ev('pointerdown', y0);
+      ev('pointermove', toY);
+      ev('pointerup', toY);
+    };
+    drag(0, 190); // 선(160~180) 아래
+    expect(work().cup!.used).toBe(2);
+    expect(work().cup!.order).toEqual([1, 2, 0]);
+    expect($$('.rk-row')[2]!.classList.contains('unused')).toBe(true);
+    drag(2, 5); // 선 위 맨 위
+    expect(work().cup!.used).toBe(3);
+    expect(work().cup!.order![0]).toBe(0);
+  });
+
+  it('옛 저장본: 대결을 끝낸 순서는 그대로 열고, 쓰지 않음 수가 있으면 따름', async () => {
+    await setup(3, { order: [2, 0, 1], used: 2 });
+    expect(names()).toEqual(['역량2', '역량0', '역량1']);
+    expect($$('.rk-row.unused').length).toBe(1);
+    expect(work().cup!.order).toEqual([2, 0, 1]);
+  });
+
+  it('옛 저장본: 보기만 해서는 보존하고 다음 단계에서 받은 순서를 저장', async () => {
+    const cands = Array.from({ length: 3 }, (_, i) => ({ name: `역량${i}`, core: '지식정보처리', example: '' }));
+    const p = choose(newPlay(3, cands), 0, 1);
+    await setup(3, { play: p, order: null });
+    expect(names()).toEqual(['역량0', '역량1', '역량2']);
+    expect(work().cup!.order).toBeNull();
+    expect(work().cup!.play).toEqual(p);
+    $('[data-nav="next"]')!.click();
+    expect(work().cup!.order).toEqual([0, 1, 2]);
+    expect(work().cup!.used).toBe(3);
+  });
+
+  it('쓰지 않음으로 내린 역량은 초안 쪽(compOrder)에 넘어가지 않음', async () => {
+    await setup(3, { order: [1, 0, 2], used: 1 });
+    expect(compOrder(work())).toEqual(['역량1']);
   });
 });

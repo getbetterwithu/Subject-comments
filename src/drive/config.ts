@@ -17,7 +17,7 @@ export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets';
 
 /** 접속 허용 목록에 더할 주소(메인이 vite.config.ts의 CSP_BOOT에 넣음) */
-export const DRIVE_CONNECT_ORIGINS = ['https://sheets.googleapis.com'] as const;
+export const DRIVE_CONNECT_ORIGINS = ['https://sheets.googleapis.com', 'https://forms.googleapis.com'] as const;
 
 /** 배포 설정. clientId 한 줄을 넣으면 드라이브 저장·불러오기가 켜짐(비어 있으면 드라이브 줄·단추를 모두 숨김) */
 export const DRIVE_CONFIG: DriveConfig = {

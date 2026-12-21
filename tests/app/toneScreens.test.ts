@@ -1,0 +1,315 @@
+// 문장 고르기 · 말투 확인 화면과 초안 연결. 합성 자료만 씀.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import '../../src/app/screens/upload';
+import '../../src/app/screens/pairs';
+import '../../src/app/screens/toneCheck';
+import '../../src/app/screens/work';
+import { mountShell, refresh } from '../../src/app/router';
+import { clearAll, emptyState, replaceState, state, update, work } from '../../src/app/store';
+import { setMock, setRealAi, type AiTasks, type DraftInput, type ToneTasks } from '../../src/app/ai';
+import { mockAi, setMockDelay } from '../../src/app/mockAi';
+import { decideTone, diffWords, readToneWork, toneError, toneMaterials, toneStale } from '../../src/app/toneFlow';
+import { runDraft, toneForAi, toneOf } from '../../src/app/workLogic';
+import type { ScreenId, Work } from '../../src/types';
+
+const $ = (s: string): HTMLElement | null => document.querySelector(s);
+const $$ = (s: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(s)];
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0));
+};
+const LONG = '산성 용액과 염기성 용액에 지시약을 넣고 색이 어떻게 달라지는지 표로 적어 비교했다';
+
+function survey(): NonNullable<Work['survey']> {
+  const students = ['학생가', '학생나'].map((name, i) => ({ row: i, studentId: `9020${i + 1}`, name, answers: { 1: `${LONG} ${i + 1}번째로 학생가와 함께 했다`, 2: LONG } }));
+  return {
+    fileName: 's.xlsx',
+    table: { sheetName: 's', sheetNames: ['s'], headers: ['학번', '이름', '활동', '배운 점'], rows: students.map((s) => [s.studentId, s.name, s.answers[1], s.answers[2]]) },
+    detected: { columns: [], questions: [{ no: 1, col: 2, title: '활동', short: false }, { no: 2, col: 3, title: '배운 점', short: false }], students, missingIdentity: false },
+    useQuestions: [1, 2], title: '통합과학', common: false, firstSemester: '',
+  } as never;
+}
+
+/** 부른 일을 적어 두는 연결 */
+function stub(over: Partial<ToneTasks> = {}): { calls: string[]; drafts: DraftInput[]; asked: string[][] } {
+  const seen = { calls: [] as string[], drafts: [] as DraftInput[], asked: [] as string[][] };
+  const t = mockAi as AiTasks & ToneTasks;
+  setMock(false);
+  setRealAi({
+    ...mockAi,
+    tonePairs: (a) => (seen.calls.push('pairs'), (over.tonePairs ?? t.tonePairs)(a)),
+    toneDecide: (a) => (seen.calls.push('decide'), seen.asked.push(a.requests), (over.toneDecide ?? t.toneDecide)(a)),
+    tonePreview: (a) => (seen.calls.push('preview'), (over.tonePreview ?? t.tonePreview)(a)),
+    draft: (a) => (seen.drafts.push(a), mockAi.draft(a)),
+  });
+  return seen;
+}
+
+/** 단계 막대의 잠금과 상관없이 이 화면을 그림(새 단계는 공통 틀이 붙을 때 열림) */
+function open(id: ScreenId): void {
+  state().screen = id;
+  refresh();
+}
+const pickAll = (side: 'a' | 'b' = 'a'): void => $$(`.pr-opt[data-side="${side}"]`).forEach((b) => b.click());
+
+beforeEach(async () => {
+  await clearAll();
+  replaceState(emptyState(true));
+  setMock(true);
+  setMockDelay(0);
+  toneError.pairs = toneError.tone = '';
+  document.body.innerHTML = '<div id="app"></div>';
+  mountShell(document.getElementById('app')!);
+  update((w) => {
+    w.survey = survey();
+    w.mask = true;
+  });
+});
+afterEach(() => {
+  setRealAi(null);
+  setMock(true);
+});
+
+async function readyPairs(): Promise<void> {
+  open('pairs');
+  $('[data-act="make"]')!.click();
+  await flush();
+}
+async function decided(): Promise<void> {
+  await readyPairs();
+  pickAll();
+  await decideTone('subj', refresh);
+  open('toneCheck');
+}
+
+describe('문장 고르기', () => {
+  it('누르기 전에는 부르지 않고, 받으면 10문제를 한 화면에. 축 이름은 보이지 않음', async () => {
+    const seen = stub();
+    open('pairs');
+    expect(seen.calls).toEqual([]);
+    $('[data-act="make"]')!.click();
+    await flush();
+    expect(seen.calls).toEqual(['pairs']);
+    expect($$('.pr-card')).toHaveLength(10);
+    expect($('.pr-list')!.textContent).not.toMatch(/opening|ending|문장 끝맺음|잇기와 나누기|문장을 여는 순서|꾸미는 말/);
+    expect($('.pr')!.innerHTML).not.toContain('learned');
+  });
+
+  it('고르면 바로 바뀌고, 다 골라야 말투 확인이 켜짐. 다시 그리지 않아 보던 단추가 그대로', async () => {
+    await readyPairs();
+    const check = $('[data-act="check"]') as HTMLButtonElement;
+    expect(check.disabled).toBe(true);
+    const [a, b] = $$('.pr-card')[0]!.querySelectorAll<HTMLElement>('.pr-opt');
+    a!.click();
+    expect(a!.getAttribute('aria-pressed')).toBe('true');
+    expect($('[data-left]')!.textContent).toBe('남은 문제 9개');
+    b!.click();
+    expect(a!.isConnected).toBe(true);
+    expect([a!, b!].map((x) => x.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect(work().pairs!.picks).toEqual([{ no: 1, picked: 'b' }]);
+    pickAll();
+    expect(work().pairs!.picks).toHaveLength(10);
+    expect(($('[data-act="check"]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('다른 부분 표시를 켜고 끔', async () => {
+    await readyPairs();
+    const was = $('.pr-list')!.classList.contains('show-diff');
+    $('[data-act="diff"]')!.click();
+    expect($('.pr-list')!.classList.contains('show-diff')).toBe(!was);
+    $('[data-act="diff"]')!.click();
+    expect($('[data-act="diff"]')!.getAttribute('aria-pressed')).toBe(String(was));
+    const [x, y] = diffWords('잎을 재고 표를 그림.', '잎을 잼. 표를 그림.');
+    expect(x.filter((p) => p.diff).map((p) => p.text)).toEqual(['재고']);
+    expect(y.filter((p) => p.diff).map((p) => p.text)).toEqual(['잼.']);
+  });
+
+  it('새 문제는 두 번 눌러야 받고, 고친 말과 확정한 말투는 남음', async () => {
+    await decided();
+    $('[data-act="confirm"]')!.click();
+    update((w) => void (w.pairs!.requests = ['짧게 써 주세요']));
+    open('pairs');
+    $('[data-act="fresh"]')!.click();
+    await flush();
+    expect(work().pairs!.picks).toHaveLength(10);
+    $('[data-act="fresh"]')!.click();
+    await flush();
+    expect(work().pairs!.picks).toEqual([]);
+    expect(work().pairs!.requests).toEqual(['짧게 써 주세요']);
+    expect(toneOf(work())).not.toBeNull();
+  });
+
+  it('받지 못하면 이유를 보이고 준비된 문제로 고를 수 있음', async () => {
+    stub({ tonePairs: () => Promise.reject(new Error('잠시 뒤 다시 해 주세요')) });
+    await readyPairs();
+    expect($('.err')!.textContent).toBe('잠시 뒤 다시 해 주세요');
+    $('[data-act="ready"]')!.click();
+    expect($$('.pr-card')).toHaveLength(10);
+  });
+
+  it('소재는 가린 응답에서만 뽑음', () => {
+    const m = toneMaterials(work(), 1);
+    expect(m.length).toBeGreaterThan(0);
+    expect(m.join()).not.toMatch(/학생가|학생나|9020/);
+  });
+
+  it('예전 세특 칸은 접혀 있고, 적으면 저장됨', async () => {
+    await readyPairs();
+    expect(($('.pr-past') as HTMLDetailsElement).open).toBe(false);
+    const ta = $('.pr-past textarea') as HTMLTextAreaElement;
+    ta.value = '예전에 쓴 글을 정리함.';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(work().tone.samples).toEqual(['예전에 쓴 글을 정리함.']);
+  });
+});
+
+describe('말투 확인', () => {
+  it('정하기 한 번에 두 번 부르고, 규칙과 근거 문제와 짧은 글을 보임', async () => {
+    const seen = stub();
+    await readyPairs();
+    pickAll();
+    await decideTone('subj', refresh);
+    expect(seen.calls).toEqual(['pairs', 'decide', 'preview']);
+    open('toneCheck');
+    // 모두 왼쪽만 고르면 자리를 바꿔 물은 네 축은 엇갈림 → 정하지 않음
+    expect($$('.tc-rules.open > li')).toHaveLength(4);
+    expect($$('.tc-rules:not(.open) > li')).toHaveLength(2);
+    expect($('.tc-ev')!.textContent).toMatch(/번에서 고른 문장/);
+    expect($('.tc-sample p')!.textContent!.length).toBeGreaterThan(20);
+    // 다시 열어도 또 부르지 않음
+    open('toneCheck');
+    expect(seen.calls).toHaveLength(3);
+  });
+
+  it('이대로 쓰기 뒤에만 다음 단계가 켜지고, 확정 전에는 건너뛰기 단추로 작업 표로 갈 수 있음', async () => {
+    await decided();
+    expect(work().pairs!.confirmed).toBe(false);
+    expect($('[data-act="skip-tone"]')).not.toBeNull();
+    $('[data-act="confirm"]')!.click();
+    expect(work().pairs!.confirmed).toBe(true);
+    expect($('[data-act="go"]')).not.toBeNull();
+    expect($('[data-act="skip-tone"]')).toBeNull();
+  });
+
+  it('말로 고치면 다시 정하고, 고친 말은 다음에 또 정해도 함께 감(이름은 가림)', async () => {
+    const seen = stub();
+    await decided();
+    const say = async (text: string): Promise<void> => {
+      const ta = $('[data-note]') as HTMLTextAreaElement;
+      ta.value = text;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      $('[data-act="fix"]')!.click();
+      await flush();
+    };
+    await say('학생가 글처럼 짧게 써 주세요');
+    await say('꾸미는 말을 줄여 주세요');
+    expect(work().pairs!.requests).toEqual(['학생가 글처럼 짧게 써 주세요', '꾸미는 말을 줄여 주세요']);
+    expect(work().pairs!.decision!.requests).toEqual(work().pairs!.requests);
+    expect(seen.asked.at(-1)).toHaveLength(2);
+    expect(seen.asked.at(-1)!.join()).not.toContain('학생가');
+    expect($$('.tc-asked li')).toHaveLength(2);
+    expect(seen.calls.filter((c) => c === 'decide')).toHaveLength(3);
+  });
+
+  it('고른 것이 바뀌면 다시 정하라고 하고, 확정은 막음. 초안은 앞서 확정한 말투를 씀', async () => {
+    await decided();
+    $('[data-act="confirm"]')!.click();
+    const applied = work().pairs!.applied;
+    open('pairs');
+    $$('.pr-opt[data-side="b"]')[0]!.click();
+    expect(toneStale(work())).toBe(true);
+    open('toneCheck');
+    expect($('.tc-stale')).not.toBeNull();
+    expect(($('[data-act="confirm"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(toneOf(work())).toEqual(applied);
+    // 되돌리면 다시 맞음
+    open('pairs');
+    $$('.pr-opt[data-side="a"]')[0]!.click();
+    expect(toneStale(work())).toBe(false);
+  });
+
+  it('짧은 글을 받지 못해도 정한 말투와 고친 말은 남고, 글만 다시 받음', async () => {
+    let fail = true;
+    const seen = stub({ tonePreview: (a) => (fail ? Promise.reject(new Error('연결이 끊겼습니다')) : (mockAi as unknown as ToneTasks).tonePreview(a)) });
+    await decided();
+    expect(work().pairs!.decision).not.toBeNull();
+    expect($('.err')!.textContent).toBe('연결이 끊겼습니다');
+    fail = false;
+    $('[data-act="preview"]')!.click();
+    await flush();
+    expect(seen.calls).toEqual(['pairs', 'decide', 'preview', 'preview']);
+    expect($('.tc-sample')).not.toBeNull();
+  });
+
+  it('말투 미리보기(writePreview)에서도 rules·samples·rejected·requests의 학생 이름을 모두 가림', async () => {
+    let previewArg: unknown = null;
+    await decided();
+    setMock(false);
+    setRealAi({
+      ...mockAi,
+      tonePreview: ((a: unknown) => {
+        previewArg = a;
+        return Promise.resolve('미리보기');
+      }) as ToneTasks['tonePreview'],
+    });
+    update((w) => {
+      const d = w.pairs!.decision!;
+      w.pairs!.preview = '';
+      d.requests = ['학생가 말투로 써 주세요'];
+      d.rules = [{ axis: 'ending', axisName: '끝맺음', side: 'act', sideName: '한 일', rule: '학생가처럼 끝맺음', evidenceNos: [1], requestNos: [], confidence: 'high' }];
+      d.samples = [{ no: 1, text: '학생가가 실험함.' }];
+      d.rejected = [{ no: 1, text: '학생나가 정리함.' }];
+    });
+    refresh();
+    $('[data-act="preview"]')!.click();
+    await flush();
+    expect(previewArg).not.toBeNull();
+    expect(JSON.stringify(previewArg)).not.toMatch(/학생가|학생나/);
+  });
+  it('화면에 만드는 쪽 말이 없음', async () => {
+    await decided();
+    expect($('.tc')!.textContent).not.toMatch(/AI|축|확신|토큰|모델|까닭/);
+  });
+});
+
+describe('초안과 저장', () => {
+  it('확정(이대로 쓰기) 전 말투는 초안에 들어가지 않고, 확정한 말투만 모든 학생에게 같게 감', async () => {
+    const seen = stub();
+    update((w) => {
+      w.styleGuide = '옛 말투 지침';
+      w.expr = { students: [], play: null, chosen: ['옛날에 고른 문장을 정리함.'], requests: ['옛 요청'] };
+    });
+    await runDraft('subj', work(), 0);
+    expect(seen.drafts[0]).toMatchObject({ styleGuide: '옛 말투 지침', samples: ['옛날에 고른 문장을 정리함.'], requests: ['옛 요청'] });
+    expect(seen.drafts[0]!.tone).toBeUndefined();
+
+    // decision만 있고 확정하지 않았으면 toneOf는 null이고 옛 styleGuide 유지
+    await decided();
+    seen.drafts.length = 0;
+    await runDraft('subj', work(), 0);
+    expect(seen.drafts[0]!.tone).toBeUndefined();
+    expect(seen.drafts[0]!.styleGuide).toBe('옛 말투 지침');
+
+    // 이대로 쓰기(확정) 뒤에는 확정한 말투(applied)가 가고 옛 말투 지침과 고른 문장은 물러남
+    $('[data-act="confirm"]')!.click();
+    update((w) => void (w.pairs!.applied!.requests = ['학생가처럼 써 주세요']));
+    seen.drafts.length = 0;
+    await runDraft('subj', work(), 0);
+    await runDraft('subj', work(), 1);
+    const [x, y] = [seen.drafts[0]!, seen.drafts.at(-1)!];
+    expect(x.tone).toEqual(y.tone);
+    expect(x.tone!.samples).toHaveLength(10);
+    expect(JSON.stringify(x.tone)).not.toContain('학생가');
+    expect(x).toMatchObject({ styleGuide: '', requests: [] });
+    expect(work().styleGuide).toBe('옛 말투 지침');
+  });
+
+  it('저장했다 읽어도 같고, 모양이 틀린 것은 버림', async () => {
+    await decided();
+    $('[data-act="confirm"]')!.click();
+    const saved = JSON.parse(JSON.stringify(work().pairs));
+    expect(readToneWork(saved)).toEqual(work().pairs);
+    expect(readToneWork({ ...saved, picks: [{ no: 99, picked: 'a' }, { no: 1, picked: 'c' }], applied: null })).toMatchObject({ picks: [], confirmed: false });
+    for (const bad of [undefined, null, 1, {}, { pairs: [] }, { pairs: [{ no: 1 }] }]) expect(readToneWork(bad)).toBeUndefined();
+    expect(toneForAi(emptyState().works.subj)).toBeUndefined();
+  });
+});

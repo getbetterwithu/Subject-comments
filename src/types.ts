@@ -5,11 +5,25 @@
 import type { SheetTable, DetectedSurvey } from './survey/types';
 import type { PolishChange, PolishFactSuspect } from './ai/tasks/polish';
 import type { QualityIssue } from './rules/qualityRules';
+import type { ToneDecision, TonePair, TonePick } from './ai/tasks/tone';
 import type { TypoFix } from './rules/typo';
+import type { SurveyTemplate } from './forms/types';
 
 export type Tab = 'subj' | 'club';
 
-export type ScreenId = 'start' | 'upload' | 'cup' | 'tone' | 'expr' | 'work' | 'export' | 'settings';
+/** 설문 만들기: subject → questions → formMake. 세특 쓰기: upload → cup → pairs → toneCheck → work → export. tone·expr는 예전 저장본에만 있음 */
+export type ScreenId = 'start' | 'subject' | 'questions' | 'formMake' | 'upload' | 'cup' | 'pairs' | 'toneCheck' | 'tone' | 'expr' | 'work' | 'export' | 'settings';
+
+/** 만들고 있거나 응답을 기다리는 설문 하나 */
+export interface FormJob {
+  id: string;
+  /** 선생님이 고친 문항(기본판을 복사한 것) */
+  template: SurveyTemplate;
+  /** 처음 만든 시각(ISO) */
+  createdAt: string;
+  /** 선생님 구글 계정에 만든 설문. 만들기 전에는 없음 */
+  made?: { formId: string; editUrl: string; shareUrl: string; at: string };
+}
 
 /** 역량 후보 하나(키워드 전수조사 결과) */
 export interface Competency {
@@ -47,6 +61,8 @@ export interface CupSlice {
   play: unknown;
   /** 확정한 순서: candidates의 위치를 1위부터. 정하기 전에는 null */
   order: number[] | null;
+  /** order 앞에서 몇 개를 세특에 쓰는지(나머지는 「쓰지 않음」). 없으면 전부 씀 */
+  used?: number;
 }
 
 /* ───────── 3 말투 (B 소유) ───────── */
@@ -147,6 +163,8 @@ export interface StudentWork {
   activityChecks?: string[];
   /** 「모든 학생 공통」 활동 가운데 이 학생만 뺀 것(결석 등). 예전 작업 파일에는 없음 */
   activityOff?: string[];
+  /** 초안을 만들 때의 앞 단계 기준 지문(쓴 문항·역량 순서·말투). 예전 작업 파일에는 없음 */
+  basisKey?: string;
 }
 
 /** 교정 단계 기록(원문·교정본·바뀐 곳·남은 위반) */
@@ -182,6 +200,11 @@ export interface FixStep {
 }
 
 /** 한 탭(과목 세특 또는 동아리 특기사항)의 작업 전체 */
+export interface ToneWork {
+ pairs: TonePair[]; seed: number; picks: TonePick[]; requests: string[];
+ decision: ToneDecision | null; decidedKey: string; preview: string; confirmed: boolean; applied?: ToneDecision;
+}
+
 export interface Work {
   survey: SurveySlice | null;
   /** AI 전송 시 학번·이름 제외 */
@@ -189,6 +212,8 @@ export interface Work {
   cup: CupSlice | null;
   tone: ToneSlice;
   expr: ExprSlice | null;
+  /** 문장 선택과 결정한 말투. 옛 저장본에는 없음 */
+  pairs?: ToneWork;
   /** 말투 지침(말투 살피기 또는 표현 월드컵이 끝나면 채움). 초안 호출에 그대로 들어감 */
   styleGuide: string;
   /** 학생별 작업. 열쇠는 설문 표의 줄 번호(StudentResponse.row)를 글자로 */
@@ -209,6 +234,10 @@ export interface AppState {
   tab: Tab;
   screen: ScreenId;
   works: Record<Tab, Work>;
+  /** 만들고 있거나 응답을 기다리는 설문(최신이 앞). 예전 작업 파일에는 없음 */
+  forms?: FormJob[];
+  /** 지금 고치고 있는 설문의 id */
+  formId?: string | null;
   /** 마지막 자동 저장 시각(ISO) */
   savedAt: string | null;
 }
