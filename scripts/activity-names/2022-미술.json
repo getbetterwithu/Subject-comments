@@ -1,0 +1,37 @@
+{
+ "subject": "미술",
+ "revision": "2022",
+ "units": [
+  {
+   "unitId": "2022-미술-01-1",
+   "activities": [
+    { "activity": "학교 주변의 소리와 색을 사진과 스케치로 모으기", "competencyId": "art-1", "codes": ["9미01-01"], "focus": "choice" },
+    { "activity": "학교 안내 표지판을 살펴보고 읽기 쉬운 시안 만들기", "competencyId": "art-5", "codes": ["9미01-01", "9미01-02"], "focus": "stuck" },
+    { "activity": "광고 포스터의 글씨와 배치 의도를 찾아 메모하기", "competencyId": "art-4", "codes": ["9미01-02"], "focus": "change" },
+    { "activity": "여러 나라 전통 문양을 참고해 상징 그림 그리기", "competencyId": "art-6", "codes": ["9미01-03"], "focus": "choice" },
+    { "activity": "과학이나 생활 물건에 쓰인 디자인 사례 조사하기", "competencyId": "art-1", "codes": ["9미01-04"], "focus": "change" }
+   ]
+  },
+  {
+   "unitId": "2022-미술-02-1",
+   "activities": [
+    { "activity": "같은 주제를 다른 구도로 아이디어 스케치 여러 장 그리기", "competencyId": "art-1", "codes": ["9미02-01"], "focus": "choice" },
+    { "activity": "수채 물감의 물 양과 번지기를 바꿔 질감 표현하기", "competencyId": "art-2", "codes": ["9미02-02"], "focus": "stuck" },
+    { "activity": "지우개 판화나 그림 앱으로 나만의 상징 도안 만들기", "competencyId": "art-2", "codes": ["9미02-03"], "focus": "choice" },
+    { "activity": "작품의 색 조합과 세부를 고쳐 완성도 높이기", "competencyId": "art-3", "codes": ["9미02-02", "9미02-03"], "focus": "change" },
+    { "activity": "작품 설명 카드를 써서 교실 전시에 작품 올리기", "competencyId": "art-6", "codes": ["9미02-04"], "focus": "choice" },
+    { "activity": "교실 불편을 풀 수 있는 안내 물건 시안 만들기", "competencyId": "art-5", "codes": ["9미02-05"], "focus": "change" }
+   ]
+  },
+  {
+   "unitId": "2022-미술-03-1",
+   "activities": [
+    { "activity": "조선 풍속화나 근대 회화의 시대 배경 조사해 적기", "competencyId": "art-4", "codes": ["9미03-01"], "focus": "stuck" },
+    { "activity": "작품 도판에서 명암과 구도를 찾아 미술 용어로 쓰기", "competencyId": "art-4", "codes": ["9미03-02"], "focus": "stuck" },
+    { "activity": "같은 그림을 조형 요소와 상징 뜻으로 나누어 읽기", "competencyId": "art-4", "codes": ["9미03-03"], "focus": "choice" },
+    { "activity": "친구와 감상 일지를 바꾸어 읽고 다른 해석 나누기", "competencyId": "art-6", "codes": ["9미03-04"], "focus": "change" },
+    { "activity": "우리 반 복도에 어울리는 전시 작품 골라 제안하기", "competencyId": "art-6", "codes": ["9미03-04"], "focus": "choice" }
+   ]
+  }
+ ]
+}
