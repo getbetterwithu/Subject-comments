@@ -1,0 +1,49 @@
+{
+ "subject": "도덕",
+ "revision": "2022",
+ "units": [
+  {
+   "unitId": "2022-도덕-01-1",
+   "activities": [
+    { "activity": "내가 소중히 여기는 가치로 인생 계획표 만들기", "competencyId": "moral-3", "codes": ["9도01-01", "9도01-05"], "focus": "choice" },
+    { "activity": "부도덕한 행동 사례에서 자기 합리화 찾아내기", "competencyId": "moral-1", "codes": ["9도01-02"], "focus": "stuck" },
+    { "activity": "행복에 대한 철학자의 생각을 내 생각과 비교하기", "competencyId": "moral-3", "codes": ["9도01-03"], "focus": "change" },
+    { "activity": "도덕 딜레마 사례를 읽고 내 판단의 근거 세우기", "competencyId": "moral-1", "codes": ["9도01-04"], "focus": "stuck" },
+    { "activity": "시험을 앞둔 가상 인물에게 마음 다스리는 법 권하기", "competencyId": "moral-2", "codes": ["9도01-06"], "focus": "choice" },
+    { "activity": "관심 있는 직업에 필요한 직업윤리 헌장 만들기", "competencyId": "moral-1", "codes": ["9도01-07"], "focus": "choice" }
+   ]
+  },
+  {
+   "unitId": "2022-도덕-02-1",
+   "activities": [
+    { "activity": "가정의 갈등을 다룬 이야기로 대화 역할극 하기", "competencyId": "moral-6", "codes": ["9도02-01"], "focus": "stuck" },
+    { "activity": "좋은 친구 사이에 필요한 약속을 모둠에서 정하기", "competencyId": "moral-4", "codes": ["9도02-02"], "focus": "change" },
+    { "activity": "악성 댓글 사례의 원인을 찾고 해결 방안 내기", "competencyId": "moral-1", "codes": ["9도02-03"], "focus": "choice" },
+    { "activity": "이야기 속 인물의 처지가 되어 공감 일기 쓰기", "competencyId": "moral-2", "codes": ["9도02-04"], "focus": "change" },
+    { "activity": "또래의 다툼을 다룬 사례로 평화로운 중재 연습하기", "competencyId": "moral-6", "codes": ["9도02-05"], "focus": "stuck" },
+    { "activity": "광고나 드라마에 담긴 성 역할 편견 찾아 바꾸기", "competencyId": "moral-3", "codes": ["9도02-06"], "focus": "change" }
+   ]
+  },
+  {
+   "unitId": "2022-도덕-03-1",
+   "activities": [
+    { "activity": "이주민의 인권을 다룬 기사에서 편견 찾아내기", "competencyId": "moral-2", "codes": ["9도03-01", "9도03-02"], "focus": "change" },
+    { "activity": "내가 바라는 통일의 모습을 쓰고 의견 나누기", "competencyId": "moral-4", "codes": ["9도03-03"], "focus": "change" },
+    { "activity": "정의로운 분배의 원칙을 모둠 토론으로 정하기", "competencyId": "moral-4", "codes": ["9도03-04"], "focus": "change" },
+    { "activity": "시민 불복종 사례를 두고 찬성과 반대 근거 세우기", "competencyId": "moral-1", "codes": ["9도03-05"], "focus": "stuck" },
+    { "activity": "지구촌 빈곤을 줄이는 캠페인을 맡아 준비하기", "competencyId": "moral-5", "codes": ["9도03-06"], "focus": "choice" },
+    { "activity": "인공지능이 내린 판단의 책임을 두고 토론하기", "competencyId": "moral-1", "codes": ["9도03-07"], "focus": "stuck" }
+   ]
+  },
+  {
+   "unitId": "2022-도덕-04-1",
+   "activities": [
+    { "activity": "동물 실험을 두고 찬반 근거를 세워 토론하기", "competencyId": "moral-1", "codes": ["9도04-01"], "focus": "stuck" },
+    { "activity": "교실의 식물을 맡아 돌보며 관찰 일지 쓰기", "competencyId": "moral-5", "codes": ["9도04-01"], "focus": "stuck" },
+    { "activity": "동물원이 필요한지 동물의 처지에서 생각하기", "competencyId": "moral-2", "codes": ["9도04-01"], "focus": "change" },
+    { "activity": "자연을 보는 동양과 서양의 관점 비교하기", "competencyId": "moral-3", "codes": ["9도04-02"], "focus": "change" },
+    { "activity": "환경을 지키는 일주일 실천 목표를 정해 해 보기", "competencyId": "moral-5", "codes": ["9도04-02"], "focus": "choice" }
+   ]
+  }
+ ]
+}
