@@ -30,7 +30,7 @@ const TAIL = ['으로부터', '에서', '으로', '에게', '까지', '부터', 
 function wordsFromSource(short: string, text: string): string[] {
   const flat = text.replace(/\s+/g, '');
   const missing: string[] = [];
-  for (const token of short.split(/[^가-힣]+/).filter((t) => t.length >= 2)) {
+  for (const token of short.split(/[^가-힣]+/).filter((t) => t.length >= 2 && !(t === '읽기' && /읽[는고을]/.test(text)))) {
     let stem = token;
     let found = false;
     while (stem.length >= 2) {
