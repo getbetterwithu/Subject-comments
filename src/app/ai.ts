@@ -133,6 +133,25 @@ export interface AiTasks extends Partial<ToneTasks> {
 /** AI를 쓸 수 없을 때(키 없음, 모든 키 막힘 등). message는 화면에 그대로 보임 */
 export class AiUnavailable extends Error {}
 
+/* ───── 아직 AI를 고르지 않았을 때 그 자리에서 고르게 함 ───── */
+export const NOT_CHOSEN_MESSAGE = '함께 쓸 AI를 골라 주세요. 다시 누르면 고르는 창이 열립니다.';
+/** 고르는 창을 닫았거나 고를 수 없을 때. 하던 일은 멈추고 다시 누를 수 있게 둠 */
+export class AiNotChosen extends AiUnavailable {
+  constructor() {
+    super(NOT_CHOSEN_MESSAGE);
+  }
+}
+let chooser: (() => Promise<void>) | null = null;
+/** 고르는 창을 꽂음(화면이 있을 때만) */
+export function setAiChooser(fn: (() => Promise<void>) | null): void {
+  chooser = fn;
+}
+/** 고르는 창을 열고 고를 때까지 기다림. 고르지 않으면 AiNotChosen */
+export async function chooseAiNow(): Promise<void> {
+  if (!chooser) throw new AiNotChosen();
+  await chooser();
+}
+
 /* ───── 실제 AI 호출 수 기록(학생당 호출 상한용) ───── */
 const callCounts = new WeakMap<object, number>();
 

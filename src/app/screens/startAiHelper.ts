@@ -45,7 +45,7 @@ export function bindAiCardsIfNeeded(root: HTMLElement, redraw: () => void, allow
   if (!st.chosen) {
     return html`<section class="card ai-first-card">
       <div class="ai-first-head">
-        <h1>함께 쓸 AI를 골라 주세요</h1>
+        ${allowFirstSubject ? html`<h1>함께 쓸 AI를 골라 주세요</h1>` : html`<h2>함께 쓸 AI를 골라 주세요</h2>`}
         <p>구독 중인 도구 하나를 고르면 바로 세특을 쓸 수 있습니다. 나중에 설정에서 언제든 바꿀 수 있습니다.</p>
       </div>
       ${renderAiCards(st)}

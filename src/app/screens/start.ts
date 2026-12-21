@@ -144,8 +144,9 @@ registerScreen({
       const jobs = listJobs();
       const hasAnything = jobs.length > 0;
 
+      // 이미 만든 작업이 있으면 목록을 먼저 보이고 AI 고르기는 그 아래에 둠(필요한 때에는 그 자리에서도 물음)
       const gateHtml = bindAiCardsIfNeeded(root, draw, !hasAnything);
-      if (gateHtml) {
+      if (gateHtml && !hasAnything) {
         root.innerHTML = html`<div class="sc-page">${blockBanner}${errBanner}${gateHtml}</div>`.s;
         return;
       }
@@ -231,7 +232,7 @@ registerScreen({
           </div>`
         : '';
 
-      root.innerHTML = html`<div class="sc-page">${blockBanner}${errBanner}${trashToast}${mainBody}${utilityBar}</div>`.s;
+      root.innerHTML = html`<div class="sc-page">${blockBanner}${errBanner}${trashToast}${mainBody}${gateHtml}${utilityBar}</div>`.s;
       if (editingId) root.querySelector<HTMLInputElement>(`[data-rename-input="${editingId}"]`)?.focus();
     };
 
