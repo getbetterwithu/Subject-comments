@@ -25,7 +25,7 @@ const STATE: Unit = {
   ],
 };
 const math = templateOf('수학')!.items;
-const slot = (over: Partial<UnitSlot> = {}): UnitSlot => ({ no: 1, competency: math[0]!, unit: LINEAR, standards: LINEAR.standards, activity: '', ...over });
+const slot = (over: Partial<UnitSlot> = {}): UnitSlot => ({ no: 1, competency: math[0]!, unit: LINEAR, standards: LINEAR.standards, activity: '', focus: 'stuck', ...over });
 const good = (over: Partial<UnitQuestionDraft> = {}): UnitQuestionDraft => ({
   no: 1,
   pick: '일차함수의 기울기나 y절편을 쓰는 문제에서 막혔을 때 내가 한 일은 무엇인가요?',
@@ -85,6 +85,13 @@ describe('문항 검사', () => {
     expect(only({ pick }, slot({ activity: '모둠 활동으로 일차함수 그래프 그리기' }))).toBe('');
     expect(only({ pick: '친구와 일차함수 문제를 함께 보았다면 내가 한 일은 무엇인가요?' })).toBe('');
   });
+  it('묻는 일이 문항마다 다르고, 정해 준 일을 묻는지 본다', () => {
+    const slots = planUnitSlots({ subject: '수학', competencies: math, units: [{ unit: LINEAR }], count: 3 });
+    expect(slots.map((s) => s.focus)).toEqual(['stuck', 'choice', 'change']);
+    expect(only({}, slot({ focus: 'choice' }))).toMatch(/무엇을 골랐는지를.*[\s\S]*막힌 일을 묻는 문항이 아님/);
+    expect(only({}, slot({ focus: 'change' }))).toMatch(/처음 생각을/);
+    expect(only({ write: '기울기가 음수인 일차함수의 그래프를 처음에는 어떤 모양으로 생각했나요? 무엇을 보고 생각이 달라졌고 지금은 어떻게 설명하는지 써 주세요.' }, slot({ focus: 'change' }))).toBe('');
+  });
   it('다른 문항과 질문이 같으면 걸린다', () => expect(unitQuestionProblems(good({ no: 2 }), slot({ no: 2 }), [good()]).join()).toMatch(/1번 문항과/));
 });
 
@@ -92,7 +99,7 @@ describe('만들기', () => {
   const input = { subject: '수학', competencies: math, units: [{ unit: LINEAR }], count: 2 };
   const second = good({
     no: 2, pick: '일차함수의 그래프를 그릴 때 내가 쓴 방법은 무엇인가요?', options: ['모눈종이에 순서쌍 두 개를 찍어 이음', '그래프 프로그램에서 기울기를 바꿔 봄', '계산기로 점의 y값을 검산함', 'x값마다 함숫값을 표에 채움'],
-    write: '내가 그린 직선의 식은 무엇이었고 예상과 다른 모양이 나온 곳은 어디였나요? 어떤 수를 고쳐 다시 그렸고 모양이 어떻게 달라졌는지 적어 주세요.',
+    write: '어떤 일차함수의 그래프를 그렸고, 여러 방법 가운데 무엇을 골랐나요? 식의 어떤 점을 보고 그 방법을 골랐고 해 보니 어땠는지 적어 주세요.',
     example: 'y=-2x+3을 그리는데 x=1일 때 값을 5로 잘못 계산했어요. 점 (1, 1)을 다시 찍었더니 오른쪽 아래로 내려가는 직선이 되었어요.',
   });
   it('걸린 문항만 다시 쓰고, 설문에 바로 넣을 수 있는 꼴로 돌려준다', async () => {

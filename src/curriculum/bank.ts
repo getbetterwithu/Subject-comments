@@ -1,10 +1,10 @@
 // 질문 은행: 단원마다 미리 만들어 둔 「역량 × 단원」 문항. 만드는 일은 scripts/question-bank.mjs, 앱은 고른 단원의 문항을 바로 꺼내 씀.
 
-import { type CompetencyItem, type PickedUnit, UNIT_QUESTION_COUNT, type UnitSlot, planUnitSlots } from '../ai/tasks/unitQuestions';
+import { type CompetencyItem, type Focus, type PickedUnit, UNIT_QUESTION_COUNT, type UnitSlot, planUnitSlots } from '../ai/tasks/unitQuestions';
 import type { SurveyItem } from '../forms/types';
 import type { Revision, SubjectUnits, Unit } from './types';
 
-export interface BankItem extends SurveyItem { unitId: string; codes: string[] }
+export interface BankItem extends SurveyItem { unitId: string; codes: string[]; focus?: Focus }
 export interface QuestionBank { subject: string; revision: Revision; items: BankItem[] }
 
 /** 한 묶음(단원 하나, 넓은 단원은 성취기준 2~4개)에 만드는 문항 수 */
@@ -32,10 +32,15 @@ export const bankItemId = (key: string, no: number): string => `${key}-q${no}`;
 /** 과목 전체의 짝. 묶음 안에서는 역량이 겹치지 않고, 과목 전체로도 한 역량에 몰리지 않게 함 */
 export function planBank(data: SubjectUnits, competencies: readonly CompetencyItem[]): BankBundle[] {
   const used = new Map<string, number>();
+  let order = 0;
   return data.units.flatMap((unit) => bundleCodes(unit).map((codes, i) => {
     const least = Math.min(...competencies.map((c) => used.get(c.id) ?? 0));
-    const slots = planUnitSlots({ subject: data.subject, competencies, units: [{ unit, codes }], count: PER_BUNDLE }, (c) => (least - (used.get(c.id) ?? 0)) * 0.7);
+    const slots = planUnitSlots({ subject: data.subject, competencies, units: [{ unit, codes }], count: PER_BUNDLE }, (c) => Math.max(-1.5, (least - (used.get(c.id) ?? 0)) * 0.7));
     for (const s of slots) used.set(s.competency.id, (used.get(s.competency.id) ?? 0) + 1);
+    // 같은 묶음의 세 문항은 묻는 일이 서로 다름. 묶음마다 하나씩 밀어 한 역량이 늘 같은 일만 묻지 않게 함
+    const focus = slots.map((s) => s.focus);
+    slots.forEach((s, k) => void (s.focus = focus[(k + order) % focus.length]!));
+    order++;
     return { key: `${unit.id}-${i + 1}`, unit, slots };
   }));
 }
@@ -95,6 +100,6 @@ export function slotsToAdapt(items: readonly BankItem[], units: readonly PickedU
     const activity = picked?.activity?.replace(/\s+/g, ' ').trim();
     if (!picked || !activity) return [];
     const competency = competencies.find((c) => c.competency === item.competency) ?? item;
-    return [{ no: i + 1, competency, unit: picked.unit, standards: picked.unit.standards.filter((s) => item.codes.includes(s.code)), activity, base: item }];
+    return [{ no: i + 1, competency, unit: picked.unit, standards: picked.unit.standards.filter((s) => item.codes.includes(s.code)), activity, focus: item.focus ?? 'stuck', base: item }];
   });
 }
