@@ -181,3 +181,36 @@ export function ungroundedTelling(sentences: readonly string[], facts: readonly 
     return m ? [`문장 ${i + 1}: 자료에 없는 행위 「${m[0].replace(/[\s.?!]+$/, '')}」으로 맺음. 자료에 적힌 한 일이나 알게 된 것으로 쓸 것`] : [];
   });
 }
+
+/** 문장을 맺은 말이 같은 문장 앞에서 이미 서술어로 나옴(「익히며 ~ 익힘」, 「사용하기 위해 ~ 사용함」) */
+function echoedEnd(sentence: string): string {
+  const w = words(sentence.replace(QUOTED_RE, ' '));
+  const last = w.pop() ?? '';
+  const noun = /^([가-힣]{2,})함$/.exec(last)?.[1];
+  if (noun) return w.some((x) => new RegExp(`^${noun}(?:하|한|함|해|했|할)`).test(x)) ? last : '';
+  const eum = /^([가-힣]*[가-힣])음$/.exec(last)?.[1];
+  const c = last.charCodeAt(last.length - 1) - 0xac00;
+  // 「익힘」 → 「익히」, 「넣음」 → 「넣」
+  const base = eum ?? (last.length >= 2 && c >= 0 && c % 28 === 16 ? last.slice(0, -1) + String.fromCharCode(0xac00 + c - 16) : '');
+  if (!base || /^(?:있|없|같|많|않|싶|하|되)$/.test(base) || /[하되]$/.test(base)) return '';
+  return w.some((x) => x.startsWith(base)) ? last : '';
+}
+
+/** 설문에 답한 일을 학생이 한 일처럼 옮긴 말(「쉽게 외웠다고 밝힘」) */
+const SURVEY_VOICE_RE = /[가-힣]*[가-힣]다고\s(?:밝히|밝힘|밝혔|답하|답함)/;
+const PAST_RE = /[았었였했됐갔왔봤났렸겼쳤졌냈웠꼈켰뒀]다고\s/;
+/** 문장 끝이 남이 한 일(「친구가 득점함」) */
+const OTHERS_END_RE = /(?:친구|짝|상대|상대편|팀원|동료|선생님|교사)(?:들)?[이가]\s(?:[^\s,]+\s){0,3}[^\s,]+[가-힣]\.?$/;
+
+/** 문장 하나 안에서 말이 걸리는 자리(같은 낱말 세 번은 A를 받은 문장도 열에 하나가 걸려 세지 않음. 2026-12-21 A를 받은 문장 308개와 공식 예시 273개로 헛잡음을 잼) */
+export function wordProblems(sentence: string): string[] {
+  const end = echoedEnd(sentence);
+  const bareText = sentence.replace(QUOTED_RE, ' ');
+  const said = SURVEY_VOICE_RE.exec(bareText)?.[0];
+  const other = OTHERS_END_RE.exec(sentence.trim())?.[0];
+  return [
+    ...(end ? [`「${end}」으로 맺은 말이 같은 문장 앞에 이미 나옴. 한쪽을 빼거나 짜임을 바꿀 것`] : []),
+    ...(said && PAST_RE.test(said) ? [`「${said}」은 설문에 답한 말투임. 그때 한 일로 쓸 것`] : []),
+    ...(other ? [`「${other.replace(/\.$/, '')}」처럼 남이 한 일로 끝남. 이 학생이 한 일이나 알아낸 것으로 맺을 것`] : []),
+  ];
+}
