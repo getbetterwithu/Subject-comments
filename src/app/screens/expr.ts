@@ -3,7 +3,7 @@ import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, advance, stepLabel, setStepNext } from '../router';
 import { stepState } from '../steps.logic';
 import { work, update, tab } from '../store';
-import { html, on, raw, aiLoad, isBusy, setBusy, sizeText, ICON, type Safe } from '../ui';
+import { fitText, html, on, raw, aiLoad, isBusy, setBusy, sizeText, ICON, type Safe } from '../ui';
 import { ai, isMock, warningsOf } from '../ai';
 import { maskTexts, maskQuestions, toneSamplesForAi } from '../workLogic';
 import type { Tab, VirtualStudent } from '../../types';
@@ -366,6 +366,7 @@ registerScreen({
     }
 
     root.innerHTML = html`${head}${lead}${body}`.s;
+    fitText(root.querySelector<HTMLTextAreaElement>('[data-role="req"]'));
     setStepNext(stepState(w, 'expr') === 'done' ? {} : { why: play.done ? '「이 말투로 확정」을 눌러 주세요' : '두 표현 가운데 하나씩 끝까지 골라 주세요' });
 
     // ── 이벤트 ──
@@ -409,6 +410,7 @@ registerScreen({
     });
     on(root, 'input', '[data-role="req"]', (el) => {
       fineDraft = (el as HTMLTextAreaElement).value;
+      fitText(el);
     });
     on(root, 'click', '[data-act="do-refine"]', () => {
       if (busy() || sel === null) return;

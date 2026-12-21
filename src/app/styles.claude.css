@@ -81,8 +81,8 @@
   .topbar{flex-wrap:wrap;padding:10px 16px}
   .topbar .tabs{flex:1 1 100%;order:5}
   .stage{padding:16px}
-  /* 좁은 폭: 단계 막대를 가로로 넘겨 눌러 이동(이름은 지금 단계만 굵게) */
-  .stage .steps{display:flex;overflow-x:auto;margin-bottom:12px;padding-bottom:4px}
+  /* 좁은 폭: 단계 막대를 줄바꿈으로 모두 표시(안쪽 가로 스크롤 없음) */
+  .stage .steps{display:flex;flex-wrap:wrap;overflow-x:visible;margin-bottom:12px;padding-bottom:4px;row-gap:8px}
   .stage .step{flex:0 0 88px}
   .stage .step + .step::before{display:none}
   .task-headline{font-size:20px}
@@ -125,7 +125,7 @@
 
 /* 가로 넘침 방지: 그리드·표가 화면 폭을 밀어내지 않게 */
 .up2>*,.tone1>*{min-width:0}
-.up2 .qwrap{overflow-x:auto;max-width:100%}
+.up2 .qwrap{overflow-x:visible;max-width:100%}
 .up2 .drop{flex-wrap:wrap}
 .up2 .drop>div{min-width:0!important}
 #screen,.sheet{min-width:0;max-width:100%}

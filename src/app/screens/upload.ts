@@ -2,7 +2,7 @@
 import type { SurveySlice, Tab, ToneWork, Work } from '../../types';
 import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, setStepNext, refreshNav, type StepNext } from '../router';
-import { html, on, raw, pickFile, flash, CONFIRM_MS, isBusy, setBusy, pressTwice, aiLoad, ICON, type Safe } from '../ui';
+import { fitText, html, on, raw, pickFile, flash, CONFIRM_MS, isBusy, setBusy, pressTwice, aiLoad, ICON, type Safe } from '../ui';
 import { cleanNames, state, update, work, tab, hasDrafts } from '../store';
 import { setActivities, setActivityCommon, commonActivities, ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA, activityPresetData } from '../workLogic';
 import { parseSurveyFile, detectSurvey } from '../../survey';
@@ -388,6 +388,7 @@ registerScreen({
         ? loadedView(w.survey, t, w.activities ?? [])
         : emptyView(t);
     root.innerHTML = html`<h2 class="h2">응답 올리기</h2>${body}`.s;
+    fitText(root.querySelector<HTMLTextAreaElement>('textarea[data-act="first"]'));
     setStepNext(uploadNext(t));
 
     const addActivity = (): void => {
@@ -512,6 +513,7 @@ registerScreen({
 
     on(root, 'input', '[data-act=first]', (el) => {
       const v = (el as HTMLTextAreaElement).value;
+      fitText(el);
       update((x) => void (x.survey && (x.survey.firstSemester = v)));
       // 남은 한도·바이트만 고쳐 그림(입력 중 다시 그리면 커서가 튐)
       const sv = work().survey;

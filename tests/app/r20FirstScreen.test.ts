@@ -860,7 +860,6 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
         id: 'f_draft',
         createdAt: '2026-12-22T00:00:00.000Z',
         template: { subject: '과학', title: '초안 설문', intro: '', items: [] },
-        made: null,
       }];
     });
     const wJob = await createJob({ subject: '과학' });

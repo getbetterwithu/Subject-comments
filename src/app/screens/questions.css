@@ -35,7 +35,7 @@ textarea.qe-ta { display: block; width: 100%; padding: 9px 12px; overflow-y: hid
 [aria-invalid="true"] { border-color: var(--danger); background: var(--danger-soft); }
 .qe-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .qe-foot .qe-why { color: var(--muted); }
-.qe-preview { position: sticky; top: 76px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-md); padding: 16px; max-height: calc(100vh - 96px); overflow: auto; }
+.qe-preview { position: static; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-md); padding: 16px; max-height: none; overflow: visible; }
 .qe-pv-head { font-size: 13px; color: var(--muted); font-weight: 700; margin-bottom: 8px; }
 .qe-pv-title { font-size: 17px; font-weight: 700; color: var(--ink); }
 .qe-pv-intro { margin: 6px 0 12px; color: var(--ink-2); font-size: 13px; line-height: 1.5; }

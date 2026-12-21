@@ -3,7 +3,7 @@ import type { Tab } from '../../types';
 import { copyOf } from '../copy';
 import { registerScreen, refresh, show, nextStep, stepLock, setStepNext, type StepNext } from '../router';
 import { work, update, tab } from '../store';
-import { html, on, aiLoad, isBusy, setBusy, sizeText, raw, ICON } from '../ui';
+import { fitText, html, on, aiLoad, isBusy, setBusy, sizeText, raw, ICON } from '../ui';
 import { ai } from '../ai';
 import { toneSamplesForAi } from '../workLogic';
 import { mergeIntoSamples, pasteCells, pasteNote, sortCells } from './tone.logic';
@@ -127,6 +127,7 @@ registerScreen({
       </div>
 `.s;
     setStepNext(toneNext());
+    root.querySelectorAll<HTMLTextAreaElement>('textarea[data-i]').forEach(fitText);
 
     // 글을 칠 때는 다시 그리지 않고 값과 크기 표시만 고침(커서 유지)
     on(root, 'input', 'textarea[data-i]', (el) => {
@@ -134,6 +135,7 @@ registerScreen({
       const i = Number(ta.dataset.i);
       const v = ta.value;
       setSamples((s) => s.map((x, j) => (j === i ? v : x)));
+      fitText(ta);
       const out = root.querySelector(`[data-size="${i}"]`);
       if (out) out.textContent = sizeText(v);
       // 「말투 분석」 버튼은 글이 하나라도 있으면 켬(다시 그리지 않으므로 여기서 고침)

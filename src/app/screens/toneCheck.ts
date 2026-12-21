@@ -7,7 +7,7 @@ import { hasDrafts, state, tab, work } from '../store';
 import {
   TONE_BUSY, allPicked, confirmTone, correctTone, decideTone, dropToneRequest, retryPreview, toneError, toneStale,
 } from '../toneFlow';
-import { aiLoad, html, isBusy, on, type Safe } from '../ui';
+import { aiLoad, fitText, html, isBusy, on, type Safe } from '../ui';
 
 /** 자주 하는 말. 누르면 입력칸에 덧붙음 */
 const QUICK = ['문장을 더 짧게 끊어 주세요', '한 일을 먼저 써 주세요', '꾸미는 말을 줄여 주세요', '드러난 역량을 말로 밝혀 주세요'];
@@ -122,8 +122,10 @@ registerScreen({
       refresh();
     });
     const ta = root.querySelector('[data-note]') as HTMLTextAreaElement | null;
+    fitText(ta);
     const sync = (): void => {
       note = ta!.value;
+      fitText(ta);
       (root.querySelector('[data-act="fix"]') as HTMLButtonElement).disabled = isBusy(TONE_BUSY) || !note.trim() || !allPicked(work().pairs);
     };
     ta?.addEventListener('input', sync);
