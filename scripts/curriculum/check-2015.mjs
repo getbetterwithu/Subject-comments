@@ -25,8 +25,9 @@ const SUBJECT_PREFIXES = {
   진로: ['9진'],
 };
 
+// 자료의 가운뎃점은 「·」 하나로 맞춰 두므로 비교할 때 원문의 점도 맞춘다
 function stripCtrlAndWs(str) {
-  return str.replace(/\u0001/g, '').replace(/\s+/g, '');
+  return str.replace(/\u0001/g, '').replace(/\s+/g, '').replace(/[･⋅]/g, '·');
 }
 
 function cleanSourceFlat(raw) {

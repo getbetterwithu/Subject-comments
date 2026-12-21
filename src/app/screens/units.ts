@@ -4,6 +4,7 @@ import type { FormJob, FormUnits, UnitPick } from '../../types';
 import type { SurveyItem } from '../../forms/types';
 import type { PickedUnit, UnitQuestionsResult } from '../../ai/tasks/unitQuestions';
 import { unitName, unitsOf } from '../../curriculum';
+import { usualGrade } from '../../curriculum/grades';
 import type { BankItem, QuestionBank } from '../../curriculum/bank';
 import { loadQuestionBank } from '../../curriculum/questions';
 import type { Revision, SubjectUnits, Unit } from '../../curriculum/types';
@@ -38,6 +39,8 @@ registerScreen({
     root.classList.add('body');
     let area = '';
     const open = new Set<string>();
+    /** 「다른 학년 단원」을 펼쳤는지. 누르기 전(null)에는 담은 단원이 그 안에 있을 때만 펼침 */
+    let othersOpen: boolean | null = null;
     /** 고친 문항이 바뀐다고 확인받는 중 */
     let asking: { retry: boolean; basic: boolean } | null = null;
     /** 기다리는 중이면 그 차례(멈추면 결과를 화면에 쓰지 않음) */
@@ -157,13 +160,32 @@ registerScreen({
           : html`<div class="un-empty">${v.picks.length ? (v.bank === undefined ? '문항을 불러오는 중입니다' : '담은 단원의 문항은 준비 중입니다') : '단원을 담으면 나올 문항이 여기에 보입니다'}</div>`}`;
     };
 
+    const goLabel = (v: View): string => (basicOnly(v) ? '기본 문항으로 시작' : '문항 고치기로');
     const goHtml = (v: View): Safe => {
       const h = hint(v);
       const missed = !changed(v) ? missedOf(v.f) : 0;
       return html`<p class="un-hint${h.ai ? ' ai' : ''}" id="un-hint">${h.text}</p>
-        <button type="button" class="btn primary" data-act="go" ${nav(v).why || !v.picks.length ? raw('disabled') : ''}>${basicOnly(v) ? '기본 문항으로 시작' : '문항 고치기로'}</button>
+        <button type="button" class="btn primary" data-act="go" ${nav(v).why || !v.picks.length ? raw('disabled') : ''}>${goLabel(v)}</button>
         ${missed ? html`<p class="un-q">적은 활동에 맞게 고치지 못한 문항이 ${missed}개 있습니다.</p><button type="button" class="btn" data-act="retry">활동에 맞게 다시 고치기</button>` : ''}
         ${v.picks.length ? '' : html`<button type="button" class="btn" data-act="basic">단원을 고르지 않고 기본 문항으로 시작</button>`}`;
+    };
+
+    /** 좁은 화면에서 아래에 붙는 띠(넓은 화면에서는 숨김) */
+    const barHtml = (v: View): Safe => html`<p class="un-bar-n">단원 ${v.picks.length}개 · 문항 ${v.source.length}개</p>
+      <button type="button" class="btn" data-act="see">담은 단원 보기</button>
+      <button type="button" class="btn primary" data-act="go" ${nav(v).why || !v.picks.length ? raw('disabled') : ''}>${goLabel(v)}</button>`;
+
+    /** 단원 목록. 보통 배우는 학년을 아는 과목은 고른 학년 것을 먼저 보이고 나머지는 접어 둠 */
+    const listHtml = (seen: Unit[], v: View): Safe => {
+      const rows = (list: Unit[]): Safe => html`<ul class="un-list">${list.map((u) => unitRow(u, v))}</ul>`;
+      const others = seen.filter((u) => { const g = usualGrade(u.id); return !!g && !!v.grade && g !== v.grade; });
+      if (!others.length) return rows(seen);
+      const mine = seen.filter((u) => !others.includes(u));
+      const n = others.filter((u) => v.picks.some((p) => p.unit.id === u.id)).length;
+      const isOpen = othersOpen ?? n > 0;
+      return html`${mine.length ? rows(mine) : html`<div class="un-empty">이 영역에는 중${v.grade} 때 보통 배우는 단원이 없습니다</div>`}
+        <button type="button" class="btn un-tap un-more" data-act="others" aria-expanded="${String(isOpen)}">다른 학년 단원 ${others.length}개 ${isOpen ? '접기' : '펼치기'}${n && !isOpen ? ` · ${n}개 담음` : ''}</button>
+        ${isOpen ? rows(others) : ''}`;
     };
 
     const askHtml = (): Safe => html`<div class="un-ask" role="group" aria-labelledby="un-ask-t">
@@ -222,12 +244,12 @@ registerScreen({
           <section class="un-card" aria-labelledby="un-list-t">
             <div class="un-head"><h2 class="un-title" id="un-list-t">이번 학기에 수업한 단원</h2>${units.length ? html`<span class="chip">${units.length}개 단원</span>` : ''}</div>
             ${units.length
-              ? html`<p class="un-lead">수업한 단원을 담아 주세요. 다루지 않은 성취기준은 단원을 펼쳐 뺄 수 있습니다.</p><ul class="un-list">${seen.map((u) => unitRow(u, v))}</ul>`
+              ? html`<p class="un-lead">수업한 단원을 담아 주세요. 다루지 않은 성취기준은 단원을 펼쳐 뺄 수 있습니다.</p>${listHtml(seen, v)}`
               : html`<div class="un-empty">${v.grade ? '이 학년의 단원 자료가 없습니다. 기본 문항으로 시작해 주세요.' : '학년을 고르면 그 학년이 배우는 단원이 나옵니다'}</div>`}
           </section>
           <div class="un-side">
             <section class="un-card" aria-labelledby="un-basket-t">
-              <div class="un-head"><h2 class="un-title" id="un-basket-t">담은 단원과 수업 활동</h2><span class="chip acc" role="status">${v.picks.length}개 담음</span></div>
+              <div class="un-head"><h2 class="un-title" id="un-basket-t" tabindex="-1">담은 단원과 수업 활동</h2><span class="chip acc" role="status">${v.picks.length}개 담음</span></div>
               ${v.picks.length
                 ? html`<p class="un-lead">단원마다 실제로 한 활동을 적으면 AI가 그 활동에 맞게 문항을 고칩니다. 비워 두면 미리 만든 문항을 바로 씁니다.</p><ul class="un-basket">${v.picks.map((p) => pickCard(p, v))}</ul>`
                 : html`<div class="un-empty">왼쪽 목록에서 수업한 단원을 담아 주세요</div>`}
@@ -235,7 +257,8 @@ registerScreen({
             </section>
             <section class="un-card" id="un-items" aria-labelledby="un-items-t">${itemsHtml(v)}</section>
           </div>
-        </div></div>`.s;
+        </div>
+        <div class="un-bar" id="un-bar" role="group" aria-label="담은 단원과 다음 단추">${barHtml(v)}</div></div>`.s;
       // 다시 그려도 오른쪽 칸을 내려 보던 자리를 지킴
       const side = root.querySelector('.un-side');
       if (side) side.scrollTop = sideTop;
@@ -323,6 +346,7 @@ registerScreen({
       const grade = Number(b.dataset.grade) as Grade;
       local().setItem(GRADE_KEY, String(grade));
       asking = null;
+      othersOpen = null;
       setPlan((plan) => ({ ...plan, grade, revision: revisionNow(grade) }));
       draw(`[data-grade="${grade}"]`);
       loadBank();
@@ -336,10 +360,15 @@ registerScreen({
       if (!open.delete(id)) open.add(id);
       draw(`[data-open="${id}"]`);
     });
+    /** 펼친 쪽에서 담고 빼는 동안에는 저절로 접히지 않게 함 */
+    const keepOthers = (id: string): void => {
+      if (usualGrade(id) && usualGrade(id) !== look()?.grade) othersOpen = true;
+    };
     const drop = (id: string): void => setPicks((list) => list.filter((x) => x.id !== id));
     on(root, 'change', '[data-unit]', (el) => {
       const id = el.dataset.unit!;
       asking = null;
+      keepOthers(id);
       if ((el as HTMLInputElement).checked) setPicks((list) => [...list, { id }]);
       else drop(id);
       draw(`[data-unit="${id}"]`);
@@ -355,6 +384,7 @@ registerScreen({
       const [id, code] = el.dataset.std!.split('|') as [string, string];
       const add = (el as HTMLInputElement).checked;
       asking = null;
+      keepOthers(id);
       setPicks((list, v) => {
         const all = v.data!.units.find((u) => u.id === id)!.standards.map((s) => s.code);
         const p = list.find((x) => x.id === id);
@@ -381,6 +411,7 @@ registerScreen({
       if (!v) return;
       root.querySelector('#un-go')!.innerHTML = goHtml(v).s;
       root.querySelector('#un-items')!.innerHTML = itemsHtml(v).s;
+      root.querySelector('#un-bar')!.innerHTML = barHtml(v).s;
       setNav(nav(v));
     });
     on(root, 'click', '[data-act]', (b) => {
@@ -388,7 +419,14 @@ registerScreen({
       if (act === 'go') void go();
       else if (act === 'retry') void go({ retry: true });
       else if (act === 'basic') basic();
-      else if (act === 'ask-cancel') {
+      else if (act === 'others') {
+        othersOpen = b.getAttribute('aria-expanded') !== 'true';
+        draw('[data-act="others"]');
+      } else if (act === 'see') {
+        const t = root.querySelector<HTMLElement>('#un-basket-t');
+        t?.focus({ preventScroll: true });
+        t?.scrollIntoView?.({ block: 'start' });
+      } else if (act === 'ask-cancel') {
         asking = null;
         draw('[data-act="go"]');
       } else if (act === 'ask-ok' && asking) {

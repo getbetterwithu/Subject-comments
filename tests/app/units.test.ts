@@ -1,5 +1,7 @@
 /** 단원 고르기: 학년→개정, 담고 빼기, 활동에 맞게 고치기(없음·한 번·실패), 되돌리기, 고친 뒤 단원 바꾸기, 예전 저장본, 문항이 없는 단원, 체험 */
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/app/screens/start';
 import '../../src/app/screens/subject';
@@ -15,6 +17,7 @@ import { isDemo, startDemo } from '../../src/app/jobs';
 import { lockReason, stepState } from '../../src/app/steps.logic';
 import { fixUnits, itemsFor, picksOf, revisionNow, revisionOf, schoolYearOf } from '../../src/app/screens/units.logic';
 import { unitName, unitsOf } from '../../src/curriculum';
+import { usualGrade } from '../../src/curriculum/grades';
 import { loadQuestionBank } from '../../src/curriculum/questions';
 import type { BankItem } from '../../src/curriculum/bank';
 import { itemOf, type UnitQuestionsResult, type UnitSlot } from '../../src/ai/tasks/unitQuestions';
@@ -33,7 +36,8 @@ const until = async (ok: () => unknown): Promise<void> => {
 const form = () => state().forms!.find((f) => f.id === state().formId)!;
 const units = unitsOf('수학', '2022')!.units;
 const A = units[0]!.id;
-const B = units[5]!.id;
+const B = units[1]!.id;
+const own = (list: readonly { id: string }[], g: number) => list.filter((u) => (usualGrade(u.id) ?? g) === g).map((u) => u.id);
 const tick = (sel: string): void => {
   const el = $<HTMLInputElement>(sel);
   el.checked = !el.checked;
@@ -93,16 +97,47 @@ describe('학년과 교육과정', () => {
     $('[data-pick="수학"]').click();
     expect($$('[data-unit]')).toHaveLength(0);
     $('[data-grade="1"]').click();
-    expect($$('[data-unit]')).toHaveLength(unitsOf('수학', '2022')!.units.length);
+    expect($$('[data-unit]').map((x) => x.dataset.unit)).toEqual(own(unitsOf('수학', '2022')!.units, 1));
     const rev3 = revisionNow(3);
     $('[data-grade="3"]').click();
-    expect($$('[data-unit]').map((x) => x.dataset.unit)).toEqual(unitsOf('수학', rev3)!.units.map((u) => u.id));
+    expect($$('[data-unit]').map((x) => x.dataset.unit)).toEqual(own(unitsOf('수학', rev3)!.units, 3));
     await clearAll();
     replaceState(emptyState());
     show('subject');
     $('[data-pick="과학"]').click();
     expect($('[data-grade="3"]').getAttribute('aria-pressed')).toBe('true');
-    expect($$('[data-unit]')).toHaveLength(unitsOf('과학', rev3)!.units.length);
+    expect($$('[data-unit]').map((x) => x.dataset.unit)).toEqual(own(unitsOf('과학', rev3)!.units, 3));
+  });
+
+  it('다른 학년 단원은 접혀 있고, 펼치면 똑같이 담을 수 있으며, 담은 것이 있으면 다시 열어도 펼쳐 보임', async () => {
+    await begin();
+    const far = units.find((u) => usualGrade(u.id) === 3)!.id;
+    expect($(`[data-unit="${far}"]`)).toBeNull();
+    const more = () => $('[data-act="others"]');
+    expect(more().getAttribute('aria-expanded')).toBe('false');
+    expect(more().textContent).toContain('다른 학년 단원 18개');
+    more().click();
+    expect(document.activeElement).toBe(more());
+    expect($$('[data-unit]')).toHaveLength(29);
+    tick(`[data-unit="${far}"]`);
+    expect(itemCount()).toBeGreaterThan(0);
+    show('subject');
+    show('units');
+    expect($(`[data-unit="${far}"]`)).toHaveProperty('checked', true);
+    // 빼는 순간 목록이 접혀 누르던 자리를 잃지 않음
+    tick(`[data-unit="${far}"]`);
+    expect($(`[data-unit="${far}"]`)).not.toBeNull();
+    more().click();
+    expect($(`[data-unit="${far}"]`)).toBeNull();
+    // 학년을 바꾸면 그 학년의 단원만 앞에 나옴
+    $('[data-grade="2"]').click();
+    expect($$('[data-unit]').map((x) => x.dataset.unit)).toEqual(own(units, 2));
+  });
+
+  it('학년을 나누지 않는 과목은 단원이 모두 나오고 접힌 묶음이 없음', async () => {
+    await begin('한문');
+    expect($$('[data-unit]')).toHaveLength(unitsOf('한문', '2022')!.units.length);
+    expect($('[data-act="others"]')).toBeNull();
   });
 
   it('영역 단추로 좁혀 보고, 성취기준을 펼쳐 뺄 수 있음', async () => {
@@ -118,6 +153,30 @@ describe('학년과 교육과정', () => {
     expect(form().units!.picked[0]!.codes).toEqual(wide.standards.slice(1).map((s) => s.code));
     tick(`[data-std="${wide.id}|${wide.standards[0]!.code}"]`);
     expect(form().units!.picked[0]!.codes).toBeUndefined();
+  });
+});
+
+describe('좁은 화면에서 아래에 붙는 띠', () => {
+  it('담은 수와 문항 수를 보이고, 담은 단원으로 가거나 바로 넘어갈 수 있음', async () => {
+    await begin();
+    const go = () => $<HTMLButtonElement>('#un-bar [data-act="go"]');
+    expect($('#un-bar').textContent).toContain('단원 0개 · 문항 0개');
+    expect(go().disabled).toBe(true);
+    tick(`[data-unit="${A}"]`);
+    tick(`[data-unit="${B}"]`);
+    expect($('#un-bar').textContent).toContain(`단원 2개 · 문항 ${itemCount()}개`);
+    $('#un-bar [data-act="see"]').click();
+    expect(document.activeElement?.id).toBe('un-basket-t');
+    type(`[data-activity="${A}"]`, '');
+    go().click();
+    expect(state().screen).toBe('questions');
+  });
+  it('넓은 화면에서는 숨기고, 좁은 화면에서는 내용 안에서 따라오게 함(바닥글을 덮지 않음)', () => {
+    const css = readFileSync(resolve('src/app/screens/units.css'), 'utf8');
+    const [wide, narrow] = css.split('@media (max-width: 1040px)');
+    expect(wide).toMatch(/\.un-bar \{ display: none; \}/);
+    expect(narrow).toMatch(/\.un-bar \{ position: sticky; bottom: 0;/);
+    expect(css).not.toContain('position: fixed');
   });
 });
 

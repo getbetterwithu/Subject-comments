@@ -53,11 +53,24 @@
 /* 처음부터 1~2분이라고 알렸으므로 공통 「평소보다 오래」 안내는 보이지 않음 */
 .un-wait .ai-late { display: none; }
 .un-page :is(button, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.un-more { width: 100%; margin: 14px 0 10px; }
+.un-title:focus { outline: none; }
+.un-bar { display: none; }
 @media (max-width: 1040px) {
+  /* 화면 아래에 붙어 따라오다가, 끝까지 내리면 내용 다음 제자리에 놓여 마지막 줄과 바닥글을 가리지 않음 */
+  .un-bar { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius) var(--radius) 0 0; box-shadow: 0 -6px 18px rgba(19, 78, 85, 0.12); }
+  .un-bar-n { font-size: 15px; font-weight: 700; color: var(--ink); }
+  .un-page .un-bar .btn { height: auto; min-height: 44px; padding: 6px 14px; white-space: normal; }
+  /* 키보드로 옮길 때 고른 칸이 띠 뒤에 숨지 않게 함 */
+  .un-page :is(button, input) { scroll-margin-bottom: 130px; }
+  .un-ask, .un-title { scroll-margin-top: 84px; }
   .un-split { grid-template-columns: minmax(0, 1fr); }
   .un-side { position: static; max-height: none; overflow: visible; }
 }
 @media (max-width: 480px) {
+  .un-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .un-bar-n { grid-column: 1 / -1; text-align: center; }
+  .un-page .un-bar .btn { padding: 6px 8px; }
   .un-card { padding: 14px; }
   .un-grade, .un-page .un-seg { width: 100%; }
   .un-page .un-seg button { flex: 1; min-width: 0; padding: 0 6px; }
