@@ -232,6 +232,54 @@ body,
 .app-top .sheet {
   margin: 0;
   flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.app .app-footer {
+  margin-top: auto;
+  padding: 18px 32px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--muted);
+  opacity: 0.78;
+  text-align: center;
+}
+
+.app .school-mark {
+  height: 24px;
+  width: auto;
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
+
+@media (prefers-color-scheme: dark) {
+  .app .app-footer.on-dark .school-mark,
+  body[data-dark="1"] .app .school-mark {
+    filter: invert(1);
+  }
+}
+
+.app .app-footer.on-dark .school-mark {
+  filter: invert(1);
+}
+
+.app .school-copy {
+  line-height: 1.4;
+}
+
+@media (max-width: 440px) {
+  .app .app-footer {
+    padding: 16px 16px 20px;
+  }
+  .app .school-copy .copy-tail {
+    display: block;
+  }
 }
 
 /* ── 카드 · 단추 · 입력 · 칩 통일 (옛 화면 포함) ── */
@@ -393,9 +441,720 @@ body,
   margin: 0 auto;
 }
 
+/* ── 위 막대 확장: 작업 목록 · 체험 · AI 표시 · 이름 ── */
+.app .topbar {
+  flex-wrap: wrap;
+}
+
+.app .topbar .nav-jobs-btn.on {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.app .topbar .ai-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.app .topbar .ai-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.app .topbar .ai-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1E7E5C;
+  flex: none;
+}
+
+.app .chip.demo {
+  background: #F3ECFA;
+  border-color: #D7C2EF;
+  color: #6B3FA0;
+}
+
+/* ── 첫 화면(2안 카드형 작업 목록 · 빈 처음 화면 · 휴지통) ── */
+.app .sc-page .page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.app .sc-page .page-head h1 {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.app .sc-page .page-head p {
+  color: var(--muted);
+  margin-top: 4px;
+  font-size: 14.5px;
+}
+
+.app .sc-page .head-acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.app .job-list {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.app .job-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1.35fr) minmax(130px, 0.85fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 20px;
+  border-top: 1px solid var(--line);
+  transition: background 140ms ease;
+}
+
+.app .job-row:first-child {
+  border-top: 0;
+}
+
+.app .job-row:hover {
+  background: var(--surface-soft);
+}
+
+.app .job-row.is-demo {
+  background: linear-gradient(90deg, #FAF7FD 0%, #FFFFFF 55%);
+}
+
+.app .job-row.is-older-version {
+  padding: 10px 20px 10px 44px;
+  background: var(--surface-soft);
+}
+
+.app .job-row.is-older-version .job-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.app .job-row.is-older-version .job-meta {
+  font-size: 12.5px;
+}
+
+.app .job-main {
+  min-width: 0;
+}
+
+.app .job-row-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* ── 과목 선택 알약 · 모달 ── */
+.app .topbar .subj-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  border: 1px solid var(--ok-line);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.app .topbar .subj-pill:hover {
+  border-color: var(--primary);
+}
+
+.app .subj-first-grid,
+.subj-modal-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.subj-modal-custom {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  align-items: center;
+}
+
+.subj-modal-custom .input {
+  flex: 1 1 180px;
+}
+
+/* ── 설문 QR코드 미리보기 · 전체 화면 모달 (다크 모드에서도 흰 바탕 유지) ── */
+.app .fm-share-qr {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.app .fm-share-info {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.qr-paper {
+  background: #FFFFFF !important;
+  color: #000000 !important;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color-scheme: light;
+}
+
+.qr-paper-sm {
+  width: 132px;
+  height: 132px;
+}
+
+.qr-paper-sm .qr-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.qr-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(16, 24, 32, 0.64);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.qr-modal {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+  width: min(760px, 100%);
+  max-height: 92vh;
+  overflow: auto;
+  padding: 22px 24px;
+}
+
+.qr-modal.subj-modal {
+  width: min(560px, 100%);
+}
+
+.qr-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.qr-modal-title {
+  margin: 4px 0 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.qr-modal-acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qr-modal-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.qr-paper-big {
+  width: min(520px, 72vw, 62vh);
+  height: min(520px, 72vw, 62vh);
+  padding: 16px;
+}
+
+.qr-paper-big .qr-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.qr-modal-url {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  word-break: break-all;
+  text-align: center;
+}
+
+.app .job-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.app .job-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.app .job-card.is-demo {
+  background: linear-gradient(180deg, #FAF7FD 0%, #FFFFFF 60%);
+  border-color: #D7C2EF;
+}
+
+.app .job-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.app .job-head-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.app .job-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.app .job-name {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.app .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  flex: none;
+}
+
+.app .icon-btn:hover {
+  background: var(--surface-soft);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.app .job-rename-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.app .job-rename-form .input {
+  flex: 1 1 150px;
+  min-width: 0;
+  height: 34px;
+  min-height: 34px;
+}
+
+.app .job-meta {
+  font-size: 13.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.app .job-prog {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.app .prog-bar {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--active);
+  overflow: hidden;
+}
+
+.app .prog-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.app .job-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.app .job-foot-main {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.app .waiting-card {
+  margin-top: 18px;
+  padding: 20px 22px;
+}
+
+.app .empty-hero {
+  max-width: 820px;
+  margin: 16px auto 0;
+  text-align: center;
+  padding: 34px 26px;
+}
+
+.app .empty-hero h1 {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.app .empty-hero p {
+  color: var(--muted);
+  margin-top: 8px;
+  font-size: 15px;
+}
+
+.app .empty-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 22px;
+  text-align: left;
+}
+
+.app .choice-box {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px;
+  background: var(--surface-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.app .choice-box b {
+  font-size: 17px;
+}
+
+.app .choice-box p {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 0;
+}
+
+.app .choice-box .btn {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.app .empty-demo-row {
+  margin-top: 18px;
+  display: flex;
+  justify-content: center;
+}
+
+.app .quiet-bar {
+  margin-top: 20px;
+  padding: 14px 18px;
+  border-radius: var(--radius);
+  border: 1px dashed var(--line-strong);
+  background: rgba(255, 255, 255, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.app .quiet-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.app .trash-panel {
+  margin-top: 14px;
+  padding: 18px 20px;
+}
+
+.app .trash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.app .trash-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-in);
+  background: var(--surface-soft);
+}
+
+.app .job-action-err {
+  flex: 1 0 100%;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: var(--r-in);
+  border: 1px solid var(--danger);
+  background: var(--danger-soft);
+}
+
+.app .trash-toast {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: var(--r-in);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ── AI 고르기 카드 ── */
+.app .ai-first-card {
+  max-width: 960px;
+  margin: 12px auto 0;
+  padding: 26px;
+}
+
+.app .ai-first-head h1 {
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.app .ai-first-head p {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+.app .ai-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.app .ai-picker.compact .ai-grid {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  margin-top: 10px;
+}
+
+.app .ai-card {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app .ai-card.chosen {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.app .ai-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.app .ai-card h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.app .ai-hint {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.app .ai-card-foot {
+  margin-top: auto;
+}
+
+.app .ai-card-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.app .ai-err {
+  margin-top: 10px;
+}
+
+.app .set-advanced {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.app .set-advanced summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 6px 0;
+}
+
+/* ── 설문 만든 직후 · 과목 고르기 · 쓰기 화면 체험 안내 ── */
+.app .fm-wait-note {
+  margin: 0 0 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.app .demo-cta {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: var(--r-in);
+  border: 1px solid #D7C2EF;
+  background: #F3ECFA;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.app .demo-cta b {
+  display: block;
+  color: #6B3FA0;
+}
+
+.app .demo-cta span {
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.app .demo-bar {
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  border: 1px solid #D7C2EF;
+  background: #F3ECFA;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.app .demo-bar-text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+
+.app .demo-bar-acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.app .sj-demo-select {
+  flex: 1 1 140px;
+  width: auto;
+  min-width: 120px;
+}
+
+@media (max-width: 1040px) {
+  .app .job-row {
+    grid-template-columns: 104px minmax(0, 1fr) auto;
+  }
+  .app .job-row .job-prog {
+    display: none;
+  }
+  .app .ai-grid {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
   .app .topbar {
     padding: 10px 16px;
+    gap: 8px;
   }
   .app .topbar .group-tabs {
     order: 5;
@@ -404,6 +1163,24 @@ body,
   .app .topbar .group-tabs button {
     flex: 1;
     text-align: center;
+  }
+  .app .job-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .app .job-row.is-older-version {
+    padding-left: 20px;
+  }
+  .app .job-row-acts {
+    justify-content: flex-start;
+  }
+  .app .fm-share-qr {
+    flex-direction: column;
+  }
+  .app .job-grid,
+  .app .empty-choices,
+  .app .ai-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
   .app .stage .steps {
     display: none;

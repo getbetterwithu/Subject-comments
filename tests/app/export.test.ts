@@ -10,6 +10,7 @@ import '../../src/app/screens/work';
 import '../../src/app/screens/export';
 import '../../src/app/screens/settings';
 import { mountShell, show, setTab } from '../../src/app/router';
+import { _resetJobsForTest, createJob } from '../../src/app/jobs';
 import { state, replaceState, emptyState, clearAll, update, work, student } from '../../src/app/store';
 import { detectSurvey } from '../../src/survey';
 import { mountManage } from '../../src/app/screens/manage';
@@ -54,6 +55,7 @@ const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
 
 describe('내보내기', () => {
   beforeEach(async () => {
+    _resetJobsForTest();
     await clearAll();
     replaceState(emptyState());
     document.body.innerHTML = '<div id="app"></div>';
@@ -94,14 +96,17 @@ describe('내보내기', () => {
     expect($('#screen .sc-tag')?.textContent).toBe('초안 작성 완료');
   });
 
-  it('마지막 단계는 작업별로 분리하고 교체 시 작업 표로 돌아감', () => {
+  it('마지막 단계는 작업별로 분리하고 교체 시 작업 표로 돌아감', async () => {
+    const j = await createJob({ subject: '통합과학' });
+    fill();
     const host = document.createElement('div');
     show('export');
     mountManage(host);
     show('start');
     expect(resumeStep('subj')).toBe('export');
     expect(resumeStep('club')).toBe('upload');
-    $('[data-act=resume]')!.click();
+    $(`[data-job-open="${j.id}"]`)!.click();
+    await new Promise((r) => setTimeout(r, 0));
     expect(state().screen).toBe('export');
     show('start');
     replaceState({ ...state(), works: { ...state().works, subj: { ...work() } } });

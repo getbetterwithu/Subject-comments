@@ -1,5 +1,6 @@
 /** 내보내기 화면 (Opus A 담당). 규칙은 docs/UI.md */
 import { registerScreen, show } from '../router';
+import { currentJob, exportBase } from '../jobs';
 import { html, on, download, flash } from '../ui';
 import { work, tab, update } from '../store';
 import { exportXlsx } from '../../export/xlsx';
@@ -73,11 +74,13 @@ registerScreen({
       if (!s.exported) return;
       try {
         const { fileName, data } = exportXlsx(s.input);
-        download(fileName, new Blob([data as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        const job = currentJob();
+        const outName = job && t !== 'club' ? `${exportBase()}.xlsx` : fileName;
+        download(outName, new Blob([data as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
         const msg = root.querySelector<HTMLElement>('#exportMsg');
         const skipped = skippedText(s);
         const staleNote = s.staleReview ? ` · 다시 검수 전 글 ${fmt(s.staleReview)}명 포함` : '';
-        if (msg) msg.textContent = `엑셀 파일(${fileName})을 내려받았습니다.${skipped ? ` (${skipped}은 빠졌습니다)` : ''}${staleNote}`;
+        if (msg) msg.textContent = `엑셀 파일(${outName})을 내려받았습니다.${skipped ? ` (${skipped}은 빠졌습니다)` : ''}${staleNote}`;
       } catch {
         flash(el, '내려받기 실패');
       }

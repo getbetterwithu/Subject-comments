@@ -34,6 +34,7 @@ import { mountShell, show, canOpen, stepsFor } from '../../src/app/router';
 import { lockReason } from '../../src/app/steps.logic';
 import { clearAll, emptyState, emptyWork, exportJson, importJson, replaceState, state, update } from '../../src/app/store';
 import { clearKeys } from '../../src/app/keyStore';
+import { _resetJobsForTest, createJob } from '../../src/app/jobs';
 import { setMock } from '../../src/app/ai';
 import { stateJson } from '../../src/drive/sheets';
 import type { FormJob } from '../../src/types';
@@ -81,6 +82,7 @@ describe('새 흐름 2안 앱 틀', () => {
     localStorage.clear();
     sessionStorage.clear();
     clearKeys();
+    _resetJobsForTest();
     setMock(true);
     await clearAll();
     replaceState(emptyState());
@@ -120,22 +122,28 @@ describe('새 흐름 2안 앱 틀', () => {
     expect(canOpen('toneCheck')).toBe(false);
   });
 
-  it('시작 화면: 4개 진입점과 made가 있는 설문만 응답 대기 목록에 표시', () => {
+  it('시작 화면: 작업 줄로 응답 대기·작성 중 설문과 진입점을 표시(옛 waitingFormCard/legacySavedRow 없음)', async () => {
+    await createJob({ subject: '과학' });
     update((_w, s) => {
-      s.forms = [sampleForm(true), sampleForm(false)];
+      s.forms = [sampleForm(true)];
+    });
+    await createJob({ subject: '과학' });
+    update((_w, s) => {
+      s.forms = [sampleForm(false)];
     });
     show('start');
     const txt = document.body.textContent ?? '';
     expect(txt).toContain('새 설문 만들기');
     expect(txt).toContain('받은 응답 파일로 바로 시작');
-    expect(txt).toContain('이어 하기');
-    expect(txt).toContain('응답을 기다리는 설문');
-    expect($$('.sc-form-item')).toHaveLength(1);
-    expect(txt).toContain('2학년 3반 과학 설문');
-    expect(txt).not.toContain('만드는 중 설문');
+    expect(txt).toContain('체험해 보기');
+    expect(txt).toContain('응답 대기');
+    expect(txt).toContain('설문 작성 중');
+    expect($$('.job-row')).toHaveLength(2);
+    expect($$('.sc-form-item')).toHaveLength(0);
+    expect(txt).not.toContain('응답을 기다리는 설문');
   });
 
-  it('127.0.0.1 스킬 환경에서는 시작 화면에 API 키 등록 안내를 띄우지 않음', () => {
+  it('127.0.0.1 스킬 환경에서는 시작 화면에 AI 연결 설정 안내를 띄우지 않음', () => {
     setMock(false);
     const orig = window.location;
     Object.defineProperty(window, 'location', {
@@ -144,6 +152,7 @@ describe('새 흐름 2안 앱 틀', () => {
     });
     try {
       show('start');
+      expect(document.body.textContent).not.toContain('AI 연결 설정');
       expect(document.body.textContent).not.toContain('API 키 등록');
     } finally {
       Object.defineProperty(window, 'location', { value: orig, configurable: true });
