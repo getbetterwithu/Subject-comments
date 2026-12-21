@@ -292,9 +292,13 @@ describe('설문 올리기 화면', () => {
 
 // 받은 실제 설문으로 화면 확인(파일이 없는 컴퓨터에서는 건너뜀). 이름은 출력하지 않음
 import fs from 'node:fs';
-const SCI = '/Users/cholhohuh/Downloads/TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx';
-describe.runIf(fs.existsSync(SCI))('실제 통합과학 설문', () => {
-  it('응답 56명 · 문항 13개, 문항 표 12줄 + 학번·이름', async () => {
+import { SCI_NAME, loadBuffer, realFile, responseRows, skipNoFile } from '../realSurvey';
+const SCI = realFile(SCI_NAME);
+describe('실제 통합과학 설문', () => {
+  if (!SCI) return void skipNoFile(SCI_NAME);
+  // 컴퓨터마다 받은 파일의 응답 수가 다름(56명, 55명). 파일에서 센 줄 수를 기대값으로 씀
+  const rows = responseRows(loadBuffer(SCI));
+  it('파일의 응답 수 · 문항 13개, 문항 표 12줄 + 학번·이름', async () => {
     setMock(true);
     await clearAll();
     replaceState(emptyState());
@@ -303,7 +307,7 @@ describe.runIf(fs.existsSync(SCI))('실제 통합과학 설문', () => {
     show('upload');
     const b = fs.readFileSync(SCI);
     await takeFile(new File([b], 'TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx'), 'subj');
-    expect(document.querySelector('.drop-meta')?.textContent).toBe('응답 56명 · 문항 13개 · 학번·이름 칸 찾음');
+    expect(document.querySelector('.drop-meta')?.textContent).toBe(`응답 ${rows}명 · 문항 13개 · 학번·이름 칸 찾음`);
     expect([...document.querySelectorAll('.qtable select[data-col]')].filter((x) => ['question', 'choice'].includes((x as HTMLSelectElement).value)).length).toBe(12);
     expect(work().survey!.title).toBe('통합과학');
     const names = work().survey!.detected.students.map((s) => s.name).filter(Boolean);

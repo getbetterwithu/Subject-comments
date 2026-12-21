@@ -1,23 +1,17 @@
 // 받은 실제 설문 엑셀로 시험. 파일이 없는 컴퓨터에서는 건너뜀. 학생 이름은 출력하지 않음(건수·학번 일부만).
 import { describe, it, expect } from 'vitest';
-import fs from 'node:fs';
 import { parseSurveyFile, detectSurvey, maskSurvey, assessFidelity, unmaskText } from '../../src/survey';
+import { BROAD_NAME, SCI_NAME, loadBuffer, realFile, responseRows, skipNoFile } from '../realSurvey';
 
-const SCI = '/Users/cholhohuh/Downloads/TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx';
-const BROAD = '/Users/cholhohuh/Downloads/TalkFile_2026 2학기 방송반 활동.xlsx.xlsx';
+const SCI = realFile(SCI_NAME);
+const BROAD = realFile(BROAD_NAME);
 
-function load(p: string): ArrayBuffer {
-  const b = fs.readFileSync(p);
-  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
-}
-
-const has = (p: string) => fs.existsSync(p);
-
-describe.runIf(has(SCI))('통합과학 설문', () => {
-  // 건너뛴 묶음도 안쪽은 실행되므로 파일이 없으면 여기서 멈춤
-  if (!has(SCI)) return void it.skip('파일 없음', () => {});
-  const t = parseSurveyFile(load(SCI));
+describe('통합과학 설문', () => {
+  if (!SCI) return void skipNoFile(SCI_NAME);
+  const t = parseSurveyFile(loadBuffer(SCI));
   const s = detectSurvey(t);
+  // 컴퓨터마다 받은 파일의 응답 수가 다름(56명, 55명). 파일에서 센 줄 수를 기대값으로 씀
+  const rows = responseRows(loadBuffer(SCI));
 
   it('메타 2칸 제외, 학번·이름 문항 1번 + 문항 12개 = 13문항, 번호 유지', () => {
     expect(s.columns.filter((c) => c.role === 'meta').map((c) => c.title)).toEqual(['응답일시', '참여자']);
@@ -38,8 +32,10 @@ describe.runIf(has(SCI))('통합과학 설문', () => {
     expect(s.questions.filter((q) => q.short).map((q) => q.no)).toEqual([2]);
   });
 
-  it('56명 학번·이름 분리', () => {
-    expect(s.students.length).toBe(56);
+  it('파일의 응답 줄 수만큼 학번·이름 분리', () => {
+    expect(rows).toBeGreaterThan(0);
+    expect(s.students.length).toBe(rows);
+    console.log('[통합과학] 응답', rows, '명');
     expect(s.students.every((x) => /^\d{5}$/.test(x.studentId))).toBe(true);
     // 이름 없이 학번만 쓴 학생은 이름 '' (실제 파일에 2명)
     const noName = s.students.filter((x) => x.name === '').length;
@@ -85,14 +81,13 @@ describe.runIf(has(SCI))('통합과학 설문', () => {
       if (r.level === '부족') poorIds.push(st.studentId.slice(0, 3) + '**');
     }
     console.log('[통합과학] 충실도', JSON.stringify(dist), '부족 학번', poorIds.join(','));
-    expect(dist['충실'] + dist['보통'] + dist['부족']).toBe(56);
+    expect(dist['충실'] + dist['보통'] + dist['부족']).toBe(rows);
   });
 });
 
-describe.runIf(has(BROAD))('방송반 설문', () => {
-  // 건너뛴 묶음도 안쪽은 실행되므로 파일이 없으면 여기서 멈춤
-  if (!has(BROAD)) return void it.skip('파일 없음', () => {});
-  const t = parseSurveyFile(load(BROAD));
+describe('방송반 설문', () => {
+  if (!BROAD) return void skipNoFile(BROAD_NAME);
+  const t = parseSurveyFile(loadBuffer(BROAD));
   const s = detectSurvey(t);
 
   it('학번·이름 1번 + 4문항 = 5문항', () => {

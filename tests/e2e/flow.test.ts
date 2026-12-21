@@ -24,8 +24,12 @@ import { setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
 import { aiInputs } from '../../src/app/screens/cup.logic';
 
-const SCI = '/Users/cholhohuh/Downloads/TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx';
-const FILE_NAME = 'TalkFile_2026 2학기 통합과학 수업 돌아보기!.xlsx.xlsx';
+import { SCI_NAME, loadBuffer, realFile, responseRows, skipNoFile } from '../realSurvey';
+
+const SCI = realFile(SCI_NAME);
+const FILE_NAME = SCI_NAME;
+// 컴퓨터마다 받은 파일의 응답 수가 다름(56명, 55명). 파일에서 센 줄 수를 기대값으로 씀
+const ROWS = SCI ? responseRows(loadBuffer(SCI)) : 0;
 
 const flush = async (n = 3): Promise<void> => {
   for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
@@ -49,7 +53,8 @@ vi.mock('../../src/app/features', () => ({ SHOW_BATCH_DRAFT: true }));
 /** 다른 시험과 함께 돌 때 느려지는 단계(4 표현 월드컵, 5 전체 초안)의 시간 제한 */
 const SLOW_MS = 20_000;
 
-describe.runIf(fs.existsSync(SCI))('처음부터 끝까지(모의 AI, 통합과학)', () => {
+if (!SCI) describe('처음부터 끝까지(모의 AI, 통합과학)', () => skipNoFile(SCI_NAME));
+describe.runIf(!!SCI)('처음부터 끝까지(모의 AI, 통합과학)', () => {
   beforeAll(async () => {
     setMock(true);
     setMockDelay(0);
@@ -69,9 +74,9 @@ describe.runIf(fs.existsSync(SCI))('처음부터 끝까지(모의 AI, 통합과�
     expect(state().screen).toBe('upload');
   });
 
-  it('1 설문 올리기: 56명 · 13문항, 학번·이름 칸, 가리기 켬', async () => {
-    await takeFile(new File([fs.readFileSync(SCI)], FILE_NAME), 'subj');
-    expect($('.drop-meta')?.textContent).toBe('응답 56명 · 문항 13개 · 학번·이름 칸 찾음');
+  it('1 설문 올리기: 파일의 응답 수 · 13문항, 학번·이름 칸, 가리기 켬', async () => {
+    await takeFile(new File([fs.readFileSync(SCI!)], FILE_NAME), 'subj');
+    expect($('.drop-meta')?.textContent).toBe(`응답 ${ROWS}명 · 문항 13개 · 학번·이름 칸 찾음`);
     expect(work().survey!.title).toBe('통합과학');
     expect(work().mask).toBe(true);
     $('[data-act=next]')!.click();
