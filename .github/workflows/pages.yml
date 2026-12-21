@@ -24,6 +24,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # 배포 전에 타입 검사와 단위 시험. 하나라도 떨어지면 배포하지 않음(브라우저를 띄우는 시험은 지금 없음. 생기면 여기서 뺌)
+      - run: npm run check
+      - run: npm test
       - run: npm run build
       # 설치용 묶음을 공개 사이트의 download/ 아래에 함께 올림
       - run: node scripts/pack.mjs && cp -r dist-pack/download dist/download
