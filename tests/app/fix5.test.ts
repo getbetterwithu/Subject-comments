@@ -571,6 +571,28 @@ describe('4. 수업 활동 「모든 학생 공통」', () => {
 });
 
 describe('5. 작업 표 초안 칸 높이', () => {
+  it('첫 진입·다시 진입은 연결 뒤 재고 글 변경·창 폭 변경에도 다시 잼', async () => {
+    let height = 486;
+    const getter = vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLTextAreaElement) { return this.isConnected ? height : 0; });
+    try {
+      update((w) => { w.survey = survey(1); student(w,0).draft = LONG; w.selected = 0; });
+      show('work');
+      await Promise.resolve();
+      expect(($('#dr') as HTMLTextAreaElement).style.height).toBe('486px');
+      refresh();
+      await Promise.resolve();
+      const ta = $('#dr') as HTMLTextAreaElement;
+      expect(ta.style.height).toBe('486px');
+      height = 650;
+      ta.value = LONG.repeat(20);
+      ta.dispatchEvent(new Event('input', {bubbles:true}));
+      expect(ta.style.height).toBe('650px');
+      height = 800;
+      window.dispatchEvent(new Event('resize'));
+      expect(ta.style.height).toBe('800px');
+    } finally { getter.mockRestore(); }
+  });
+
   it('글 길이만큼 높이를 맞춤(칸 안 스크롤 없음)', () => {
     const ta = document.createElement('textarea');
     document.body.append(ta);

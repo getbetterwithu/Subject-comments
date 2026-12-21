@@ -14,7 +14,7 @@ import { runStartDemo } from '../jobAction';
 import { openQrModal, qrSvgHtml, saveQrPng } from './qr';
 import { registerScreen, show } from '../router';
 import { state, update } from '../store';
-import { html, on, raw } from '../ui';
+import { html, on, raw, CONFIRM_MS } from '../ui';
 
 const FORMS_ORIGIN = 'https://forms.googleapis.com';
 
@@ -293,8 +293,14 @@ function donePanel(shareUrl: string, editUrl: string, subject = '', title = ''):
 /** 첫 누름은 글자만 바꾸고, 다시 누르면 true. ui.pressTwice는 다시 그리면 풀리므로 여기서 처리 */
 function pressTwice(button: HTMLElement, armedLabel: string): boolean {
   if (button.dataset.armed === '1') return true;
+  const label = button.textContent;
   button.dataset.armed = '1';
   button.textContent = armedLabel;
+  setTimeout(() => {
+    if (!button.isConnected || button.dataset.armed !== '1') return;
+    delete button.dataset.armed;
+    button.textContent = label;
+  }, CONFIRM_MS);
   return false;
 }
 

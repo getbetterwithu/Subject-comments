@@ -7,12 +7,19 @@ import { state, tab, update, work } from '../store';
 import {
   PAIRS_BUSY, TONE_BUSY, allPicked, decideTone, diffWords, makePairs, pickPair, takeReadyPairs, toneError, toneStale, type WordPart,
 } from '../toneFlow';
-import { aiLoad, html, isBusy, on, pressTwice, sizeText, type Safe } from '../ui';
+import { aiLoad, html, isBusy, on, CONFIRM_MS, sizeText, type Safe } from '../ui';
 import { mergeIntoSamples, pasteCells, pasteNote, sortCells } from './tone.logic';
 
 let showDiff = true;
 let pastOpen = false;
 let pasteMsg = '';
+let freshFor: Work | null = null;
+let freshTimer: ReturnType<typeof setTimeout> | undefined;
+function cancelFresh(): void {
+  freshFor = null;
+  clearTimeout(freshTimer);
+  freshTimer = undefined;
+}
 
 /** 기다리는 동안 다른 화면으로 옮겼으면 그 화면을 건드리지 않음 */
 const redraw = (): void => {
@@ -93,9 +100,10 @@ registerScreen({
       : '';
     root.innerHTML = (tw
       ? html`<div class="pr-bar"><div class="pr-prog"><strong data-left role="status">${progressText(tw)}</strong><span class="pr-meter" aria-hidden="true"><i style="width:${percent(tw)}%"></i></span></div>
-          <div class="pr-tools"><button type="button" class="btn sm" data-act="diff" aria-pressed="${showDiff ? 'true' : 'false'}" title="두 문장에서 달라진 부분에 색으로 표시합니다">다른 부분 표시</button><button type="button" class="btn sm" data-act="fresh" ${busy ? 'disabled' : ''} title="현재 문제 대신 다른 문장 쌍 10문제를 새로 만듭니다">새 문제 받기</button><button type="button" class="btn primary" data-act="check" ${busy || !allPicked(tw) ? 'disabled' : ''}>고른 결과로 말투 확인하기</button></div>
+          <div class="pr-tools"><button type="button" class="btn sm" data-act="diff" aria-pressed="${showDiff ? 'true' : 'false'}" title="두 문장에서 달라진 부분에 색으로 표시합니다">다른 부분 표시</button><button type="button" class="btn sm" data-act="fresh" ${busy ? 'disabled' : ''} title="현재 문제 대신 다른 문장 쌍 10문제를 새로 만듭니다">${freshFor === w ? '고른 문장을 지우고 새로 받기' : '새 문제 받기'}</button><button type="button" class="btn primary" data-act="check" ${busy || !allPicked(tw) ? 'disabled' : ''}>고른 결과로 말투 확인하기</button></div>
           <p class="pr-help pr-bar-note">「다른 부분 표시」는 두 문장에서 달라진 곳을 색으로 짚어 주며, 「새 문제 받기」는 다른 보기 10문제를 다시 받습니다.</p></div>
-        ${load}${err}${pastBox(w)}<p class="pr-sample-note" id="pairsSampleNote">아래 보기는 말투를 고르기 위해 지어낸 문장이며 우리 반 학생의 실제 기록이 아닙니다.</p><div class="pr-list${showDiff ? ' show-diff' : ''}">${tw.pairs.map((_, i) => card(tw, i))}</div>`
+        ${freshFor === w ? html`<div class="pr-confirm" role="status"><p>현재 10문제에서 고른 결과가 지워집니다. 고친 말과 확정한 말투는 남습니다.</p><button type="button" class="btn sm" data-act="cancel-fresh">취소</button></div>` : ''}
+        ${err}${pastBox(w)}<p class="pr-sample-note" id="pairsSampleNote">아래 보기는 말투를 고르기 위해 지어낸 문장이며 우리 반 학생의 실제 기록이 아닙니다.</p><div aria-busy="${making ? 'true' : 'false'}" class="pr-list${showDiff ? ' show-diff' : ''}">${making ? load : tw.pairs.map((_, i) => card(tw, i))}</div>`
       : html`<div class="card pr-start"><h2 class="h2">비슷한 두 문장 가운데 하나를 열 번 고릅니다</h2>
           <p class="lead">고른 문장을 보고 선생님이 쓰시는 말투를 정합니다. 정답은 없으니 더 마음에 드는 쪽을 고르세요.</p>
           <p class="pr-help">문제를 만드는 데 1~2분쯤 걸립니다.</p>
@@ -109,9 +117,17 @@ registerScreen({
     });
     on(root, 'click', '[data-act="fresh"]', (b) => {
       if (isBusy(PAIRS_BUSY) || isBusy(TONE_BUSY)) return;
-      if (work().pairs?.picks.length && !pressTwice(b, '고른 문장을 지우고 새로 받기')) return;
+      if (work().pairs?.picks.length && freshFor !== work()) {
+        cancelFresh();
+        freshFor = work();
+        freshTimer = setTimeout(() => { cancelFresh(); if (state().screen === 'pairs') refresh(); }, CONFIRM_MS);
+        refresh();
+        return;
+      }
+      cancelFresh();
       void makePairs(t, redraw);
     });
+    on(root, 'click', '[data-act="cancel-fresh"]', () => { cancelFresh(); refresh(); });
     on(root, 'click', '[data-act="check"]', goCheck);
     on(root, 'click', '[data-act="diff"]', (b) => {
       showDiff = !showDiff;
