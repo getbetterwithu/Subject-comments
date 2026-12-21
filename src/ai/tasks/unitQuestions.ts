@@ -334,7 +334,7 @@ const hasTerm = (s: string, terms: readonly string[]): boolean => terms.some((t)
 const isPlain = (s: string): boolean => words(s).every((w) => PLAIN.has(w.slice(0, 2)) || w.length < 2);
 
 const OUTSIDE = /(?<![가-힣])집에서|가족|부모|엄마|아빠|뉴스|유튜브|텔레비전|학원|인터넷에서 본|주말에/g;
-const PRIVATE = /이름을 (?:쓰|적)|학번|전화번호|연락처|주소를|몇 점|점수를|등급/;
+const PRIVATE = /이름을 (?:쓰|적)|학번|전화번호|연락처|주소를|몇 점|점수를|등급/g;
 const FEELING = /느낀 점|느낌을|소감|재미있었|좋았던|인상 깊|기분/;
 const QUIZ = /구하시오|쓰시오|고르시오|설명하시오|정답|옳은 것|맞는 것은|뜻은 무엇|이란 무엇|무엇이라고 하/;
 /** 선생님이 적지 않은 활동을 했다고 못 박는 말(「했다면」은 괜찮음) */
@@ -363,7 +363,8 @@ export function unitQuestionProblems(d: UnitQuestionDraft, slot: UnitSlot, other
     // 활동 이름에 있는 낱말(텔레비전 뉴스 비교하기, 가족 이야기 읽기)은 수업에서 다룬 자료이므로 막지 않음
     const outside = s.match(OUTSIDE)?.find((w) => !slot.activity.includes(w));
     if (outside) p.push(`${name}: 학교 밖의 일(「${outside}」)은 묻지 않음`);
-    if (PRIVATE.test(s)) p.push(`${name}: 개인 정보나 점수를 적게 하지 않음`);
+    // 별의 등급처럼 활동 이름에 있는 낱말은 개인의 등급이 아님
+    if (s.match(PRIVATE)?.some((w) => !slot.activity.includes(w))) p.push(`${name}: 개인 정보나 점수를 적게 하지 않음`);
     if (SYMBOLS.test(s)) p.push(`${name}: 기호 「${SYMBOLS.exec(s)![0]}」를 쓰지 않음`);
   }
   for (const [name, s] of [['고르기 질문', d.pick], ['쓰기 질문', d.write]] as const) {
