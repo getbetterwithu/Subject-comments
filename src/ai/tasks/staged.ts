@@ -53,7 +53,9 @@ export interface MaterialOutput {
 
 const MAX_SCENES = 5;
 const factsOf = (s: Scene): string[] => cleanList(s.steps.map((x) => x.what));
-const coreOf = (s: Scene): string[] => cleanList(s.steps.filter((x) => x.kind === '알맹이').map((x) => x.what));
+/** 이유를 밝혀 고른 일과, 조건을 같게 둔 일. AI가 「한 일」로 적어도 이 학생의 판단이므로 알맹이로 봄 */
+const CHOSE_RE = /(?:[아어여라해워와]서|므로|(?:이|기|던)? 때문에|이유로|고 싶어|려고)\s(?:.*\s)?(?:고름|골라|골랐|정함|정해|택함|선택함|선택해)|(?:같게|똑같이)\s(?:.*\s)?(?:둠|두고|맞춤|맞추|함$)/;
+const coreOf = (s: Scene): string[] => cleanList(s.steps.filter((x) => x.kind === '알맹이' || CHOSE_RE.test(x.what)).map((x) => x.what));
 const flat = (x: string): string => x.replace(/\s+/g, '');
 
 /** 직접 쓴 답이 이만큼이면 보기에서 고른 답은 글감으로 삼지 않고 뜻을 알아보는 데만 씀(고른 문구를 옮긴 문장이 반마다 똑같고 어색해짐) */
@@ -118,10 +120,10 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
 - 장면 하나는 한 주제를 두고 학생이 한 일 전체다. 같은 주제를 다룬 답이 여러 문항에 흩어져 있으면 한 장면으로 모은다. 보통 4개, 많아도 ${MAX_SCENES}개를 고르고, 응답이 적으면 한두 개만 고른다. 고르지 않은 답은 버린다.
 - 학생이 스스로 판단한 것, 고친 것, 비교한 것, 이유를 밝힌 것이 있는 장면을 먼저 고른다. 표로 정리했다, 자료를 찾았다, 토의에 참여했다처럼 했다는 말뿐이고 내용이 없는 것은 장면으로 삼지 않는다. 조건이 비슷하면 역량 순서가 앞선 것을 고른다.
 - 가장 뚜렷한 장면을 맨 앞에 둔다. 다만 한 작품이나 한 탐구를 여러 장면으로 나누었으면 정한 일, 만들거나 해 본 일, 고친 일 차례로 이어 둔다.
-- topic은 무엇을 다루었나다. steps에는 있었던 일을 일어난 차례대로 하나씩 적는다. 무엇을 어떻게 했는지는 「한 일」, 무엇을 알아내거나 판단하거나 해냈는지는 「알맹이」로 표시하되, 종류끼리 모으지 말고 차례를 지킨다. 응답에 처음, 그다음, 나중 같은 말이 있으면 그 차례를 따르고, 없으면 응답에 적힌 순서대로 둔다. 예상이 빗나가거나 막혔다가 고친 일, 생각이 흔들리거나 바뀐 일은 그 앞뒤를 모두 적는다. 응답에 있는 것만 적고 없으면 비운다. 이유는 응답이 이유라고 말한 것만, 그렇게 정한 일과 한 줄에 이유부터 적는다. 두 일을 매끄럽게 이으려고 사정을 지어 넣지 않는다. 학생이 쓴 말이 가리키는 범위를 넓히거나 좁히지 않는다.
+- topic은 무엇을 다루었나다. steps에는 있었던 일을 일어난 차례대로 하나씩 적는다. 무엇을 어떻게 했는지는 「한 일」, 무엇을 알아내거나 판단하거나 해냈는지, 무엇을 왜 골랐는지, 무엇을 바꾸고 무엇을 같게 두었는지는 「알맹이」로 표시하되, 종류끼리 모으지 말고 차례를 지킨다. 응답에 처음, 그다음, 나중 같은 말이 있으면 그 차례를 따르고, 없으면 응답에 적힌 순서대로 둔다. 예상이 빗나가거나 막혔다가 고친 일, 생각이 흔들리거나 바뀐 일은 그 앞뒤를 모두 적는다. 응답에 있는 것만 적고 없으면 비운다. 이유는 응답이 이유라고 말한 것만, 그렇게 정한 일과 한 줄에 이유부터 적는다. 두 일을 매끄럽게 이으려고 사정을 지어 넣지 않는다. 학생이 쓴 말이 가리키는 범위를 넓히거나 좁히지 않는다.
 - steps의 주인은 언제나 이 학생이다. 친구나 팀이 한 일은 이 학생이 한 일에 붙여 적는다(「친구가 득점함」이 아니라 「패스하여 친구의 득점을 도움」). 설문에 답한 것은 한 일이 아니므로 「쉽게 외웠다고 밝힘」처럼 적지 않고 「모양을 떠올려 외움」처럼 그때 한 일로 적는다.
 - 학생이 어림하거나 그렇게 여긴 것은 알아낸 사실이 아니라 판단이나 생각으로 적는다.
-- 알맹이가 하나도 없는 장면은 고르지 않는다. 무엇을 보고 그렇게 여겼는지가 없는 깨달음이나 누구나 할 짐작은 알맹이가 아니다. 장면 수를 채우려 하지 않고, 응답이 적어 그런 장면뿐일 때만 한 일로 채운다. 응답이 흐릿해 뜻이 하나로 잡히지 않는 말, 아직 헷갈린다거나 더 궁금하다는 말, 책에 그렇게 나온다는 덧붙임은 적지 않는다. 사건, 작품, 실험의 이름은 학생이 쓴 표기 하나로 맞춘다.
+- 알맹이가 하나도 없는 장면은 고르지 않는다. 무엇을 보고 그렇게 여겼는지가 없는 깨달음이나 누구나 할 짐작은 알맹이가 아니다. 장면 수를 채우려 하지 않고, 응답이 적어 그런 장면뿐일 때만 한 일로 채운다. 응답이 흐릿해 뜻이 하나로 잡히지 않는 말, 아직 헷갈린다거나 더 궁금하다는 말, 책에 그렇게 나온다는 덧붙임은 적지 않는다. 무엇을 고쳤는지 빠진 답(「순서를 바꿔서 고쳤어요」)은 문항이나 고른 답으로 짐작해 해결한 일로 적지 않으며, 다른 장면이 있으면 그 장면은 뺀다. 사건, 작품, 실험의 이름은 학생이 쓴 표기 하나로 맞춘다.
 - ${NAME_QUOTES} 이름은 학생이 쓴 그대로 적고, 이름이 아니라 학생이 한 말이면 무엇에 관한 것인지로 풀어 적는다. 어려운 낱말을 쉬운 말로 바꾼 일은 낱말을 옮기지 말고 그렇게 했다고만 적는다.
 - 「보기에서 고른 답」이 따로 있으면 직접 쓴 답이 적은 학생이다. 고른 답으로 장면을 만들되 구체적인 내용을 보태지 않고, 직접 쓴 답에 구체적인 내용이 있으면 그것을 함께 적고, 무엇을 두고 한 일인지 알 수 없는 것은 뺀다.
 - 「뜻을 알아보는 데만 쓰는 고른 답」은 직접 쓴 답에서 빠진 말을 알아보는 데만 쓰고 글감으로 옮기지 않는다. 횟수와 수치는 무엇을 센 것인지 문항과 고른 답까지 보고 함께 적으며, 그래도 모르면 뺀다.
@@ -284,7 +286,7 @@ export const readTask: TaskDef<ReadInput, ReadOutput> = {
 - 모른다거나 더 궁금하다는 말처럼 이 학생을 보여 주지 않는 문장이 있다.
 
 문장에서 걸리는 것
-- 한 번 읽어서 뜻이 잡히지 않는다. 앞뒤 사정을 모르는 사람에게는 무슨 일인지 알 수 없다.
+- 한 번 읽어서 뜻이 잡히지 않는다. 앞뒤 사정을 모르는 사람에게는 무슨 일인지 알 수 없다. 바뀌었다고만 하고 무엇이 바뀌었는지 흐리다.
 - 주어, 목적어, 서술어가 서로 맞지 않는다. 꾸미는 말이 무엇을 꾸미는지 헷갈린다.
 - 사람이 실제로 쓰지 않는 말이나 번역한 듯한 말이 있다. 말을 일부러 꼬거나 줄인 티가 난다.
 - 원인과 결과가 뒤집혀 읽힌다. 앞 문장과 일의 차례가 다르기만 한 것은 걸리는 것이 아니다.
@@ -363,7 +365,7 @@ export const verifyTask: TaskDef<VerifyInput, VerifyOutput> = {
 글을 문장마다 학생 응답과 맞대어 보고, 틀린 곳만 낸다. 틀린 곳이 없으면 빈 목록을 낸다. 억지로 찾지 않는다. 문장이 매끄러운지는 보지 않는다.
 
 - not_in_response: 응답에 없는 활동, 결과, 이유, 수치, 역할을 썼거나, 횟수나 수치가 무엇을 센 것인지가 문항과 고른 답에 비추어 다르거나, 누가 무엇을 했는지가 응답과 다르다. 성어와 고유한 이름의 글자를 하나씩 확인해 틀린 글자도 낸다. 차례가 달라져 원인과 결과가 뒤집히거나 응답과 다른 사실로 읽히거나, 생각이 바뀌었는데 처음 생각만 적어 반대로 읽히거나, 응답이 잇지 않은 두 일을 이유와 결과로 엮었거나, 응답에 없는 움직임이나 사정을 덧붙였다. 차례만 다르고 뜻이 그대로면 틀린 것이 아니다.
-- exaggerated: 응답이 말한 정도보다 크게 썼거나, 학생이 쓴 말이 가리키는 범위를 넓히거나 좁혔다(강아지를 반려동물로, 우리 반을 학생들로, 바다를 태평양으로). 학생이 어림하거나 그렇게 여긴 것을 알아내거나 확인한 사실로 썼다.
+- exaggerated: 응답이 말한 정도보다 크게 썼거나, 학생이 쓴 말이 가리키는 범위를 넓히거나 좁혔다(강아지를 반려동물로, 우리 반을 학생들로, 바다를 태평양으로). 학생이 어림하거나 그렇게 여긴 것을 알아내거나 확인한 사실로 썼거나, 「더 버팀」을 「더 오래 버팀」으로 쓰듯 응답에 없는 정도를 붙여 잰 것의 뜻을 바꾸었다.
 - rule: 위 기재요령에 어긋난다(clause에 조항 번호). 성적과 등급, 교사가 볼 수 없는 속마음만으로 된 문장, 교사를 높인 말도 여기에 넣고 clause는 「선생님 기준」으로 적는다.
 
 틀린 것이 아닌 것
@@ -436,6 +438,12 @@ const EMPTY_END_RE = /(?:비교|정리|참여|확인|조사|작성|관찰|수행
 const EMPTY_CHARS = 28;
 /** 알맹이가 있다는 표시(「~다고 정리함」, 「차이를 비교함」) */
 const CONTENT_RE = /[다라자]고\s|[다라]는\s|[음임함됨짐]을\s|(?:이유|원인|차이|규칙|공통점|방법)[을를]\s/;
+/** 잰 것의 뜻을 바꾸기 쉬운 정도 말과, 답에 이 가운데 하나가 있으면 써도 되는 말 */
+const DEGREES: [RegExp, RegExp][] = [
+  [/(?<![가-힣])오래(?= |도록)/, /오래|오랫|시간|[분초]|내내|계속/],
+  [/(?<![가-힣])많이(?![가-힣])/, /많/],
+  [/(?<![가-힣])(?:빨리|빠르게)(?![가-힣])/, /빨|빠르|빠른|빠름|속도/],
+];
 const numbersOf = (s: string): string[] => s.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) ?? [];
 
 /** 낱말의 앞 두 글자(조사와 어미가 달라도 같은 말로 봄). 숫자와 영문은 통째로 */
@@ -446,16 +454,26 @@ const sameWords = (a: string, b: string): number => { const y = stems(b); return
 /** 했다는 말뿐인 짧은 문장 */
 const hollow = (s: string): boolean => [...s.trim()].length < EMPTY_CHARS && EMPTY_END_RE.test(s.trim()) && !CONTENT_RE.test(s);
 
+/** 「보였어요」, 「보여」, 「보인다」를 같은 말(보이)로 봄 */
+const bareStems = (t: string): Set<string> => new Set([...stems(t)].map((w) => {
+  if (w.length !== 2 || !/[가-힣]$/.test(w)) return w;
+  const c = w.charCodeAt(1) - 0xac00;
+  const [mid, end] = [Math.floor((c % 588) / 28), c % 28];
+  // 가운뎃소리 6 = ㅕ, 20 = ㅣ / 받침 4 = ㄴ, 20 = ㅆ
+  const bare = mid === 6 && (end === 0 || end === 20) ? c - end + 14 * 28 : mid === 20 && end === 4 ? c - end : c;
+  return w[0] + String.fromCharCode(0xac00 + bare);
+}));
+
 /** 문항 보기를 풀어 쓴 데서 끝나고 학생이 직접 쓴 내용이 하나도 없음. 직접 쓴 답과 두 낱말 넘게 겹치면 보기와 같은 말이어도 학생이 쓴 일임 */
 export function onlyChosen(s: string, input: Pick<StagedInput, 'questions' | 'student'>): boolean {
   const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
   if (!choice.size) return false;
-  const of = (want: boolean): Set<string> => stems(input.student.answers.filter((a) => choice.has(a.no) === want).map((a) => a.text).join(' '));
+  const of = (want: boolean): Set<string> => bareStems(input.student.answers.filter((a) => choice.has(a.no) === want).map((a) => a.text).join(' '));
   const picked = of(true);
-  const asked = stems(input.questions.map((q) => q.text).join(' '));
+  const asked = bareStems(input.questions.map((q) => q.text).join(' '));
   const written = of(false);
   const own = [...written].filter((x) => !picked.has(x) && !asked.has(x));
-  const mine = stems(s);
+  const mine = bareStems(s);
   if ([...written].filter((x) => mine.has(x)).length >= 2) return false;
   return own.length > 0 && !own.some((x) => mine.has(x)) && [...mine].filter((x) => picked.has(x)).length >= 2;
 }
@@ -490,8 +508,10 @@ export function repeated(sentences: string[]): number[] {
 export function sentenceFlags(s: string, input: StagedInput): string[] {
   const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
   const chosen = input.student.answers.filter((a) => choice.has(a.no)).map((a) => a.text);
-  const known = new Set(numbersOf([...input.student.answers.map((a) => a.text), ...input.questions.map((q) => q.text), ...cleanList(input.instructions)].join(' ')));
+  const said = [...input.student.answers.map((a) => a.text), ...input.questions.map((q) => q.text), ...cleanList(input.instructions)].join(' ');
+  const known = new Set(numbersOf(said));
   const strange = [...new Set(numbersOf(s))].filter((n) => !known.has(n));
+  const degree = DEGREES.flatMap(([word, ok]) => (ok.test(said) ? [] : s.match(word)?.[0] ?? []));
   const acts = usedActivities(s, cleanList(input.classActivities));
   const len = [...s.trim()].length;
   const head = DANGLING_RE.exec(s.trim());
@@ -505,6 +525,7 @@ export function sentenceFlags(s: string, input: StagedInput): string[] {
     ...(len > LONG_SENTENCE_CHARS ? [`${LONG_SENTENCE_CHARS}자가 넘음. 서로 다른 활동이 섞였으면 나눌 것`] : []),
     ...(acts.length > 1 ? [`활동이 둘 이상임(${acts.join(', ')}). 문장마다 하나만 둘 것`] : []),
     ...(strange.length ? [`학생 답에 없는 숫자 ${strange.join(', ')}`] : []),
+    ...(degree.length ? [`학생 답에 없는 정도 「${degree.join('」, 「')}」. 빼거나 답에 있는 말로 쓸 것`] : []),
     ...copiedRun(s, chosen),
     ...(onlyChosen(s, input) ? ['문항 보기를 풀어 쓴 데서 끝남. 이 학생이 직접 쓴 내용이 든 이웃 문장과 합치거나 뺄 것'] : []),
   ];
@@ -533,9 +554,17 @@ export function readHints(sentences: readonly string[], input: StagedInput): str
   ];
 }
 
-/** 알맹이가 없는 장면은 다른 장면이 둘 이상 남을 때 뺌. 활동 이름은 그 활동이 드러난 답으로 만든 장면에만 남김 */
-function usable(scenes: Scene[], grounds: ReadonlyMap<string, ActivityGround>): Scene[] {
-  const full = scenes.filter((s) => coreOf(s).length);
+/** 「순서를 바꿔서 고쳤어요」처럼 방법만 있고 무엇이 문제였는지 빠진 답. 짐작으로 채우면 하지 않은 일이 됨 */
+const VAGUE_FIX_RE = /^[^.!?,]{1,12}[을를]\s(?:[^.!?,]{1,10}로\s)?(?:해서|하여|바꿔서|바꾸어|바꿔)\s(?:고쳤|해결했|풀었|고침|해결함)[^.!?]{0,4}[.!]?$/;
+const vagueFix = (s: Scene, input: Pick<StagedInput, 'questions' | 'student'>): boolean => {
+  const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
+  const wrote = input.student.answers.filter((a) => s.questionNos.includes(a.no) && !choice.has(a.no) && a.text.trim());
+  return wrote.length > 0 && wrote.every((a) => VAGUE_FIX_RE.test(a.text.trim()));
+};
+
+/** 알맹이가 없거나 무엇을 고쳤는지 흐린 장면은 다른 장면이 둘 이상 남을 때 뺌. 활동 이름은 그 활동이 드러난 답으로 만든 장면에만 남김 */
+function usable(scenes: Scene[], grounds: ReadonlyMap<string, ActivityGround>, input: Pick<StagedInput, 'questions' | 'student'>): Scene[] {
+  const full = scenes.filter((s) => coreOf(s).length && !vagueFix(s, input));
   let opened = false;
   return (full.length >= 2 ? full : scenes).map((s) => {
     const g = grounds.get(s.activity.trim());
@@ -626,7 +655,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   const mat = await run(materialTask, input, 'light');
   const none = { competencies: mat.competencies, picked: [], first: '', sentences: [], changes: [], open: [] };
   if (mat.status !== 'ok') return { enough: false, insufficientReason: mat.insufficientReason, ...none };
-  const scenes = inOrder(usable(mat.scenes.slice(0, MAX_SCENES), grounds));
+  const scenes = inOrder(usable(mat.scenes.slice(0, MAX_SCENES), grounds, input));
   const wrote = await run(writeTask, { base: input, scenes }, 'write');
   const split = (texts: string[]): string[] => joinLeaning(texts.map(tidy).flatMap(splitSentences).map((s) => s.trim()).filter(Boolean));
   let lines: Line[] = split(wrote.sentences).map((text) => ({ text, issues: [] }));
