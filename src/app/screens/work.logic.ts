@@ -102,7 +102,7 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
   const overlaps = docs.length > 1 ? findOverlaps(docs, { minWords: overlapWords(list.length) }) : [];
   const pairFrames: TemplateRepeat[] = docs.length > 1
     ? findClassJudgmentPairRepeats(docs).map((r) => ({
-        level: 'warn',
+        level: r.level,
         pattern: `「${r.display}」`,
         ids: r.ids,
         reason: r.reason,

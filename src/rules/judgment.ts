@@ -135,20 +135,48 @@ export const MAX_MOSEUP_COUNT = 2;
 export const MOSEUP_FRAME_RE = /모습(?:을|이)\s*(?:보임|돋보임|드러남|드러냄|나타남|엿보임|보여\s*줌|보여줌)\.?$/;
 /** 한 글에 「~점/강점 + 판단어」 맺음 틀 허용 상한(271b #1, 265g: 271a 검토대로 1번을 쓰기·글감·품질 검사·말투 지시의 단일 기준으로) */
 export const MAX_JEOM_COUNT = 1;
+
+/** 평가만 하는 서술어(한 글 어디서든 두 번 쓰면 돌려 쓰기; 「지님」「보임」처럼 한 일과 잇는 말은 제외) */
+const EVAL_ONLY_VERBS = ['뚜렷함', '돋보임', '엿보임', '분명함', '두드러짐', '눈에\\s?띔', '인상적임'] as const;
+/** 「~점/강점 + 판단어」 틀에서 쓰는 서술어(평가만 하는 서술어 + 드러남·드러냄·보임·나타남·지님·있음) */
+const JEOM_FRAME_VERBS = [...EVAL_ONLY_VERBS.filter((v) => v !== '인상적임'), '드러남', '드러냄', '보임', '나타남', '지님', '있음'] as const;
+/** 「판단 명사 + 판단 서술어」 짝 전체 판단 서술어 */
+const JUDGMENT_PAIR_VERBS = [...new Set([...JEOM_FRAME_VERBS, '인상적임', '보여\\s*줌', '갖춤', '택함', '익힘', '기름', '키움', '이어\\s*감'])] as const;
+
+/** judgmentEnding이 끝말을 뽑을 때 쓰는 기본 판단 명사 */
+const JUDGMENT_CORE_NOUNS = ['모습', '태도', '자세', '면모', '역량', '[가-힣]{1,6}력'] as const;
+/** 「판단 명사 + 판단 서술어」 짝·글감 끝 명사 검사 전체 판단 명사 */
+const JUDGMENT_PAIR_NOUNS = ['눈', '감각', '힘', '방식', '끈기', '강점', '점', ...JUDGMENT_CORE_NOUNS, '꼼꼼함', '유연함', '세심함', '신중함', '성실함'] as const;
+
 /** 「~점이 뚜렷함/돋보임/엿보임/분명함」「~강점을 지님」 공통 판단 틀 */
-export const JEOM_FRAME_RE = /(?:점|강점)(?:이|을|에|도)?\s*(?:뚜렷함|돋보임|엿보임|분명함|두드러짐|눈에\s*띔|드러남|드러냄|보임|나타남|지님|있음)\.?$/;
+export const JEOM_FRAME_RE = new RegExp(`(?:점|강점)(?:이|을|에|도)?\\s*(?:${JEOM_FRAME_VERBS.join('|')})\\.?$`);
 
 /** 265g(271a #6): 평가만 하는 맺음말. 한 글 어디서든 두 번 쓰면 돌려 쓰기(「지님」, 「보임」처럼 한 일과 잇는 말은 넣지 않음) */
-const EVAL_WORD_RE = /(뚜렷함|돋보임|엿보임|분명함|두드러짐|눈에\s?띔|인상적임)\.?$/;
+const EVAL_WORD_RE = new RegExp(`(${EVAL_ONLY_VERBS.join('|')})\\.?$`);
 
 /**
  * 273b: 한 글·반 전체에서 특정 「판단 명사 + 판단 서술어」 짝이나 같은 판단 명사가 되풀이되며
  * 공통 틀이 옮겨 가는 현상(269 「점이 뚜렷함」 → 272 「눈을 지님」)을 잡는 단일 패턴.
  * 「점·강점」은 JEOM_FRAME_RE, 「모습」은 MAX_MOSEUP_COUNT(2)가 따로 다루고 허용 상한은 MAX_JEOM_COUNT(1)를 공유함.
  */
-const JUDGMENT_PAIR_NOUN = '(?:눈|감각|힘|태도|방식|자세|끈기|면모|역량|강점|점|모습|꼼꼼함|유연함|세심함|신중함|성실함|[가-힣]{1,6}력)';
-const JUDGMENT_PAIR_VERB = '(?:지님|갖춤|드러냄|드러남|보임|보여\\s*줌|나타남|돋보임|뚜렷함|엿보임|분명함|두드러짐|눈에\\s*띔|인상적임|있음|택함|익힘|기름|키움|이어\\s*감)';
-const JUDGMENT_PAIR_RE = new RegExp(`(?:^|[^가-힣])(${JUDGMENT_PAIR_NOUN})(?:이|가|을|를|에|의|로|으로|도|만)?\\s*(${JUDGMENT_PAIR_VERB})\\.?$`);
+const JUDGMENT_PAIR_RE = new RegExp(`(?:^|[^가-힣])(${JUDGMENT_PAIR_NOUNS.join('|')})(?:이|가|을|를|에|의|로|으로|도|만)?\\s*(${JUDGMENT_PAIR_VERBS.join('|')})\\.?$`);
+/** 글감 단계 판단 구절의 끝 명사(「~하는 감각」, 「~하는 눈」, 「~하는 점」 등) */
+const JUDGMENT_END_NOUN_RE = new RegExp(`(?:^|[^가-힣])(${JUDGMENT_PAIR_NOUNS.join('|')})$`);
+
+/** 273b3: 글감 단계 장면 판단들의 끝 명사(모습 제외)가 MAX_JEOM_COUNT를 넘어 겹치는지 검사함 */
+export function repeatedJudgmentEndNouns(judgments: readonly string[]): { noun: string; nos: number[] }[] {
+  const byNoun = new Map<string, number[]>();
+  judgments.forEach((raw, i) => {
+    const j = raw.trim();
+    if (!j) return;
+    const noun = JUDGMENT_END_NOUN_RE.exec(j)?.[1];
+    if (!noun || noun === '모습') return;
+    byNoun.set(noun, [...(byNoun.get(noun) ?? []), i + 1]);
+  });
+  return [...byNoun.entries()]
+    .filter(([, nos]) => nos.length > MAX_JEOM_COUNT)
+    .map(([noun, nos]) => ({ noun, nos }));
+}
 
 export interface JudgmentEndingPair {
   noun: string;
@@ -222,11 +250,17 @@ export function repeatedJudgmentNounMatches(sentences: readonly string[]): Judgm
 export const CLASS_PAIR_SHARE = 0.3;
 /** 반 전체 맺음 쏠림 경고를 시작하는 최소 초안 수(소규모 반의 경고 남발 방지) */
 export const CLASS_PAIR_MIN_DOCS = 6;
+/** 소규모 반과 일반 반을 나누는 초안 수 경계 */
+export const CLASS_PAIR_SMALL_MAX_DOCS = 10;
+/** 소규모 반(CLASS_PAIR_MIN_DOCS~CLASS_PAIR_SMALL_MAX_DOCS명) 최소 쏠림 학생 수 */
+export const CLASS_PAIR_SMALL_MIN_HITS = 4;
+/** 일반 반(CLASS_PAIR_SMALL_MAX_DOCS명 초과) 최소 쏠림 학생 수 */
+export const CLASS_PAIR_LARGE_MIN_HITS = 5;
 
 /** 반 인원에 맞춘 「명사+서술어」 맺음 최소 학생 수(단일 기준) */
 export function classPairMinDocs(total: number, share = CLASS_PAIR_SHARE): number {
   if (total < CLASS_PAIR_MIN_DOCS) return Infinity;
-  const base = total <= 10 ? 4 : 5;
+  const base = total <= CLASS_PAIR_SMALL_MAX_DOCS ? CLASS_PAIR_SMALL_MIN_HITS : CLASS_PAIR_LARGE_MIN_HITS;
   return Math.max(base, Math.ceil(total * share));
 }
 
@@ -249,7 +283,7 @@ export interface ClassJudgmentPairRepeat {
  */
 export function findClassJudgmentPairRepeats(
   docs: readonly { id: string; text: string }[],
-  opts?: { minDocs?: number; share?: number },
+  opts?: { /** 시험 전용: 지정하면 classPairMinDocs 대신 이 최소 인원 기준을 씀 */ minDocs?: number; share?: number },
 ): ClassJudgmentPairRepeat[] {
   const share = opts?.share ?? CLASS_PAIR_SHARE;
   const nonEmpty = docs.filter((d) => d.text.trim());
@@ -289,10 +323,15 @@ export function findClassJudgmentPairRepeats(
 }
 
 /** 판단을 맺는 끝말(「~하는 모습을 보임」의 「보임」). 판단이 없는 문장은 빈 문자열 */
-const JUDGMENT_END_RE = /(?:모습|태도|자세|면모|역량|[가-힣]+력)(?:을|를|이|가)?\s*([가-힣]+(?:\s[가-힣]+)?)\.?$/;
+const JUDGMENT_END_RE = new RegExp(`(?:${JUDGMENT_CORE_NOUNS.join('|')})(?:을|를|이|가)?\\s*([가-힣]+(?:\\s[가-힣]+)?)\\.?$`);
 export function judgmentEnding(text: string): string {
   const m = JUDGMENT_END_RE.exec(text.trim());
   return m ? m[1]!.replace(/\s+/g, ' ') : '';
+}
+
+export interface RepeatedEndingOptions {
+  /** 273b3: true를 돌려주는 판단 명사/짝 반복은 fix 대신 deferred(note)로 내림(글감 판단 그대로 쓴 경우) */
+  deferNounRepeat?: (nos: readonly number[], match: JudgmentPairRepeatMatch) => boolean;
 }
 
 /**
@@ -302,7 +341,11 @@ export function judgmentEnding(text: string): string {
  * 같은 「판단 명사 + 서술어」 짝이나 판단 명사가 2번 이상 나오거나(「눈」, 「감각」 등),
  * 그 밖의 문장이 같은 평가 맺음말(뚜렷함·돋보임 등)을 두 번 씀. 문제 없으면 빈 목록
  */
-export function repeatedEndingProblems(texts: readonly string[]): string[] {
+export function repeatedEndingProblems(
+  texts: readonly string[],
+  opts?: RepeatedEndingOptions,
+  deferredOut?: string[],
+): string[] {
   const p: string[] = [];
   const ends = texts.map(judgmentEnding);
   const consecutive = new Set<number>();
@@ -328,6 +371,10 @@ export function repeatedEndingProblems(texts: readonly string[]): string[] {
     for (const no of r.nos) nounCovered.add(no - 1);
     // 잇달아 같은 끝말로 이미 짚은 같은 짝은 두 번 짚지 않음
     if (r.kind === 'pair' && r.nos.length === 2 && r.nos[1] === r.nos[0]! + 1 && consecutive.has(r.nos[1]! - 1)) continue;
+    if (opts?.deferNounRepeat?.(r.nos, r)) {
+      deferredOut?.push(r.reason);
+      continue;
+    }
     p.push(r.reason);
   }
   // 위 틀로 이미 센 문장과, 잇달아 같은 끝말로 이미 짚은 짝은 다시 짚지 않음(한 문장을 두 번 짚지 않게)

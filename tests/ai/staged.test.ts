@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  type MaterialOutput, type ReadOutput, type WriteInput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
+  type MaterialOutput, type ReadOutput, type WriteInput, type WriteOutput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
   UNPOLISHED_NOTE, canRescue, writeMinBytes, lengthNote, widenScenes, fallbackScenes, shortProblems, usefulAnswer, FILL_FORBIDDEN, FILL_STOP, enoughWritten, groundsOf, joinLeaning, materialTask, rankScenes, sceneLimit, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
   thinMaterial, isVeryThin, shortContextLabel, writtenBytesOf, unsupportedEmotionFlags, surveyWordingFlags, repeatedActivityProblems, AVG_BYTES_PER_CHAR,
   materialTier, MATERIAL_TIER_LABEL, unsupportedDegreeFlags,
@@ -1425,6 +1425,52 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
     expect(eyeRepeat).toHaveLength(1);
     expect(eyeRepeat[0]).toContain('눈 + 지님');
     expect(MAX_JEOM_COUNT).toBe(1);
+  });
+
+  it('273b3: 글감 판단 끝 명사(「감각」 등) 중복은 글감 softCheck에서 다시 받고, 글감 그대로 쓴 글은 쓰기 softCheck에서 fix가 아니라 note로 내림', () => {
+    const j1 = '규칙으로 읽어 내는 감각';
+    const j2 = '범위를 구분하는 감각';
+    const matDup: MaterialOutput = {
+      status: 'ok',
+      insufficientReason: '',
+      competencies: material.competencies,
+      scenes: [
+        { ...material.scenes[0]!, judgment: j1 },
+        { ...material.scenes[1]!, judgment: j2 },
+      ],
+    };
+    const matFix = materialTask.softCheck!(matDup, input).fix;
+    expect(matFix.some((m) => m.includes('「~하는 감각」으로 끝남'))).toBe(true);
+
+    // 글감 판단 두 개가 이미 「감각」이고 쓰기가 글감 그대로 옮겼으면 fix가 아니라 note로 내림
+    const wDup: WriteInput = { base: input, scenes: matDup.scenes };
+    const written: WriteOutput = {
+      parts: [
+        { scene: 1, text: `평평한 구간을 버리지 않고 ${j1}을 드러냄.`, judgment: j1 },
+        { scene: 2, text: `모형이 실제와 다른 ${j2}을 갖춤.`, judgment: j2 },
+      ],
+    };
+    const wRes = writeTask.softCheck!(written, wDup);
+    expect(wRes.fix.some((m) => m.includes('「감각」'))).toBe(false);
+    expect(wRes.note.some((m) => m.includes('「감각」'))).toBe(true);
+
+    // 글감은 서로 다른 명사(감각·태도)인데 쓰기가 스스로 「감각」을 두 번 쓰면 fix에 남음
+    const wDiff: WriteInput = {
+      base: input,
+      scenes: [
+        { ...material.scenes[0]!, judgment: j1 },
+        { ...material.scenes[1]!, judgment: '범위를 구분하는 태도' },
+      ],
+    };
+    const drifted: WriteOutput = {
+      parts: [
+        { scene: 1, text: `평평한 구간을 버리지 않고 ${j1}을 드러냄.`, judgment: j1 },
+        { scene: 2, text: '모형이 실제와 다른 범위를 구분하는 감각을 갖춤.', judgment: '범위를 구분하는 감각' },
+      ],
+    };
+    const dRes = writeTask.softCheck!(drifted, wDiff);
+    expect(dRes.fix.some((m) => m.includes('「감각」'))).toBe(true);
+    expect(dRes.note.some((m) => m.includes('「감각」'))).toBe(false);
   });
 
   it('7. 판단이 같은 문장의 한 일을 다시 말하면 짚음(국어 10115 유형)', () => {
