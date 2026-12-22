@@ -1,4 +1,4 @@
-// 5. 학생 초안: 근거 있는 역량 전부 찾기 → 역량 순서대로 분량이 허용하는 만큼 앞에서부터 → 샘플 말투·분량에 맞춘 초안, 문장별 근거 문항과 근거 인용.
+// 5. 학생 초안: 근거 있는 역량 전부 찾기 → 역량 순서대로 분량이 허용하는 만큼 앞에서부터 → 장면마다 「한 일(근거) → 역량 → 교사의 판단」으로 쓴 초안, 문장별 근거 문항과 근거 인용.
 
 import { plainWords } from '../../rules/bannedWords';
 import { niceBytes } from '../../rules/check';
@@ -7,6 +7,7 @@ import { activityMissingReason, MAX_ACTIVITIES_PER_DRAFT, meansProblems, renderM
 import { checkQuality, shortSentenceIssues, SHORT_SENTENCE_CHARS, splitSentences as qualitySplit } from '../../rules/qualityRules';
 import { copiedChoices, flowProblems, paddingProblem, ungroundedTelling } from '../../rules/naturalFlow';
 import { compareTone, compareToneTargets, measureTone, renderToneProfile, splitSentences as toneSplit } from '../../rules/toneMatch';
+import { type JudgedUnit, linkProblems } from '../../rules/judgment';
 import {
   type ComplianceItem, type Question, type SoftProblems, type StudentResponses, type TaskDef, type WritingMode,
   CUMULATIVE_REQUEST_RULES, checkCompliance, compName, cleanList, clubBodyProblems, complianceSchema, intArr, modeFocus, modeName, modeTerms,
@@ -65,6 +66,10 @@ export interface DraftSentence {
    * 이 필드가 생기기 전에 만든 데이터에는 없을 수 있어 읽는 쪽은 비어 있음을 견뎌야 함.
    */
   evidence?: string;
+  /** 이 문장이 보여 주는 역량(selected의 이름). 앞 문장의 장면을 이어 쓴 문장이면 빈 문자열. 예전 초안에는 없음 */
+  competency?: string;
+  /** 문장 속 교사의 판단 구절(그 역량이 어떤 모습으로 드러났는지). 없으면 빈 문자열. 예전 초안에는 없음 */
+  judgment?: string;
 }
 
 export interface DraftOutput {
@@ -82,10 +87,11 @@ export interface DraftOutput {
 export const draftSchema = obj({
   status: { type: 'string', enum: ['ok', 'insufficient'] },
   evidencedCompetencies: { type: 'array', items: obj({ name: str, reason: str, questionNos: { ...intArr, minItems: 1 } }) },
+  // competency·judgment도 선택 항목: 예전 초안과 같은 모양으로 읽음. 새 초안은 프롬프트가 요구하고 draftLinkProblems가 봄
   // 4-39: 개수 고정 상한 없음(근거 있는 역량을 월드컵 순서대로 분량이 허용하는 만큼 앞에서부터 채움)
   selected: strArr,
   // evidence는 선택 항목으로 둠: 예전에 저장한 초안(evidence 없음)도 같은 모양으로 읽기 위함. 새 초안에서 비면 softCheck가 다시 쓰게 함.
-  sentences: { type: 'array', items: obj({ text: str, questionNos: { ...intArr, minItems: 1 }, evidence: str }, ['text', 'questionNos']) },
+  sentences: { type: 'array', items: obj({ text: str, questionNos: { ...intArr, minItems: 1 }, evidence: str, competency: str, judgment: str }, ['text', 'questionNos']) },
   insufficientReason: str,
   compliance: complianceSchema,
 });
@@ -155,6 +161,24 @@ export function structureWarnings(out: DraftOutput, input: DraftInput): { fix: s
     }
   });
   return { fix, note };
+}
+
+/**
+ * 고른 역량마다 「한 일 → 역량 → 교사의 판단」이 문장으로 섰는지, 역량 순서대로 놓였는지(종합의견 checkLinks와 같은 뜻).
+ * competency가 빈 문장은 앞 문장의 장면을 이어 쓴 것으로 봄. 문제 없으면 빈 목록.
+ */
+export function draftLinkProblems(out: DraftOutput): string[] {
+  if (out.status !== 'ok' || !out.selected.length) return [];
+  // 판단 칸이 아예 없는 것은 예전 모양의 초안(다시 쓰게 하지 않음)
+  if (!out.sentences.some((s) => s.judgment !== undefined)) return [];
+  const sel = out.selected.map(compName);
+  let cur = 0;
+  const units: JudgedUnit[] = out.sentences.map((s) => {
+    const k = sel.indexOf(compName(s.competency ?? ''));
+    if (k >= 0) cur = k + 1;
+    return { scene: cur || 1, text: s.text, judgment: s.judgment ?? '' };
+  });
+  return linkProblems(units, sel.length).map((m) => m.replace(/^장면 (\d+)을 쓰지 않음/, (_x, d: string) => `역량 「${sel[Number(d) - 1] ?? d}」의 장면을 쓰지 않음`).replace(/^장면 (\d+)/, (_x, d: string) => `역량 「${sel[Number(d) - 1] ?? d}」`).replace('장면 차례가 바뀜. 역량 순서대로 장면 1부터 차례로 쓸 것', '역량 순서와 문장 차례가 다름. selected 순서대로 앞선 역량의 장면부터 쓸 것'));
 }
 
 /** 「selected가 근거 있는 역량 중 순위가 앞선 것과 일치」 검사(E2). 문제 없으면 빈 목록. */
@@ -314,6 +338,8 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   }
   const usedActs = usedActivities(draftText(out), acts);
   if (!input.meansPlan && usedActs.length > MAX_ACTIVITIES_PER_DRAFT) note.push(`활동 ${usedActs.length}개(${usedActs.join(', ')})를 씀: 응답과 이어지는 ${MAX_ACTIVITIES_PER_DRAFT}개까지가 기본`);
+  // 장면마다 「한 일 → 역량 → 판단」과 역량 순서: 다시 쓰게 함(끝까지 남으면 받되 기록)
+  fix.push(...draftLinkProblems(out));
   // 순위 및 분량에 따른 뒤순위 역량 축소: 경고(받되 기록)
   note.push(...rankProblems(out, input));
   const capNote = capacityCompetencyNote(out, input);
@@ -323,7 +349,7 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
 
 /** 다시 쓸 때: 앞 응답을 번호 붙여 보여 주고 걸린 문장만 고치게 함. */
 export function draftRetryNote(prev: DraftOutput, problems: string[]): string {
-  const lines = prev.sentences.map((s, i) => `${i + 1}. ${s.text.trim()} [근거 인용: ${(s.evidence ?? '').trim() || '없음'}]`);
+  const lines = prev.sentences.map((s, i) => `${i + 1}. ${s.text.trim()} [근거 인용: ${(s.evidence ?? '').trim() || '없음'}] [역량: ${(s.competency ?? '').trim() || '앞 장면'}] [판단: ${(s.judgment ?? '').trim() || '없음'}]`);
   const flagged = new Set<number>();
   for (const p of problems) for (const m of p.matchAll(/문장 (\d+)/g)) flagged.add(Number(m[1]));
   const which = flagged.size ? `문장 ${[...flagged].sort((a, b) => a - b).join(', ')}` : '위 이유가 가리키는 문장';
@@ -345,14 +371,14 @@ const TONE_PRIORITY = `## 말투의 우선순위
 - 정한 규칙마다 응답에 잘 맞는 자리를 골라 한 번은 드러낸다. 응답에 맞는 자리가 전혀 없는 규칙만 뺀다.
 - 규칙마다 붙은 고른 문장과 버린 문장을 비교하여 무엇이 다른지 읽는다. 본보기 문장의 내용(소재, 활동, 역량 이름)은 가져오지 않는다.
 - 말투는 같은 사실을 어떻게 쓰느냐의 문제다. 말투를 맞추려고 응답에 없는 사실, 정도, 역량을 더하지 않는다.
-- 문장을 여는 순서가 어느 쪽이든 발표나 보고서 같은 수단은 문장 끝에 둔다. 한 일로만 쓰는 말투이면 짜임의 「드러난 특성」을 역량 이름으로 쓰지 않고 한 일로 보여 준다.
+- 문장을 여는 순서가 어느 쪽이든 발표나 보고서 같은 수단은 문장 끝에 둔다. 말투가 어느 쪽이든 장면마다 교사의 판단은 빼지 않는다. 역량을 모습으로 풀어 쓰는 말투이면 판단에 역량 이름 대신 어떤 모습이었는지를 쓴다.
 - 「정하지 않은 것」은 한쪽으로 몰지 않는다. 거기에 적히지 않은 버릇을 새로 만들지도 않는다.
 
 ${NATURAL_FIRST}
 - 여기서 자료는 학생 응답과 선생님이 확인한 활동이다. 확인한 활동에 발표나 보고서가 있으면 그 수단으로 맺는 것은 지어낸 것이 아니다.
 
 ## 한 반이 함께 읽히는 글
-- 같은 설문에 답한 학생이 한 반이다. 문항 차례대로 한 문장씩 늘어놓으면 모든 학생의 글이 같은 글이 된다. 이 학생만의 구체적인 내용(제목, 이유, 숫자, 바꾼 것)이 가장 뚜렷한 장면으로 시작하고, 나머지도 내용이 이어지는 차례로 놓는다. 역량 순서는 무엇을 담을지 고르는 기준이지 문장의 차례가 아니다.
+- 같은 설문에 답한 학생이 한 반이다. 문항 차례대로 한 문장씩 늘어놓으면 모든 학생의 글이 같은 글이 된다. 역량 순서가 앞선 역량을 보여 주는 장면부터 쓰고, 장면마다 이 학생만의 구체적인 내용(제목, 이유, 숫자, 바꾼 것)과 그것을 본 교사의 판단을 함께 쓴다. 활동을 모두 늘어놓지 않는다.
 - 보기에서 고른 답은 반 학생들이 글자까지 똑같이 낸 말이다. 글감은 직접 쓴 답에서 고른다. 직접 쓴 답에 이미 나온 일은 고른 답을 덧붙이지 않고, 직접 쓴 답에 없는 일만 낱말을 바꾸어 한 구절로 녹인다. 직접 쓴 답이 거의 없는 학생이면 고른 것 가운데 몇 가지를 풀어 짧게 쓴다.
 - 문항의 물음에 나온 말을 문장에 옮기지 않는다. 무엇을 하는 수업이었는지 설명하는 말로 문장을 열지도 않는다.
 - 낱말 하나뿐인 답은 그 낱말이 가리키는 것 이상으로 풀지 않는다. 무엇을 뜻하는지 분명하지 않으면 뺀다.
@@ -380,7 +406,7 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
   clean: (o) => ({
     ...o,
     evidencedCompetencies: o.evidencedCompetencies.map((c) => ({ ...c, reason: plainWords(c.reason) })),
-    sentences: o.sentences.map((s) => ({ ...s, text: plainWords(s.text) })),
+    sentences: o.sentences.map((s) => ({ ...s, text: plainWords(s.text), ...(s.judgment === undefined ? {} : { judgment: plainWords(s.judgment) }) })),
   }),
   retryOnCheck: 2,
   failMessage: requestFailMessage,
@@ -402,12 +428,17 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 순서대로 한다.
 1. 이 학생 응답에서 근거가 있는 역량을 역량 순서 목록에서 모두 찾는다(evidencedCompetencies). 역량마다 reason에 그렇게 본 이유를 응답 속 장면으로 한 줄(40자 안팎, 명사형 어미) 쓰고, questionNos에 근거 문항 번호를 적는다. 목록에 없는 역량은 쓰지 않는다.
 2. 근거가 있는 역량 전부를 역량 순서가 앞선 것부터 차례로 고른다(selected). 개수 상한을 고정하지 않으며, 분량(바이트) 한도가 허용하는 만큼 앞순위 역량부터 본문에 담아낸다. 분량이 부족할 때만 뒤순위 역량부터 줄이고 앞순위 역량은 건너뛰지 않는다.
-3. 고른 역량이 응답 속 실제 장면으로 드러나게 초안을 쓴다(sentences). 문장마다 근거 문항 번호(questionNos)와 근거 인용(evidence)을 적는다.
+3. 고른 역량마다 그 역량이 가장 뚜렷이 드러난 응답 속 장면 하나를 골라, 「학생이 한 일과 알아낸 것(근거) → 그 일에서 드러난 역량 → 그 역량에 대한 교사의 판단」을 한 문장에 잇는다(sentences). selected 순서대로 앞선 역량의 장면을 먼저, 더 자세히 쓴다(첫 장면은 두 문장까지). 문장마다 근거 문항 번호(questionNos), 근거 인용(evidence), 이 문장이 보여 주는 역량(competency, selected의 이름 그대로. 앞 문장의 장면을 이어 쓴 문장이면 빈 문자열), 문장 속 교사의 판단 구절(judgment, 문장에서 글자 그대로)을 적는다.
+
+## 교사의 판단
+- 판단은 그 역량이 이 학생에게서 어떤 모습으로 드러났는지를 그 장면의 근거에 기대어 쓴 구절이다(「조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력을 보임」, 「자료의 차이를 끝까지 따지는 학생으로」). 이름만 붙인 빈말(「뛰어난 탐구력을 보임」, 「적극적인 태도가 돋보임」)은 쓰지 않는다.
+- 한 장면에서 한 번 본 것은 「~하는 모습을 보임」처럼 쓰고, 늘, 항상, 꾸준히 같은 말을 쓰지 않는다. 응답에 여러 번 되풀이된 것만 「~하는 학생으로」처럼 쓴다. 탁월함, 매우 뛰어남처럼 근거보다 큰 말은 쓰지 않는다.
+- 한 일만 늘어놓은 문장, 판단만 있고 한 일이 없는 문장은 쓰지 않는다.
 
 ## 분량과 짜임
 - 분량: 목표 약 ${input.targetBytes}바이트(한글 약 ${chars}자), 허용 범위 ${sizeRange(input.targetBytes).min}~${sizeRange(input.targetBytes).max}바이트, 절대 ${input.maxBytes}바이트(한글 ${maxChars}자)를 넘지 않는다. 한글 1자는 3바이트, 영문·숫자·공백은 1바이트. 응답이 모자라 하한에 못 미치면 지어내서 채우지 않는다.
 - 3~5문장이 기본이며, 근거 있는 역량이 많고 분량 한도가 허용하면 앞순위부터 자연스럽게 담고 한도가 부족하면 뒤순위 역량부터 줄인다. 응답이 적으면 적게 쓰고, 분량을 채우려고 지어내지 않는다.
-- 짜임은 ${mt.scene} → 행동 → 드러난 특성 → 변화. 응답에 없는 단계는 건너뛴다. 근거 없는 성장·변화 문장은 만들지 않는다.
+- 장면마다 짜임은 ${mt.scene} → 행동과 알아낸 것 → 드러난 역량과 교사의 판단 → 변화. 응답에 없는 단계는 건너뛰되 판단은 빼지 않는다. 근거 없는 성장·변화 문장은 만들지 않는다.
 - 「처음에는 … 이후에는 …」 같은 변화는 응답에 전후가 함께 있을 때만 쓴다. 없으면 한 일의 과정을 서술한다.
 - 어려움은 응답에 근거가 분명할 때만, 행동 문장 안의 부사절 하나로 쓴다(예: 「처음에는 헷갈렸으나 예시를 비교하며 정리함」). 어려움만으로 한 문장을 만들거나 어려움으로 첫 문장을 열지 않는다. 응답이 한 단어이거나 학생이 재미있다고 답한 곳에는 어려움을 쓰지 않는다.
 

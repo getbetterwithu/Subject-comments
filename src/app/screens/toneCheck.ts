@@ -1,6 +1,6 @@
 /** 말투 확인: 정한 말투로 쓴 짧은 글, 규칙과 그 근거가 된 문제, 「이대로 쓰기」와 「말로 고치기」 */
 import './toneCheck.css';
-import type { ToneDecision, ToneRule } from '../../ai/tasks/tone';
+import { currentRule, type ToneDecision, type ToneRule } from '../../ai/tasks/tone';
 import type { Work } from '../../types';
 import { registerScreen, refresh, setStepNext, show, nextStep, type StepNext } from '../router';
 import { hasDrafts, state, tab, work } from '../store';
@@ -38,7 +38,9 @@ function basis(r: ToneRule): string {
   return `${nosText(r.evidenceNos)}에서 이쪽을 고르셨습니다`;
 }
 
-function ruleItem(d: ToneDecision, r: ToneRule): Safe {
+function ruleItem(d: ToneDecision, given: ToneRule): Safe {
+  // 예전에 저장한 규칙도 지금 뜻으로 보임(초안에 주는 지시와 같게)
+  const r = currentRule(given);
   const pick = (list: { no: number; text: string }[], n: number): string => list.find((x) => x.no === n)?.text ?? '';
   return html`<li><div class="tc-rule-h">${r.axisName ? html`<strong>${r.axisName}: ${r.sideName}</strong>` : ''}<span class="tc-basis">${basis(r)}</span></div><p>${r.rule}</p>${
     r.evidenceNos.length

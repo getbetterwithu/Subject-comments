@@ -48,16 +48,16 @@ export const TONE_AXES: Record<ToneAxisId, ToneAxis> = {
     id: 'ending',
     name: '문장 끝맺음',
     sides: [
-      { id: 'act', name: '한 일로 맺기', clause: '「설명함」처럼 한 일로 문장을 맺고', how: '문장 끝을 학생이 한 일로 맺는다(「~을 비교함」, 「~을 정리함」). 「~이 드러남」, 「~을 보임」, 「~이 돋보임」으로 맺지 않는다.' },
-      { id: 'shown', name: '드러난 모습으로 맺기', clause: '「모습이 돋보임」처럼 드러난 모습으로 문장을 맺고', how: '문장의 절반쯤은 끝을 드러난 모습으로 맺는다(「~하는 모습이 돋보임」, 「~하는 점이 드러남」). 같은 끝맺음을 잇달아 쓰지 않고, 발표나 보고서로 맺는 문장은 그대로 둔다.' },
+      { id: 'act', name: '판단 먼저, 한 일로 맺기', clause: '교사의 판단을 앞에 두고 한 일로 문장을 맺고', how: '장면마다 그 일에서 드러난 역량에 대한 판단을 문장 앞에 두고, 학생이 한 일로 맺는다(「~하는 탐구력을 바탕으로 ~을 비교함」, 「~하는 학생으로, ~을 정리함」). 「~이 드러남」, 「~을 보임」, 「~이 돋보임」으로 맺지 않는다.' },
+      { id: 'shown', name: '한 일 뒤에 판단으로 맺기', clause: '한 일을 쓴 뒤 「모습이 돋보임」처럼 교사의 판단으로 문장을 맺고', how: '장면마다 학생이 한 일과 알아낸 것을 먼저 쓰고, 그 일에서 드러난 역량에 대한 판단으로 맺는다(「~하며 ~하는 모습이 돋보임」, 「~하여 ~하는 탐구력을 보임」). 같은 끝맺음을 잇달아 쓰지 않고, 발표나 보고서로 맺는 문장은 그대로 둔다.' },
     ],
   },
   focus: {
     id: 'focus',
-    name: '한 일과 역량',
+    name: '역량을 쓰는 말',
     sides: [
-      { id: 'act', name: '한 일만 쓰기', clause: '역량 이름을 붙이지 않고 한 일만 쓰고', how: '역량이나 태도의 이름(「분석력」, 「조정 능력」)을 붙이지 않고, 무엇을 어떻게 했는지만 써서 역량이 저절로 드러나게 한다.' },
-      { id: 'named', name: '역량을 말로 밝히기', clause: '드러난 역량을 말로 밝히고', how: '한 일을 쓴 뒤 그 일에서 드러난 역량을 말로 밝힌다(「~하는 분석력을 발휘함」). 초안 전체에 한두 번만, 응답이 뒷받침하는 만큼만 쓴다.' },
+      { id: 'act', name: '모습으로 풀어 쓰기', clause: '드러난 역량을 이름 대신 모습으로 풀어 쓰고', how: '장면마다 그 일에서 드러난 역량을 판단으로 쓰되, 역량이나 태도의 이름(「분석력」, 「조정 능력」) 대신 어떤 모습이었는지로 풀어 쓴다(「자료의 차이를 끝까지 따져 원인을 좁혀 가는 모습을 보임」).' },
+      { id: 'named', name: '역량 이름으로 밝히기', clause: '드러난 역량을 이름으로 밝히고', how: '장면마다 그 일에서 드러난 역량을 판단으로 쓰되 역량의 이름을 밝히고, 어떤 모습이었는지를 함께 쓴다(「자료의 차이를 끝까지 따지는 분석력을 발휘함」). 응답이 뒷받침하는 만큼만 쓴다.' },
     ],
   },
   wording: {
@@ -293,10 +293,24 @@ const isOrderRule = (r: ToneRule): boolean =>
   isToneAxisId(r.axis) ? r.axis === 'opening' : /먼저|앞에|뒤에/.test(`${r.sideName} ${r.rule}`);
 
 /** 초안·미리보기에 넣는 말투 글. 같은 결정이면 어느 학생에게나 글자 하나까지 같음 */
+/** 170: 세특의 뼈대(한 일 → 역량 → 교사의 판단)에 맞춰 뜻을 바꾼 축 */
+const REDEFINED_AXES: ReadonlySet<string> = new Set(['ending', 'focus']);
+
+/**
+ * 저장된 규칙을 지금 뜻으로. 뜻을 바꾼 두 축은 이름표를 지금 이름으로 바꾸고, 예전 풀이(「한 일만 쓴다」)는 지금 풀이로 바꿈.
+ * 선생님이 말로 고친 규칙(requestNos)은 선생님 말이므로 글은 그대로 둠
+ */
+export function currentRule(r: ToneRule): ToneRule {
+  const side = sideOf(r.axis, r.side);
+  if (!side || !REDEFINED_AXES.has(r.axis)) return r;
+  return { ...r, axisName: axisName(r.axis), sideName: side.name, rule: r.requestNos.length ? r.rule : side.how };
+}
+
 export function renderToneDecision(d: ToneDecision): string {
   const chosen = new Map(d.samples.map((s) => [s.no, s.text] as const));
   const dropped = new Map(d.rejected.map((s) => [s.no, s.text] as const));
-  const line = (r: ToneRule): string => {
+  const line = (given: ToneRule): string => {
+    const r = currentRule(given);
     const head = r.axis ? `${r.axisName}: ${r.sideName}. ` : '';
     const base = sideOf(r.axis, r.side)?.how;
     const text = base && normalize(base) !== normalize(r.rule) ? `${base} ${r.rule}` : r.rule;

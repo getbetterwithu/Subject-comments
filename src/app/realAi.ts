@@ -25,6 +25,7 @@ import {
 import { applyAiColumnRoles, buildColumnRoleQuery } from '../survey/roles';
 import type { VirtualStudent as AiVirtualStudent } from '../ai/tasks/virtualStudents';
 import { polishTask } from '../ai/tasks/polish';
+import { compName } from '../ai/tasks/common';
 import { setPolishRunner, maskTexts, type PolishRunner } from './workLogic';
 import type { GeminiLikeClient } from '../ai/providers/gemini';
 
@@ -278,7 +279,11 @@ async function draftInStages(a: DraftInput, tone: ToneDecision, deps: RealAiDeps
     : { stage: 3, quote: x.quote, message: `${STAGE3_NAME[x.kind]}: ${x.reason}` }));
   return noteCalls({
     enough: true,
-    comps: res.competencies.map((c) => ({ name: c.name, reason: c.reason, questions: c.questionNos })),
+    // 글에 쓴 역량은 교사의 판단을, 쓰지 않은 역량은 근거 한 줄을 보임
+    comps: [
+      ...res.judged.map((j) => ({ name: j.competency, reason: j.judgment, questions: j.questionNos })),
+      ...res.competencies.filter((c) => !res.judged.some((j) => compName(j.competency) === compName(c.name))).map((c) => ({ name: c.name, reason: c.reason, questions: c.questionNos })),
+    ],
     picked: res.picked,
     draft: res.sentences.join(' '),
     // 끝까지 읽고 맞대어 보지 못한 글은 검수가 끝난 것으로 치지 않음

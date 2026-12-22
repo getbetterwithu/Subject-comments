@@ -184,6 +184,7 @@ function bytesHtml(i: StudentInfo): Safe {
 
 /** 학생 한 명에게 AI가 하는 일(단계가 바뀌면 표시 문구도 1초 안에 따라 바뀜) */
 const LOAD_MSG: Record<LoadWhat, string> = {
+  queue: '앞 학생을 쓰는 동안 차례를 기다리는 중',
   material: '글감 정하는 중',
   draft: 'AI가 초안을 쓰고 있어요',
   redo: 'AI가 초안을 다시 쓰고 있어요',
@@ -311,7 +312,7 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
   const qs = usedQuestions(w);
   const compSec =
     st?.draft && comps.length
-      ? html`<div class="sec"><div class="label">응답 연결</div><div class="why">${comps.map(
+      ? html`<div class="sec"><div class="label">드러난 역량과 판단</div><div class="why">${comps.map(
           (c) => html`<p><b class="${st.picked.includes(c.name) ? '' : 'rest'}">${c.name}</b><br>${c.reason}${c.questions.length ? html` <span class="dim">· ${c.questions.join(', ')}번</span>` : ''}</p>`,
         )}</div></div>`
       : '';

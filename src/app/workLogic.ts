@@ -203,7 +203,43 @@ export function clubNameMissing(kind: Tab, w: Work): boolean {
 const loading = new Set<Work>();
 const loadingRows = new WeakMap<Work, Set<number>>();
 /** 학생별로 AI가 무엇을 언제부터 하는지(진행 표시의 문구·지난 시간) */
-export type LoadWhat = Exclude<DraftStage, 'write'> | 'draft' | 'redo' | 'review' | 'polish';
+export type LoadWhat = Exclude<DraftStage, 'write'> | 'queue' | 'draft' | 'redo' | 'review' | 'polish';
+
+/**
+ * 동시에 초안을 쓰는 학생 수. 내 컴퓨터 연결(serve.ts LocalBridge)은 AI를 한 번에 3개까지 부르고 먼저 온 요청부터 보냄.
+ * 학생마다 「초안 만들기」를 10명 눌러 10명이 함께 돌면, 학생마다 네댓 번 부르는 단계가 서로 번갈아 줄을 서서
+ * 모든 학생이 끝 무렵에 한꺼번에 끝남(첫 초안이 3~4분 뒤). 학생 단위로 줄을 세우면 먼저 누른 학생부터 1분 남짓에 나옴
+ */
+export const DRAFT_SEATS = 3;
+
+/** 학생 단위 자리. 자리가 없으면 먼저 기다린 학생부터 들어감 */
+export class Seats {
+  private used = 0;
+  private waiting: (() => void)[] = [];
+  constructor(private readonly size: number) {}
+  /** 자리를 얻을 때까지 기다림. 기다려야 하면 onWait를 한 번 부름 */
+  async take(onWait?: () => void): Promise<void> {
+    if (this.used < this.size) {
+      this.used++;
+      return;
+    }
+    onWait?.();
+    await new Promise<void>((r) => this.waiting.push(r));
+  }
+  /** 자리를 비움. 기다리는 학생이 있으면 그 자리를 바로 넘김 */
+  leave(): void {
+    const next = this.waiting.shift();
+    if (next) next();
+    else this.used = Math.max(0, this.used - 1);
+  }
+  get busy(): number {
+    return this.used;
+  }
+  get queued(): number {
+    return this.waiting.length;
+  }
+}
+export const draftSeats = new Seats(DRAFT_SEATS);
 export interface LoadInfo {
   what: LoadWhat;
   since: number;
@@ -548,6 +584,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
   setLoading(w, row, true, hadDraft ? 'redo' : 'draft');
   listener(w, row);
   let ok = true;
+  let seated = false;
   try {
     // 코드 검사(문항 문구를 베꼈는지)는 원래 제목으로, AI에 보내는 문항은 보낼 때 가림
     const questionTexts = usedQuestions(w).map((q) => q.title);
@@ -590,6 +627,11 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       onPhase: (stage: DraftStage) => setPhase(w, row, stage === 'write' ? (hadDraft ? 'redo' : 'draft') : stage),
     });
 
+    // 한꺼번에 여러 학생을 누르면 먼저 누른 학생부터 차례로 씀(draftSeats 참고).
+    // 지시 쌓기까지는 누른 그 자리에서 끝내야 묶음 다시 만들기가 입력칸을 비울 수 있어 여기서 기다림
+    await draftSeats.take(() => setPhase(w, row, 'queue'));
+    seated = true;
+    setPhase(w, row, hadDraft ? 'redo' : 'draft');
     let callsUsed = 0;
     let out = await ai().draft({ ...reqArgs(), maxCalls: DRAFT_CALL_BUDGET });
     callsUsed += callsOf(out);
@@ -821,6 +863,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       st.error = safeError((e as Error).message || '실패');
     });
   } finally {
+    if (seated) draftSeats.leave();
     setLoading(w, row, false);
     listener(w, row);
   }
@@ -1062,7 +1105,7 @@ export function batchTargets(w: Work, kind?: Tab): number[] {
     .slice(0, demoRoom(w, loadingRows.get(w) ?? new Set()));
 }
 
-export const BATCH_PARALLEL = 3;
+export const BATCH_PARALLEL = DRAFT_SEATS;
 
 /** 전체 초안: 동시에 3명씩, 끝난 학생부터 채움 */
 export async function runBatch(kind: Tab, w: Work): Promise<void> {

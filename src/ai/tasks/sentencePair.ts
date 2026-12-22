@@ -431,7 +431,7 @@ export const sentencePairTask: TaskDef<SentencePairInput, SentencePairOutput> = 
 
 ${modeName(input.mode, input.subjectName)}에 들어갈 문장 하나를, 가상 학생의 응답 속 **장면 하나**로 쓴다. 같은 내용을 서로 다른 두 표현으로 내놓아 선생님이 말투를 고르게 한다.
 ${modeFocus(input.mode, 'sentence', input.questions)}
-- 역량 이름을 문장 안에 그대로 넣지 말고, 응답 속 구체적인 장면 하나에서 역량이 자연스럽게 드러나게 쓴다.
+- 응답 속 구체적인 장면 하나에서 학생이 한 일을 쓰고, 그 일에서 역량이 어떤 모습으로 드러났는지 교사의 판단을 함께 쓴다. 역량 이름만 그대로 붙이지 말고 어떤 모습이었는지로 쓴다.
 - 한 문장에 핵심 소재는 1~2개 이하, 연결어미(「~하고」「~하며」「~하여」 등)는 2회 이하, 길이는 한글 40~${SENTENCE_PAIR_MAX_CHARS}자 이내(절대 ${SENTENCE_PAIR_MAX_CHARS}자 초과 금지)로 간결하게 쓴다. 수식절을 길게 꼬지 않는다.
 - 두 표현은 같은 근거 장면과 같은 사실을 유지하되, **어순만 바꾸지 말고 끝맺음·어휘·문장 짜임(서술 방식)을 뚜렷이 다르게** 쓴다.
 - 문장 수는 같게(각 1문장), 긴 쪽은 짧은 쪽의 ${PAIR_LENGTH_MAX_RATIO}배 이내(또는 차이 ${PAIR_LENGTH_MAX_DIFF_CHARS}자 이내)로 맞춘다. 근거 문항 집합, 수치와 부정 여부를 바꾸지 않는다.

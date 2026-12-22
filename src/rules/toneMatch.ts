@@ -202,13 +202,13 @@ export function compareToneTargets(targets: ToneTargets, draftSentences: readonl
     if (targets.ending === 'act') {
       // 세 문장 이상이면 한 문장은 봐줌(드러난 특성을 쓰는 자리)
       const allowed = ss.length >= 3 ? 1 : 0;
-      for (const n of shown.slice(allowed)) fix.push(`문장 ${n}: 「드러남·보임」류로 맺음 — 이 선생님은 학생이 한 일로 맺는 쪽을 고름. 같은 내용을 응답에 있는 한 일로 맺을 것`);
+      for (const n of shown.slice(allowed)) fix.push(`문장 ${n}: 「드러남·보임」류로 맺음 — 이 선생님은 판단을 앞에 두고 한 일로 맺는 쪽을 고름. 판단은 문장 앞으로 옮기고 응답에 있는 한 일로 맺을 것`);
     } else {
       const need = Math.max(1, Math.floor(ss.length / 2));
       const act = at((s) => endingClass(s) === 'act');
       const lack = Math.max(0, need - shown.length);
       for (const n of lack ? act.slice(-lack) : []) {
-        fix.push(`문장 ${n}: 한 일로만 맺음 — 이 선생님은 드러난 모습으로 맺는 쪽을 고름. 같은 내용을 「~하는 모습이 돋보임」, 「~하는 점이 드러남」처럼 맺을 것`);
+        fix.push(`문장 ${n}: 한 일로만 맺음 — 이 선생님은 한 일 뒤에 판단으로 맺는 쪽을 고름. 이 문장의 판단을 끝으로 옮겨 「~하는 모습이 돋보임」, 「~하는 탐구력을 보임」처럼 맺을 것`);
       }
     }
   }
@@ -227,9 +227,9 @@ export function compareToneTargets(targets: ToneTargets, draftSentences: readonl
     const named = at(namesTrait);
     if (targets.focus === 'act') {
       const allowed = ss.length >= 3 ? 1 : 0;
-      for (const n of named.slice(allowed)) fix.push(`문장 ${n}: 역량·태도를 이름으로 밝힘 — 이 선생님은 한 일만 쓰는 쪽을 고름. 역량 이름을 빼고 한 일로 쓸 것`);
+      for (const n of named.slice(allowed)) fix.push(`문장 ${n}: 역량·태도를 이름으로 밝힘 — 이 선생님은 역량을 모습으로 풀어 쓰는 쪽을 고름. 판단은 남기고 역량 이름만 어떤 모습이었는지로 바꿀 것`);
     } else if (!named.length) {
-      fix.push(`문장 ${ss.length}: 역량을 말로 밝힌 문장이 하나도 없음 — 이 선생님은 드러난 역량을 말로 밝히는 쪽을 고름. 응답이 뒷받침하는 만큼만 밝힐 것`);
+      fix.push(`문장 ${ss.length}: 역량을 이름으로 밝힌 문장이 하나도 없음 — 이 선생님은 드러난 역량을 이름으로 밝히는 쪽을 고름. 판단에 역량 이름을 넣되 응답이 뒷받침하는 만큼만 밝힐 것`);
     }
   }
   if (targets.modifier) {

@@ -1,0 +1,107 @@
+// 170: 장면마다 「한 일(근거) → 역량 → 교사의 판단」인지 보는 코드 검사(종합의견 checkLinks L01·L02·L04에 맞춤). 지어낸 문장만 씀.
+import { describe, expect, it } from 'vitest';
+import { evidenceBeyond, judgmentKept, judgmentShapeProblems, linkProblems } from '../../src/rules/judgment';
+import { draftLinkProblems, type DraftOutput } from '../../src/ai/tasks';
+import { TONE_AXES } from '../../src/ai/tasks/tone';
+
+const J = '조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력';
+const S = `종이 다리가 내려앉자 접는 모양을 바꾸어 비교하고 물결 모양이 더 버틴다는 점을 찾아내며 ${J}을 보임.`;
+
+describe('판단이 문장에 남았는가', () => {
+  it('글자 그대로이거나 조사·어순만 조금 바뀐 것은 남은 것', () => {
+    expect(judgmentKept(S, J)).toBe(true);
+    expect(judgmentKept('조건을 하나씩 바꾸며 원인을 좁혀 가는 탐구력을 바탕으로 접는 모양을 비교함.', J)).toBe(true);
+    expect(judgmentKept('종이 다리의 접는 모양을 바꾸어 비교함.', J)).toBe(false);
+    expect(judgmentKept(S, '')).toBe(false);
+  });
+  it('판단의 낱말이 남아도 끝말(「모습」, 「탐구력」)이 빠져 한 일로 맺으면 남은 것이 아님', () => {
+    const M = '짝지은 카드와 남는 카드의 구실을 가려 처음 답을 바로잡는 모습';
+    expect(judgmentKept(`남는 2와 3까지 곱해 72를 구하며 ${M}을 보임.`, M)).toBe(true);
+    expect(judgmentKept('짝지은 카드로 만든 12를 최소공배수에도 놓았다가, 남는 2와 3까지 곱해 72로 바로잡으며 두 카드의 구실을 가려냄.', M)).toBe(false);
+    expect(judgmentKept('조건을 하나씩 바꾸어 원인을 좁혀 감.', J)).toBe(false);
+  });
+  it('판단을 뺀 나머지에 한 일이 남아야 함', () => {
+    expect(evidenceBeyond(S, J)).toBe(true);
+    expect(evidenceBeyond(`${J}을 보임.`, J)).toBe(false);
+  });
+});
+
+describe('판단의 꼴', () => {
+  it('누구에게나 붙는 빈말, 늘 그렇다는 말, 근거보다 큰 말을 짚음', () => {
+    expect(judgmentShapeProblems(J)).toEqual([]);
+    expect(judgmentShapeProblems('뛰어난 탐구력').join()).toContain('누구에게나');
+    expect(judgmentShapeProblems('적극적인 태도').join()).toContain('누구에게나');
+    expect(judgmentShapeProblems(`늘 ${J}`).join()).toContain('「늘」');
+    expect(judgmentShapeProblems(`탁월하게 ${J}`).join()).toContain('「탁월」');
+    expect(judgmentShapeProblems(' ')).toEqual(['교사의 판단이 비어 있음']);
+  });
+});
+
+describe('장면과 차례', () => {
+  it('앞 장면을 건너뛰거나 차례를 바꾸면 짚고, 맨 뒤 장면만 빠진 것은 봐줌', () => {
+    const u = (scene: number) => ({ scene, text: S, judgment: J });
+    expect(linkProblems([u(1), u(2)], 3)).toEqual([]);
+    expect(linkProblems([u(1), u(3)], 3).join()).toContain('장면 2을 쓰지 않음');
+    expect(linkProblems([u(2)], 2).join()).toContain('장면 1을 쓰지 않음');
+    expect(linkProblems([u(2), u(1)], 2).join()).toContain('장면 차례가 바뀜');
+    expect(linkProblems([{ scene: 1, text: S, judgment: '다른 판단 구절을 적어 둠' }], 1).join()).toContain('문장에 없음');
+  });
+});
+
+describe('한 번에 쓰는 초안(말투를 정하기 전)', () => {
+  const out = (sentences: DraftOutput['sentences']): DraftOutput => ({
+    status: 'ok', evidencedCompetencies: [], selected: ['탐구력', '해석력'], sentences, insufficientReason: '', compliance: [],
+  });
+  const J2 = '잰 값을 그래프로 옮겨 흐름을 읽어 내는 모습';
+  const S2 = `측정한 시간을 그래프로 옮겨 알갱이가 클수록 빨리 빠진다는 흐름을 정리하며 ${J2}을 보임.`;
+  it('역량마다 판단이 선 장면이 역량 순서대로 오면 통과', () => {
+    expect(draftLinkProblems(out([
+      { text: S, questionNos: [1], competency: '탐구력', judgment: J },
+      { text: S2, questionNos: [2], competency: '해석력', judgment: J2 },
+    ]))).toEqual([]);
+  });
+  it('판단 없이 한 일만 늘어놓거나 역량 순서를 뒤집으면 다시 쓰게 함', () => {
+    expect(draftLinkProblems(out([
+      { text: '종이 다리의 접는 모양을 바꾸어 비교함.', questionNos: [1], competency: '탐구력', judgment: '' },
+      { text: S2, questionNos: [2], competency: '해석력', judgment: J2 },
+    ])).join()).toContain('역량 「탐구력」: 교사의 판단이 없음');
+    expect(draftLinkProblems(out([
+      { text: S2, questionNos: [2], competency: '해석력', judgment: J2 },
+      { text: S, questionNos: [1], competency: '탐구력', judgment: J },
+    ])).join()).toContain('역량 순서와 문장 차례가 다름');
+  });
+  it('판단 칸이 없는 예전 모양의 초안은 다시 쓰게 하지 않음', () => {
+    expect(draftLinkProblems(out([{ text: '종이 다리의 접는 모양을 바꾸어 비교함.', questionNos: [1] }]))).toEqual([]);
+  });
+});
+
+describe('말투 축은 판단을 빼라고 하지 않음', () => {
+  it('끝맺음과 역량 쓰는 말의 두 쪽 모두 판단을 씀', () => {
+    for (const side of [...TONE_AXES.ending.sides, ...TONE_AXES.focus.sides]) {
+      expect(side.how).toContain('판단');
+      expect(side.how).not.toContain('한 일만');
+    }
+  });
+});
+
+describe('예전에 저장한 말투 결정', () => {
+  it('「한 일만 쓰기」로 저장된 규칙은 지금 뜻(판단을 모습으로 풀어 씀)으로만 보임. 선생님이 말로 고친 규칙은 그대로', async () => {
+    const { renderToneDecision } = await import('../../src/ai/tasks/tone');
+    const old = { axis: 'focus', axisName: '한 일과 역량', side: 'act', sideName: '한 일만 쓰기', rule: '역량이나 태도의 이름을 붙이지 않고, 무엇을 어떻게 했는지만 써서 역량이 저절로 드러나게 한다.', evidenceNos: [], requestNos: [], confidence: 'high' as const };
+    const said = { ...old, axis: 'ending', side: 'act', rule: '발표로 맺는 문장을 하나 넣는다.', requestNos: [1] };
+    const text = renderToneDecision({ version: 1, rules: [old, said], undecided: [], summary: '', requests: ['발표로 맺어 주세요'], samples: [], rejected: [] });
+    expect(text).not.toContain('한 일만');
+    expect(text).not.toContain('저절로 드러나게');
+    expect(text).toContain('역량을 쓰는 말: 모습으로 풀어 쓰기.');
+    expect(text).toContain('발표로 맺는 문장을 하나 넣는다.');
+  });
+});
+
+describe('판단이 한 일을 되풀이하는가', () => {
+  it('한 일의 수·이름·물건을 그대로 다시 말하면 짚고, 한 단계 위에서 묶은 판단은 통과', async () => {
+    const { repeatsAction } = await import('../../src/rules/judgment');
+    const facts = ['홀수인데 지워진 15를 보고 홀수 줄을 통째로 고르면 안 된다고 고침'];
+    expect(repeatsAction('홀수인데 지워진 15를 보고 홀수 줄 선택을 바로잡는 모습', facts)).toBe(true);
+    expect(repeatsAction('반례 하나로 자기 규칙을 되짚어 고치는 모습', facts)).toBe(false);
+  });
+});

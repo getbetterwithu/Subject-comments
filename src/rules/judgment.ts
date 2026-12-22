@@ -1,0 +1,118 @@
+// 세특 문장의 뼈대: 장면마다 학생이 한 일(근거) → 그 일에서 드러난 역량 → 그 역량에 대한 교사의 판단.
+// 종합의견(Homeroom-comments)의 「판단 + 근거 행동」 검사(src/verify/plan.ts checkLinks L01·L02·L04)를 과목 세특에 맞게 옮김.
+// 역량 이름은 선생님이 정한 목록에서 오고 고정 표가 없으므로, 판단이 그 역량을 말하는지는 AI가 고르고 코드는 꼴만 본다.
+
+/** 낱말의 앞 두 글자(조사와 어미가 달라도 같은 말로 봄). 숫자와 영문은 통째로 */
+const stemsOf = (t: string): string[] => (t.match(/[가-힣]{2,}|[A-Za-z]+|\d+/g) ?? []).map((w) => (/[가-힣]/.test(w) ? w.slice(0, 2) : w.toLowerCase()));
+const flat = (s: string): string => s.replace(/\s+/g, '');
+
+/** 판단에서 뜻을 나르지 않는 말(이것만 남으면 빈말) */
+const LIGHT_STEMS = new Set(['하는', '하며', '하여', '하고', '모습', '학생', '보임', '돋보', '드러', '있는', '있음', '태도', '능력', '역량', '바탕', '발휘']);
+
+/** 판단의 알맹이 낱말(앞 두 글자). 「모습」, 「학생」처럼 어디에나 붙는 말은 뺌 */
+export const judgmentStems = (judgment: string): string[] => [...new Set(stemsOf(judgment).filter((w) => !LIGHT_STEMS.has(w)))];
+
+/**
+ * 판단이 이 문장에 남아 있는가. 글자 그대로 있거나, 알맹이 낱말이 거의 다(셋 중 둘, 넷 이상이면 넷 중 셋) 있으면 남은 것으로 봄.
+ * 다시 읽고 고치는 단계가 조사나 어순을 조금 바꾸어도 판단이 살아 있으면 지키게 함.
+ * 다만 판단의 끝말(「~하는 모습」의 「모습」, 「~하는 탐구력」의 「탐구력」)은 꼭 있어야 함.
+ * 끝말이 빠지면 판단의 낱말이 남아 있어도 「~을 바로잡음」처럼 한 일로 맺어 교사의 평가로 읽히지 않음.
+ */
+export function judgmentKept(text: string, judgment: string): boolean {
+  const j = judgment.trim();
+  if (!j) return false;
+  if (flat(text).includes(flat(j))) return true;
+  const want = judgmentStems(j);
+  if (!want.length) return false;
+  const have = new Set(stemsOf(text));
+  const head = stemsOf(j).at(-1);
+  if (head && !have.has(head)) return false;
+  const hit = want.filter((w) => have.has(w)).length;
+  return hit >= Math.max(1, Math.ceil(want.length * (want.length >= 4 ? 0.75 : 0.66)));
+}
+
+/** 한 장면에서 한 번 본 것에는 쓰지 않는 늘 그렇다는 말(종합의견 L04와 같은 뜻) */
+const LASTING_RE = /(?<![가-힣])(?:늘|항상|언제나|매번|꾸준히|한결같이|일관되게|평소)(?![가-힣])/;
+/** 근거 없이 크게 올린 말 */
+const SUPERLATIVE_RE = /탁월|최고|최상|완벽|남다른|독보적|천재|비범|매우\s*뛰어|가장\s*뛰어|누구보다/;
+/** 누구에게나 붙일 수 있는 빈 판단(「뛰어난 탐구력」, 「적극적인 태도」) */
+const GENERIC_RE = /^(?:(?:뛰어난|우수한|훌륭한|적극적인|성실한|높은|좋은|깊은|풍부한|남다른|돋보이는|두드러진)\s*)+[가-힣]+(?:력|성|감|심|태도|자세|능력|역량)(?:을|를|이|가)?$/;
+/** 판단은 이만큼은 되어야 이 학생만의 모습을 말할 수 있음(공백 뺀 글자) */
+const MIN_JUDGMENT_CHARS = 8;
+
+/** 판단 구절 하나의 꼴. 문제 없으면 빈 목록 */
+export function judgmentShapeProblems(judgment: string): string[] {
+  const j = judgment.trim();
+  if (!j) return ['교사의 판단이 비어 있음'];
+  const p: string[] = [];
+  if ([...flat(j)].length < MIN_JUDGMENT_CHARS || GENERIC_RE.test(j)) p.push(`판단 「${j}」이 누구에게나 붙일 수 있는 말임. 이 장면에서 이 학생이 보인 모습을 담을 것`);
+  const lasting = LASTING_RE.exec(j);
+  if (lasting) p.push(`판단 「${j}」에 「${lasting[0]}」이 있음. 한 장면에서 한 번 본 것이므로 늘 그렇다는 말을 쓰지 않을 것`);
+  const sup = SUPERLATIVE_RE.exec(j);
+  if (sup) p.push(`판단 「${j}」의 「${sup[0]}」은 근거보다 큼. 이 장면에서 본 만큼만 쓸 것`);
+  return p;
+}
+
+/** 판단을 뺀 나머지에 근거(한 일)가 남는가. 판단만 있는 문장은 빈 평가임(종합의견 L02) */
+const MIN_EVIDENCE_CHARS = 15;
+export function evidenceBeyond(text: string, judgment: string): boolean {
+  const t = flat(text);
+  const j = flat(judgment);
+  const rest = t.includes(j) ? t.replace(j, '') : t;
+  return [...rest].length >= MIN_EVIDENCE_CHARS + (t.includes(j) ? 0 : [...j].length);
+}
+
+export interface JudgedUnit {
+  /** 글감의 장면 번호(1부터). 장면 순서는 역량 순서를 따름 */
+  scene: number;
+  text: string;
+  judgment: string;
+}
+
+/**
+ * 장면마다 쓴 글이 「근거 → 역량 → 판단」인가(종합의견 checkLinks의 L01·L02와 같은 뜻).
+ * - 장면마다 판단이 하나는 있고 그 판단이 그 장면의 문장에 들어 있음
+ * - 판단 말고도 한 일이 남음
+ * - 장면 차례(역량 순서)를 지킴
+ */
+export function linkProblems(units: readonly JudgedUnit[], sceneCount: number): string[] {
+  const p: string[] = [];
+  const last = Math.max(0, ...units.map((u) => u.scene));
+  for (let n = 1; n <= sceneCount; n++) {
+    const mine = units.filter((u) => u.scene === n);
+    if (!mine.length) {
+      // 뒤 장면은 분량이 남을 때만 쓰므로, 빠뜨려도 되는 것은 맨 뒤쪽뿐
+      if (n === 1 || n < last) p.push(`장면 ${n}을 쓰지 않음. 분량이 모자라면 뒤 장면부터 빼고 앞 장면은 남길 것`);
+      continue;
+    }
+    const judged = mine.filter((u) => u.judgment.trim());
+    if (!judged.length) {
+      p.push(`장면 ${n}: 교사의 판단이 없음. 한 일에서 드러난 역량을 판단으로 쓸 것`);
+      continue;
+    }
+    for (const u of judged) {
+      p.push(...judgmentShapeProblems(u.judgment).map((m) => `장면 ${n}: ${m}`));
+      if (!judgmentKept(u.text, u.judgment)) p.push(`장면 ${n}: 판단 「${u.judgment.trim()}」이 문장에 없음. judgment에는 문장 속 판단 구절을 그대로 옮길 것`);
+      else if (!evidenceBeyond(u.text, u.judgment)) p.push(`장면 ${n}: 판단만 있고 무엇을 했는지가 없음. 그 판단의 근거가 된 한 일을 함께 쓸 것`);
+    }
+  }
+  const seq = units.map((u) => u.scene);
+  if (seq.some((s, i) => i > 0 && s < seq[i - 1]!)) p.push('장면 차례가 바뀜. 역량 순서대로 장면 1부터 차례로 쓸 것');
+  const extra = [...new Set(seq.filter((s) => s < 1 || s > sceneCount))];
+  if (extra.length) p.push(`없는 장면 번호 ${extra.join(', ')}`);
+  return p;
+}
+
+/** 판단의 알맹이 낱말 가운데 이만큼 넘게 한 일에서 그대로 왔으면 판단이 아니라 한 일을 되풀이한 것 */
+const REPEAT_SHARE = 0.6;
+const REPEAT_MIN = 3;
+/**
+ * 판단이 한 일을 다시 말하는가(「15를 보고 홀수 줄 선택을 바로잡는 모습」). 판단은 한 일을 한 단계 위에서 묶어
+ * 그 일이 보여 주는 역량의 성질을 말해야 함(「반례 하나로 자기 규칙을 되짚어 고치는 모습」). 종합의견 작성지침 1-8과 같은 뜻
+ */
+export function repeatsAction(judgment: string, facts: readonly string[]): boolean {
+  const own = judgmentStems(judgment);
+  const seen = new Set(facts.flatMap(stemsOf));
+  const same = own.filter((w) => seen.has(w)).length;
+  return same >= REPEAT_MIN && same / Math.max(1, own.length) > REPEAT_SHARE;
+}

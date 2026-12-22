@@ -1,4 +1,4 @@
-// 접수7 작업 표 화면 개편(7-1 수정 창 초안 곁으로 · 7-2 학생 응답 접기+응답 연결 위 · 7-3 수정 이력 누적). 합성 자료만 씀.
+// 접수7 작업 표 화면 개편(7-1 수정 창 초안 곁으로 · 7-2 학생 응답 접기+드러난 역량과 판단 위(170에서 이름 바꿈) · 7-3 수정 이력 누적). 합성 자료만 씀.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import '../../src/app/screens/work';
 import { mountShell, show } from '../../src/app/router';
@@ -65,8 +65,8 @@ describe('7-1: 초안 수정 창을 초안 바로 곁으로', () => {
   });
 });
 
-describe('7-2: 왼쪽 응답 연결(위) + 학생 응답 기본 접힘(아래)', () => {
-  it('응답 연결 카드(제목·요약·응답 번호)가 학생 응답 접기보다 위에 있고, 학생 응답은 기본 접힘', () => {
+describe('7-2: 왼쪽 드러난 역량과 판단(위) + 학생 응답 기본 접힘(아래)', () => {
+  it('「드러난 역량과 판단」 카드(제목·요약·응답 번호)가 학생 응답 접기보다 위에 있고, 학생 응답은 기본 접힘', () => {
     const ev = $('.duo .ev')!;
     const why = ev.querySelector('.why')!;
     const fold = ev.querySelector('#qaFold') as HTMLDetailsElement;
@@ -74,7 +74,8 @@ describe('7-2: 왼쪽 응답 연결(위) + 학생 응답 기본 접힘(아래)',
     expect(fold).not.toBeNull();
     expect(fold.tagName).toBe('DETAILS');
     expect(fold.open).toBe(false);
-    // 순서: 응답 연결 -> 학생 응답
+    // 순서: 드러난 역량과 판단 -> 학생 응답
+    expect(ev.querySelector('.sec .label')?.textContent).toBe('드러난 역량과 판단');
     expect(why.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // 연결 카드 내용(제목·요약·응답 번호)
     const cards = $$('.ev .why p');
