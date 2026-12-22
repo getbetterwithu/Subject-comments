@@ -3,6 +3,7 @@ import {
   type MaterialOutput, type ReadOutput, type WriteInput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
   UNPOLISHED_NOTE, canRescue, writeMinBytes, lengthNote, widenScenes, fallbackScenes, shortProblems, usefulAnswer, FILL_FORBIDDEN, FILL_STOP, enoughWritten, groundsOf, joinLeaning, materialTask, rankScenes, sceneLimit, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
   thinMaterial, isVeryThin, shortContextLabel, writtenBytesOf, unsupportedEmotionFlags, surveyWordingFlags, repeatedActivityProblems, AVG_BYTES_PER_CHAR,
+  materialTier, MATERIAL_TIER_LABEL, unsupportedDegreeFlags,
 } from '../../src/ai/tasks';
 import { judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { AiError, type AiErrorKind } from '../../src/ai/errors';
@@ -622,11 +623,13 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
     expect(user).toContain('## 수업 맥락');
     expect(user).toContain('- 활동: 발표');
     expect(user).toContain('- 주제: 해 본 실험');
-    // 글감이 넉넉하면 범위만 알리고 수업 맥락은 붙이지 않음
+    // 직접 쓴 답이 목표 이상이면 장면 길이와 관계없이 범위만 알리고 수업 맥락은 붙이지 않음
+    const richBase: StagedInput = { ...input, student: { label: '학생 A', answers: [{ no: 2, text: '모래와 진흙과 자갈에 같은 양의 물을 부어 빠지는 시간을 초시계로 재어 비교했다. '.repeat(15) }] } };
     const rich = [1, 2, 3, 4, 5].map((n) => ({ ...material.scenes[0]!, topic: `t${n}`, steps: [{ kind: '한 일' as const, what: long(`실험 ${n}`) }, { kind: '알맹이' as const, what: long(`결과 ${n}`) }] }));
-    expect(lengthNote({ base: input, scenes: rich })).toContain('분량이 넘치면 뒤 장면부터 줄이고');
-    expect(lengthNote({ base: input, scenes: rich })).toContain('552자보다 짧게 끝내지 않는다');
-    expect(writeTask.build({ base: input, scenes: rich }).user).not.toContain('수업 맥락');
+    expect(lengthNote({ base: richBase, scenes: rich })).toContain('분량이 넘치면 뒤 장면부터 줄이고');
+    expect(lengthNote({ base: richBase, scenes: rich })).toContain('552자보다 짧게 끝내지 않는다');
+    expect(lengthNote({ base: richBase, scenes: rich })).not.toContain(FILL_STOP);
+    expect(writeTask.build({ base: richBase, scenes: rich }).user).not.toContain('수업 맥락');
   });
 
   it('원인 2. 모든 장면을 쓰고도 하한보다 짧으면 글감을 풀어 쓰게 한 번 더 받음(남은 장면이 있으면 그 장면부터)', () => {
@@ -961,5 +964,94 @@ describe('264: 쓰기 단계 분량·품질 고치기(누적 보호·위쪽 범�
     expect(materialTask.build(input).system).toContain('관련 표현이 없거나 남에게 내보일 구체적인 결과나 의견이 부족하면 붙이지 않고 빈 문자열로 둔다');
     expect(writeTask.build({ base: input, scenes: material.scenes }).system).toContain('근거가 없는 발표, 보고서 제출 같은 수단은 억지로 붙이지 않는다');
     expect(verifyTask.build({ mode: 'subject', subjectName: '과학', questions: input.questions, student: input.student, sentences: [S1] }).system).toContain('근거가 없는 학생에게 기계적으로 붙였거나');
+  });
+
+  it('264e #1. 지어낸 말(감정어·과장·설문 말투) 빼는 고침은 분량 보호보다 먼저 허용하고, 깃발 없는 줄임은 막음', async () => {
+    // 1) 1,100B 글(하한 1,350B 미만)에서 「흥미를 느끼며」 빼기(200B → 160B, -40B·20%) → read·verify(rule) 모두 허용
+    const sFab = '모래와 진흙에 물을 부어 빠지는 시간을 재고 흥미를 느끼며 알갱이가 큰 모래가 더 빠르다는 점을 정리해 적음.';
+    const sClean = '모래와 진흙에 물을 부어 빠지는 시간을 재고 알갱이가 큰 모래가 더 빠르다는 점을 정리해 적음.';
+    const fill = all8.slice(1, 6); // ~900B+
+    const readFab = await runStaged(runner({
+      write: W([sFab, ...fill]),
+      read: { whole: '', parts: [{ nos: [1], snag: '감정어', verdict: 'rewrite', rewrite: sClean }, ...fill.map((_, i) => keep(i + 2))] },
+    }).run, input);
+    expect(readFab.sentences[0]).toBe(sClean);
+
+    const verFab = await runStaged(runner({
+      write: W([sFab, ...fill]),
+      read: { whole: '', parts: [sFab, ...fill].map((_, i) => keep(i + 1)) },
+      verify: { issues: [{ no: 1, kind: 'rule', quote: '흥미를 느끼며', reason: '감정어', clause: '선생님 기준', fixed: sClean }] },
+    }).run, input);
+    expect(verFab.sentences[0]).toBe(sClean);
+
+    // 2) verify 힌트에 (not_in_response)/(exaggerated) 종류가 붙어 나감
+    const degInput: StagedInput = { ...input, student: { label: '학생 A', answers: [{ no: 2, text: '막대를 덧대고 다시 했더니 더 버텼어요' }] } };
+    const degSent = '막대를 덧대어 다리가 더 오래 버틴다는 점을 찾아냄.';
+    const hintRunner = runner({ write: W([degSent, sFab]), read: { whole: '', parts: [keep(1), keep(2)] } });
+    await runStaged(hintRunner.run, degInput);
+    const verHints = (hintRunner.calls[3]!.input as { hints: string[] }).hints.join('\n');
+    expect(verHints).toContain('학생 답에 없는 정도 「오래」');
+    expect(verHints).toContain('(exaggerated)');
+    expect(verHints).toContain('응답에 없는 감정어 「흥미」');
+    expect(verHints).toContain('(not_in_response)');
+    expect(unsupportedDegreeFlags(degSent, degInput)).toHaveLength(1);
+
+    // 3) 하한 바로 위(>=1,350B)에서 「흥미」 6B 빼기가 하한 밑으로 내려가도 허용, 깃발 없는 문체 줄임은 차단
+    const s8WithFab = '관측 자료의 도착 시간 차이를 읽어 진원지까지의 거리를 어림해 보는 계산을 수행하며 흥미를 바탕으로 지각 구조를 추론함.';
+    const s8Clean = s8WithFab.replace('흥미를 ', '');
+    const targetFor1355 = bytesOf([...all8.slice(0, 7), s8WithFab].join(' ')) + 6; // 하한이 정확히 clean보다 3B 위
+    const edgeInput: StagedInput = { ...input, targetBytes: Math.ceil((bytesOf([...all8.slice(0, 7), s8Clean].join(' ')) + 1) / 0.9), maxBytes: 2000 };
+    const edgeMin = writeMinBytes({ base: edgeInput, scenes: material.scenes });
+    expect(targetFor1355).toBeGreaterThan(edgeMin);
+    expect(bytesOf([...all8.slice(0, 7), s8WithFab].join(' '))).toBeGreaterThanOrEqual(edgeMin);
+    expect(bytesOf([...all8.slice(0, 7), s8Clean].join(' '))).toBeLessThan(edgeMin);
+    const sixOut = await runStaged(runner({
+      write: W([...all8.slice(0, 7), s8WithFab]),
+      read: { whole: '', parts: [...all8.slice(0, 7).map((_, i) => keep(i + 1)), { nos: [8], snag: '감정어', verdict: 'rewrite', rewrite: s8Clean }] },
+    }).run, edgeInput);
+    expect(sixOut.sentences.at(-1)).toBe(s8Clean);
+
+    // 깃발 없는 문장 줄임(하한 밑으로 내려감) → 차단
+    const plainTrim = '모래와 진흙의 물 빠짐 시간을 측정하여 정리함.';
+    const plainBlock = await runStaged(runner({
+      write: W(all8),
+      read: { whole: '', parts: [{ nos: [1], snag: '군말', verdict: 'rewrite', rewrite: plainTrim }, ...all8.slice(1).map((_, i) => keep(i + 2))] },
+    }).run, input);
+    expect(plainBlock.sentences[0]).toBe(all8[0]);
+    expect(plainBlock.blocked?.some((b) => b.stage === 'read')).toBe(true);
+  });
+
+  it('264e #2. 직접 쓴 답 바이트만으로 3단계 판정하고, FILL_STOP은 매우 짧은 답에만 붙이며 쓰기 기록(user)에 판정을 남김', async () => {
+    const longScenes = [1, 2, 3, 4].map((n) => ({
+      ...material.scenes[0]!,
+      topic: `장면${n}`,
+      steps: [{ kind: '한 일' as const, what: '모래와 진흙과 자갈에 물을 부어 빠지는 시간을 기록함. '.repeat(6) }],
+    }));
+    // 직접 쓴 답 30B + 장면 1,600B 이상 → 여전히 「매우 짧음」
+    const tiny30: StagedInput = { ...input, targetBytes: 1500, maxBytes: 1500, student: { label: '학생 A', answers: [{ no: 2, text: '실험을 직접 했다' }] } };
+    expect(writtenBytesOf(tiny30)).toBeLessThan(1500 * 0.25);
+    expect(materialTier(tiny30)).toBe('veryThin');
+    expect(isVeryThin({ base: tiny30, scenes: longScenes })).toBe(true);
+    expect(thinMaterial({ base: tiny30, scenes: longScenes })).toBe(true);
+    expect(lengthNote({ base: tiny30, scenes: longScenes })).toContain(FILL_STOP);
+    const tinyBuilt = writeTask.build({ base: tiny30, scenes: longScenes }).user;
+    expect(tinyBuilt).toContain('## 글감 분량 판정\n매우 짧음');
+    expect(writeTask.softCheck!(W(['실험을 함.']), { base: tiny30, scenes: longScenes.slice(0, 1) }).fix.join()).not.toContain('분량이 모자람');
+
+    // 직접 쓴 답 ~500B(목표 25% 이상 ~ 미만) → 「중간」, 첫 쓰기부터 하한 목표, FILL_STOP 없음, FILL_FORBIDDEN 유지
+    const mid500: StagedInput = { ...input, targetBytes: 1500, maxBytes: 1500, student: { label: '학생 A', answers: [{ no: 2, text: '모래와 진흙에 물을 부어 빠지는 시간을 측정했다. '.repeat(7) }] } };
+    expect(writtenBytesOf(mid500)).toBeGreaterThanOrEqual(375);
+    expect(writtenBytesOf(mid500)).toBeLessThan(1500);
+    expect(materialTier(mid500)).toBe('medium');
+    const midNote = lengthNote({ base: mid500, scenes: material.scenes });
+    expect(midNote).not.toContain(FILL_STOP);
+    expect(midNote).toContain(FILL_FORBIDDEN);
+    expect(midNote).toContain('552자보다 짧게 끝내지 않는다');
+    expect(writeTask.build({ base: mid500, scenes: material.scenes }).user).toContain('## 글감 분량 판정\n중간');
+
+    // runStaged 결과에도 판정이 담김
+    const out = await runStaged(runner({ write: W([S1, S2, S3]), read: { whole: '', parts: [1, 2, 3].map(keep) } }).run, mid500);
+    expect(out.materialTier).toBe('medium');
+    expect(out.materialTierLabel).toBe(MATERIAL_TIER_LABEL.medium);
   });
 });

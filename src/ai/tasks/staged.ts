@@ -41,8 +41,14 @@ export const FILL_FORBIDDEN = '응답에 없는 역할이나 맡은 일, 결과,
 /** 그래도 모자라면 늘리지 않음(분량 부족은 선생님 확인으로 올라감) */
 export const FILL_STOP = '이 범위로 채워지지 않으면 억지로 늘리지 않고 짧게 끝낸다.';
 
-/** 직접 쓴 유용한 답의 바이트가 목표의 이 비율 미만이고 장면 사실도 절반 미만이면 「매우 짧은 답」으로 보고 억지 채우기를 막음 */
+/** 직접 쓴 유용한 답의 바이트가 목표의 이 비율 미만이면 「매우 짧은 답」으로 보고 억지 채우기를 막음 */
 const VERY_THIN_RATIO = 0.25;
+export type MaterialTier = 'veryThin' | 'medium' | 'rich';
+export const MATERIAL_TIER_LABEL: Record<MaterialTier, string> = {
+  veryThin: '매우 짧음',
+  medium: '중간',
+  rich: '충실',
+};
 /**
  * 나이스 바이트에서 띄어쓰기·문장부호(1B)가 섞인 실제 세특 평균 바이트/글자.
  * 근거: 262 국어 실전 결과(19편 중 7편 표본) 실측 2.430~2.457 B/자 → 2.45로 통일.
@@ -307,17 +313,26 @@ export function writtenBytesOf(input: Pick<StagedInput, 'questions' | 'student'>
   );
 }
 
-/** 264 보충 A: 4장면으로 잘린 장면 사실 바이트만 보지 않고, 직접 쓴 답이 목표 이상이면 모자란 글감으로 보지 않음 */
-export const thinMaterial = (input: WriteInput): boolean =>
-  writtenBytesOf(input.base) < input.base.targetBytes
-  && niceBytes(input.scenes.flatMap(factsOf).join(' ')) < input.base.targetBytes;
+/**
+ * 264e #2: 직접 쓴 내용 있는 답 바이트만으로 3단계 판정(장면 사실 길이와 상관없음).
+ * - veryThin: 목표의 25% 미만 → 하한 채우기 강요·다시 받기 안 함, FILL_STOP 붙임
+ * - medium: 목표의 25% 이상 ~ 목표 미만 → 첫 쓰기부터 하한 목표, FILL_FORBIDDEN 유지, FILL_STOP 없음
+ * - rich: 목표 이상 → 하한 목표, FILL_STOP 없음
+ */
+export function materialTier(input: Pick<StagedInput, 'questions' | 'student' | 'targetBytes'>): MaterialTier {
+  const bytes = writtenBytesOf(input);
+  if (bytes < input.targetBytes * VERY_THIN_RATIO) return 'veryThin';
+  if (bytes < input.targetBytes) return 'medium';
+  return 'rich';
+}
 
-/** 264 #3: 직접 쓴 답이 매우 적어 억지로 목표 분량을 채우면 지어내기 쉬운 학생 */
-export const isVeryThin = (input: WriteInput): boolean =>
-  writtenBytesOf(input.base) < input.base.targetBytes * VERY_THIN_RATIO
-  && niceBytes(input.scenes.flatMap(factsOf).join(' ')) < input.base.targetBytes * 0.5;
+/** 264e #2: 직접 쓴 답이 목표 미만인 학생(매우 짧음·중간) */
+export const thinMaterial = (input: WriteInput): boolean => materialTier(input.base) !== 'rich';
 
-/** 254·264·264b: 아래·목표·위 글자 수를 모두 실측 평균 비율(AVG_BYTES_PER_CHAR)로 환산해 바이트 범위와 어긋나지 않게 함 */
+/** 264e #2: 직접 쓴 답이 목표의 25% 미만이면 장면 사실 길이와 상관없이 매우 짧은 답 */
+export const isVeryThin = (input: WriteInput): boolean => materialTier(input.base) === 'veryThin';
+
+/** 254·264·264b·264e: 아래·목표·위 글자 수를 실측 평균 비율로 환산하고, FILL_STOP은 매우 짧은 답에만 붙임 */
 export function lengthNote(input: WriteInput): string {
   const { targetBytes, maxBytes } = input.base;
   const { min, max } = sizeRange(targetBytes);
@@ -328,11 +343,12 @@ export function lengthNote(input: WriteInput): string {
   const goalChars = Math.min(upperChars, Math.max(lowerChars, maxCharsOf(Math.min(targetBytes, upperBytes))));
   const limitNote = `(나이스 ${minShownBytes}~${upperBytes}바이트, 최대 ${maxBytes}바이트를 넘지 않는다)`;
   const range = `${goalChars}자 안팎(${lowerChars}~${upperChars}자)을 목표로 쓴다${limitNote}.`;
-  if (!thinMaterial(input)) return `${range} ${lowerChars}자보다 짧게 끝내지 않는다. 분량이 넘치면 뒤 장면부터 줄이고 앞 장면은 줄이지 않는다.`;
-  if (isVeryThin(input)) {
+  const tier = materialTier(input.base);
+  if (tier === 'rich') return `${range} ${lowerChars}자보다 짧게 끝내지 않는다. 분량이 넘치면 뒤 장면부터 줄이고 앞 장면은 줄이지 않는다.`;
+  if (tier === 'veryThin') {
     return `${goalChars}자 안팎(${lowerChars}~${upperChars}자)이 기준이나, 글감이 매우 적으므로 억지로 채우지 않고 글감에 있는 사실만으로 담백하게 쓴다(나이스 최대 ${maxBytes}바이트를 넘지 않는다). 응답에 없는 감정어(흥미, 느낌 등), 설문 말투(‘~라고 답함’, ‘~라고 적음’), 같은 활동명 되풀이를 쓰지 않는다. ${FILL_ALLOWED} ${FILL_FORBIDDEN} ${FILL_STOP}`;
   }
-  return `${range} 글감이 적으므로 장면마다 두 문장까지 쓰고, 글감의 한 일과 알맹이를 하나도 버리지 않고 풀어 쓴다. ${FILL_ALLOWED} ${FILL_FORBIDDEN} ${FILL_STOP}`;
+  return `${range} ${lowerChars}자보다 짧게 끝내지 않는다. 장면마다 두 문장까지 쓰고, 글감의 한 일과 알맹이를 하나도 버리지 않고 풀어 쓴다. ${FILL_ALLOWED} ${FILL_FORBIDDEN}`;
 }
 
 /** 글감이 적을 때 쓰는 사람이 함께 볼 수업 맥락: 활동·주제를 짧게 줄여 넘기고 문항 제목을 그대로 옮겨 쓰지 않게 함 */
@@ -417,6 +433,7 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
         `## 글감(역량 순서대로)\n${input.scenes.map((s, i) => renderScene(s, i, b.competencyOrder)).join('\n\n')}`,
         skippedMeans(input),
         classContext(input),
+        `## 글감 분량 판정\n${MATERIAL_TIER_LABEL[materialTier(b)]} (직접 쓴 답 ${writtenBytesOf(b)}바이트, 목표 ${b.targetBytes}바이트)`,
         `## 분량\n${lengthNote(input)}`,
         cleanList(b.instructions).length ? `## 선생님이 이 학생에게 부탁한 것(먼저 지킴. 뒤의 것이 앞섬)\n${cleanList(b.instructions).map((x) => `- ${x}`).join('\n')}` : '',
       ].filter(Boolean).join('\n\n'),
@@ -596,7 +613,7 @@ export const verifyTask: TaskDef<VerifyInput, VerifyOutput> = {
 - 교사가 그 문장의 한 일을 보고 내린 판단(어떤 역량이 어떤 모습으로 드러났다는 평가, 「~하는 탐구력을 보임」, 「~하는 학생으로」). 같은 문장의 한 일이 뒷받침하면 응답에 같은 말이 없어도 틀린 것이 아니다. 판단이 너무 크면 exaggerated로 내되, fixed에서는 판단을 빼지 말고 한 일에 맞는 크기로 고친다.
 - 판단 구절을 줄이거나 한 일로 바꾸어 맺지 않는다. 문장이 길어 줄일 때는 한 일의 군말을 덜고, 아래에 적힌 판단 구절과 그 맺음(「~하는 모습을 보임」 등)은 글자 그대로 둔다.
 
-「코드가 짚은 곳」이 있으면 그 문장도 rule로 내고(clause는 「선생님 기준」), 짚은 자리만 고친 fixed를 낸다. 정말 문제가 아니면 내지 않는다. 보기를 풀어 쓴 데서 끝난다고 짚은 문장은 그 문항에 학생이 직접 쓴 구체적인 내용을 넣어 고친다. 넣을 것이 없으면 fixed를 비운다.
+「코드가 짚은 곳」이 있으면 응답에 없는 감정어·숫자·활동(수단)이나 설문 말투는 not_in_response로, 응답에 없는 정도·과장은 exaggerated로, 그 밖의 표기·문장 규칙만 rule로 내고(clause는 「선생님 기준」), 짚은 자리만 고친 fixed를 낸다. 정말 문제가 아니면 내지 않는다. 보기를 풀어 쓴 데서 끝난다고 짚은 문장은 그 문항에 학생이 직접 쓴 구체적인 내용을 넣어 고친다. 넣을 것이 없으면 fixed를 비운다.
 ${input.again ? '\n이번에 받은 글은 앞에서 걸렸는데 고치지 못한 자리만 추린 것이다. 번호마다 짚은 곳을 고친 fixed를 꼭 낸다. 한 번호에 문장이 둘 들어 있으면 응답에 맞게 한 문장으로 합쳐 120자 안으로 쓴다.\n' : ''}
 no는 quote가 들어 있는 문장의 번호, quote는 글에서 그대로 옮긴 구절, reason은 한 문장, fixed는 그 문장에서 틀린 말을 응답에 있는 말과 차례로 바로잡은 문장 전체다(앞에 번호를 붙이지 않는다). 틀린 말을 빼기만 하면 글이 짧아지므로, 뺀 자리는 그 장면에 대해 응답에 있는 말로 채워 문장 길이를 지킨다. 응답에 채울 말이 없을 때만 빼고, 응답에 없는 말로는 채우지 않는다. 한 문장에 틀린 곳이 여럿이면 fixed에는 모두 고친 같은 문장을 넣는다. 나머지는 글자 그대로 두고, 빼고 난 자리의 앞뒤가 자연스럽게 이어지게 한다. 다른 문장을 기대지 않고도 무엇에 관한 일인지 알 수 있어야 한다.${hasHanja(input.student) ? `\n${HANJA_NOTE}` : ''}${modeFocus(input.mode, 'review', input.questions)}`,
       user: `## 문항\n${renderQuestions(input.questions)}\n\n## 학생 응답\n${renderAnswers(input.questions, input.student)}\n\n## 선생님이 확인한 활동\n${cleanList(input.classActivities).map((a) => `- ${a}`).join('\n') || '(없음)'}${input.order?.length ? `\n\n## 답에서 뽑은 일의 차례와 교사의 판단(응답과 다르면 응답이 앞섬)\n${input.order.map((x) => `- ${x}`).join('\n')}` : ''}\n\n## 글\n${input.sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}${input.hints?.length ? `\n\n## 코드가 짚은 곳\n${input.hints.map((h) => `- ${h}`).join('\n')}` : ''}`,
@@ -632,6 +649,9 @@ export interface StagedResult {
   changes: StagedChange[];
   /** 분량 보호 등으로 막은 고침·삭제 */
   blocked?: StagedBlocked[];
+  /** 264e #2: 직접 쓴 답 바이트 기준 분량 판정 */
+  materialTier?: MaterialTier;
+  materialTierLabel?: string;
   /** 고치지 못해 선생님이 볼 것 */
   open: VerifyIssue[];
   /** 뒤 단계가 실패해 앞 단계 글을 그대로 냈으면 그 오류 */
@@ -762,8 +782,17 @@ const EMOTION_TERMS: readonly [string, RegExp][] = [
 
 export function unsupportedEmotionFlags(text: string, input: Pick<StagedInput, 'student' | 'instructions'>): string[] {
   const said = [...input.student.answers.map((a) => a.text), ...cleanList(input.instructions)].join(' ');
-  const hit = EMOTION_TERMS.filter(([, re]) => re.test(text) && !re.test(said)).map(([name]) => name);
-  return hit.length ? [`응답에 없는 감정어 「${hit.join('」, 「')}」. 빼거나 학생이 실제로 한 행동으로 쓸 것`] : [];
+  return EMOTION_TERMS
+    .filter(([, re]) => re.test(text) && !re.test(said))
+    .map(([name]) => `응답에 없는 감정어 「${name}」. 빼거나 학생이 실제로 한 행동으로 쓸 것`);
+}
+
+/** 264e #1: 응답에 없는 정도·과장(하나씩 떼어 내야 한 개만 빼도 건수가 줄어듦) */
+export function unsupportedDegreeFlags(text: string, input: Pick<StagedInput, 'questions' | 'student' | 'instructions'>): string[] {
+  const said = [...input.student.answers.map((a) => a.text), ...input.questions.map((q) => q.text), ...cleanList(input.instructions)].join(' ');
+  return DEGREES
+    .flatMap(([word, ok]) => (ok.test(said) ? [] : text.match(word)?.[0] ?? []))
+    .map((w) => `학생 답에 없는 정도 「${w}」. 빼거나 답에 있는 말로 쓸 것`);
 }
 
 /** 264 #3: 설문 응답 행위가 드러나는 말투(「~라고 답함」, 「~라고 적음」 등) */
@@ -810,6 +839,21 @@ export function repeatedActivityProblems(text: string, input: Pick<StagedInput, 
   return hit;
 }
 
+/** 264e #1: 지어내기 제거가 분량 보호보다 앞서는 깃발(감정어·정도/과장·설문 말투·지어낸 수단) */
+function fabricationFlags(
+  s: string,
+  input: Pick<StagedInput, 'questions' | 'student' | 'instructions'>,
+  scenes: readonly Scene[] = [],
+  grounds: ReadonlyMap<string, ActivityGround> = new Map(),
+): string[] {
+  return [
+    ...unsupportedEmotionFlags(s, input),
+    ...unsupportedDegreeFlags(s, input),
+    ...surveyWordingFlags(s),
+    ...(grounds.size ? misplacedActivity(s, scenes, grounds) : []),
+  ];
+}
+
 /** 문장 하나만 보고 코드가 확실히 재는 것. 끝까지 남으면 선생님 확인으로 감 */
 export function sentenceFlags(s: string, input: StagedInput): string[] {
   const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
@@ -817,7 +861,6 @@ export function sentenceFlags(s: string, input: StagedInput): string[] {
   const said = [...input.student.answers.map((a) => a.text), ...input.questions.map((q) => q.text), ...cleanList(input.instructions)].join(' ');
   const known = new Set(numbersOf(said));
   const strange = [...new Set(numbersOf(s))].filter((n) => !known.has(n));
-  const degree = DEGREES.flatMap(([word, ok]) => (ok.test(said) ? [] : s.match(word)?.[0] ?? []));
   const acts = usedActivities(s, cleanList(input.classActivities));
   const len = [...s.trim()].length;
   const head = DANGLING_RE.exec(s.trim());
@@ -831,7 +874,7 @@ export function sentenceFlags(s: string, input: StagedInput): string[] {
     ...(len > LONG_SENTENCE_CHARS ? [`${LONG_SENTENCE_CHARS}자가 넘음. 서로 다른 활동이 섞였으면 나눌 것`] : []),
     ...(acts.length > 1 ? [`활동이 둘 이상임(${acts.join(', ')}). 문장마다 하나만 둘 것`] : []),
     ...(strange.length ? [`학생 답에 없는 숫자 ${strange.join(', ')}`] : []),
-    ...(degree.length ? [`학생 답에 없는 정도 「${degree.join('」, 「')}」. 빼거나 답에 있는 말로 쓸 것`] : []),
+    ...unsupportedDegreeFlags(s, input),
     ...unsupportedEmotionFlags(s, input),
     ...surveyWordingFlags(s),
     ...copiedRun(s, chosen),
@@ -1035,13 +1078,25 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   const first = bodyOf(texts());
   const changes: StagedChange[] = [];
   const blocked: StagedBlocked[] = [];
+  const tier = materialTier(input);
   const softFlags = (s: string): string[] => [...sentenceFlags(s, input), ...misplacedActivity(s, scenes, grounds)];
   const flagsOf = (s: string): string[] => [...hardHits(s, input), ...softFlags(s)];
+  /** 264e #1: 사실 확인 힌트에 종류를 붙여 지어내기 제거가 rule로 뭉개지지 않게 함 */
+  const verifyHintOf = (m: string): string => {
+    if (/^학생 답에 없는 정도 /.test(m)) return `${m} (exaggerated)`;
+    if (/^(?:응답에 없는 감정어 |설문 말투 |학생 답에 없는 숫자 )/.test(m) || m.includes('이 내용에 붙은 활동이 아님')) {
+      return `${m} (not_in_response)`;
+    }
+    return m;
+  };
+  const fabCount = (s: string): number => fabricationFlags(s, input, scenes, grounds).length;
   const done = (rescued?: unknown): StagedResult => ({
     enough: true, insufficientReason: '', competencies: mat.competencies,
     picked: [...new Set(scenes.map((s) => compName(s.competency)).filter(Boolean))],
     judged: scenes.map((s, i) => ({ competency: compName(s.competency), judgment: judgmentOf(i), questionNos: s.questionNos, kept: judgmentKept(texts().join(' '), judgmentOf(i)) })),
     first, sentences: texts(), changes,
+    materialTier: tier,
+    materialTierLabel: MATERIAL_TIER_LABEL[tier],
     ...(blocked.length ? { blocked } : {}),
     open: rescued === undefined || lines.some((l) => l.issues.length) ? [
       ...lines.flatMap((l, i) => [...l.issues, ...(rescued === undefined ? softFlags(l.text).map((m) => ownRule(l.text, m)) : [])].map((x) => ({ ...x, no: i + 1 }))),
@@ -1086,8 +1141,9 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     // 한 문장에 여럿이면 고친 문장이 하나로 모일 때만 씀
     const fixes = [...new Set(xs.map((x) => tidy(x.fixed)).filter(Boolean))];
     const fixed = fixes.length === 1 ? fixes[0]! : '';
-    // 254·264: 틀린 사실·과장을 바로잡는 고침은 줄어도 받고, 규칙(rule) 고침이 글을 하한 밑으로 줄이면 받지 않고 기록
-    const shrinks = !!fixed && xs.every((x) => x.kind === 'rule') && cuts(l.text, fixed, curTotal);
+    // 254·264·264e: 틀린 사실·과장을 바로잡거나 지어내기 깃발을 실제로 없애는 고침은 분량 보호보다 먼저 허용
+    const removesFab = !!fixed && fabCount(fixed) < fabCount(l.text);
+    const shrinks = !!fixed && !removesFab && xs.every((x) => x.kind === 'rule') && cuts(l.text, fixed, curTotal);
     if (shrinks) {
       blocked.push({ stage: 'verify', reason: `규칙 고침으로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만에서 크게 줄어 원문 유지`, before: l.text, after: fixed, beforeBytes: niceBytes(l.text), afterBytes: niceBytes(fixed) });
     }
@@ -1108,8 +1164,8 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
         // 판단이 든 문장은 같은 판단이 다른 문장에 남을 때만 뺌
         const rest = seen.filter((_, k) => !r.nos.includes(k + 1)).join(' ');
         if (r.nos.length === seen.length || judgments.some((j) => judgmentKept(s, j) && !judgmentKept(rest, j))) return keep;
-        // 264 #1·보충 C: drop도 글 전체 분량 보호 규칙을 거침
-        if (cuts(s, '', readTotal, true)) {
+        // 264 #1·보충 C·264e #1: 지어내기 깃발이 있는 문장 삭제는 하한 보호보다 먼저 받고, 아니면 보호
+        if (fabCount(s) === 0 && cuts(s, '', readTotal, true)) {
           blocked.push({ stage: 'read', reason: `문장 삭제로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만이어서 원문 유지`, before: s, after: '', beforeBytes: niceBytes(s), afterBytes: 0 });
           return keep;
         }
@@ -1119,7 +1175,8 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       }
       const neat = split([r.rewrite]);
       const joined = neat.join(' ');
-      if (cuts(s, joined, readTotal)) {
+      const removesFab = fabCount(joined) < fabCount(s);
+      if (!removesFab && cuts(s, joined, readTotal)) {
         blocked.push({ stage: 'read', reason: `문체 고침으로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만에서 크게 줄어 원문 유지`, before: s, after: joined, beforeBytes: niceBytes(s), afterBytes: niceBytes(joined) });
         return keep;
       }
@@ -1136,7 +1193,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     }
     // 말이 걸리는 자리는 여기까지만 고침(남아도 더 부르지 않음)
     const seenLast = texts();
-    const ver = await verify(seenLast, [...lines.flatMap((l, i) => [...flagsOf(l.text), ...wordProblems(l.text)].map((m) => `${i + 1}번 문장: ${m}`)), ...repeatWholeFlags()]);
+    const ver = await verify(seenLast, [...lines.flatMap((l, i) => [...flagsOf(l.text), ...wordProblems(l.text)].map((m) => `${i + 1}번 문장: ${verifyHintOf(m)}`)), ...repeatWholeFlags()]);
     const found = ver.issues.map((x) => placed(x, seenLast));
     let verTotal = niceBytes(seenLast.join(' '));
     lines = lines.map((l, i) => {
@@ -1156,7 +1213,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     }, []);
     const left = lines.map((l, i) => ({ l, i, why: why(l) })).filter((x) => x.why.length);
     if (left.length) {
-      const again = await verify(left.map((x) => x.l.text), left.flatMap((x, k) => x.why.map((m) => `${k + 1}번 문장: ${m}`)), true)
+      const again = await verify(left.map((x) => x.l.text), left.flatMap((x, k) => x.why.map((m) => `${k + 1}번 문장: ${verifyHintOf(m)}`)), true)
         .catch((err: unknown) => { if (!canRescue(err)) throw err; return { issues: [] }; });
       const late = again.issues.map((x) => placed(x, left.map((y) => y.l.text)));
       let lateTotal = niceBytes(lines.map((l) => l.text).join(' '));
