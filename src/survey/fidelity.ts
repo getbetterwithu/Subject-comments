@@ -84,7 +84,6 @@ export function assessFidelity(answers: Record<number, string>, questions: Quest
   let total = 0;
   let useful = 0;
   let usefulChars = 0;
-  let written = 0;
   for (const q of questions) {
     if (q.short) continue;
     total += 1;
@@ -116,15 +115,14 @@ export function assessFidelity(answers: Record<number, string>, questions: Quest
     // 짧은 답도 내용은 있으므로 쓸 만한 답으로 셈(글자 수로 걸러짐)
     useful += 1;
     usefulChars += len;
-    if (!q.choice && len >= FIDELITY.writtenLen) written += 1;
   }
 
   let level: FidelityLevel = '보통';
   const usefulRatio = total ? useful / total : 0;
   const avg = useful ? usefulChars / useful : 0;
   const shortCount = flags.filter((f) => f.kind === '짧은 답').length;
-  if (total === 0 || (written < FIDELITY.minWritten
-    && (usefulRatio < FIDELITY.minUsefulRatio || usefulChars < Math.min(FIDELITY.minUsefulChars, FIDELITY.minCharsPerQuestion * total)))) {
+  // 쓸 만한 답(빈 답·없음류·의미 없는 답·문항 무관 답·반복 제외)이 하나도 없을 때만 부족으로 막음
+  if (total === 0 || useful === 0) {
     level = '부족';
   } else if (usefulRatio >= FIDELITY.goodUsefulRatio && avg >= FIDELITY.goodAvgLen && shortCount / total < 0.3) {
     level = '충실';

@@ -272,7 +272,10 @@ async function draftInStages(a: DraftInput, tone: ToneDecision, deps: RealAiDeps
     // 키가 모두 막힌 것도 한도이므로 앞 단계의 글을 살림
     (err) => err instanceof AiUnavailable || canRescue(err),
   );
-  if (!res.enough) return noteCalls({ enough: false, comps: [], picked: [], draft: '' }, calls);
+  if (!res.enough) {
+    const reason = res.insufficientReason.trim();
+    return noteCalls({ enough: false, comps: [], picked: [], draft: '', ...(reason ? { warnings: [reason] } : {}) }, calls);
+  }
   const rescued = res.rescued === undefined ? undefined : redactSecrets(res.rescued instanceof Error ? res.rescued.message : '실패', listKeys().map((k) => k.value));
   const review = res.open.map((x): ReviewIssue => (x.kind === 'rule'
     ? { stage: 2, quote: x.quote, message: x.reason, basis: x.clause }
@@ -471,7 +474,11 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
         deps,
         { maxAttempts: a.maxCalls },
       );
-      if (out.status !== 'ok') return noteCalls({ enough: false, comps: [], picked: [], draft: '' }, calls);
+      if (out.status !== 'ok') {
+        const reason = out.insufficientReason.trim();
+        const allWarnings = reason ? [...warnings, reason] : warnings;
+        return noteCalls({ enough: false, comps: [], picked: [], draft: '', ...(allWarnings.length ? { warnings: allWarnings } : {}) }, calls);
+      }
       const result = {
         enough: true,
         comps: out.evidencedCompetencies.map((c) => ({ name: c.name, reason: c.reason, questions: c.questionNos })),

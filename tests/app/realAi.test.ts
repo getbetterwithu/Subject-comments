@@ -74,11 +74,18 @@ describe('실제 AI 연결', () => {
     expect(JSON.stringify(f.calls[0]!.body)).toContain('학생 A');
   });
 
-  it('근거 부족이면 enough false', async () => {
+  it('근거 부족이면 enough false와 막힌 이유(warnings)를 남김(단발·단계 쓰기 모두)', async () => {
     addKey({ name: '학교', value: FAKE_ANT_KEY, kind: 'anthropic' });
     const f = mockFetch([ok({ status: 'insufficient', evidencedCompetencies: [], selected: [], sentences: [], insufficientReason: '응답이 비었음', compliance: [] })]);
     const out = await makeRealAi({ fetch: f.fetch, sleep: noSleep }).draft(draftArgs);
     expect(out.enough).toBe(false);
+    expect(out.warnings).toContain('응답이 비었음');
+
+    const tone = { version: 1 as const, rules: [], undecided: [], summary: '', requests: [], samples: [], rejected: [] };
+    const fStaged = mockFetch([ok({ status: 'insufficient', insufficientReason: '직접 쓴 답이 한 낱말뿐임', scenes: [], competencies: [] })]);
+    const stagedOut = await makeRealAi({ fetch: fStaged.fetch, sleep: noSleep }).draft({ ...draftArgs, tone });
+    expect(stagedOut.enough).toBe(false);
+    expect(stagedOut.warnings).toContain('직접 쓴 답이 한 낱말뿐임');
   });
 
   it('첫 키 크레딧 부족 → 다음 키, 상태 저장(값 없음)', async () => {
