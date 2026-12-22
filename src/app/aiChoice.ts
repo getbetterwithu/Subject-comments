@@ -14,8 +14,8 @@ const CHECK_LIMIT_MS = 70_000;
 const POLL_MS = 700;
 
 /** 설치한 세특 작업실의 화면인지: 그 서버만 자기 자신('self')으로의 접속을 여는 정책을 넣는다 */
-function isLocal(): boolean {
-  return location.protocol === 'http:' && [...document.querySelectorAll<HTMLMetaElement>('meta[http-equiv="Content-Security-Policy"]')]
+export function isLocalApp(): boolean {
+  return typeof location !== 'undefined' && location.protocol === 'http:' && [...document.querySelectorAll<HTMLMetaElement>('meta[http-equiv="Content-Security-Policy"]')]
     .some((m) => /(^|;)\s*connect-src [^;]*'self'/.test(m.content));
 }
 
@@ -37,7 +37,7 @@ async function call(path: string, body?: { id: AiId }): Promise<unknown> {
 
 /** 지금 상태. refresh면 도구를 새로 확인한다. 확인이 모두 끝난 뒤에 돌려준다 */
 export async function getAiStatus(refresh = false): Promise<AiStatus> {
-  if (!isLocal()) return { local: false, chosen: null, list: [] };
+  if (!isLocalApp()) return { local: false, chosen: null, list: [] };
   const until = Date.now() + CHECK_LIMIT_MS;
   let status = (await call(refresh ? '/api/status?refresh=1' : '/api/status')) as AiStatus;
   while (status.list.some((x) => x.state === 'checking') && Date.now() < until) {

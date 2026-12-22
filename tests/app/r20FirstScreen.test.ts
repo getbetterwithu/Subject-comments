@@ -1013,4 +1013,93 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     const startCss = fs.readFileSync('src/app/screens/start.css', 'utf8');
     expect(startCss).toMatch(/@media\s*\(max-width:\s*1520px\)\s*\{\s*\.door-step-track\.col3/);
   });
+
+  it('203: 로컬 앱에서 쓸 수 있는 AI가 하나도 없으면 맨 위 고정 카드로 안내하고 작업 시작을 막되 지난 작업 열기는 허용한다', async () => {
+    await setMySubject('과학');
+    const oldJob = await createJob({ subject: '과학' });
+    update((_w, s) => {
+      s.works.subj.survey = {
+        fileName: 'sci.xlsx',
+        table: { sheetName: 's', sheetNames: ['s'], headers: ['학번', '이름', '질문'], rows: [['10101', '학생가', '관찰']] },
+        detected: {
+          columns: [],
+          questions: [{ no: 1, col: 2, title: '질문', short: false }],
+          students: [{ row: 0, studentId: '10101', name: '학생가', answers: { 1: '관찰' } }],
+          missingIdentity: false,
+        },
+        useQuestions: [1],
+        title: '과학',
+        common: false,
+        firstSemester: '',
+      } as never;
+    });
+    await saveNow();
+
+    // 1) 시험용 가짜(isMock=true)에서는 묻지 않음
+    setHostname('127.0.0.1');
+    setLocalServer({
+      local: true,
+      chosen: null,
+      list: [
+        { id: 'codex', label: 'GPT', state: 'login', hint: '로그인이 필요합니다.' },
+        { id: 'claude', label: '클로드', state: 'install', hint: '설치가 필요합니다.' },
+        { id: 'antigravity', label: '구글', state: 'install', hint: '설치가 필요합니다.' },
+      ],
+    });
+    await refreshAiStatus(true);
+    setMock(true);
+    show('start');
+    expect($('#aiRequiredCard')).toBeNull();
+
+    // 2) 실제 로컬 앱(isMock=false)에서 ready 0개면 맨 위 고정 카드 + 시작 차단
+    setMock(false);
+    show('start');
+    const card = $('#aiRequiredCard');
+    expect(card).not.toBeNull();
+    expect(card!.textContent).toContain('AI 프로그램이 하나 있어야 글을 쓸 수 있습니다');
+    expect(card!.textContent).toContain('로그인 필요');
+    expect(card!.textContent).toContain('설치 필요');
+    expect(card!.textContent).toContain('로그인 창 열기');
+    expect(card!.textContent).toContain('공식 설치 안내');
+    expect(card!.textContent).toContain('다시 확인');
+    expect(card!.querySelector('button[aria-label="닫기"]')).toBeNull();
+    // 대문 카드보다 위에 놓임
+    const pageKids = [...document.querySelectorAll('.door-page > *')];
+    expect(pageKids.indexOf(card!)).toBeLessThan(pageKids.findIndex((el) => el.classList.contains('door-gate-grid')));
+
+    // 새 작업·응답 올리기·체험 시작은 막고 카드로 안내
+    const countBefore = listJobs().length;
+    $('[data-act="startDemo"]')!.click();
+    await flush();
+    expect(listJobs()).toHaveLength(countBefore);
+    expect($('[data-ai-gate-warn]')?.textContent).toContain('먼저 위에서 AI 프로그램을 하나 연결해 주세요.');
+
+    $('[data-door-view="seteuk"]')!.click();
+    $('[data-act="newForm"]')!.click();
+    await flush();
+    expect(listJobs()).toHaveLength(countBefore);
+    $('[data-act="startUpload"]')!.click();
+    await flush();
+    expect(listJobs()).toHaveLength(countBefore);
+
+    // 지난 작업 열기는 막지 않음
+    $(`[data-job-open="${oldJob.id}"]`)!.click();
+    await flush();
+    expect(currentJob()?.id).toBe(oldJob.id);
+
+    // 3) 로그인 뒤 「다시 확인」으로 ready가 생기면 카드가 바로 풀림
+    show('start');
+    setLocalServer({
+      local: true,
+      chosen: 'codex',
+      list: [
+        { id: 'codex', label: 'GPT', state: 'ready', hint: '바로 쓸 수 있습니다.' },
+        { id: 'claude', label: '클로드', state: 'install', hint: '설치가 필요합니다.' },
+        { id: 'antigravity', label: '구글', state: 'install', hint: '설치가 필요합니다.' },
+      ],
+    });
+    $('[data-ai-refresh]')!.click();
+    await flush();
+    expect($('#aiRequiredCard')).toBeNull();
+  });
 });

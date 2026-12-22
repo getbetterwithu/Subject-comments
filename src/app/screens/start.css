@@ -58,6 +58,34 @@ section[data-screen="start"].body {
   opacity: 0.56;
 }
 
+/* ── AI 연결 필수·확인 카드(기존 ai-first-card 스타일 재사용) ── */
+.door-page .ai-required-card {
+  max-width: none;
+  margin: 0;
+  border-color: var(--warn);
+}
+.door-page .ai-checking-card {
+  max-width: none;
+  margin: 0;
+  padding: 16px 22px;
+}
+.door-page .ai-checking-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.door-page .ai-required-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.door-page .ai-card-acts a.btn {
+  text-decoration: none;
+}
+
 /* ── 공통 칩 ── */
 .door-page .chip.soon {
   background: #EAEFEF;
