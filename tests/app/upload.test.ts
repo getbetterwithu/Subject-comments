@@ -94,8 +94,10 @@ describe('설문 올리기 화면', () => {
     change(2, 'idName');
     expect($('.drop-meta')?.textContent).toContain('학번·이름 칸 찾음');
     expect(work().survey!.useQuestions).toEqual([2, 3, 4]);
-    // 공통과목, 1학기 세특 → 남은 한도
+    // 통년·공통과목: 1학기 세특 없음 → 한 학기 750바이트, 입력 → 남은 한도
     $('[data-act=common]')!.click();
+    expect($('[data-act=common]')?.textContent).toContain('1·2학기 합산(통년·공통과목)');
+    expect($('#limitChip .chip')?.textContent).toBe('한 학기 750바이트');
     const ta = $('[data-act=first]') as HTMLTextAreaElement;
     ta.value = '가'.repeat(250);
     ta.dispatchEvent(new Event('input', { bubbles: true }));

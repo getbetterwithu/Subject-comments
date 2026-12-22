@@ -12,7 +12,8 @@
   "byteLimits": {
     "subject": 1500,
     "club": 1500,
-    "commonSubjectTotal": 1500
+    "commonSubjectTotal": 1500,
+    "commonSubjectHalf": 750
   },
   "checkRules": [
     {
@@ -676,7 +677,8 @@
     "BYTE_LIMIT": {
       "subject": 1500,
       "club": 1500,
-      "commonSubjectTotal": 1500
+      "commonSubjectTotal": 1500,
+      "commonSubjectHalf": 750
     },
     "COMMON_HALF_BYTES": 750,
     "MIN_TARGET_BYTES": 100,

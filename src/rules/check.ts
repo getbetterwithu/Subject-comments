@@ -57,15 +57,20 @@ export function niceBytes(text: string): number {
 export const BYTE_LIMIT = {
   subject: 1500,
   club: 1500,
-  /** 공통과목: 1·2학기 합쳐 1,500 */
+  /** 공통과목·통년 과목: 1·2학기 합쳐 1,500 */
   commonSubjectTotal: 1500,
+  /** 공통과목·통년 과목에서 1학기 세특을 넣지 않았을 때 한 학기 한도(1,500의 절반) */
+  commonSubjectHalf: 750,
 } as const;
 
 export type RecordKind = 'subject' | 'commonSubject' | 'club';
 
-/** 한도. 공통과목은 1학기 세특 바이트를 뺀 남은 양(0 아래로는 안 내려감) */
+/** 한도. 합산 과목(통년·공통과목)은 1학기 세특이 없으면 한 학기 750, 있으면 1,500에서 1학기 바이트를 뺀 남은 양(0 아래로는 안 내려감) */
 export function byteLimit(kind: RecordKind, firstSemesterText = ''): number {
-  if (kind === 'commonSubject') return Math.max(0, BYTE_LIMIT.commonSubjectTotal - niceBytes(firstSemesterText));
+  if (kind === 'commonSubject') {
+    if (!firstSemesterText.trim()) return BYTE_LIMIT.commonSubjectHalf;
+    return Math.max(0, BYTE_LIMIT.commonSubjectTotal - niceBytes(firstSemesterText));
+  }
   return kind === 'club' ? BYTE_LIMIT.club : BYTE_LIMIT.subject;
 }
 

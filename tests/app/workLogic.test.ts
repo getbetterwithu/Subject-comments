@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { emptyStudent, emptyWork, importJson, exportJson, replaceState, emptyState, work } from '../../src/app/store';
-import { targetBytes, limitBytes, commitInstruction, clubNameMissing, runDraft, batchTargets } from '../../src/app/workLogic';
+import { targetBytes, limitBytes, ruleCheck, commitInstruction, clubNameMissing, runDraft, batchTargets } from '../../src/app/workLogic';
 import type { Work } from '../../src/types';
 
 function w(common: boolean, firstSemester = ''): Work {
@@ -22,9 +22,13 @@ describe('기본 분량', () => {
     expect(targetBytes('subj', w(false))).toBe(1500);
     expect(limitBytes('subj', w(false))).toBe(1500);
   });
-  it('공통과목: 1학기 세특이 없으면 750, 한도는 1,500', () => {
+  it('통년·공통과목: 1학기 세특이 없으면 목표·한도 모두 750', () => {
     expect(targetBytes('subj', w(true))).toBe(750);
-    expect(limitBytes('subj', w(true))).toBe(1500);
+    expect(limitBytes('subj', w(true))).toBe(750);
+    expect(targetBytes('subj', w(true, '   '))).toBe(750);
+    expect(limitBytes('subj', w(true, '   '))).toBe(750);
+    expect(ruleCheck('subj', w(true), '가'.repeat(250) + '함').issues.map((i) => i.kind)).toContain('bytes');
+    expect(ruleCheck('subj', w(true), '가'.repeat(249) + '함').issues.map((i) => i.kind)).not.toContain('bytes');
   });
   it('공통과목: 1학기 세특이 있으면 1,500에서 뺀 남은 양', () => {
     const first = '가'.repeat(200); // 600바이트

@@ -276,7 +276,7 @@ function limitChip(sv: SurveySlice, t: Tab): Safe {
   const left = byteLimit('commonSubject', sv.firstSemester);
   return sv.firstSemester.trim()
     ? html`<span class="chip acc">남은 한도 ${left.toLocaleString('ko-KR')}바이트</span>`
-    : html`<span class="chip line">공통과목 1·2 합산 1,500바이트</span>`;
+    : html`<span class="chip line">한 학기 ${left.toLocaleString('ko-KR')}바이트</span>`;
 }
 
 /** 초안이 있을 때 고른 역할: 한 번 더 눌러야 바뀜(초안이 옛 칸 역할로 만들어졌으므로) */
@@ -399,7 +399,7 @@ function loadedView(sv: SurveySlice, t: Tab, acts: string[]): Safe {
           <div class="stack">
             <input class="input" data-act="title" value="${sv.title}" aria-label="${name}" placeholder="${name}">
             <div class="row">${t === 'subj'
-              ? html`<button type="button" class="toggle ${sv.common ? 'on' : ''}" data-act="common" aria-pressed="${sv.common}"><span class="sw"></span>공통과목</button>`
+              ? html`<button type="button" class="toggle ${sv.common ? 'on' : ''}" data-act="common" aria-pressed="${sv.common}"><span class="sw"></span>1·2학기 합산(통년·공통과목)</button>`
               : ''}<span style="flex:1"></span><span id="limitChip">${limitChip(sv, t)}</span></div>
             ${t === 'subj' && sv.common
               ? html`<div class="card" style="padding:0;border:0"><div class="label" style="margin-bottom:4px">1학기 세특<span class="opt-tag">선택 · ${niceBytes(sv.firstSemester).toLocaleString('ko-KR')}바이트</span></div><textarea class="big" data-act="first" aria-label="1학기 세특" placeholder="붙여 넣으면 남은 분량을 계산합니다">${sv.firstSemester}</textarea></div>`

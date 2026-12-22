@@ -15,8 +15,13 @@ describe('바이트', () => {
   it('한도와 경계', () => {
     expect(byteLimit('subject')).toBe(1500);
     expect(byteLimit('club')).toBe(1500);
+    expect(byteLimit('commonSubject')).toBe(750);
+    expect(byteLimit('commonSubject', '   ')).toBe(750);
     expect(byteLimit('commonSubject', '가'.repeat(250))).toBe(750);
+    expect(byteLimit('commonSubject', '가'.repeat(200))).toBe(900);
     expect(byteLimit('commonSubject', '가'.repeat(600))).toBe(0);
+    expect(checkText('가'.repeat(250) + '함', { kind: 'commonSubject' }).issues.map((i) => i.kind)).toContain('bytes');
+    expect(checkText('가'.repeat(249) + '함', { kind: 'commonSubject' }).issues.map((i) => i.kind)).not.toContain('bytes');
     const at = '가'.repeat(499) + '함'; // 1500
     expect(niceBytes(at)).toBe(1500);
     expect(kinds(at)).not.toContain('bytes');

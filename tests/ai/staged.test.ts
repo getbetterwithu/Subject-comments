@@ -903,9 +903,11 @@ describe('264: 쓰기 단계 분량·품질 고치기(누적 보호·위쪽 범�
     expect(retryMsg).toContain(FILL_FORBIDDEN);
     expect(retryMsg).toContain('현재 약 81자, 하한 약 552자');
 
-    // 750바이트(공통과목)도 같은 불변식
+    // 750바이트(통년·공통과목 한 학기)도 같은 불변식
     const halfInput: StagedInput = { ...input, targetBytes: 750, maxBytes: 750 };
     const halfNote = lengthNote({ base: halfInput, scenes: material.scenes });
+    expect(halfNote).toContain('306자 안팎(276~306자)');
+    expect(halfNote).toContain('나이스 675~750바이트');
     const hm = halfNote.match(/\((\d+)~(\d+)자\)/);
     expect(hm).not.toBeNull();
     expect(Number(hm![1]) * AVG_BYTES_PER_CHAR).toBeGreaterThanOrEqual(675);
