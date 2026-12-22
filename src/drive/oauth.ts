@@ -11,6 +11,8 @@ import { DriveError } from './errors';
 import { APP_NAME } from '../app/appName';
 
 export const OAUTH_CHANNEL = 'seteuk.drive.oauth';
+/** 구글 로그인 작은 창 이름(창 격리로 window.opener가 끊겨도 window.name으로 팝업 여부를 구분함) */
+export const OAUTH_POPUP_NAME = 'seteuk-drive-login';
 /** 로그인 창을 기다리는 시간(15분) */
 export const OAUTH_TIMEOUT_MS = 15 * 60 * 1000;
 /** 원래 창의 응답 신호를 기다리는 시간(2초) */
@@ -69,6 +71,8 @@ export interface OAuthEnv {
   clearInterval(id: unknown): void;
   /** 원래 창이 지금 앞에 있는지(로그인 창에서 돌아왔는지) */
   hasFocus(): boolean;
+  /** 지금 창이 구글 로그인 팝업 작은 창인지(앱 창이면 false → 닫지 않고 계속 그림) */
+  isPopup?(): boolean;
   location: { protocol: string; hostname: string; origin: string; pathname: string; hash: string };
   replaceUrl(url: string): void;
   closeWindow(): void;
@@ -94,7 +98,7 @@ function showDomNotice(text: string): void {
 
 export function browserEnv(): OAuthEnv {
   return {
-    open: (url) => window.open(url, 'seteuk-drive-login', 'width=500,height=650'),
+    open: (url) => window.open(url, OAUTH_POPUP_NAME, 'width=500,height=650'),
     channel: (name) => new BroadcastChannel(name) as unknown as ChannelLike,
     random: randomState,
     now: () => Date.now(),
@@ -103,6 +107,7 @@ export function browserEnv(): OAuthEnv {
     setInterval: (fn, ms) => window.setInterval(fn, ms),
     clearInterval: (id) => window.clearInterval(id as number),
     hasFocus: () => document.hasFocus(),
+    isPopup: () => window.name === OAUTH_POPUP_NAME,
     location: window.location,
     replaceUrl: (url) => history.replaceState(null, '', url),
     closeWindow: () => window.close(),
@@ -156,6 +161,9 @@ export function handleOAuthRedirect(env: OAuthEnv = browserEnv()): boolean {
   if (!msg) return false;
   // 토큰이 주소창·방문 기록에 남지 않게 먼저 지움
   env.replaceUrl(`${env.location.origin}${env.location.pathname}`);
+  // 앱 본 창으로 돌아온 경우 닫지 않고, 앱 화면을 계속 그리도록 false를 돌려줌
+  const popup = env.isPopup ? env.isPopup() : true;
+  if (!popup) return false;
   const ch = env.channel(OAUTH_CHANNEL);
   let settled = false;
   let timer: unknown = null;

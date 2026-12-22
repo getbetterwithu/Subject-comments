@@ -171,7 +171,8 @@ describe('대문', () => {
       mountShell($('#app')!);
       show('home');
       await until(() => $$('.home-ai').length === 3);
-      expect($('.home-notice')!.textContent).toContain('AI 프로그램을 먼저 연결해 주세요.');
+      expect($('.ai-notice-dlg')!.textContent).toContain('로그인해 주세요');
+      expect($('.ai-notice-dlg')!.textContent).toContain('로그인 창 열기');
       expect($$('[data-home-start]').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
     } finally {
       ai = keep;

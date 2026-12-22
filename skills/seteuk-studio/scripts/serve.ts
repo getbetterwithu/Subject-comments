@@ -589,12 +589,12 @@ export interface StopDeps {
   exit?: (code: number) => void;
 }
 
-/** 끄기 신호(Ctrl+C, Ctrl+Break, 창 닫기)를 받으면 뒷정리를 마치고 끝냄. 켜는 중에도 듣도록 맨 먼저 부름. 끄는 중인지 돌려줌 */
-export function installStop(d: StopDeps): { readonly stopping: boolean } {
+/** 끄기 신호(Ctrl+C, Ctrl+Break, 창 닫기)를 받으면 뒷정리를 마치고 끝냄. 켜는 중에도 듣도록 맨 먼저 부름. 끄는 중인지와 수동 끄기 함수를 돌려줌 */
+export function installStop(d: StopDeps): { readonly stopping: boolean; requestStop(signal?: StopSignal): Promise<void> } {
   const log = d.log ?? ((l: string) => console.error(l));
   const exit = d.exit ?? ((code: number) => process.exit(code));
   let stopping = false;
-  const stop = async (signal: StopSignal): Promise<void> => {
+  const stop = async (signal: StopSignal = 'SIGTERM'): Promise<void> => {
     // 여러 번 눌러도 하던 정리를 이어 감(상한이 있어 멈춰 있지 않음)
     if (stopping) return;
     stopping = true;
@@ -628,5 +628,6 @@ export function installStop(d: StopDeps): { readonly stopping: boolean } {
     get stopping() {
       return stopping;
     },
+    requestStop: (signal: StopSignal = 'SIGTERM') => stop(signal),
   };
 }
