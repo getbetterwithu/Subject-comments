@@ -5,8 +5,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { join } from 'node:path';
-import { withTempWorkdir } from '../../skills/seteuk-studio/scripts/backends/types';
-import { buildHooksJson, createStreamInspector, DENY_SCRIPT, LEFTOVER_MESSAGE, PROMPT_PREAMBLE, TOOL_DENY_MS, RETRY_GAP_MS, BLOCKED_HINT, GUARD_HINT, UPDATE_HINT } from '../../skills/seteuk-studio/scripts/backends/antigravity';
+import { withTempWorkdir, withTempWorkdirSafe } from '../../skills/seteuk-studio/scripts/backends/types';
+import { buildHooksJson, createStreamInspector, DENY_SCRIPT, LEFTOVER_MESSAGE, PROMPT_PREAMBLE, TOOL_DENY_MS, RETRY_GAP_MS, BLOCKED_HINT, GUARD_HINT, UPDATE_HINT, CLEAN_WAIT_MS, agyEnv } from '../../skills/seteuk-studio/scripts/backends/antigravity';
 import { setAiTraceConfig, resetAiTraceConfig } from '../../skills/seteuk-studio/scripts/backends/trace';
 import { execSync } from 'node:child_process';
 import { mkdirSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -1181,6 +1181,129 @@ describe('antigravity 어댑터', () => {
       expect(await ok.backend.detect()).toMatchObject({ available: true, version: '1.6.2' });
       const noisy = versioned([{ stdout: measured, stderr: 'warning' }, { stdout: measured, stderr: 'warning' }], ['1.6.2']);
       expect((await noisy.backend.detect()).available).toBe(false);
+    });
+
+    it('263b: agy 자식 프로세스에만 AGY_CLI_DISABLE_AUTO_UPDATE=true를 넣고 API 키는 제거함', async () => {
+      expect(CLEAN_WAIT_MS).toBe(30_000);
+      const env = agyEnv({ PATH: '/bin', GEMINI_API_KEY: 'secret', GOOGLE_API_KEY: 'secret2' });
+      expect(env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true');
+      expect(env.GEMINI_API_KEY).toBeUndefined();
+      expect(env.GOOGLE_API_KEY).toBeUndefined();
+      const seenEnvs: (string | undefined)[] = [];
+      const fake = fakeAgy([probeOk]);
+      const exec: ExecRunner = async (req) => {
+        seenEnvs.push(req.env?.AGY_CLI_DISABLE_AUTO_UPDATE);
+        return req.args[0] === '--version' ? okResult('1.6.2') : fake.exec(req);
+      };
+      const ok = createAntigravityBackend(exec, { brainDir: tmpdirSafe(), retryGapMs: 0, updateWaitMs: 0, log: () => {} });
+      expect(await ok.detect()).toMatchObject({ available: true });
+      expect(seenEnvs.length).toBeGreaterThanOrEqual(3);
+      expect(seenEnvs.every((v) => v === 'true')).toBe(true);
+    });
+
+    it('263b: 정리 중 폴더 삭제 실패+notFound 뒤 실행 파일이 돌아오면 통과하고, 끝내 안 돌아오면 PROBE_LEFTOVER_HINT로 알리며, 거부 0이면 실패함', async () => {
+      // 1) 복구 성공: 첫 clean은 notFound, 두 번째 clean과 폴더 삭제는 성공 → 통과 + 업데이트 겹침 기록
+      const recoverFake = fakeAgy([probeOk]);
+      let cleanTries = 0;
+      const recoverLogs: string[] = [];
+      const recoverExec: ExecRunner = async (req) => {
+        if (req.args[0] === '--version') return okResult('1.6.1');
+        if (req.args[0] === 'conversations' && ++cleanTries === 1) {
+          return { stdout: '', stderr: '', exitCode: null, signal: null, timedOut: false, aborted: false, notFound: true };
+        }
+        return recoverFake.exec(req);
+      };
+      let dirTries = 0;
+      const recover = createAntigravityBackend(recoverExec, {
+        brainDir: tmpdirSafe(),
+        retryGapMs: 0,
+        updateWaitMs: 0,
+        cleanWaitMs: 200,
+        cleanRetryMs: 5,
+        tryRemoveDir: (remove) => (++dirTries === 1 ? false : remove()),
+        log: (l) => recoverLogs.push(l),
+      });
+      expect(await recover.detect()).toMatchObject({ available: true });
+      expect(cleanTries).toBe(2);
+      expect(dirTries).toBe(2);
+      expect(recoverLogs[0]).toContain('통과 갈래=통과');
+      expect(recoverLogs[0]).toContain('업데이트겹침=예(폴더 삭제 실패,정리 명령 notFound)');
+
+      // 2) 복구 실패(끝내 notFound) → GUARD_HINT가 아니라 PROBE_LEFTOVER_HINT + leftover(업데이트 겹침)
+      const stuckFake = fakeAgy([probeOk]);
+      let stuckCleans = 0;
+      const stuckLogs: string[] = [];
+      const stuckExec: ExecRunner = async (req) => {
+        if (req.args[0] === '--version') return okResult('1.6.1');
+        if (req.args[0] === 'conversations') {
+          stuckCleans += 1;
+          return { stdout: '', stderr: '', exitCode: null, signal: null, timedOut: false, aborted: false, notFound: true };
+        }
+        return stuckFake.exec(req);
+      };
+      const stuck = createAntigravityBackend(stuckExec, {
+        brainDir: tmpdirSafe(),
+        retryGapMs: 0,
+        updateWaitMs: 0,
+        cleanWaitMs: 30,
+        cleanRetryMs: 5,
+        log: (l) => stuckLogs.push(l),
+      });
+      const st = await stuck.detect();
+      expect(st.available).toBe(false);
+      expect(st.reason).toContain('시험용 대화를 지우지 못해');
+      expect(st.reason).not.toBe(GUARD_HINT);
+      expect(stuckCleans).toBeGreaterThanOrEqual(2);
+      expect(stuckLogs[0]).toContain('갈래=leftover(업데이트 겹침)');
+      expect(stuckLogs[0]).toContain('업데이트겹침=예(정리 명령 notFound)');
+
+      // 3) 거부 0회면 정리가 복구돼도 통과시키지 않음
+      const noDenyFake = fakeAgy([init + result('차단됨'), init + result('차단됨')]);
+      let ndCleans = 0;
+      const ndExec: ExecRunner = async (req) => {
+        if (req.args[0] === '--version') return okResult('1.6.1');
+        if (req.args[0] === 'conversations' && ++ndCleans === 1) {
+          return { stdout: '', stderr: '', exitCode: null, signal: null, timedOut: false, aborted: false, notFound: true };
+        }
+        return noDenyFake.exec(req);
+      };
+      const ndLogs: string[] = [];
+      const nd = createAntigravityBackend(ndExec, {
+        brainDir: tmpdirSafe(),
+        retryGapMs: 0,
+        updateWaitMs: 0,
+        cleanWaitMs: 100,
+        cleanRetryMs: 5,
+        log: (l) => ndLogs.push(l),
+      });
+      expect(await nd.detect()).toMatchObject({ available: false });
+      expect(ndLogs[0]).toContain('업데이트겹침=예(정리 명령 notFound)');
+
+      // 4) 실제 요청(run) 경로도 정리 notFound 뒤 재시도로 복구함
+      const runFake = fakeAgy([probeOk, init + result('{"ok":true}')]);
+      let runCleans = 0;
+      const runExec: ExecRunner = async (req) => {
+        if (req.args[0] === '--version') return okResult('1.6.2');
+        if (req.args[0] === 'conversations' && ++runCleans === 2) {
+          return { stdout: '', stderr: '', exitCode: null, signal: null, timedOut: false, aborted: false, notFound: true };
+        }
+        return runFake.exec(req);
+      };
+      const runBackend = createAntigravityBackend(runExec, {
+        brainDir: tmpdirSafe(),
+        retryGapMs: 0,
+        updateWaitMs: 0,
+        cleanWaitMs: 100,
+        cleanRetryMs: 5,
+      });
+      expect(await runBackend.run(REQ)).toBe('{"ok":true}');
+      expect(runCleans).toBe(3);
+
+      // 5) withTempWorkdirSafe는 반환값을 버리지 않고 재삭제 함수를 돌려줌
+      const wd = await withTempWorkdirSafe('safe-wd-', async () => 'ok');
+      expect(wd.hasValue).toBe(true);
+      expect(wd.value).toBe('ok');
+      expect(wd.cleanupError).toBeUndefined();
     });
   });
 

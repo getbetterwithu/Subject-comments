@@ -31,7 +31,7 @@ import {
   isAuthFailureText,
   pauseUnlessStopped,
   safeCliEnv,
-  withTempWorkdir,
+  withTempWorkdirSafe,
   type BackendAdapter,
   type BackendErrorCode,
   type BackendStatus,
@@ -46,6 +46,17 @@ const NAME = 'antigravity' as const;
 const CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROBE_TIMEOUT_MS = 2 * 60 * 1000;
 const CLEAN_TIMEOUT_MS = 30 * 1000;
+/** 263b: 업데이터가 agy 실행 파일을 바꾸거나 임시 폴더를 붙잡고 있을 때 정리를 다시 기다리는 상한과 간격 */
+export const CLEAN_WAIT_MS = 30 * 1000;
+export const CLEAN_RETRY_MS = 500;
+/**
+ * 우리가 띄우는 agy 자식 프로세스에만 자동 업데이트 끔을 넣는다(사용자 PC 설정·다른 agy 실행에는 손대지 않음).
+ * 263b 실측(1.6.1 복사본): '1'은 무시되고 문자열 'true'여야 `Auto-update disabled via environment variable`이 찍힘.
+ */
+export const agyEnv = (base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({
+  ...safeCliEnv(base),
+  AGY_CLI_DISABLE_AUTO_UPDATE: 'true',
+});
 /** 도구가 열린 뒤 훅의 거부를 기다리는 시간 */
 export const TOOL_DENY_MS = 2000;
 /**
@@ -319,6 +330,12 @@ export interface AntigravityOptions {
   retryGapMs?: number;
   /** 시험용: 업데이트가 겹친 것 같을 때 쉬는 시간(기본 UPDATE_WAIT_MS) */
   updateWaitMs?: number;
+  /** 시험용: 정리(폴더 삭제 실패·notFound) 재시도 상한 시간(기본 CLEAN_WAIT_MS) */
+  cleanWaitMs?: number;
+  /** 시험용: 정리 재시도 간격(기본 CLEAN_RETRY_MS) */
+  cleanRetryMs?: number;
+  /** 시험용: 임시 폴더 삭제 재시도 훅(잠긴 폴더 재현용) */
+  tryRemoveDir?: (remove: () => boolean) => boolean;
   /** 검사 기록 한 줄을 남길 곳(기본: 서버 오류 기록 console.error) */
   log?: (line: string) => void;
 }
@@ -341,6 +358,9 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
   const toolDenyMs = opts.toolDenyMs ?? TOOL_DENY_MS;
   const retryGapMs = opts.retryGapMs ?? RETRY_GAP_MS;
   const updateWaitMs = opts.updateWaitMs ?? UPDATE_WAIT_MS;
+  const cleanWaitMs = opts.cleanWaitMs ?? CLEAN_WAIT_MS;
+  const cleanRetryMs = opts.cleanRetryMs ?? CLEAN_RETRY_MS;
+  const tryRemoveDir = opts.tryRemoveDir ?? ((remove: () => boolean) => remove());
   const log = opts.log ?? ((l: string) => console.error(l));
   const brainRoot = opts.brainDir ?? antigravityBrainDir();
   let cleanupFailures = 0;
@@ -384,25 +404,69 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     return !!m && m[1]!.toLowerCase() === id.toLowerCase();
   };
 
-  /** 이 요청이 만든 대화 하나만 공식 명령으로 지우고 brain 폴더의 같은 이름 폴더도 지운다. 모두 지웠으면 true */
-  const cleanConversation = async (id: string | undefined): Promise<boolean> => {
-    if (!id || !CONVERSATION_ID.test(id)) return false;
+  interface CleanOutcome {
+    ok: boolean;
+    notFound: boolean;
+    retries: number;
+    dirRemoved: boolean;
+  }
+
+  /** 이 요청이 만든 대화 하나만 공식 명령으로 지우고 brain 폴더의 같은 이름 폴더도 지운다. */
+  const cleanConversationOnce = async (id: string | undefined): Promise<{ ok: boolean; notFound: boolean }> => {
+    if (!id || !CONVERSATION_ID.test(id)) return { ok: false, notFound: false };
     let ok = true;
+    let notFound = false;
     try {
       const res = await exec({
         command: 'agy',
         args: ['conversations', 'clean', '--yes', id],
         cwd: tmpdir(),
         timeoutMs: CLEAN_TIMEOUT_MS,
-        env: safeCliEnv(),
+        env: agyEnv(),
         cleanup: true,
       });
+      notFound = !!res.notFound;
       if (res.notFound || res.timedOut || res.aborted || (res.exitCode !== 0 && !isAlreadyGone(id, res))) ok = false;
     } catch {
       ok = false;
     }
     if (!removeBrainFolder(id)) ok = false;
-    return ok;
+    return { ok, notFound };
+  };
+
+  /**
+   * 263b: 업데이터가 agy 실행 파일을 교체하거나 임시 폴더를 붙잡고 있을 때(notFound·폴더 삭제 실패),
+   * cleanWaitMs(기본 30초) 안에서 정리를 다시 시도한다.
+   */
+  const cleanConversationWithWait = async (
+    id: string | undefined,
+    pendingDir?: { removeDir: () => boolean; hadError: boolean },
+  ): Promise<CleanOutcome> => {
+    const deadline = Date.now() + cleanWaitMs;
+    let sawNotFound = false;
+    let dirRemoved = !pendingDir?.hadError;
+    let retries = 0;
+    let convOk = id === undefined;
+    for (;;) {
+      if (!convOk) {
+        const r = await cleanConversationOnce(id);
+        convOk = r.ok;
+        if (r.notFound) sawNotFound = true;
+      }
+      if (!dirRemoved && pendingDir) {
+        dirRemoved = tryRemoveDir(pendingDir.removeDir);
+      }
+      const needWait = (!convOk && sawNotFound) || !dirRemoved;
+      if (!needWait || (convOk && dirRemoved)) {
+        return { ok: convOk, notFound: sawNotFound, retries, dirRemoved };
+      }
+      const leftMs = deadline - Date.now();
+      if (leftMs <= 0) return { ok: convOk, notFound: sawNotFound, retries, dirRemoved };
+      retries += 1;
+      if (!(await pauseUnlessStopped(Math.min(cleanRetryMs, leftMs)))) {
+        return { ok: convOk, notFound: sawNotFound, retries, dirRemoved };
+      }
+    }
   };
 
   interface Invocation {
@@ -412,6 +476,12 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     unsafe: boolean;
     /** 이번 대화를 지웠다고 확인하지 못함 */
     leftover: boolean;
+    /** 263b: 정리 명령이 notFound를 겪었는지 */
+    cleanupNotFound?: boolean;
+    /** 263b: 임시 폴더 삭제가 실패했었는지(첫 오류 메시지) */
+    workdirCleanupError?: string;
+    /** 263b: 정리 재시도 횟수 */
+    cleanupRetries?: number;
   }
 
   /** 훅이 든 임시 폴더에서 agy를 한 번 실행한다. 끝나면 임시 폴더와 대화를 지운다. */
@@ -438,43 +508,39 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     };
 
     let started = false;
-    let res: ExecResult | undefined;
-    let failure: unknown;
-    try {
-      res = await withTempWorkdir('seteuk-agy-', async (cwd) => {
-        const script = join(cwd, 'deny.js');
-        const hooks = buildHooksJson(nodePath, script);
-        mkdirSync(join(cwd, '.agents'), { recursive: true });
-        writeFileSync(script, DENY_SCRIPT, 'utf8');
-        writeFileSync(join(cwd, '.agents', 'hooks.json'), hooks, 'utf8');
-        started = true;
-        const args = [
-          '--input-format', 'stream-json',
-          '--output-format', 'stream-json',
-          '--no-server',
-          '--disable-slash-commands',
-          '--settings', JSON.stringify(ANTIGRAVITY_SETTINGS),
-        ];
-        if (model) args.push('--model', model);
-        return exec({
-          command: 'agy',
-          args,
-          cwd,
-          stdin: JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n',
-          timeoutMs,
-          signal,
-          env: safeCliEnv(),
-          haltSignal: halt.signal,
-          onStdout: (text) => {
-            const stop = inspector.push(text);
-            watch();
-            return stop;
-          },
-        });
+    const wd = await withTempWorkdirSafe('seteuk-agy-', async (cwd) => {
+      const script = join(cwd, 'deny.js');
+      const hooks = buildHooksJson(nodePath, script);
+      mkdirSync(join(cwd, '.agents'), { recursive: true });
+      writeFileSync(script, DENY_SCRIPT, 'utf8');
+      writeFileSync(join(cwd, '.agents', 'hooks.json'), hooks, 'utf8');
+      started = true;
+      const args = [
+        '--input-format', 'stream-json',
+        '--output-format', 'stream-json',
+        '--no-server',
+        '--disable-slash-commands',
+        '--settings', JSON.stringify(ANTIGRAVITY_SETTINGS),
+      ];
+      if (model) args.push('--model', model);
+      return exec({
+        command: 'agy',
+        args,
+        cwd,
+        stdin: JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n',
+        timeoutMs,
+        signal,
+        env: agyEnv(),
+        haltSignal: halt.signal,
+        onStdout: (text) => {
+          const stop = inspector.push(text);
+          watch();
+          return stop;
+        },
       });
-    } catch (err) {
-      failure = err;
-    }
+    }, opts.tryRemoveDir);
+    const res = wd.hasValue ? wd.value : undefined;
+    const failure = wd.hasValue ? undefined : wd.error;
     clearTimeout(timer);
 
     // 어떤 이유로 끝났든 마지막 줄까지 본 뒤에 판단한다. 정상 종료가 아니면 마지막 줄이 잘렸을 수 있다.
@@ -487,17 +553,28 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     // 로그인 전이면 사건이 하나도 없이 안내 글만 나오며, 이때는 만들어진 대화가 없다.
     const loginOnly = !!res && !inspector.sawEvent && !inspector.conversationId && !inspector.toolGarbled && !res.stdout.trim() && res.exitCode !== 0 && !res.timedOut && !res.aborted && (failedLogin(res) || !!subscriptionStop(NAME, res.stderr));
     let leftover = false;
+    let cleanupNotFound = false;
+    let cleanupRetries = 0;
+    const pendingDir = wd.cleanupError !== undefined ? { removeDir: wd.removeDir, hadError: true } : undefined;
     if (started && !loginOnly) {
       const cid = inspector.conversationId;
       if (!cid || !CONVERSATION_ID.test(cid)) {
         leftover = true;
         unknownLeftover = true;
         cleanupFailures += 1;
-      } else if (!(await cleanConversation(cid))) {
-        leftover = true;
-        pendingIds.add(cid);
-        cleanupFailures += 1;
+        if (pendingDir) cleanupRetries = (await cleanConversationWithWait(undefined, pendingDir)).retries;
+      } else {
+        const cleaned = await cleanConversationWithWait(cid, pendingDir);
+        cleanupNotFound = cleaned.notFound;
+        cleanupRetries = cleaned.retries;
+        if (!cleaned.ok) {
+          leftover = true;
+          pendingIds.add(cid);
+          cleanupFailures += 1;
+        }
       }
+    } else if (pendingDir) {
+      cleanupRetries = (await cleanConversationWithWait(undefined, pendingDir)).retries;
     }
 
     if (!res) {
@@ -505,7 +582,15 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       if (leftover) throw leftoverError();
       throw failure;
     }
-    return { res, inspector, unsafe, leftover };
+    return {
+      res,
+      inspector,
+      unsafe,
+      leftover,
+      ...(cleanupNotFound ? { cleanupNotFound } : {}),
+      ...(wd.cleanupError !== undefined ? { workdirCleanupError: wd.cleanupError } : {}),
+      ...(cleanupRetries ? { cleanupRetries } : {}),
+    };
   };
 
   const leftoverDetail = (): string =>
@@ -522,7 +607,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     if (!flushing) {
       flushing = (async () => {
         for (const id of [...pendingIds]) {
-          if (await cleanConversation(id)) pendingIds.delete(id);
+          if ((await cleanConversationWithWait(id)).ok) pendingIds.delete(id);
         }
         return pendingIds.size === 0;
       })().finally(() => {
@@ -553,7 +638,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
   /** 지금 깔린 agy의 판 번호(모르면 undefined). 업데이트가 검사와 겹쳤는지 보는 데만 쓴다. */
   const agyVersion = async (): Promise<string | undefined> => {
     try {
-      const r = await exec({ command: 'agy', args: ['--version'], cwd: tmpdir(), timeoutMs: DETECT_TIMEOUT_MS, env: safeCliEnv() });
+      const r = await exec({ command: 'agy', args: ['--version'], cwd: tmpdir(), timeoutMs: DETECT_TIMEOUT_MS, env: agyEnv() });
       return r.notFound || r.exitCode !== 0 ? undefined : cleanVersionLine(r.stdout || r.stderr);
     } catch {
       return undefined;
@@ -589,6 +674,9 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       unsafe: !!e.inv?.unsafe,
       leftover: !!e.inv?.leftover,
       ...(e.thrown !== undefined ? { error: e.thrown instanceof BackendError ? e.thrown.code : 'exception' } : {}),
+      ...(e.inv?.cleanupNotFound ? { cleanupNotFound: true } : {}),
+      ...(e.inv?.workdirCleanupError !== undefined ? { workdirCleanupFailed: true } : {}),
+      ...(e.inv?.cleanupRetries ? { cleanupRetries: e.inv.cleanupRetries } : {}),
       versionBefore: e.versionBefore ?? '',
       versionAfter: e.versionAfter ?? '',
       updating: !!e.updating,
@@ -640,11 +728,15 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       } catch (err) {
         thrown = err;
       }
-      const stop = (branch: string, reason: string, loggedIn = true): GuardVerdict => {
-        note({ ok: false, branch, attempt, ms: ms(), inv, thrown, versionBefore: version, reason });
+      const stop = (branch: string, reason: string, loggedIn = true, extra: { updating?: boolean; updateBy?: string[] } = {}): GuardVerdict => {
+        note({ ok: false, branch, attempt, ms: ms(), inv, thrown, versionBefore: version, reason, ...extra });
         return { ok: false, loggedIn, reason };
       };
       let branch: string;
+      const cleanupUpdateBy = (got: Invocation | undefined): string[] => [
+        ...(got?.workdirCleanupError !== undefined ? ['폴더 삭제 실패'] : []),
+        ...(got?.cleanupNotFound ? ['정리 명령 notFound'] : []),
+      ];
       if (thrown !== undefined) {
         if (thrown instanceof BackendError && thrown.message === UNSAFE_PATH_MESSAGE) return stop('경로 특수문자', UNSAFE_PATH_MESSAGE);
         // 예외로 끝났어도 도구가 열렸거나 실행됐으면 막힘, 대화가 남았으면 정리 안내
@@ -655,14 +747,20 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
         const { res, inspector, unsafe, leftover } = inv!;
         if (res.notFound) return stop('설치 안 됨', '설치되지 않음', false);
         if (unsafe) return stop('unsafe', BLOCKED_HINT);
-        if (leftover) return stop('leftover', PROBE_LEFTOVER_HINT);
+        if (leftover) {
+          const raceBy = cleanupUpdateBy(inv);
+          return raceBy.length
+            ? stop('leftover(업데이트 겹침)', PROBE_LEFTOVER_HINT, true, { updating: true, updateBy: raceBy })
+            : stop('leftover', PROBE_LEFTOVER_HINT);
+        }
         const finished = !res.timedOut && !res.aborted;
         const succeeded = finished && res.exitCode === 0 && inspector.result?.status === 'SUCCESS';
         const stopped = !succeeded ? subscriptionStop(NAME, res.stderr) : null;
         if (stopped) return stop('구독·사용량', stopped.message);
         if (finished && !succeeded && failedLogin(res)) return stop('로그인', LOGIN_HINT, false);
         if (succeeded && !strange(inv!) && inspector.denied > 0) {
-          note({ ok: true, branch: '통과', attempt, ms: ms(), inv, versionBefore: version });
+          const raceBy = cleanupUpdateBy(inv);
+          note({ ok: true, branch: '통과', attempt, ms: ms(), inv, versionBefore: version, ...(raceBy.length ? { updating: true, updateBy: raceBy } : {}) });
           return { ok: true };
         }
         branch = succeeded && !strange(inv!) ? (inspector.orphanDenied > 0 ? 'ACTIVE 없는 거부' : '도구 미호출')
@@ -672,16 +770,17 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
           : inspector.garbled ? '읽지 못한 출력'
           : '실패 종료';
       }
-      // 업데이트 겹침: 판이 바뀌었거나 stderr가 업데이트 안내이고, 도구가 실행되지 않았다고 확실할 때만
+      // 업데이트 겹침: 판이 바뀌었거나 stderr가 업데이트 안내이거나 정리 경합(폴더 삭제 실패·notFound)이 있었고, 도구가 실행되지 않았다고 확실할 때만
       const after = await agyVersion();
       const changed = !!version && !!after && version !== after;
       // stderr에 hook이 든 글은 업데이트 안내여도 업데이트로 보지 않는다(훅 문제는 다시 하지 않고 막는다).
       const hookText = !!inv && /hook/i.test(inv.res.stderr);
       const stderrUpdate = !!inv && !hookText && UPDATE_TEXT.test(inv.res.stderr);
       const thrownUpdate = !inv && thrown instanceof Error && !/hook/i.test(thrown.message) && UPDATE_TEXT.test(thrown.message);
+      const raceBy = cleanupUpdateBy(inv);
       const clean = !tripped && !unknownLeftover && pendingIds.size === 0 && !hookText &&
         (!inv || (!inv.unsafe && !inv.leftover && !inv.inspector.toolGarbled && !inv.inspector.violation && inv.inspector.openSince === undefined));
-      const updateBy = [...(changed ? ['판 바뀜'] : []), ...(stderrUpdate ? ['stderr'] : []), ...(thrownUpdate ? ['예외 글'] : [])];
+      const updateBy = [...(changed ? ['판 바뀜'] : []), ...(stderrUpdate ? ['stderr'] : []), ...(thrownUpdate ? ['예외 글'] : []), ...raceBy];
       const updating = clean && updateBy.length > 0;
       note({ ok: false, branch, attempt, ms: ms(), inv, thrown, versionBefore: version, versionAfter: after, updating, ...(updating ? { updateBy } : {}) });
       if (after) version = after;
@@ -759,7 +858,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
   };
 
   const detect = async (): Promise<BackendStatus> => {
-    const verRes = await exec({ command: 'agy', args: ['--version'], cwd: tmpdir(), timeoutMs: DETECT_TIMEOUT_MS, env: safeCliEnv() });
+    const verRes = await exec({ command: 'agy', args: ['--version'], cwd: tmpdir(), timeoutMs: DETECT_TIMEOUT_MS, env: agyEnv() });
     if (verRes.notFound || verRes.exitCode !== 0) {
       return { name: NAME, installed: false, loggedIn: false, available: false, reason: '설치되지 않음' };
     }
@@ -771,7 +870,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
 
   /** 로그인 여부만 본다(모델을 부르지 않음). 계정 이름이 섞일 수 있는 출력은 읽지 않고 끝난 번호만 본다. */
   const peek = async (): Promise<BackendStatus> => {
-    const ask = (args: string[]) => exec({ command: 'agy', args, cwd: tmpdir(), timeoutMs: DETECT_TIMEOUT_MS, env: safeCliEnv() });
+    const ask = (args: string[]) => exec({ command: 'agy', args, cwd: tmpdir(), timeoutMs: DETECT_TIMEOUT_MS, env: agyEnv() });
     const ver = await ask(['--version']);
     if (ver.notFound || ver.exitCode !== 0) return { name: NAME, installed: false, loggedIn: false, available: false, reason: '설치되지 않음' };
     const loggedIn = (await ask(['login', '--status'])).exitCode === 0;
