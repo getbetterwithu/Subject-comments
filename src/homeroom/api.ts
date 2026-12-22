@@ -20,6 +20,11 @@ export type StudentView = ReturnType<typeof studentView>;
 /** 학생 하나를 바꾼 뒤의 답 */
 export interface StudentReply { student: StudentView; summary: Summary }
 export type ExportView = ReturnType<typeof exportView>;
+/**
+ * 근거 약함 표시. 서버(갈래 D)가 학생 요약 줄에 weak, 초안 결과에 weak·weakReasons를 실음.
+ * 이 칸이 없는 서버 답도 읽을 수 있게 선택 칸으로 둠(화면은 없으면 fewAnswers로 미룸)
+ */
+export interface WeakMark { weak?: boolean; weakReasons?: string[] }
 export interface UploadNote { students: number; answered: number; notices: unknown[] }
 export interface AppInfo { app: 'haengteuk'; competencies: readonly string[]; tonePairs: TonePair[]; dataDir: string }
 

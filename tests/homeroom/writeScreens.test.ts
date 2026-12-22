@@ -467,12 +467,28 @@ describe('231 C: 상태 한 벌·한 명 보기·단추 옆 오류·근거 약�
     $('[data-open="s2"]').click();
     await flush();
     expect($<HTMLTextAreaElement>('#hrDraftText').value).toContain('청소 시간');
-    expect(document.body.textContent).toContain('이 학생에 대해 기억나는 장면이 있으면 한 줄');
+    expect(document.body.textContent).toContain('이 학생에 대해 기억나는 장면이 있으면 한 줄로 적어 주세요.');
     const inputs = $$('#hrAddMemo');
     expect(inputs).toHaveLength(1);
     expect((inputs[0] as HTMLInputElement).type).toBe('text');
     expect((inputs[0] as HTMLInputElement).value).toBe('');
     expect(document.querySelector('.rk-how')).toBeNull();
+  });
+
+  it('서버가 weak 칸을 주면 그것을 따름(fewAnswers보다 앞섬)', async () => {
+    Object.assign(srv.studs[0]!, { draft: 'ok' });
+    Object.assign(srv.studs[1]!, { draft: 'ok', text: '청소 시간에 맡은 구역을 끝까지 정리함.' });
+    srv.studs[2]!.draft = 'insufficient';
+    const plain = srv.api.getClass;
+    // s1: fewAnswers 아님 + weak true → 표시, s2: fewAnswers + weak false → 표시 안 함
+    (srv.api as unknown as { getClass: unknown }).getClass = async (id: string) => {
+      const v = await plain(id);
+      return { ...v, summary: { ...v.summary, students: v.summary.students.map((r) => ({ ...r, weak: r.id === 's1' })) } };
+    };
+    mount(hrDraftsScreen);
+    await flush();
+    expect($('[data-card="s1"]').textContent).toContain('근거 약함');
+    expect($('[data-card="s2"]').textContent).not.toContain('근거 약함');
   });
 
   it('장면을 적어 다시 만들면 원래 메모 뒤에 붙여 저장함(메모를 지우지 않음)', async () => {

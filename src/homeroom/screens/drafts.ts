@@ -7,7 +7,7 @@
 import './hr.css';
 import { registerScreen, setStepNext, show, type Screen } from '../../app/router';
 import { download, fitText, html, on, type Safe } from '../../app/ui';
-import { HrError, type ExportView, type StudentView, type Summary } from '../api';
+import { HrError, type ExportView, type StudentView, type Summary, type WeakMark } from '../api';
 import { act, banner, dropIfStale, errAt, forgetFailed, hr, hrCall, loadStudent, messageOf, notReady, redrawer, take } from './hrState';
 
 type Row = Summary['students'][number];
@@ -33,10 +33,13 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
 const FAIL: Record<string, string> = { rejected: '검사 미통과', 'fix-source': '원문 수정 필요', error: '작성 오류' };
-/** 근거가 얇은 학생(서버 fewAnswers)에게 붙이는 표시. 초안은 그대로 보임 */
+/** 근거가 약한 초안에 붙이는 표시. 초안은 그대로 보임 */
 const WEAK = '근거 약함';
-/** 근거가 얇을 때 선생님께 묻는 한 줄(학생 말을 옮기지 않음) */
-const WEAK_ASK = '이 학생에 대해 기억나는 장면이 있으면 한 줄';
+/** 근거가 약할 때 선생님께 묻는 한 줄(학생 말을 옮기지 않음). 서버 SINGLE_TEACHER_QUESTION과 같은 글 */
+const WEAK_ASK = '이 학생에 대해 기억나는 장면이 있으면 한 줄로 적어 주세요.';
+/** 통과한 초안이 근거 약함인지. 서버 weak 칸을 따르고, 없으면(옛 서버) fewAnswers로 미룸 */
+const rowWeak = (x: Row): boolean => x.draft === 'ok' && ((x as Row & WeakMark).weak ?? x.fewAnswers);
+const draftWeak = (s: StudentView): boolean => s.draft.status === 'ok' && ((s.draft as StudentView['draft'] & WeakMark).weak ?? s.fewAnswers);
 
 const matches = (s: Row): boolean => {
   if (filter === 'checked' && !(s.draft === 'ok' && s.checked)) return false;
@@ -105,7 +108,7 @@ function card(st: Row, limit: number): Safe {
   if (st.draft === 'ok') {
     const can = st.canCheck || st.checked;
     return html`<article class="card hr-draft" data-card="${st.id}">
-        <div class="title-row">${who}${st.fewAnswers ? html`<span class="chip warn">${WEAK}</span>` : ''}<label class="${can ? '' : 'dim'}"><input type="checkbox" class="check" data-check="${st.id}" ${st.checked ? 'checked' : ''} ${can ? '' : 'disabled'}> 읽고 확인함</label></div>
+        <div class="title-row">${who}${rowWeak(st) ? html`<span class="chip warn">${WEAK}</span>` : ''}<label class="${can ? '' : 'dim'}"><input type="checkbox" class="check" data-check="${st.id}" ${st.checked ? 'checked' : ''} ${can ? '' : 'disabled'}> 읽고 확인함</label></div>
         <p>${st.text}</p>
         ${st.problem ? html`<p class="err">${st.problem}</p>` : ''}
         <footer><span class="num${st.chars > limit ? ' over-txt' : ''}">${st.chars} / ${limit}자</span><button type="button" class="btn sm" data-open="${st.id}">글 고치기</button></footer>
@@ -176,7 +179,7 @@ function okCard(s: StudentView): Safe {
       seen.add(k);
       return true;
     });
-  const weak = s.fewAnswers
+  const weak = draftWeak(s)
     ? html`<section class="card soft hr-weak"><div class="title-row"><strong>응답에 구체적인 장면이 적어 근거가 약한 초안입니다.</strong><span class="chip warn">${WEAK}</span></div>
         ${weakAsk(s, '적은 장면으로 다시 만들기', 'memo-make')}</section>`
     : '';
@@ -268,7 +271,7 @@ function render(root: HTMLElement): void {
   const seg = (id: Filter, label: string, n: number): Safe =>
     html`<button type="button" class="${filter === id ? 'on' : ''}" data-filter="${id}" aria-pressed="${filter === id ? 'true' : 'false'}">${label} ${n}</button>`;
   // 점 색은 세특 작업 표와 같은 뜻: 초록 통과(초안 있음), 주황 확인할 곳, 회색 초안 없음
-  const dotOf = (x: Row): string => (x.issue || FAIL[x.draft] || x.draft === 'insufficient' || (x.draft === 'ok' && (x.fewAnswers || !!x.problem)) ? 'warn' : x.draft === 'ok' ? 'ok' : 'none');
+  const dotOf = (x: Row): string => (x.issue || FAIL[x.draft] || x.draft === 'insufficient' || rowWeak(x) || (x.draft === 'ok' && !!x.problem) ? 'warn' : x.draft === 'ok' ? 'ok' : 'none');
 
   let main: Safe;
   if (!detailOpen) main = listView(sum, shown);
@@ -277,7 +280,7 @@ function render(root: HTMLElement): void {
     const head = s
       ? html`<div class="title-row" style="margin-bottom:10px"><h3 class="h3">${s.no} ${s.name}</h3>${
           d?.status === 'ok' ? html`<span class="chip ${d.checked ? 'acc' : 'warn'}">${d.checked ? '읽고 확인함' : '읽고 확인 전'}</span>` : ''
-        }${d?.status === 'ok' && s.fewAnswers ? html`<span class="chip warn">${WEAK}</span>` : ''}<span style="flex:1"></span><button type="button" class="btn sm" data-act="prev" ${idx <= 0 ? 'disabled' : ''}>← 이전</button><button type="button" class="btn sm" data-act="next" ${idx < 0 || idx >= list.length - 1 ? 'disabled' : ''}>다음 →</button></div>`
+        }${draftWeak(s) ? html`<span class="chip warn">${WEAK}</span>` : ''}<span style="flex:1"></span><button type="button" class="btn sm" data-act="prev" ${idx <= 0 ? 'disabled' : ''}>← 이전</button><button type="button" class="btn sm" data-act="next" ${idx < 0 || idx >= list.length - 1 ? 'disabled' : ''}>다음 →</button></div>`
       : '';
     main = html`<div class="work-layout">
         <aside class="work-roster-panel"><span class="roster-legend" aria-hidden="true"><span><i class="dot ok"></i>통과</span><span><i class="dot warn"></i>확인할 곳</span><span><i class="dot none"></i>초안 없음</span></span><div class="roster" role="group" aria-label="학생">${shown.map(
