@@ -5,6 +5,7 @@ import { html, on, type Safe } from '../ui';
 let cached: AiStatus | null = null;
 let aiErr = '';
 let loading = false;
+let checking = false;
 const listeners = new Set<() => void>();
 
 export function onAiPickerChange(fn: () => void): () => void {
@@ -23,18 +24,24 @@ export function currentAiStatus(): AiStatus | null {
 }
 
 export async function refreshAiStatus(force = false): Promise<AiStatus> {
+  checking = true;
+  notify();
   try {
     const next = await getAiStatus(force);
     cached = next;
     aiErr = '';
-    notify();
     return next;
   } catch (e) {
     aiErr = e instanceof Error ? e.message : 'AI 상태를 확인하지 못했습니다.';
-    notify();
     return cached ?? { local: false, chosen: null, list: [] };
+  } finally {
+    checking = false;
+    notify();
   }
 }
+
+export const isAiChecking = (): boolean => checking;
+export const hasReadyAi = (status: AiStatus | null): boolean => !!status?.list.some((x) => x.state === 'ready');
 
 export function activeAiLabel(): string | null {
   const st = currentAiStatus();
@@ -46,8 +53,15 @@ export function resetAiPickerForTest(): void {
   cached = null;
   aiErr = '';
   loading = false;
+  checking = false;
   listeners.clear();
 }
+
+const INSTALL_URL: Record<AiId, string> = {
+  claude: 'https://claude.ai/download',
+  codex: 'https://chatgpt.com/codex',
+  antigravity: 'https://antigravity.google/download',
+};
 
 const STATE_CHIP: Record<AiInfo['state'], { text: string; cls: string }> = {
   ready: { text: '바로 쓸 수 있음', cls: 'ok' },
@@ -64,13 +78,13 @@ function aiCard(info: AiInfo, chosen: AiId | null): Safe {
     action = html`<button type="button" class="btn ${isChosen ? '' : 'primary'}" data-ai-choose="${info.id}" ${loading ? 'disabled' : ''}>${isChosen ? '선택됨' : '이 AI로 쓰기'}</button>`;
   } else if (info.state === 'login') {
     action = html`<div class="ai-card-acts">
-      <button type="button" class="btn primary" data-ai-login="${info.id}" ${loading ? 'disabled' : ''}>공식 로그인 창 열기</button>
-      <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>상태 다시 확인</button>
+      <button type="button" class="btn primary" data-ai-login="${info.id}" ${loading ? 'disabled' : ''}>로그인 창 열기</button>
+      <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>다시 확인</button>
     </div>`;
   } else if (info.state === 'install') {
     action = html`<div class="ai-card-acts">
-      <button type="button" class="btn" disabled>설치 후 쓸 수 있습니다</button>
-      <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>상태 다시 확인</button>
+      <a class="btn sm" href="${INSTALL_URL[info.id]}" target="_blank" rel="noopener noreferrer">공식 설치 안내</a>
+      <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>다시 확인</button>
     </div>`;
   } else {
     action = html`<button type="button" class="btn" disabled>확인 중</button>`;
@@ -88,10 +102,11 @@ function aiCard(info: AiInfo, chosen: AiId | null): Safe {
   </article>`;
 }
 
-export function renderAiCards(status: AiStatus, compact = false): Safe {
+export function renderAiCards(status: AiStatus, compact = false, showGlobalRefresh = false): Safe {
   return html`<div class="ai-picker ${compact ? 'compact' : ''}">
     <div class="ai-grid">${status.list.map((x) => aiCard(x, status.chosen))}</div>
     <p class="ai-hint">클로드는 무료 계정으로는 쓸 수 없습니다. 유료 계정으로 로그인해 주세요.</p>
+    ${showGlobalRefresh ? html`<div class="ai-required-foot"><button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>다시 확인</button></div>` : ''}
     ${aiErr ? html`<p class="err ai-err" role="alert">${aiErr}</p>` : ''}
   </div>`;
 }

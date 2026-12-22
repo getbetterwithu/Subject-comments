@@ -17,7 +17,7 @@ import { state, update, hasDrafts, saveBlock, unblockSave } from '../store';
 import { listKeys, LOCAL_BRIDGE_ID } from '../keyStore';
 import { isMock } from '../ai';
 import { FORM_STEPS, WRITE_STEPS } from '../steps.logic';
-import { bindAiCardsIfNeeded } from './startAiHelper';
+import { bindAiCardsIfNeeded, focusAiRequiredCard, needsAiSetup } from './startAiHelper';
 import { bindArchive, driveLoad, driveOn, fileLoad, fileSave, message } from './archive';
 import { openQrModal } from './qr';
 import { startJob } from './subject.logic';
@@ -265,10 +265,11 @@ registerScreen({
       const jobs = listJobs();
       const hasAnything = jobs.length > 0;
 
-      // 이미 만든 작업이 있으면 대문을 먼저 보이고 AI 고르기는 그 아래에 둠(필요한 때에는 그 자리에서도 물음)
-      const gateHtml = bindAiCardsIfNeeded(root, draw, !hasAnything);
+      // 이미 만든 작업이 있으면 대문을 먼저 보이고 AI 고르기는 그 아래에 둠.
+      // 단, 쓸 수 있는 AI가 하나도 없는 필수 카드는 작업 유무와 무관하게 첫 화면 맨 위에 고정함.
+      const { top: aiTopHtml, bottom: gateHtml } = bindAiCardsIfNeeded(root, draw, !hasAnything);
       if (gateHtml && !hasAnything) {
-        root.innerHTML = html`<div class="door-page">${blockBanner}${errBanner}${gateHtml}</div>`.s;
+        root.innerHTML = html`<div class="door-page">${blockBanner}${errBanner}${aiTopHtml}${gateHtml}</div>`.s;
         return;
       }
 
@@ -507,7 +508,7 @@ registerScreen({
           </div>`
         : '';
 
-      root.innerHTML = html`<div class="door-page">${blockBanner}${errBanner}${trashToast}${doorView === 'gate' ? gateBody : seteukBody}${gateHtml}${utilityBar}</div>`.s;
+      root.innerHTML = html`<div class="door-page">${blockBanner}${errBanner}${trashToast}${aiTopHtml}${doorView === 'gate' ? gateBody : seteukBody}${gateHtml}${utilityBar}</div>`.s;
       if (editingId) root.querySelector<HTMLInputElement>(`[data-rename-input="${editingId}"]`)?.focus();
     };
 
@@ -550,6 +551,10 @@ registerScreen({
     on(root, 'click', '[data-act="keys"]', () => openSettings('ai'));
 
     on(root, 'click', '[data-act="newForm"]', (b) => {
+      if (needsAiSetup()) {
+        focusAiRequiredCard(root);
+        return;
+      }
       if (saveBlock() === 'load') {
         if (!pressTwice(b, '기존 작업 덮어쓰기')) return;
         unblockSave();
@@ -594,6 +599,10 @@ registerScreen({
     });
 
     on(root, 'click', '[data-act="startUpload"]', (b) => {
+      if (needsAiSetup()) {
+        focusAiRequiredCard(root);
+        return;
+      }
       if (saveBlock() === 'load') {
         if (!pressTwice(b, '기존 작업 덮어쓰기')) return;
         unblockSave();
@@ -609,6 +618,10 @@ registerScreen({
     });
 
     on(root, 'click', '[data-act="startDemo"]', (b) => {
+      if (needsAiSetup()) {
+        focusAiRequiredCard(root);
+        return;
+      }
       const subj = b.dataset.subj || mySubject() || demoSubjects()[0] || '과학';
       void runStartDemo(subj, b, show);
     });
