@@ -9,6 +9,8 @@ import { clearAll, emptyState, replaceState, state, update, work } from '../../s
 import { setMock, setRealAi, type AiTasks, type DraftInput, type ToneTasks } from '../../src/app/ai';
 import { mockAi, setMockDelay } from '../../src/app/mockAi';
 import { decideTone, diffWords, readToneWork, toneError, toneMaterials, toneStale } from '../../src/app/toneFlow';
+import { FIXED_SEED, fixedTonePairs } from '../../src/app/tonePairsFixed';
+import { stepState } from '../../src/app/steps.logic';
 import { pressTwice, CONFIRM_MS } from '../../src/app/ui';
 import { runDraft, toneForAi, toneOf } from '../../src/app/workLogic';
 import type { ScreenId, Work } from '../../src/types';
@@ -71,9 +73,11 @@ afterEach(() => {
   setMock(true);
 });
 
+/** 들어오면 고정 10문제가 바로 떠 있음 */
 async function readyPairs(): Promise<void> {
   open('pairs');
-  $('[data-act="make"]')!.click();
+  // 예전 방식으로 정해 둔 표현이 있는 작업은 시작을 눌러야 뜸
+  $('[data-act="ready"]')?.click();
   await flush();
 }
 async function decided(): Promise<void> {
@@ -131,13 +135,20 @@ describe('문장 고르기', () => {
     expect(work().pairs!.picks).toHaveLength(0);
   });
 
-  it('누르기 전에는 부르지 않고, 받으면 10문제를 한 화면에. 축 이름은 보이지 않음', async () => {
+  it('들어오면 AI를 부르지 않고 과목의 고정 10문제를 바로 띄움. 「새 문제 받기」에서만 부름. 축 이름은 보이지 않음', async () => {
     const seen = stub();
     open('pairs');
     expect(seen.calls).toEqual([]);
-    $('[data-act="make"]')!.click();
+    expect($('[data-act="make"]')).toBeNull();
+    expect($$('.pr-card')).toHaveLength(10);
+    expect(work().pairs!.seed).toBe(FIXED_SEED);
+    // 과목 이름이 「통합과학」이므로 과학 소재의 쌍
+    expect(work().pairs!.pairs.map((p) => [p.a, p.b])).toEqual(fixedTonePairs('과학').map((p) => [p.a, p.b]));
+    expect($('.pr-list')!.textContent).not.toMatch(/opening|ending|문장 끝맺음|잇기와 나누기|문장을 여는 순서|꾸미는 말|판단의 자리/);
+    $('[data-act="fresh"]')!.click();
     await flush();
     expect(seen.calls).toEqual(['pairs']);
+    expect(work().pairs!.seed).toBe(1);
     expect($$('.pr-card')).toHaveLength(10);
     expect($('.pr-list')!.textContent).not.toMatch(/opening|ending|문장 끝맺음|잇기와 나누기|문장을 여는 순서|꾸미는 말/);
     expect($('.pr')!.innerHTML).not.toContain('learned');
@@ -187,12 +198,61 @@ describe('문장 고르기', () => {
     expect(toneOf(work())).not.toBeNull();
   });
 
-  it('받지 못하면 이유를 보이고 준비된 문제로 고를 수 있음', async () => {
+  it('새 문제를 받지 못하면 이유를 보이고 보던 10문제는 그대로 남음', async () => {
     stub({ tonePairs: () => Promise.reject(new Error('잠시 뒤 다시 해 주세요')) });
     await readyPairs();
+    const before = structuredClone(work().pairs!.pairs);
+    $('[data-act="fresh"]')!.click();
+    await flush();
     expect($('.err')!.textContent).toBe('잠시 뒤 다시 해 주세요');
+    expect($$('.pr-card')).toHaveLength(10);
+    expect(work().pairs!.pairs).toEqual(before);
+  });
+
+  it('과목이 목록에 없거나 동아리면 과목 소재가 없는 공통 쌍을 띄움', async () => {
+    update((w) => void (w.survey!.title = '철학'));
+    await readyPairs();
+    expect(work().pairs!.pairs.map((p) => p.a)).toEqual(fixedTonePairs('').map((p) => p.a));
+    expect(fixedTonePairs('과학', true)).toEqual(fixedTonePairs(''));
+  });
+
+  it('아직 고르지 않은 고정 문제는 과목 이름을 바꾸면 그 과목의 것으로 바뀌고, 하나라도 골랐으면 그대로', async () => {
+    await readyPairs();
+    update((w) => void (w.survey!.title = '2학년 수학'));
+    refresh();
+    expect(work().pairs!.pairs.map((p) => p.a)).toEqual(fixedTonePairs('수학').map((p) => p.a));
+    $$('.pr-opt')[0]!.click();
+    update((w) => void (w.survey!.title = '음악'));
+    refresh();
+    expect(work().pairs!.pairs.map((p) => p.a)).toEqual(fixedTonePairs('수학').map((p) => p.a));
+    expect(work().pairs!.picks).toHaveLength(1);
+  });
+
+  it('받아 둔 문제와 고른 것, 정한 표현은 다시 들어와도 덮지 않음', async () => {
+    await decided();
+    $('[data-act="confirm"]')!.click();
+    const saved = structuredClone(work().pairs!);
+    update((w) => void (w.survey!.title = '미술'));
+    open('pairs');
+    expect(work().pairs).toEqual(saved);
+    // AI가 만든 문제(씨앗 1 이상)는 고르기 전이어도 그대로
+    const ai = fixedTonePairs('국어');
+    update((w) => void (w.pairs = { pairs: ai, seed: 3, picks: [], requests: [], decision: null, decidedKey: '', preview: '', confirmed: false }));
+    open('pairs');
+    expect(work().pairs!.pairs).toEqual(ai);
+    expect(work().pairs!.seed).toBe(3);
+  });
+
+  it('예전 방식으로 표현을 정해 둔 작업에는 저절로 넣지 않고, 시작을 눌러야 고정 10문제를 띄움', async () => {
+    const seen = stub();
+    update((w) => void (w.styleGuide = '문장 끝: 명사형 어미'));
+    open('pairs');
+    expect(work().pairs).toBeUndefined();
+    expect(stepState(work(), 'toneCheck')).toBe('done');
+    expect($$('.pr-card')).toHaveLength(0);
     $('[data-act="ready"]')!.click();
     expect($$('.pr-card')).toHaveLength(10);
+    expect(seen.calls).toEqual([]);
   });
 
   it('소재는 가린 응답에서만 뽑음', () => {
@@ -217,7 +277,7 @@ describe('말투 확인', () => {
     await readyPairs();
     pickAll();
     await decideTone('subj', refresh);
-    expect(seen.calls).toEqual(['pairs', 'decide', 'preview']);
+    expect(seen.calls).toEqual(['decide', 'preview']);
     open('toneCheck');
     // 모두 왼쪽만 고르면 자리를 바꿔 물은 네 축은 엇갈림 → 정하지 않음
     expect($$('.tc-rules.open > li')).toHaveLength(4);
@@ -226,7 +286,7 @@ describe('말투 확인', () => {
     expect($('.tc-sample p')!.textContent!.length).toBeGreaterThan(20);
     // 다시 열어도 또 부르지 않음
     open('toneCheck');
-    expect(seen.calls).toHaveLength(3);
+    expect(seen.calls).toHaveLength(2);
   });
 
   it('이대로 쓰기 뒤에만 다음 단계가 켜지고, 확정 전에는 건너뛰기 단추로 작업 표로 갈 수 있음', async () => {
@@ -289,7 +349,7 @@ describe('말투 확인', () => {
     fail = false;
     $('[data-act="preview"]')!.click();
     await flush();
-    expect(seen.calls).toEqual(['pairs', 'decide', 'preview', 'preview']);
+    expect(seen.calls).toEqual(['decide', 'preview', 'preview']);
     expect($('.tc-sample')).not.toBeNull();
   });
 
