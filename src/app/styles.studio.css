@@ -1165,6 +1165,14 @@ body,
   color: var(--muted);
 }
 
+.app .ai-picker > .ai-hint {
+  margin-top: 14px;
+}
+
+.app .ai-picker > .ai-required-foot {
+  margin-top: 10px;
+}
+
 .app .ai-card-foot {
   margin-top: auto;
 }
@@ -1488,8 +1496,8 @@ button, textarea, input, select { font-size: 14.5px; }
    줄 높이를 넉넉히 둬서 맑은 고딕처럼 키 큰 글꼴에서도 받침이 잘리지 않음 */
 .app .stage .step-btn .step-label { max-width: 100%; font-size: 16.5px; font-weight: 800; line-height: 1.5; letter-spacing: -0.02em; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; white-space: nowrap; }
 .app .stage .step-btn .step-state { margin-top: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; }
-/* 잠긴 칸은 상태 글 자리에 이유를 한 줄로(칸 높이가 달라지지 않게). 다 못 보이면 칸의 title에 전체 글 */
-.app .stage .step-btn .step-why { display: block; width: 100%; margin-top: auto; font-size: 12px; font-weight: 600; line-height: 1.5; color: inherit; opacity: 0.9; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; white-space: nowrap; }
+/* 잠긴 칸은 상태 글 자리에 이유를 두 줄까지 표시해 줄임표로 잘리지 않게 함 */
+.app .stage .step-btn .step-why { display: block; width: 100%; margin-top: auto; font-size: 12px; font-weight: 600; line-height: 1.4; color: inherit; opacity: 0.9; white-space: normal; word-break: keep-all; overflow-wrap: break-word; overflow: visible; }
 .app .stage .step-btn.lock:has(.step-why) .step-state { display: none; }
 
 /* 완료: 초록 칸 + 체크 */
@@ -1535,7 +1543,7 @@ button, textarea, input, select { font-size: 14.5px; }
   border: 2px dashed var(--line-strong);
   color: var(--muted);
 }
-.app .stage .step.step-btn.lock { background: var(--surface-soft); color: #8A949E; }
+.app .stage .step.step-btn.lock { background: var(--surface-soft); border: 2px dashed var(--line-strong); color: #8A949E; }
 .app .stage .step.step-btn:not(:disabled):not(.cur):hover { border-color: var(--primary); }
 .app .stage .step.step-btn:disabled { cursor: not-allowed; }
 
