@@ -14,6 +14,7 @@ import {
   usedQuestions, fidelityOf, compOrder, isLoading, loadInfo, batchOf, onWorkChange, type LoadWhat,
   runDraft, runReview, runBatch, batchTargets, demoBlocked, restoreDraft, canRestoreDraft, clearRestoreCursor,
   clubNameMissing, commonActivities, reviewSummary, toneOf, isDraftStale, isUnpolished, clearUnpolished,
+  KEPT_DRAFT_NOTE, keptAfterThin,
 } from '../workLogic';
 import {
   reviewInfo, visible, groups, FILTERS, ISSUE_NAME, FRAME_NAME, THIN_LABEL, bulkOf, runBulk, clearCommitted,
@@ -391,6 +392,7 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
       : '';
     right = html`<div class="sec"><div class="label"><span>초안</span><span class="bytes ${i.over ? 'over' : ''}" id="drb">${bytesHtml(i)}</span></div>
         <p class="batch-why" id="checkNotice">${CHECK_NOTICE}</p>
+        ${keptAfterThin(st) ? html`<p class="typo-fix" id="keptDraft" role="status">${KEPT_DRAFT_NOTE}</p>` : ''}
         ${isUnpolished(st) ? html`<p class="typo-fix" id="unpolished" role="status">다시 다듬지 못한 초안입니다. 다듬는 중에 AI가 멈춰 먼저 받은 글을 남겼습니다. 학생 응답과 비교하여 읽어 보고, 필요하면 「다시 만들기」를 눌러 주세요.</p>` : ''}
         <textarea class="draft" id="dr" aria-label="초안" spellcheck="false">${st.draft}</textarea></div>
       <div class="sec redo-sec">${st.error ? html`<p class="err" style="margin-bottom:10px">${st.error}</p>` : ''}

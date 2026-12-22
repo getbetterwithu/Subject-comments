@@ -16,6 +16,7 @@ import { detectSurvey } from '../../src/survey';
 import { mountManage } from '../../src/app/screens/manage';
 import { resumeStep } from '../../src/app/screens/archive';
 import { summarize } from '../../src/app/screens/export.logic';
+import { KEPT_DRAFT_NOTE } from '../../src/app/workLogic';
 import type { SurveySlice } from '../../src/types';
 
 const LONG = '산화 환원 반응을 배우고 철이 녹스는 과정을 집에서 직접 관찰해 보았고 그 원리를 설명할 수 있게 되었다';
@@ -78,6 +79,39 @@ describe('내보내기', () => {
     expect($$('.rowline').length).toBe(2);
     expect($('[data-act=save]')?.textContent).toBe('파일로 저장');
     expect(document.body.textContent).not.toContain('초안 작성 완료');
+  });
+
+  it('273a2: 답이 모자라 빠지는 학생을 작업 표와 같은 표시로 보이고, 누르면 작업 표에서 그 학생을 엶', () => {
+    const s = summarize('subj', work());
+    expect(s.thin.map((t) => t.row)).toEqual([3, 5]);
+    expect(s.notEnough).toBe(s.thin.length);
+    show('export');
+    const btns = $$('#thinList [data-thin-row]');
+    expect(btns.map((b) => b.textContent)).toEqual(['이마바', '정자차']);
+    expect($('#thinList')?.textContent).toContain('답이 모자람');
+    // 검토할 학생 목록의 단추 수는 그대로
+    expect($$('[data-go-row]').length).toBe(2);
+    btns[1]!.click();
+    expect(state().screen).toBe('work');
+    expect(work().selected).toBe(5);
+  });
+
+  it('273a2: 모두 초안이 있으면 빠지는 학생 줄이 없음', () => {
+    update((w) => {
+      for (const s of w.survey!.detected.students) student(w, s.row).draft = '결과를 정리함.';
+    });
+    show('export');
+    expect($('#thinList')).toBeNull();
+  });
+
+  it('273a2: 다시 만들기가 「답이 모자람」이라 앞 초안을 둔 학생은 작업 표 초안 위에 그 사실을 한 줄로 알림', () => {
+    update((w) => { w.selected = 0; });
+    show('work');
+    expect($('#keptDraft')).toBeNull();
+    update((w) => { student(w, 0).status = '근거 부족'; });
+    show('work');
+    expect($('#keptDraft')?.textContent).toBe(KEPT_DRAFT_NOTE);
+    expect(($('#dr') as HTMLTextAreaElement | null)?.value).toBe('실험 결과를 정리함.');
   });
 
   it('「작업 표」 단추 → 그 학생을 고른 작업 표', () => {

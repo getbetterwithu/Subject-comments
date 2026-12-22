@@ -16,7 +16,7 @@ vi.stubGlobal('sessionStorage', new MemoryStorage());
 
 import { emptyWork, student } from '../../src/app/store';
 import { setRealAi, setMock, type AiTasks } from '../../src/app/ai';
-import { runDraft, setPolishRunner, reviewSummary, isTopStudent, meansPlanOf, type PolishRunner } from '../../src/app/workLogic';
+import { runDraft, setPolishRunner, reviewSummary, isTopStudent, meansPlanOf, keptAfterThin, type PolishRunner } from '../../src/app/workLogic';
 import { resetSettingsCache } from '../../src/app/settings';
 import {
   activityUsed, meansProblems, planMeans, isTopRich, richnessScore, sizeReason, sizeFixable, sizeRange, renderMeansPlan, TOP_MIN_SCORE,
@@ -225,5 +225,22 @@ describe('작업 표 흐름(workLogic)', () => {
     const s = summarize('subj', w);
     expect(s.notEnough).toBeGreaterThanOrEqual(1);
     expect(s.input.subject!.some((r) => r.text === '')).toBe(false);
+  });
+
+  it('273a2: 앞 초안이 있는 학생을 다시 만들어 「답이 모자람」이 나오면 앞 초안을 두고, 그 사실을 알리는 표시가 켜짐', async () => {
+    const w = makeWork(MID);
+    student(w, 0).draft = '앞서 받은 초안 문장임.';
+    student(w, 0).status = '초안';
+    expect(keptAfterThin(student(w, 0))).toBe(false);
+    setRealAi({ ...stubAi(''), draft: async () => ({ enough: false, comps: [], picked: [], draft: '', warnings: [EMPTY_DRAFT_NOTE] }) });
+    await runDraft('subj', w, 0);
+    const st = student(w, 0);
+    expect(st.status).toBe('근거 부족');
+    expect(st.draft).toBe('앞서 받은 초안 문장임.');
+    expect(keptAfterThin(st)).toBe(true);
+    // 앞 초안이 있으니 엑셀에는 들어가고 「답이 모자람」 명단에는 없음
+    const s = summarize('subj', w);
+    expect(s.thin.some((t) => t.row === 0)).toBe(false);
+    expect(s.input.subject!.some((r) => r.text === '앞서 받은 초안 문장임.')).toBe(true);
   });
 });
