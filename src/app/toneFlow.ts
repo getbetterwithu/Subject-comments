@@ -1,7 +1,8 @@
 /** 문장 고르기 → 말투 확인의 계산과 AI 실행(화면과 떨어져 있어 시험하기 쉬움) */
 import type { Tab, ToneWork, Work } from '../types';
-import { addToneRequest, finalizeTonePairs, readToneDecision, type TonePair, type TonePick } from '../ai/tasks';
+import { addToneRequest, readToneDecision, type TonePair, type TonePick } from '../ai/tasks';
 import { toneAi } from './ai';
+import { FIXED_SEED, fixedTonePairs } from './tonePairsFixed';
 import { state, update } from './store';
 import { isBusy, setBusy } from './ui';
 import { aiQuestions, aiStudents, maskTexts, toneSamplesForAi } from './workLogic';
@@ -48,7 +49,7 @@ function setPairs(w: Work, pairs: TonePair[], seed: number): void {
   };
 }
 
-/** 10문제 받기(또는 새 문제로 바꾸기). AI를 한 번, 많이 어긋나면 두 번 부름 */
+/** 「새 문제 받기」: AI가 만든 10문제로 바꿈. AI를 한 번, 많이 어긋나면 두 번 부름 */
 export async function makePairs(t: Tab, redraw: () => void): Promise<void> {
   if (isBusy(PAIRS_BUSY) || isBusy(TONE_BUSY)) return;
   const w = state().works[t];
@@ -68,12 +69,36 @@ export async function makePairs(t: Tab, redraw: () => void): Promise<void> {
   }
 }
 
-/** 문제를 받지 못했을 때: 미리 준비된 10문제로(AI를 부르지 않음) */
+/** 문장 고르기 전의 방식으로 표현을 정해 둔 옛 작업인가. 이런 작업에는 고정 문제를 저절로 넣지 않음(단계 표시가 바뀌므로) */
+export const hasOldTone = (w: Work): boolean => !w.pairs && (!!w.expr || !!w.styleGuide.trim() || !!w.tone.skipped);
+
+const fixedFor = (t: Tab, w: Work): TonePair[] => fixedTonePairs(w.survey?.title ?? '', t === 'club');
+
+/**
+ * 화면에 들어오면 바로: 과목의 고정 10문제를 넣음(AI를 부르지 않음). 넣었거나 바꿨으면 true.
+ * - 문제가 없을 때만 넣음. 받은 문제, 고른 것, 정한 표현은 건드리지 않음.
+ * - 아직 하나도 고르지 않은 고정 문제는 과목 이름이 바뀌면 그 과목의 것으로 바꿈.
+ */
+export function ensureFixedPairs(t: Tab): boolean {
+  const w = state().works[t];
+  const tw = w.pairs;
+  if (!tw) {
+    if (hasOldTone(w)) return false;
+    update(() => setPairs(w, fixedFor(t, w), FIXED_SEED));
+    return true;
+  }
+  if (tw.seed !== FIXED_SEED || tw.picks.length || tw.decision || isBusy(PAIRS_BUSY)) return false;
+  const next = fixedFor(t, w);
+  if (next.length === tw.pairs.length && next.every((p, i) => p.a === tw.pairs[i]!.a && p.b === tw.pairs[i]!.b)) return false;
+  update(() => void (tw.pairs = next));
+  return true;
+}
+
+/** 옛 작업에서 「고정 문제로 고르기」를 눌렀을 때: 과목의 고정 10문제로(AI를 부르지 않음) */
 export function takeReadyPairs(t: Tab): void {
   const w = state().works[t];
-  const seed = (w.pairs?.seed ?? 0) + 1;
   toneError.pairs = '';
-  update(() => setPairs(w, finalizeTonePairs({ mode: 'subject', subjectName: '', seed }, null).pairs, seed));
+  update(() => setPairs(w, fixedFor(t, w), FIXED_SEED));
 }
 
 export function pickPair(w: Work, no: number, picked: TonePick['picked']): void {

@@ -138,7 +138,7 @@ describe('AI를 고르지 않은 채 AI가 필요한 자리에 닿았을 때', (
     now.chosen = null;
     $('[data-act="down"]')!.click();
     show('pairs');
-    $('[data-act="make"]')!.click();
+    $('[data-act="fresh"]')!.click();
     await until(() => $('#aiGate'));
     $('#aiGate [data-gate-close]')!.click();
     await until(() => $('.err'));

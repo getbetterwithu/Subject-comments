@@ -5,7 +5,7 @@ import { copyOf } from '../copy';
 import { registerScreen, refresh, refreshNav, setStepNext, show, type StepNext } from '../router';
 import { state, tab, update, work } from '../store';
 import {
-  PAIRS_BUSY, TONE_BUSY, allPicked, decideTone, diffWords, makePairs, pickPair, takeReadyPairs, toneError, toneStale, type WordPart,
+  PAIRS_BUSY, TONE_BUSY, allPicked, decideTone, diffWords, ensureFixedPairs, makePairs, pickPair, takeReadyPairs, toneError, toneStale, type WordPart,
 } from '../toneFlow';
 import { aiLoad, fitText, html, isBusy, on, CONFIRM_MS, sizeText, type Safe } from '../ui';
 import { mergeIntoSamples, pasteCells, pasteNote, sortCells } from './tone.logic';
@@ -40,7 +40,7 @@ function goCheck(): void {
 
 function next(w: Work): StepNext {
   if (isBusy(PAIRS_BUSY)) return { why: '문제를 만들고 있습니다' };
-  if (!w.pairs) return { why: '10문제를 먼저 받아 주세요' };
+  if (!w.pairs) return { why: '「10문제 고르기 시작」을 먼저 눌러 주세요' };
   return allPicked(w.pairs) ? { onNext: goCheck } : { why: `문장을 ${leftOf(w.pairs)}개 더 골라 주세요` };
 }
 
@@ -91,27 +91,26 @@ registerScreen({
     root.classList.add('body', 'pr');
     const w = work();
     const t = tab();
+    // 들어오면 과목의 고정 10문제를 바로 띄움. AI는 「새 문제 받기」를 누를 때만 부름
+    ensureFixedPairs(t);
     const tw = w.pairs;
     const making = isBusy(PAIRS_BUSY);
     const busy = making || isBusy(TONE_BUSY);
     const load = making ? aiLoad('10문제를 만들고 있어요', { inline: true, key: PAIRS_BUSY }) : '';
-    const err = toneError.pairs && !making
-      ? html`<p class="err" role="alert">${toneError.pairs}</p>${tw ? '' : html`<button type="button" class="btn" data-act="ready">준비된 문제로 고르기</button>`}`
-      : '';
+    const err = toneError.pairs && !making ? html`<p class="err" role="alert">${toneError.pairs}</p>` : '';
     root.innerHTML = (tw
       ? html`<div class="pr-bar"><div class="pr-prog"><strong data-left role="status">${progressText(tw)}</strong><span class="pr-meter" aria-hidden="true"><i style="width:${percent(tw)}%"></i></span></div>
-          <div class="pr-tools"><button type="button" class="btn sm" data-act="diff" aria-pressed="${showDiff ? 'true' : 'false'}" title="두 문장에서 달라진 부분에 색으로 표시합니다">다른 부분 표시</button><button type="button" class="btn sm" data-act="fresh" ${busy ? 'disabled' : ''} title="현재 문제 대신 다른 문장 쌍 10문제를 새로 만듭니다">${freshFor === w ? '고른 문장을 지우고 새로 받기' : '새 문제 받기'}</button><button type="button" class="btn primary" data-act="check" ${busy || !allPicked(tw) ? 'disabled' : ''}>고른 결과로 표현 정하기</button></div>
-          <p class="pr-help pr-bar-note">「다른 부분 표시」는 두 문장에서 달라진 곳을 색으로 짚어 주며, 「새 문제 받기」는 다른 보기 10문제를 다시 받습니다.</p></div>
+          <div class="pr-tools"><button type="button" class="btn sm" data-act="diff" aria-pressed="${showDiff ? 'true' : 'false'}" title="두 문장에서 달라진 부분에 색으로 표시합니다">다른 부분 표시</button><button type="button" class="btn sm" data-act="fresh" ${busy ? 'disabled' : ''} title="현재 문제 대신 AI가 다른 문장 쌍 10문제를 새로 만듭니다(1~2분)">${freshFor === w ? '고른 문장을 지우고 새로 받기' : '새 문제 받기'}</button><button type="button" class="btn primary" data-act="check" ${busy || !allPicked(tw) ? 'disabled' : ''}>고른 결과로 표현 정하기</button></div>
+          <p class="pr-help pr-bar-note">「다른 부분 표시」는 두 문장에서 달라진 곳을 색으로 짚어 주며, 「새 문제 받기」는 AI가 다른 보기 10문제를 새로 만듭니다(1~2분).</p></div>
         ${freshFor === w ? html`<div class="pr-confirm" role="status"><p>현재 10문제에서 고른 결과가 지워집니다. 고친 말과 확정한 표현은 남습니다.</p><button type="button" class="btn sm" data-act="cancel-fresh">취소</button></div>` : ''}
         ${err}${pastBox(w)}<p class="pr-sample-note" id="pairsSampleNote">아래 보기는 표현을 고르기 위해 지어낸 문장이며 우리 반 학생의 실제 기록이 아닙니다.</p><div aria-busy="${making ? 'true' : 'false'}" class="pr-list${showDiff ? ' show-diff' : ''}">${making ? load : tw.pairs.map((_, i) => card(tw, i))}</div>`
       : html`<div class="card pr-start"><h2 class="h2">비슷한 두 문장 가운데 하나를 열 번 고릅니다</h2>
           <p class="lead">고른 문장을 보고 선생님이 쓰시는 표현을 정합니다. 정답은 없으니 더 마음에 드는 쪽을 고르세요.</p>
-          <p class="pr-help">문제를 만드는 데 1~2분쯤 걸립니다.</p>
-          <button type="button" class="btn primary" data-act="make" ${busy ? 'disabled' : ''}>10문제 만들기</button>${load}${err}</div>${pastBox(w)}`).s;
+          <p class="pr-help">예전 방식으로 정해 둔 표현이 있어 그대로 두었습니다. 시작하면 10문제에서 고른 결과로 표현을 다시 정합니다.</p>
+          <button type="button" class="btn primary" data-act="ready" ${busy ? 'disabled' : ''}>10문제 고르기 시작</button>${err}</div>${pastBox(w)}`).s;
     setStepNext(next(w));
     root.querySelectorAll<HTMLTextAreaElement>('textarea[data-i]').forEach(fitText);
 
-    on(root, 'click', '[data-act="make"]', () => void makePairs(t, redraw));
     on(root, 'click', '[data-act="ready"]', () => {
       takeReadyPairs(t);
       refresh();

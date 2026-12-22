@@ -51,7 +51,7 @@ it('설문 생성 부품→응답→문장→말투→초안→내보내기, 중
  const text='학번,이름,기억에 남는 활동,그때 배운 점\n10101,학생가,코일에 자석을 넣고 빼면서 검류계의 바늘이 움직이는 방향을 관찰하고 그 결과를 그림으로 정리함,자석의 이동 방향을 바꾸면 검류계 바늘의 방향도 반대로 바뀌는 모습을 관찰하여 전류의 방향을 설명함';
  await takeFile(new File([new TextEncoder().encode(text)],'fictional.csv'),'subj');show('cup');
  await vi.waitFor(()=>expect(state().works.subj.cup?.candidates?.length).toBeGreaterThan(0),{timeout:5000});
- q('#todo [data-nav="next"]').click();expect(state().screen).toBe('pairs');q('[data-act="make"]').click();
+ q('#todo [data-nav="next"]').click();expect(state().screen).toBe('pairs');
  await vi.waitFor(()=>expect(document.querySelectorAll('.pr-card')).toHaveLength(10),{timeout:5000});
  document.querySelectorAll<HTMLElement>('.pr-opt[data-side="a"]').forEach(b=>b.click());expect(stepState(work(),'pairs')).toBe('done');
  const picks=structuredClone(work().pairs!.picks);await saveNow();replaceState(emptyState());expect(await loadSaved()).toBe('loaded');show('pairs');expect(work().pairs!.picks).toEqual(picks);
