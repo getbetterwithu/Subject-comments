@@ -2,8 +2,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { setMock, setRealAi, type AiTasks } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
-import { clearAll, emptyState, emptyWork, replaceState, student } from '../../src/app/store';
-import { runBatch, runDraft, setPolishRunner, NAME_LEAK_MESSAGE, nameLeaksOf, reviewSummary, leakDroppedNote } from '../../src/app/workLogic';
+import { clearAll, emptyState, emptyWork, exportJson, replaceState, student } from '../../src/app/store';
+import { runBatch, runDraft, setPolishRunner, NAME_LEAK_MESSAGE, nameLeaksOf, reviewSummary, leakDroppedNote, dropLeakSentences } from '../../src/app/workLogic';
+import { stateJson } from '../../src/drive/sheets';
+import { sanitizeWorkForSave } from '../../src/app/leakSanitize';
 import type { Work } from '../../src/types';
 
 const ANSWER = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 표로 정리했다';
@@ -86,6 +88,74 @@ describe('다른 사람 이름이 남은 초안은 받지 않음', () => {
     expect(student(w, 0).error).toBe('');
     expect(student(w, 0).draftWarnings).toEqual([leakDroppedNote(1)]);
     expect(reviewSummary('subj', w, 0, false).items.map((x) => x.reason)).toContain(leakDroppedNote(1));
+  });
+
+  it('264g #3: 명단 밖 김지민과 성 뗀 「지민이가」 문장을 모두 빼고 재검사에서도 잡음', () => {
+    const w = makeWork(2, false);
+    w.survey!.detected.students[0]!.answers = { 1: `${ANSWER}. 옆 반 김지민이랑 실험했다` };
+    expect(dropLeakSentences(w, 0, '김지민은 실험을 도왔다. 지민이가 표를 만들었다.')).toBeNull();
+    const kept = dropLeakSentences(w, 0, `김지민은 실험을 도왔다. 지민이가 표를 만들었다. ${CLEAN}`);
+    expect(kept).toEqual({ text: CLEAN, dropped: 2 });
+  });
+
+  it('264g #4: 검수 인용·fixLog(first·changes)·이력(history)의 이름 문장이 실행 결과·파일 저장·드라이브 기록 어디에도 남지 않음', async () => {
+    const w = makeWork(2, false);
+    const leaked = '다라솔과 함께 실험 순서를 정함.';
+    stub(async () => ({
+      enough: true,
+      comps: [],
+      picked: [],
+      draft: `${leaked} ${CLEAN}`,
+      staged: {
+        first: `${leaked} 처음 문장임.`,
+        changes: [
+          { before: leaked, after: '', reason: '다라솔 관련 고침' },
+          { before: '처음 문장임.', after: CLEAN, reason: '문장 다듬기' },
+        ],
+        review: [
+          { stage: 3, quote: leaked, message: '응답에 없음: 다라솔' },
+          { stage: 2, quote: '표로 정리함', message: '확인 필요' },
+        ],
+      },
+    }));
+    await runDraft('subj', w, 0);
+    const st = student(w, 0);
+    expect(st.draft).toBe(CLEAN);
+    expect(JSON.stringify(st)).not.toContain('다라솔');
+
+    // 저장 직전 필터(exportJson, stateJson, sanitizeWorkForSave): 이미 들어간 오염 기록도 모두 걸러짐
+    const appState = emptyState(false);
+    appState.works.subj = w;
+    st.review = [{ stage: 3, quote: leaked, message: '다라솔 확인', status: 'open' }];
+    st.polishMeta = {
+      applied: true,
+      changes: [{ before: leaked, after: '', reason: '고침' }],
+      factSuspects: [{ quote: leaked, reason: '다라솔' }],
+      qualityWarnings: [],
+      remainingBlocks: [leaked],
+      unresolved: [leaked],
+      callsUsed: 1,
+      capped: false,
+      rounds: 1,
+      fixLog: [{ before: `${leaked} ${CLEAN}`, after: CLEAN, changes: [{ before: leaked, after: '', reason: '삭제' }], reasons: [leaked] }],
+      autoFixed: 1,
+    };
+    st.history = [
+      { kind: 'initial', request: '', draft: `${leaked} ${CLEAN}`, at: '2026-12-22T00:00:00.000Z' },
+      { kind: 'auto', request: '다듬기', draft: CLEAN, at: '2026-12-22T00:00:01.000Z' },
+    ];
+    st.prevDraft = `${leaked} ${CLEAN}`;
+    replaceState(appState);
+
+    const savedStudent = sanitizeWorkForSave(w).students['0']!;
+    expect(JSON.stringify(savedStudent)).not.toContain('다라솔');
+    expect(savedStudent.history?.length).toBe(2);
+    expect(savedStudent.history![0]!.draft).toBe(CLEAN);
+
+    const exported = JSON.parse(exportJson());
+    expect(JSON.stringify(exported.works.subj.students['0'])).not.toContain('다라솔');
+    const driveRecord = JSON.parse(stateJson(appState));
+    expect(JSON.stringify(driveRecord.works.subj.students['0'])).not.toContain('다라솔');
   });
 
   it('이름이 없는 초안은 그대로 받음', async () => {
