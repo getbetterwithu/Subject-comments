@@ -17,7 +17,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { detectSurvey, parseSurveyFile } from '../../../src/survey';
 import type { DetectedSurvey, SheetTable } from '../../../src/survey/types';
 import { StudioError } from './agent';
-import { failureInfo, setBackendConcurrency } from './backends/types';
+import { failureInfo, setBackendConcurrency, recordAiTrace, type AiTraceMeta } from './backends/types';
 import { identityGuard } from './studio';
 
 /* ───── 어댑터(backends/)와 맞춘 모양 ───── */
@@ -73,7 +73,7 @@ const BRIDGE_ID = 'local-bridge';
  * - AI 요청(/api/ai/) 직전: 보내던 설문 파일이 서버에 다 들어간 뒤, 그때의 명부를 다시 보내고 요청을 보냄.
  *   그중 하나라도 실패하거나 앱에서 설문을 받을 길이 없으면 AI 요청을 보내지 않음(앱은 연결 오류로 다룸)
  */
-const ROSTER_SENDER = `var F=window.fetch.bind(window),L="",T=0,P=[];function post(b){return F("/api/roster",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(function(r){if(!r.ok)throw new Error("roster")})}function g(f){return Promise.resolve().then(function(){var v=typeof window.seteukSurveys==="function"?window.seteukSurveys():null,n=Date.now();if(!v){if(f===1)throw new Error("roster");return}if(!v.surveys.length||(f!==1&&v.key===L&&n-T<1e4))return;L=v.key;T=n;return post({surveys:v.surveys}).catch(function(e){L="";if(f===1)throw e})})}setInterval(g,1e3);g();var A=Blob.prototype.arrayBuffer;Blob.prototype.arrayBuffer=function(){var me=this,p=A.call(me);if(typeof File!=="undefined"&&me instanceof File&&/\\.(xlsx|xls|csv)$/i.test(me.name)){var q=p.then(function(buf){var u=new Uint8Array(buf),c=[],i;for(i=0;i<u.length;i+=32768)c.push(String.fromCharCode.apply(null,u.subarray(i,i+32768)));return post({files:[btoa(c.join(""))]})});P.push(q);q.catch(function(){})}return p};window.fetch=function(u,o){var s=typeof u==="string"?u:u&&u.url?u.url:String(u);if(s.indexOf("/api/ai/")<0)return F(u,o);var w=P.splice(0);return Promise.all(w).then(function(){return g(1)}).then(function(){return F(u,o)})};`;
+const ROSTER_SENDER = `var F=window.fetch.bind(window),L="",T=0,P=[];function post(b){return F("/api/roster",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(function(r){if(!r.ok)throw new Error("roster")})}function g(f){return Promise.resolve().then(function(){var v=typeof window.seteukSurveys==="function"?window.seteukSurveys():null,n=Date.now();if(!v){if(f===1)throw new Error("roster");return}if(!v.surveys.length||(f!==1&&v.key===L&&n-T<1e4))return;L=v.key;T=n;return post({surveys:v.surveys}).catch(function(e){L="";if(f===1)throw e})})}setInterval(g,1e3);g();var A=Blob.prototype.arrayBuffer;Blob.prototype.arrayBuffer=function(){var me=this,p=A.call(me);if(typeof File!=="undefined"&&me instanceof File&&/\\.(xlsx|xls|csv)$/i.test(me.name)){var q=p.then(function(buf){var u=new Uint8Array(buf),c=[],i;for(i=0;i<u.length;i+=32768)c.push(String.fromCharCode.apply(null,u.subarray(i,i+32768)));return post({files:[btoa(c.join(""))]})});P.push(q);q.catch(function(){})}return p};window.fetch=function(u,o){var s=typeof u==="string"?u:u&&u.url?u.url:String(u);if(s.indexOf("/api/ai/")<0)return F(u,o);var w=P.splice(0);return Promise.all(w).then(function(){return g(1)}).then(function(){return F(u,o)})};window.seteukTrace=function(t,m){try{F("/api/trace",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({task:t,meta:m})}).catch(function(){})}catch(x){}};`;
 
 /** 이 서버용 맨 앞 스크립트: 접속처를 이 서버와 구글 설문·시트(드라이브) API로 묶고, 「내 컴퓨터」 연결을 맨 위에 둔다 */
 export function bootScript(): string {
@@ -396,6 +396,44 @@ function readBody(req: IncomingMessage): Promise<string | null> {
   });
 }
 
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
+const short = (v: unknown, n: number): string => (typeof v === 'string' ? v.slice(0, n) : '');
+const TIERS = new Set(['veryThin', 'medium', 'rich']);
+const LEAK_KINDS = new Set(['label', 'roster', 'outside']);
+
+/**
+ * 268a: 앱이 보낸 판정 기록(왜 그렇게 나왔는지)을 정해진 칸만 골라 ai-trace.jsonl 한 줄로 만듦.
+ * 글(초안·응답·잡힌 말)은 받지 않음. 칸이 하나도 없으면 null
+ */
+export function decisionTrace(raw: string): { task: string; meta: AiTraceMeta } | null {
+  let b: { task?: unknown; meta?: Record<string, unknown> };
+  try {
+    b = JSON.parse(raw) as typeof b;
+  } catch {
+    return null;
+  }
+  const task = short(b?.task, 40).trim();
+  const m = b?.meta;
+  if (!task || !m || typeof m !== 'object') return null;
+  const meta: { -readonly [K in keyof AiTraceMeta]: AiTraceMeta[K] } = {};
+  if (typeof m.materialTier === 'string' && TIERS.has(m.materialTier)) meta.materialTier = m.materialTier;
+  if (Array.isArray(m.blocked)) {
+    meta.blocked = m.blocked.slice(0, 20).map((x) => {
+      const o = (x ?? {}) as Record<string, unknown>;
+      // 사유는 숫자·고정 문구만 남김(글 조각이 섞여도 120자 안으로)
+      return { stage: short(o.stage, 20), reason: short(o.reason, 120), beforeBytes: num(o.beforeBytes), afterBytes: num(o.afterBytes) };
+    });
+  }
+  const ng = m.nameGuard as Record<string, unknown> | undefined;
+  if (ng && typeof ng === 'object') {
+    const kinds: Record<string, number> = {};
+    for (const [k, v] of Object.entries((ng.kinds ?? {}) as Record<string, unknown>)) if (LEAK_KINDS.has(k)) kinds[k] = num(v);
+    meta.nameGuard = { dropped: num(ng.dropped), kinds, ...(typeof ng.regenerated === 'boolean' ? { regenerated: ng.regenerated } : {}), outcome: short(ng.outcome, 20) };
+  }
+  if (typeof m.status === 'string') meta.status = short(m.status, 30);
+  return Object.keys(meta).length ? { task, meta } : null;
+}
+
 /** 세특 밖의 길(종합의견 /api/hr/... 등)을 먼저 맡는 함수. 맡았으면 true(src/homeroom/mount.ts) */
 export type ExtraRoutes = (req: IncomingMessage, res: ServerResponse, path: string) => boolean;
 
@@ -410,6 +448,22 @@ export function startServer(html: string, bridge: LocalBridge, roster: Roster, p
     const path = (req.url ?? '/').split('?')[0];
     if (extra?.(req, res, path!)) return;
     if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(res, 200, 'text/html; charset=utf-8', html);
+    if (req.method === 'POST' && path === '/api/trace') {
+      // 268a: 앱 판정 기록. 같은 화면에서 온 JSON만, 명부 이름·학번이 섞이면 남기지 않음
+      if (!origins.includes(String(req.headers.origin ?? ''))) return send(res, 403, 'text/plain; charset=utf-8', '');
+      if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return send(res, 415, 'text/plain; charset=utf-8', '');
+      const raw = await readBody(req);
+      if (raw === null) return send(res, 413, 'text/plain; charset=utf-8', '');
+      const d = decisionTrace(raw);
+      if (!d) return send(res, 400, 'application/json', '{"ok":false}');
+      try {
+        roster.check(JSON.stringify(d));
+      } catch {
+        return send(res, 400, 'application/json', '{"ok":false}');
+      }
+      recordAiTrace({ app: 'seteuk', task: `앱 판정: ${d.task}`, backend: 'app', model: '-', ms: 0, ok: true, meta: d.meta });
+      return send(res, 200, 'application/json', '{"ok":true}');
+    }
     if (req.method === 'POST' && (path === '/api/ai/v1/messages' || path === '/api/roster')) {
       // 다른 사이트가 보낸 요청은 받지 않음(같은 화면에서 온 요청만)
       if (!origins.includes(String(req.headers.origin ?? ''))) return send(res, 403, 'text/plain; charset=utf-8', '');

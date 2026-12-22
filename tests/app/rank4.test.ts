@@ -1,5 +1,5 @@
 // 4회차 소유자 결정: 수단 순위(1순위 보고서 제출·발표 중 하나, 2순위 교사에게·친구에게 설명하기 중 하나, 3순위 문제 만들기는 상위권만)와
-// 분량 ±10%(목표 750 → 675~825, 응답이 모자라면 지어내지 않고 선생님 확인). 합성 자료와 가짜 AI만 씀.
+// 분량 -10%~나이스 한도(268a: 목표 750·한도 750 → 675~750, 한도 1500이면 675~825, 응답이 모자라면 지어내지 않고 선생님 확인). 합성 자료와 가짜 AI만 씀.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 class MemoryStorage {
@@ -63,8 +63,14 @@ describe('수단 판정과 순위 검사', () => {
 });
 
 describe('분량 ±10%', () => {
-  it('750 기준 675~825, 넘치면 늘 다시 쓰고 모자라면 응답이 목표 이상일 때만 다시 씀', () => {
-    expect(sizeRange(750)).toEqual({ min: 675, max: 825 });
+  it('750 기준 675~750(268a: 상한은 나이스 한도), 넘치면 늘 다시 쓰고 모자라면 응답이 목표 이상일 때만 다시 씀', () => {
+    expect(sizeRange(750)).toEqual({ min: 675, max: 750 });
+    expect(sizeRange(1500)).toEqual({ min: 1350, max: 1500 });
+    // 한도를 따로 주면 목표 +10%와 한도 가운데 작은 쪽
+    expect(sizeRange(750, 1500)).toEqual({ min: 675, max: 825 });
+    expect(sizeRange(1500, 1500).max).toBe(1500);
+    expect(sizeReason(1501, 1500, 1500)).toContain('분량 초과');
+    expect(sizeReason(1600, 1500)).toContain('허용 1350~1500');
     expect(sizeReason(700, 750)).toBeNull();
     expect(sizeFixable(900, 750, 100)).toBe(true);
     expect(sizeFixable(500, 750, 2000)).toBe(true);

@@ -27,6 +27,7 @@ import type { VirtualStudent as AiVirtualStudent } from '../ai/tasks/virtualStud
 import { polishTask } from '../ai/tasks/polish';
 import { compName } from '../ai/tasks/common';
 import { setPolishRunner, maskTexts, type PolishRunner } from './workLogic';
+import { noteDecision, stagedDecisionMeta } from './decisionLog';
 import type { GeminiLikeClient } from '../ai/providers/gemini';
 
 export interface RealAiDeps {
@@ -272,6 +273,8 @@ async function draftInStages(a: DraftInput, tone: ToneDecision, deps: RealAiDeps
     // 키가 모두 막힌 것도 한도이므로 앞 단계의 글을 살림
     (err) => err instanceof AiUnavailable || canRescue(err),
   );
+  // 268a: 왜 이 글이 나왔는지(글감 분량 판정·분량 보호로 막은 고침)를 ai-trace.jsonl에 남김
+  noteDecision('초안 단계 결과', stagedDecisionMeta(res));
   if (!res.enough) {
     const reason = res.insufficientReason.trim();
     return noteCalls({ enough: false, comps: [], picked: [], draft: '', ...(reason ? { warnings: [reason] } : {}) }, calls);

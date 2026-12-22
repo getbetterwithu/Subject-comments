@@ -16,6 +16,8 @@ import {
   BackendError,
   checkExecResult,
   createAntigravityBackend,
+  parseAgyModels,
+  pickWriteModel,
   createClaudeBackend,
   createCodexBackend,
   createGeminiBackend,
@@ -643,6 +645,43 @@ describe('antigravity 어댑터', () => {
       await backend.run({ system: 's', user: 'u' }).catch(() => undefined);
       expect(fake.calls.filter((c) => c.args[0] === '--input-format')).toHaveLength(3);
     });
+  });
+
+  it('268a: 쓰기 단계는 이 계정 `agy models` 목록에 Neon이 있으면 Neon, 없거나 목록을 못 보면 hydrogen으로 내려가고, 목록은 한 번만 본다', async () => {
+    const runWith = async (models: Partial<ExecResult> | null): Promise<{ used: string[]; listed: number; mapped: string | undefined }> => {
+      const fake = fakeAgy([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
+      let listed = 0;
+      const exec: ExecRunner = async (req) => {
+        if (req.args[0] === 'models') {
+          listed++;
+          if (!models) throw new Error('없음');
+          return { ...okResult(''), ...models };
+        }
+        return fake.exec(req);
+      };
+      const backend = createAntigravityBackend(exec, { brainDir: tmpdirSafe(), log: () => undefined });
+      await backend.run({ system: 's', user: 'u', model: 'write' });
+      await backend.run({ system: 's', user: 'u', model: 'write' });
+      const used = fake.calls.filter((c) => c.args.includes('--model')).map((c) => c.args[c.args.indexOf('--model') + 1]!);
+      return { used, listed, mapped: backend.mapModel('write') };
+    };
+    const neon = await runWith({ stdout: 'Fetching available models...\ngemini-4-neon-medium\tGemini Neon (Medium)\ngemini-4-hydrogen-medium\tGemini Hydrogen (Medium)\n' });
+    expect(neon.used.slice(-2)).toEqual(['gemini-4-neon-medium', 'gemini-4-neon-medium']);
+    expect(neon.listed).toBe(1);
+    expect(neon.mapped).toBe('gemini-4-neon-medium');
+    const noNeon = await runWith({ stdout: 'gemini-4-hydrogen-medium\tGemini Hydrogen (Medium)\n' });
+    expect(noNeon.used.slice(-2)).toEqual(['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-medium']);
+    expect(noNeon.mapped).toBe('gemini-4-hydrogen-medium');
+    const failed = await runWith(null);
+    expect(failed.used.slice(-2)).toEqual(['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-medium']);
+    const exit1 = await runWith({ exitCode: 1, stdout: 'gemini-4-neon-medium\n' });
+    expect(exit1.used.slice(-1)).toEqual(['gemini-4-hydrogen-medium']);
+  });
+
+  it('268a: parseAgyModels는 줄 첫 칸의 모델 이름만 읽음', () => {
+    expect(parseAgyModels('Fetching...\ngemini-4-neon-medium\tGemini Neon\n  gemini-helium-low  x\nuser@example.com\n')).toEqual(['gemini-4-neon-medium', 'gemini-helium-low']);
+    expect(pickWriteModel(null)).toBe('gemini-4-hydrogen-medium');
+    expect(pickWriteModel(['gemini-4-neon-medium'])).toBe('gemini-4-neon-medium');
   });
 
   it('도구를 막지 못했거나 막혔다는 증거가 없으면 쓰지 않는다', async () => {

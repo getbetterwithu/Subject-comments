@@ -4,6 +4,7 @@ import type { Question, StudentResponse } from '../survey/types';
 import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
 import { findNameLeaks, type NameLeak } from '../survey/nameGuard';
 import { scrubStagedOutput } from './leakSanitize';
+import { leakKinds, noteDecision } from './decisionLog';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
 import { checkText, byteLimit, niceBytes, type CheckResult, type RecordKind } from '../rules/check';
 import { SHORT_RUN_CHARS } from '../rules/naturalFlow';
@@ -460,7 +461,7 @@ export interface PolishRunArgs {
   customBanned: { words: string[]; category: string }[];
   /** 이 학생에게 체크된 수업 활동(가림을 거친 것). 활동 반영 지적을 고칠 때와 교정 검사에 씀 */
   classActivities?: string[];
-  /** 4회차: 목표 분량(허용 ±10%)과 수단 계획 */
+  /** 4회차: 목표 분량(허용 -10%~나이스 한도)과 수단 계획 */
   targetBytes?: number;
   meansPlan?: MeansPlan;
 }
@@ -528,6 +529,26 @@ export function dropLeakSentences(w: Work, row: number, text: string): { text: s
   return { text: next, dropped };
 }
 
+/** 268a: 이름 문장을 빼고 남은 글이 이 비율(목표 대비) 밑이면 뺀 자리만 다시 쓰게 한 번 더 받음 */
+export const LEAK_REWRITE_FLOOR = 0.9;
+
+/** 268a: 이름으로 보이는 말이 든 문장 번호(1부터, dropLeakSentences와 같은 나눔) */
+export function leakSentenceNos(w: Work, row: number, text: string): number[] {
+  const leaks = nameLeaksOf(w, row, text);
+  const parts = text.split(/(?<=[.!?。])\s+/).map((p) => p.trim()).filter(Boolean);
+  return parts.flatMap((p, i) => (leaks.some((l) => p.includes(l.text)) ? [i + 1] : []));
+}
+
+/** 268a: 다시 받은 글이 이름 문장 자리만 바꾸고 나머지 문장은 글자 그대로 두었는가 */
+export function onlyLeakSlotsChanged(before: string, after: string, leakNos: readonly number[]): boolean {
+  const parts = before.split(/(?<=[.!?。])\s+/).map((p) => p.trim()).filter(Boolean);
+  return parts.every((p, i) => leakNos.includes(i + 1) || after.includes(p));
+}
+
+/** 268a: 뺀 자리만 다시 쓰게 할 때 AI에 보낼 말. 이름 자체는 보내지 않음 */
+export const leakRewriteNote = (nos: readonly number[]): string =>
+  `개인정보: ${nos.join(', ')}번 문장에 다른 사람 이름으로 보이는 말이 있음 — 그 문장만 사람 이름 없이(주어 없이) 같은 내용으로 다시 쓰고, 나머지 문장은 글자 그대로 둘 것. 응답에 없는 말을 보태지 않음`;
+
 /** 이름이 남은 글을 받지 않았을 때 선생님에게 보일 말(이름은 적지 않음) */
 export const NAME_LEAK_MESSAGE = '초안에 다른 사람 이름으로 보이는 말이 있어 받지 않았습니다. 「다시 만들기」를 눌러 주세요.';
 /** 이름으로 보이는 말이 든 문장을 빼고 받았을 때 선생님에게 보일 말(그 말은 적지 않음) */
@@ -543,8 +564,8 @@ function formatCodeBlocks(
   samples: string[],
   activities?: string[],
   questionTexts?: string[],
-  /** 4회차: 분량 ±10%·수단 순위 막음까지 볼 때 */
-  owner?: { top: boolean; target: number; material: number },
+  /** 4회차: 분량(-10%~나이스 한도)·수단 순위 막음까지 볼 때 */
+  owner?: { top: boolean; target: number; material: number; limit?: number },
   /** 이 학생 줄 번호. 주면 다른 사람 이름이 남았는지도 봄 */
   row?: number,
 ): { blocks: string[]; warns: QualityIssue[]; ruleBlocks: number; leaks: number } {
@@ -563,9 +584,9 @@ function formatCodeBlocks(
   return { blocks, warns, ruleBlocks: res.issues.length + (leaks ? 1 : 0), leaks };
 }
 
-/** 4회차 소유자 결정의 막음: 분량 ±10%, 과목 탭의 같은 순위 수단 중복, 상위권 밖 문제 만들기(동아리 탭은 수단 순위 미적용) */
-function ownerBlocks(kind: Tab, text: string, acts: string[], o: { top: boolean; target: number; material: number }): string[] {
-  const size = sizeFixable(niceBytes(text), o.target, o.material) ? sizeReason(niceBytes(text), o.target) : null;
+/** 4회차 소유자 결정의 막음: 분량(-10%~나이스 한도), 과목 탭의 같은 순위 수단 중복, 상위권 밖 문제 만들기(동아리 탭은 수단 순위 미적용) */
+function ownerBlocks(kind: Tab, text: string, acts: string[], o: { top: boolean; target: number; material: number; limit?: number }): string[] {
+  const size = sizeFixable(niceBytes(text), o.target, o.material, o.limit) ? sizeReason(niceBytes(text), o.target, o.limit) : null;
   const means = kind === 'club' || !acts.length ? [] : meansProblems(text, acts, o.top).block.map((b) => `수단 순위: ${b}`);
   return [...(size ? [`분량: ${size}`] : []), ...means];
 }
@@ -668,7 +689,7 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
     // 새 말투로 쓸 때는 보기에서 고른 답을 빼고 직접 쓴 답만 셈(고른 문구로 분량을 채우지 않게)
     const chosenNos = new Set(toneOf(w) ? usedQuestions(w).filter((q) => q.choice).map((q) => q.no) : []);
     const material = niceBytes(Object.entries(first.me.answers).filter(([no]) => !chosenNos.has(Number(no))).map(([, a]) => a).join(' '));
-    const owner = { top: plan?.top ?? false, target: targetBytes(kind, w), material };
+    const owner = { top: plan?.top ?? false, target: targetBytes(kind, w), material, limit: limitBytes(kind, w) };
     const st0 = student(w, row);
     const samples = styleSamples(w);
     const hasTone = !!toneOf(w);
@@ -739,7 +760,47 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
       // 빼도 남거나 남는 글이 없으면 받지 않음(전에 있던 글은 그대로 둠). 264
       let leakDropped = 0;
       if (check1.leaks > 0) {
-        const cut = dropLeakSentences(w, row, out.draft);
+        const kinds = leakKinds(nameLeaksOf(w, row, out.draft));
+        let cut = dropLeakSentences(w, row, out.draft);
+        let regenerated = false;
+        // 268a: 빼고 남은 글이 하한(목표의 90%) 밑이거나 남는 글이 없으면, 뺀 문장 자리만 이름 없이 다시 쓰게 한 번 더 받음.
+        // 다시 받은 글도 같은 검사를 거치고, 그래도 걸리면 지금처럼 그 문장을 뺌
+        const floor = Math.ceil(targetBytes(kind, w) * LEAK_REWRITE_FLOOR);
+        if ((!cut || niceBytes(cut.text) < floor) && polishRunner && callsUsed + POLISH_CALL_BUDGET <= MAX_AI_CALLS_PER_STUDENT) {
+          regenerated = true;
+          const nos = leakSentenceNos(w, row, out.draft);
+          const masked = maskTexts(w, [out.draft]);
+          const s = settings();
+          callsUsed += POLISH_CALL_BUDGET;
+          try {
+            const pOut = await polishRunner({
+              kind,
+              recordKind: recordKind(kind, w),
+              title: aiTitle(w),
+              questions: aiQuestions(w),
+              student: meNow(),
+              draft: masked.texts[0] ?? out.draft,
+              limitBytes: limitBytes(kind, w),
+              targetBytes: targetBytes(kind, w),
+              meansPlan: plan,
+              codeIssues: [leakRewriteNote(nos)],
+              reviewIssues: [],
+              samples: maskTexts(w, samples).texts,
+              customBanned: [{ words: s.avoidWords, category: AVOID_CATEGORY }],
+              classActivities: maskTexts(w, shownActs).texts,
+            });
+            callsUsed += callsOf(pOut) - POLISH_CALL_BUDGET;
+            const again = unmaskText(pOut.polished, masked.table).trim();
+            if (again && onlyLeakSlotsChanged(out.draft, again, nos) && !unsafeToKeep(kind, w, again)) {
+              const reCut = dropLeakSentences(w, row, again);
+              if (reCut && (!cut || niceBytes(reCut.text) > niceBytes(cut.text))) cut = reCut;
+            }
+          } catch (err) {
+            if (err instanceof AiUnavailable) throw err;
+            // 다시 받기에 실패하면 앞에서 뺀 글을 그대로 씀
+          }
+        }
+        noteDecision('이름 검사', { nameGuard: { dropped: cut?.dropped ?? 0, kinds, regenerated, outcome: !cut ? 'rejected' : cut.dropped ? 'dropped' : 'rewritten' } });
         if (!cut) throw new Error(NAME_LEAK_MESSAGE);
         leakDropped = cut.dropped;
         out = {
@@ -1080,12 +1141,13 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   const draftBytes = niceBytes(draft);
   const target = targetBytes(kind, w);
   const matBytes = studentMaterialBytes(w, row);
-  const size = sizeReason(draftBytes, target);
+  const limit = limitBytes(kind, w);
+  const size = sizeReason(draftBytes, target, limit);
   let shortNote: string | undefined;
   if (size) {
     items.push({ quote: '', reason: `분량: ${size}` });
     // 264·265b: 초안이 짧은 것만으로는 붙이지 않고, 직접 쓴 답이 쓰기 단계 기준으로 「매우 짧음」(materialTier veryThin)일 때만 알림
-    if (!sizeFixable(draftBytes, target, matBytes) && [...draft].length < 500 && answerTier(w, row, target) === 'veryThin') shortNote = sentences.filter((x) => x.trim()).length <= 2 ? '답이 짧아 글도 짧습니다' : '응답이 적어 글이 짧습니다';
+    if (!sizeFixable(draftBytes, target, matBytes, limit) && [...draft].length < 500 && answerTier(w, row, target) === 'veryThin') shortNote = sentences.filter((x) => x.trim()).length <= 2 ? '답이 짧아 글도 짧습니다' : '응답이 적어 글이 짧습니다';
   }
   // 264: 이름으로 보이는 말 때문에 문장을 빼고 받은 글은 선생님이 확인
   for (const x of st.draftWarnings ?? []) if (x.startsWith(LEAK_DROPPED_HEAD)) items.push({ quote: '', reason: x });

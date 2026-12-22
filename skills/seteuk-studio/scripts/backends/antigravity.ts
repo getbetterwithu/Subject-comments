@@ -112,10 +112,20 @@ export const DENY_SCRIPT = [
   '',
 ].join('\n');
 
-const AGY_WRITE_MODEL = 'gemini-4-hydrogen-medium';
+/** 268a #4: 쓰기 단계는 Neon. 그 계정의 `agy models` 목록에 없으면 AGY_WRITE_FALLBACK(hydrogen)으로 내려감 */
+export const AGY_WRITE_MODEL = 'gemini-4-neon-medium';
+export const AGY_WRITE_FALLBACK = 'gemini-4-hydrogen-medium';
 const AGY_LIGHT_MODEL = 'gemini-4-hydrogen-low';
 
-/** 앱 모델 이름을 agy 모델 이름으로 매핑한다(기본: hydrogen-low로 사고 토큰·지연 폭주 방지). */
+/** `agy models` 출력에서 모델 이름(줄 첫 칸)만 뽑는다. 계정 정보가 섞일 수 있는 다른 칸은 읽지 않음 */
+export function parseAgyModels(out: string): string[] {
+  return out.split(/\r?\n/).map((l) => /^\s*((?:gemini|claude)-[a-z0-9.-]+)(?=\s|$)/i.exec(l)?.[1]?.toLowerCase()).filter((x): x is string => !!x);
+}
+
+/** 쓰기 모델: 목록에 Neon이 있으면 Neon, 목록을 모르거나 없으면 hydrogen */
+export const pickWriteModel = (models: readonly string[] | null): string => (models?.includes(AGY_WRITE_MODEL) ? AGY_WRITE_MODEL : AGY_WRITE_FALLBACK);
+
+/** 앱 모델 이름을 agy 모델 이름으로 매핑한다(기본: hydrogen-low로 사고 토큰·지연 폭주 방지). 쓰기 단계는 AGY_WRITE_MODEL(실행 때 목록 확인) */
 export function mapAntigravityModel(appModel?: string): string | undefined {
   const raw = appModel?.trim();
   if (!raw) return AGY_LIGHT_MODEL;
@@ -645,6 +655,26 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     }
   };
 
+  /** 268a #4: 이 계정에서 쓸 쓰기 모델. 판 확인과 같은 경로(exec, 임시 폴더, agyEnv)로 `agy models`를 한 번만 본다 */
+  let writeChoice: Promise<string> | null = null;
+  let writeResolved: string | undefined;
+  const writeModel = (): Promise<string> => {
+    writeChoice ??= (async () => {
+      let models: string[] | null = null;
+      try {
+        const r = await exec({ command: 'agy', args: ['models'], cwd: tmpdir(), timeoutMs: DETECT_TIMEOUT_MS, env: agyEnv() });
+        if (!r.notFound && r.exitCode === 0) models = parseAgyModels(r.stdout || '');
+      } catch {
+        models = null;
+      }
+      const picked = pickWriteModel(models);
+      if (picked !== AGY_WRITE_MODEL) log(`[antigravity] 쓰기 모델 ${AGY_WRITE_MODEL}이 이 계정 목록에 없어 ${picked}로 씁니다.`);
+      writeResolved = picked;
+      return picked;
+    })();
+    return writeChoice;
+  };
+
   /** 검사 한 번의 결과를 서버 기록과 ai-trace.jsonl에 한 줄로 남긴다. stderr는 앞 200자만, 이메일·키 모양은 가린다. */
   const note = (e: {
     ok: boolean;
@@ -832,7 +862,8 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     if (tripped) throw stopError('guard_failed', TRIPPED_MESSAGE);
 
     const startedAt = Date.now();
-    const mapped = mapAntigravityModel(params.model);
+    const asked = mapAntigravityModel(params.model);
+    const mapped = asked === AGY_WRITE_MODEL ? await writeModel() : asked;
     const once = async (): Promise<Invocation> => {
       const got = await invoke(buildPrompt(params), params.timeoutMs ?? DEFAULT_TIMEOUT_MS, params.signal, mapped);
       if (got.unsafe) throw unsafeError(got.leftover);
@@ -882,7 +913,11 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     run,
     detect,
     peek,
-    mapModel: mapAntigravityModel,
+    // 기록에는 실제로 쓴 쓰기 모델(목록을 본 뒤면 내려간 모델)을 남김
+    mapModel: (m?: string) => {
+      const x = mapAntigravityModel(m);
+      return x === AGY_WRITE_MODEL && writeResolved ? writeResolved : x;
+    },
     cleanup: () => flushPending(),
     get cleanupFailures() {
       return cleanupFailures;
