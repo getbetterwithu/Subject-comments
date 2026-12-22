@@ -633,6 +633,19 @@ no는 quote가 들어 있는 문장의 번호, quote는 글에서 그대로 옮�
 // ───────── 이어 돌리기 ─────────
 
 export interface StagedChange { before: string; after: string; reason: string }
+/** 268d #5: 하한 회복 결과 요약(학생 글 원문 없음) */
+export interface StagedRecovery {
+  /** recoverTask를 실제로 불렀는지 */
+  attempted: boolean;
+  /** 사실 확인까지 통과해 보탠 문장 수 */
+  addedCount: number;
+  /** 보탠 바이트 수(문장 사이 공백 1바이트 포함) */
+  addedBytes: number;
+  /** 규칙·활동 행동 서술·중복·사실 확인으로 버린 후보 문장 수 */
+  droppedCount: number;
+  /** 회복을 건너뛴 이유(안 쓴 재료 없음 등) */
+  skippedReason?: string;
+}
 /** 264: 분량 보호 등으로 받지 않은 고침·삭제 기록 */
 export interface StagedBlocked {
   stage: 'read' | 'verify' | 'only_chosen';
@@ -656,6 +669,8 @@ export interface StagedResult {
   changes: StagedChange[];
   /** 분량 보호 등으로 막은 고침·삭제 */
   blocked?: StagedBlocked[];
+  /** 268d #5: 하한 회복 결과(글 원문은 넣지 않음) */
+  recovery?: StagedRecovery;
   /** 264e #2: 직접 쓴 답 바이트 기준 분량 판정 */
   materialTier?: MaterialTier;
   materialTierLabel?: string;
@@ -1113,20 +1128,66 @@ export interface RecoverOutput {
   additions: { text: string; used: string }[];
 }
 
-/** 현재 초안에 아직 쓰지 않은 글감 사실과 교사 체크 활동을 고름 */
+const RECOVER_ACTION_VERBS =
+  '(?:함|했|하였|하여|하고|하며|해\\s*봄|해\\s*냄|진행|수행|참여|마침|완수|마무리|정리|제출|작성|발표|공유|설명|이끔|맡음)';
+const RECOVER_FILLER_TOKENS = new Set(['활동', '수업', '실습', '탐구', '과제', '프로젝트', '하기', '만들기', '쓰기', '읽기', '찾기', '그리기', '정리하기']);
+
+/**
+ * 268d #3: 회복 문장에서 교사 체크 활동 이름 뒤에 바로 학생 행동 서술어가 붙었는지 검사.
+ * 「~을 다룬 활동에서」처럼 맥락으로만 쓴 경우는 허용하고, 「발표함」「토론을 진행함」 같은 새 행동 서술은 막음.
+ */
+export function recoverActivityActionFlags(text: string, checkedActivities: readonly string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of cleanList(checkedActivities)) {
+    const words = raw.split(/\s+/).filter(Boolean);
+    const tokens = new Set<string>([raw]);
+    const last = words.at(-1);
+    if (last && last.length >= 2 && !RECOVER_FILLER_TOKENS.has(last)) tokens.add(last);
+    if (words[0] && words[0].length >= 2 && !RECOVER_FILLER_TOKENS.has(words[0]) && /^(?:보고서|발표|토론|토의|역할극|인터뷰|면담|포스터)$/.test(words[0])) {
+      tokens.add(words[0]);
+    }
+    for (const tok of tokens) {
+      const esc = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`(?<![가-힣])${esc}(?:을|를|도|로|으로|에)?\\s*${RECOVER_ACTION_VERBS}`);
+      if (re.test(text) && !seen.has(raw)) {
+        seen.add(raw);
+        out.push(`회복 문장에서 교사 체크 활동 「${raw}」 뒤에 학생 행동 서술어를 붙임. 「~을 다룬 활동에서」처럼 맥락으로만 쓸 것`);
+      }
+    }
+  }
+  return out;
+}
+
+/** 현재 초안에 아직 쓰지 않은 글감 사실과 교사 체크 활동을 고름(사실 확인에서 응답에 없음·과장으로 뺀 말과 겹치는 사실은 제외) */
 export function unusedMaterialOf(
   sentences: readonly string[],
   scenes: readonly Scene[],
   checkedActivities: readonly string[],
+  excludedTexts: readonly string[] = [],
 ): { unusedFacts: string[]; unusedActivities: string[] } {
   const curText = sentences.join(' ');
   const curStems = stems(curText);
+  const excluded = excludedTexts.map((x) => x.trim()).filter(Boolean);
+  const isExcluded = (fact: string): boolean => {
+    const fFlat = flat(fact);
+    const fStems = [...stems(fact)];
+    return excluded.some((ex) => {
+      const eFlat = flat(ex);
+      if (eFlat.length >= 2 && fFlat.includes(eFlat)) return true;
+      const eStems = stems(ex);
+      if (!eStems.size || !fStems.length) return false;
+      const shared = fStems.filter((w) => eStems.has(w)).length;
+      return shared >= 2 && shared / Math.min(fStems.length, eStems.size) >= 0.4;
+    });
+  };
   const unusedFacts: string[] = [];
   const seenFact = new Set<string>();
   for (const sc of scenes) {
     for (const st of sc.steps) {
       const w = st.what.trim();
       if (!w || seenFact.has(w)) continue;
+      if (isExcluded(w)) continue;
       const ws = [...stems(w)];
       if (!ws.length) continue;
       const overlap = ws.filter((x) => curStems.has(x)).length / ws.length;
@@ -1167,6 +1228,7 @@ export const recoverTask: TaskDef<RecoverInput, RecoverOutput> = {
 
 - 기존 문장을 되풀이하거나 같은 뜻을 다시 말하지 않는다. 군말로 채우지 않는다.
 - 제공된 안 쓴 사실·교사 체크 활동에 없는 내용, 감정, 태도, 결과, 수치, 학생 반응은 절대 지어내지 않는다.
+- 교사 체크 활동은 「~을 다룬 활동에서」처럼 수업 맥락으로만 붙이고, 「발표함」「제출함」「토론함」처럼 학생이 그 활동으로 새 행동을 했다고 쓰지 않는다.
 - 보탤 재료가 부족하면 억지로 하한을 채우지 말고 보탤 수 있는 만큼만 낸다(없으면 빈 배열).
 - 한 글이 ${input.maxBytes}바이트를 넘지 않게 짧고 단정하게 쓴다.
 - 모든 문장은 명사형 어미로 맺고, 「모습」 낱말과 「~모습을 보임/돋보임/드러남/나타남」 틀을 쓰지 않는다.
@@ -1253,6 +1315,8 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   const first = bodyOf(texts());
   const changes: StagedChange[] = [];
   const blocked: StagedBlocked[] = [];
+  let recovery: StagedRecovery | undefined;
+  const removedByVerify: string[] = [];
   const tier = materialTier(input);
   const softFlags = (s: string): string[] => [...sentenceFlags(s, input), ...misplacedActivity(s, scenes, grounds, checked)];
   const flagsOf = (s: string): string[] => [...hardHits(s, input), ...softFlags(s)];
@@ -1273,6 +1337,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     materialTier: tier,
     materialTierLabel: MATERIAL_TIER_LABEL[tier],
     ...(blocked.length ? { blocked } : {}),
+    ...(recovery ? { recovery } : {}),
     open: rescued === undefined || lines.some((l) => l.issues.length) ? [
       ...lines.flatMap((l, i) => [...l.issues, ...(rescued === undefined ? softFlags(l.text).map((m) => ownRule(l.text, m)) : [])].map((x) => ({ ...x, no: i + 1 }))),
       ...(rescued === undefined ? repeatedActivityProblems(texts().join(' '), input, scenes).map((m) => ownRule(texts().join(' '), m)) : []),
@@ -1323,7 +1388,13 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       blocked.push({ stage: 'verify', reason: `규칙 고침으로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만에서 크게 줄어 원문 유지`, before: l.text, after: fixed, beforeBytes: niceBytes(l.text), afterBytes: niceBytes(fixed) });
     }
     if (!fixed || fixed === l.text || shrinks || !acceptable(l.text, fixed, input, judgments, loose)) return { line: { ...l, issues: [...l.issues, ...xs] }, total: curTotal };
-    if (xs.some((x) => x.kind === 'not_in_response' || x.kind === 'exaggerated') && niceBytes(fixed) < niceBytes(l.text)) factCut = true;
+    const factIssues = xs.filter((x) => x.kind === 'not_in_response' || x.kind === 'exaggerated');
+    if (factIssues.length && niceBytes(fixed) < niceBytes(l.text)) {
+      factCut = true;
+      // 268d #1: 사실 확인이 뺀 문장·인용은 「안 쓴 사실」로 되살리지 않도록 제외 목록에 기록
+      removedByVerify.push(l.text);
+      for (const fi of factIssues) if (fi.quote.trim()) removedByVerify.push(fi.quote.trim());
+    }
     changes.push({ before: l.text, after: fixed, reason: xs.map((x) => x.reason.trim()).join(' ') });
     return { line: { text: fixed, issues: [] }, total: nextTotalAfter(curTotal, l.text, fixed, false) };
   };
@@ -1418,11 +1489,14 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     const gone = repeated(texts(), judgments);
     for (const i of gone) changes.push({ before: lines[i]!.text, after: '', reason: '거의 같은 문장이 이 글에 이미 있음' });
     lines = lines.filter((_, i) => !gone.includes(i));
-    // 268b #3: 쓰기에서 하한을 넘겼다가 사실 확인 축소로 하한 밑이 된 경우(매우 짧음 제외), 안 쓴 사실·교사 체크 활동만으로 한 번 회복
+    // 268b #3·268d #1~#5: 쓰기에서 하한을 넘겼다가 사실 확인 축소로 하한 밑이 된 경우(매우 짧음 제외),
+    // 뺀 사실은 제외하고 안 쓴 사실·교사 체크 활동(맥락만)으로 한 번 회복한 뒤 반드시 사실 확인(verify)을 거침.
     const curBytes = niceBytes(texts().join(' '));
     if (tier !== 'veryThin' && minBytes > 0 && niceBytes(first) >= minBytes && curBytes < minBytes && factCut) {
-      const { unusedFacts, unusedActivities } = unusedMaterialOf(texts(), scenes, checked);
-      if (unusedFacts.length || unusedActivities.length) {
+      const { unusedFacts, unusedActivities } = unusedMaterialOf(texts(), scenes, checked, removedByVerify);
+      if (!unusedFacts.length && !unusedActivities.length) {
+        recovery = { attempted: false, addedCount: 0, addedBytes: 0, droppedCount: 0, skippedReason: '안 쓴 사실·활동 없음' };
+      } else {
         const rec = await run(recoverTask, {
           mode: input.mode,
           subjectName: input.subjectName,
@@ -1433,30 +1507,63 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
           minBytes,
           maxBytes: input.maxBytes,
         }, 'write').catch((err: unknown) => { if (!canRescue(err)) throw err; return { additions: [] }; });
-        let running = curBytes;
+        let droppedCount = 0;
+        const candidates: { text: string; used: string }[] = [];
         for (const add of rec.additions) {
           const text = tidy(add.text);
           if (!text) continue;
-          const next = running + 1 + niceBytes(text);
-          if (next > input.maxBytes) continue;
-          // 268b #3: recoverTask가 명시적으로 건넨 unusedActivities는 misplacedActivity로 거르지 않음(나머지 지어내기 깃발은 그대로 검사)
+          // 268d #3: 체크 활동 이름 뒤에 바로 학생 행동 서술어를 붙인 문장은 버림
           const badRecover =
             hardHits(text, input).length > 0 ||
             unsupportedEmotionFlags(text, input).length > 0 ||
             unsupportedDegreeFlags(text, input).length > 0 ||
             surveyWordingFlags(text).length > 0 ||
-            inventedActivityFlags(text, input).length > 0;
-          if (badRecover) continue;
-          const dup = texts().some((t) => {
+            inventedActivityFlags(text, input).length > 0 ||
+            recoverActivityActionFlags(text, checked).length > 0;
+          const dup = [...texts(), ...candidates.map((c) => c.text)].some((t) => {
             const ws = [...stems(text)];
             return ws.length > 0 && ws.filter((x) => stems(t).has(x)).length / ws.length >= 0.7;
           });
-          if (dup) continue;
-          lines.push({ text, issues: [] });
-          changes.push({ before: '', after: text, reason: `하한 회복(안 쓴 사실·활동 보탬${add.used ? `: ${add.used}` : ''})` });
-          running = next;
-          if (running >= minBytes) break;
+          if (badRecover || dup) {
+            droppedCount++;
+            continue;
+          }
+          candidates.push({ text, used: add.used });
         }
+        // 268d #2: 후보 문장도 사실 확인(verify)을 거치고, not_in_response·exaggerated가 하나라도 나오면 고치지 않고 버림(실패 시에도 버림)
+        const rejectedIdx = new Set<number>();
+        if (candidates.length) {
+          const candTexts = candidates.map((c) => c.text);
+          const candHints = candTexts.flatMap((t, i) => [...flagsOf(t), ...wordProblems(t)].map((m) => `${i + 1}번 문장: ${verifyHintOf(m)}`));
+          const recVer = await verify(candTexts, candHints)
+            .catch((err: unknown) => {
+              if (!canRescue(err)) throw err;
+              return { issues: candTexts.map((_, i) => ({ no: i + 1, kind: 'not_in_response' as const, quote: '', reason: '회복 문장 사실 확인 실패', clause: '', fixed: '' })) };
+            });
+          for (const iss of recVer.issues.map((x) => placed(x, candTexts))) {
+            if (iss.kind === 'not_in_response' || iss.kind === 'exaggerated') rejectedIdx.add(iss.no - 1);
+          }
+        }
+        let running = curBytes;
+        let addedCount = 0;
+        let addedBytes = 0;
+        candidates.forEach((cand, idx) => {
+          if (rejectedIdx.has(idx)) {
+            droppedCount++;
+            return;
+          }
+          const delta = 1 + niceBytes(cand.text);
+          if (running + delta > input.maxBytes || running >= minBytes) {
+            droppedCount++;
+            return;
+          }
+          lines.push({ text: cand.text, issues: [] });
+          changes.push({ before: '', after: cand.text, reason: `하한 회복(안 쓴 사실·활동 보탬${cand.used ? `: ${cand.used}` : ''})` });
+          running += delta;
+          addedCount++;
+          addedBytes += delta;
+        });
+        recovery = { attempted: true, addedCount, addedBytes, droppedCount };
       }
     }
   } catch (err) {

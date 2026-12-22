@@ -4,7 +4,7 @@ import {
   UNPOLISHED_NOTE, canRescue, writeMinBytes, lengthNote, widenScenes, fallbackScenes, shortProblems, usefulAnswer, FILL_FORBIDDEN, FILL_STOP, enoughWritten, groundsOf, joinLeaning, materialTask, rankScenes, sceneLimit, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
   thinMaterial, isVeryThin, shortContextLabel, writtenBytesOf, unsupportedEmotionFlags, surveyWordingFlags, repeatedActivityProblems, AVG_BYTES_PER_CHAR,
   materialTier, MATERIAL_TIER_LABEL, unsupportedDegreeFlags,
-  inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf,
+  inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf, recoverActivityActionFlags,
 } from '../../src/ai/tasks';
 import { MAX_MOSEUP_COUNT, judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { checkQuality } from '../../src/rules/qualityRules';
@@ -1129,7 +1129,7 @@ describe('268b: 교사 활동·지어낸 활동명·하한 회복·틀 반복·�
     expect(questionActivityEchoProblems(genuineScene, ko)).toEqual([]);
   });
 
-  it('3. 중간 글감이 사실 확인 축소로 하한 밑이 되면 안 쓴 사실·교사 체크 활동만으로 한 번 회복하고, 재료가 없거나 매우 짧음이면 부르지 않음', async () => {
+  it('3. 회복 문장 구멍 막기(268d): 그록 실패 입력은 버리고, 뺀 사실은 안 쓴 사실에서 제외하며, 통과한 회복 문장만 검증 뒤 기록함', async () => {
     const mid: StagedInput = {
       ...input,
       targetBytes: 1500,
@@ -1154,33 +1154,72 @@ describe('268b: 교사 활동·지어낸 활동명·하한 회복·틀 반복·�
         { topic: '재측정', steps: [{ kind: '한 일', what: long2 }, { kind: '알맹이', what: '기울기 보정으로 오차를 줄임' }], questionNos: [2], competency: '해석', judgment: '오차를 줄이는 태도', activity: '' },
       ],
     };
-    // 8문장 합 ~1,440B(하한 1,350 이상) → verify가 not_in_response로 1문장 축소(~1,340B) → recover 1회 호출!
     const shrunk = '모래와 진흙에 물을 부어 빠지는 시간을 재고 비교함.';
-    const added = '온도 변화까지 추가로 재어 따뜻한 물과 찬물의 통과 속도가 다름을 기록하여 발표함.';
-    const r = runner({
+    // (가) 그록 실패 입력: 「발표함」은 활동 행동 서술 깃발에, 사실 없는 온도는 verify에 걸려 버려져야 함
+    const badAction = '온도 변화까지 추가로 재어 따뜻한 물과 찬물의 통과 속도가 다름을 기록하여 발표함.';
+    const badNoFact = '온도 변화까지 추가로 재어 따뜻한 물과 찬물의 통과 속도가 다름을 기록함.';
+    expect(recoverActivityActionFlags(badAction, ['발표']).length).toBeGreaterThan(0);
+    expect(recoverActivityActionFlags('발표를 다룬 활동에서 기록을 다시 점검함.', ['발표'])).toEqual([]);
+
+    const rBad = runner({
       material: richMat,
       write: W([long1, long2, long3, long4, long5, long6, long7, long8]),
       read: { whole: '', parts: [1, 2, 3, 4, 5, 6, 7, 8].map(keep) },
-      verify: { issues: [{ no: 1, kind: 'not_in_response', quote: '변인을 통제해', reason: '응답에 없음', clause: '', fixed: shrunk }] },
     });
+    let verifyRound = 0;
     let recoverCalls = 0;
-    const origRun = r.run;
-    const runWithRecover: typeof origRun = async (task, i, w) => {
+    const origBad = rBad.run;
+    const outBad = await runStaged(async (task, i, w) => {
+      if (task.name === 'verify') {
+        verifyRound++;
+        if (verifyRound === 1) return { issues: [{ no: 1, kind: 'not_in_response', quote: '변인을 통제해', reason: '응답에 없음', clause: '', fixed: shrunk }] } as never;
+        // 회복 문장에 대한 사실 확인: not_in_response로 버려짐
+        return { issues: [{ no: 1, kind: 'not_in_response', quote: '온도 변화', reason: '응답에 없음', clause: '', fixed: '' }] } as never;
+      }
       if (task.name === 'recover') {
         recoverCalls++;
-        expect((i as { unusedActivities: string[] }).unusedActivities).toContain('발표');
-        expect((i as { unusedFacts: string[] }).unusedFacts).toContain(unusedStep);
-        return { additions: [{ text: added, used: unusedStep }, { text: long2, used: '중복' }] } as never;
+        const recIn = i as { unusedFacts: string[]; unusedActivities: string[] };
+        // #1: verify가 뺀 long1(변인을 통제해)은 안 쓴 사실로 되살아나지 않음
+        expect(recIn.unusedFacts).not.toContain(long1);
+        expect(recIn.unusedActivities).toContain('발표');
+        return { additions: [{ text: badAction, used: unusedStep }, { text: badNoFact, used: unusedStep }, { text: long2, used: '중복' }] } as never;
       }
-      return origRun(task, i, w);
-    };
-    const out = await runStaged(runWithRecover, mid);
+      return origBad(task, i, w);
+    }, mid);
     expect(recoverCalls).toBe(1);
-    expect(out.sentences).toContain(added);
-    // 중복 문장(long2)은 걸러짐
-    expect(out.sentences.filter((s) => s === long2).length).toBe(1);
+    expect(outBad.sentences).not.toContain(badAction);
+    expect(outBad.sentences).not.toContain(badNoFact);
+    expect(outBad.sentences.filter((s) => s === long2).length).toBe(1);
+    // #5: 원문 없이 결과 요약만 남음
+    expect(outBad.recovery).toEqual({ attempted: true, addedCount: 0, addedBytes: 0, droppedCount: 3 });
 
-    // 안 쓴 사실·활동이 없으면 recover를 부르지 않음
+    // (나) verify를 통과한 안 쓴 사실(맥락만 붙인 활동)은 보태지고 recovery에 기록됨
+    const validAdd = '발표를 다룬 활동에서 잰 값의 차이를 정리해 모래와 진흙을 다시 비교함.';
+    const rOk = runner({
+      material: richMat,
+      write: W([long1, long2, long3, long4, long5, long6, long7, long8]),
+      read: { whole: '', parts: [1, 2, 3, 4, 5, 6, 7, 8].map(keep) },
+    });
+    let verifyOkRound = 0;
+    const origOk = rOk.run;
+    const outOk = await runStaged(async (task, i, w) => {
+      if (task.name === 'verify') {
+        verifyOkRound++;
+        if (verifyOkRound === 1) return { issues: [{ no: 1, kind: 'not_in_response', quote: '변인을 통제해', reason: '응답에 없음', clause: '', fixed: shrunk }] } as never;
+        return { issues: [] } as never;
+      }
+      if (task.name === 'recover') return { additions: [{ text: validAdd, used: '발표' }] } as never;
+      return origOk(task, i, w);
+    }, mid);
+    expect(verifyOkRound).toBe(2);
+    expect(outOk.sentences).toContain(validAdd);
+    expect(outOk.recovery).toMatchObject({ attempted: true, addedCount: 1, droppedCount: 0 });
+    expect(outOk.recovery!.addedBytes).toBeGreaterThan(0);
+
+    // (다) #1 직접 확인: 사실 확인에서 뺀 문장·인용과 겹치는 글감 사실은 제외됨
+    expect(unusedMaterialOf([shrunk], [{ ...richMat.scenes[0]!, steps: [{ kind: '한 일', what: long1 }, { kind: '알맹이', what: unusedStep }] }], [], ['변인을 통제해']).unusedFacts).toEqual([unusedStep]);
+
+    // (라) 안 쓴 사실·활동이 없거나 매우 짧음이면 recover를 부르지 않음
     let noMatRecover = 0;
     const noneLeft = unusedMaterialOf([long1, long2], [{ ...richMat.scenes[0]!, steps: [{ kind: '한 일', what: long1 }] }], []);
     expect(noneLeft).toEqual({ unusedFacts: [], unusedActivities: [] });
@@ -1188,7 +1227,7 @@ describe('268b: 교사 활동·지어낸 활동명·하한 회복·틀 반복·�
     expect(materialTier(tiny)).toBe('veryThin');
     await runStaged(async (task, i, w) => {
       if (task.name === 'recover') { noMatRecover++; return { additions: [] } as never; }
-      return origRun(task, i, w);
+      return origOk(task, i, w);
     }, tiny);
     expect(noMatRecover).toBe(0);
   });
