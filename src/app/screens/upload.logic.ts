@@ -49,6 +49,22 @@ export function surveyActivityNames(items: readonly { id: string; activity?: str
   return out;
 }
 
+const QUESTION_ACTIVITY_RE = /^(.{2,60}?)\s+활동(?:에서|에\s*대해|을\s*통해|를\s*통해|을\s*하며|를\s*하며|을\s*마치고|를\s*마치고|을\s*끝내고|를\s*끝내고|중에서?|중에|에\s*참여)(?:\s|$|[?.,!])/;
+const QUESTION_ACTIVITY_FILLER = new Set(['수업', '이', '그', '해당', '모둠', '오늘', '이번', '지난', '우리', '전체', '한', '각']);
+
+/** 271b #3: 저장된 설문과 맞지 않아도 응답 문항 제목이 「… 활동에서 …」 꼴이면 앞부분을 활동 후보로 뽑음 */
+export function extractActivityNamesFromQuestions(questions: readonly Question[]): string[] {
+  const out: string[] = [];
+  for (const q of questions) {
+    const cleaned = q.title.replace(/^\s*\d{1,2}\s*[.)]\s*/, '').replace(/^[「『‘'“"]+/, '').trim();
+    const m = QUESTION_ACTIVITY_RE.exec(cleaned);
+    const name = m?.[1]?.trim() ?? '';
+    if (!name || QUESTION_ACTIVITY_FILLER.has(name) || out.includes(name)) continue;
+    out.push(name);
+  }
+  return out;
+}
+
 export interface TemplateMatchResult {
   subject: string;
   /** 문항 번호 → 틀의 고르기(true)/쓰기(false) 여부 */

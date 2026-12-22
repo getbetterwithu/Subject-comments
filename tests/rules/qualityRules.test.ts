@@ -131,3 +131,40 @@ describe('반 전체 개념 충돌 탐지(C2)', () => {
     expect(worm?.entries.map((e) => `${e.id}:${e.term}`).sort()).toEqual(['1:분해자', '2:소비자']);
   });
 });
+
+describe('271b: 판단 틀 반복·이웃 문장 되풀이(269 실패 문장)', () => {
+  it('「~점/강점 + 판단어」 틀이 3번 이상이면 judgment-frame-repeat 경고', () => {
+    const text = [
+      '두 세포의 생김새를 나란히 비교하여 차이를 짚어 내는 점이 뚜렷함.',
+      '잘못 나눈 결과를 단일 기준으로 바로잡는 점이 돋보임.',
+      '예상과 다른 그래프를 기울기로 읽어 판단을 고치는 점이 엿보임.',
+      '의심스러운 측정값을 다른 자료와 비교하여 확인하는 점이 분명함.',
+    ].join(' ');
+    expect(checkQuality(text).some((i) => i.id === 'judgment-frame-repeat' && i.level === 'warn')).toBe(true);
+    const two = '두 세포의 차이를 짚어 내는 점이 뚜렷함. 잘못 나눈 결과를 바로잡는 점이 돋보임.';
+    expect(checkQuality(two).some((i) => i.id === 'judgment-frame-repeat')).toBe(false);
+  });
+
+  it('moseup-overuse 경고는 「점」을 대안으로 권하지 않음', () => {
+    const text = '원리를 비교하는 모습을 보임. 오차를 고치는 모습이 돋보임. 자료를 정리하는 모습이 드러남.';
+    const msg = checkQuality(text).find((i) => i.id === 'moseup-overuse' && i.reason.includes('「모습」이 3번'))?.reason;
+    expect(msg).toBeDefined();
+    expect(msg).not.toContain('점');
+    expect(msg).not.toContain('강점');
+  });
+
+  it('269 국어 실제 되풀이 문장을 adjacent-fact-repeat로 잡고, 서로 다른 장면 글은 오탐하지 않음', () => {
+    const ko10105 = '근거가 타당한지 따지는 수업에서 논설문에 쓰인 예시와 근거를 나누어 살펴보고, 예시와 근거가 서로 다른 것임을 배움. 논설문 속에서 예시와 근거가 다른 것임을 배우며 글의 논지를 뒷받침하는 요소 간의 차이를 새롭게 인식하는 모습을 보임.';
+    const ko10115 = '‘친구의 의견을 듣고 내 글의 초고 고쳐 쓰기’ 활동에서 첫 문장이 가장 약하다는 말을 듣고, 글 안에서 먼저 손봐야 할 자리를 가려냄. 자신이 쓴 초고를 다듬을 때 지적받은 첫 문장부터 고쳐 쓰며 피드백에서 가장 약한 부분을 가려내어 먼저 손보는 점이 뚜렷함.';
+    const ko10118 = '‘소설의 서술자를 바꾸어 한 장면 다시 쓰기’에서 여러 장면 가운데 도서관에서 자리를 두고 다투는 대목을 골라냄. 서술자를 바꾸어 쓰기에 알맞은 장면을 직접 고르는 점을 바탕으로, 도서관에서 자리를 다투는 장면을 새로운 서술자의 시선으로 다시 써 내려감.';
+    for (const sample of [ko10105, ko10115, ko10118]) {
+      expect(checkQuality(sample).some((i) => i.id === 'adjacent-fact-repeat' && i.level === 'warn')).toBe(true);
+    }
+    const clean = [
+      '양파 표피와 입안 상피세포를 현미경으로 관찰하며 염색약을 넣어 핵을 찾음.',
+      '버섯을 식물로 잘못 나눈 뒤 광합성 여부로 균계로 옮김.',
+      '예상과 다른 그래프 구간을 기울기로 읽어 판단을 수정함.',
+    ].join(' ');
+    expect(checkQuality(clean).some((i) => i.id === 'adjacent-fact-repeat')).toBe(false);
+  });
+});

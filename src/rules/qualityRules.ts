@@ -15,7 +15,7 @@ import {
   type SpacingInconsistency,
   type TemplateRepeat,
 } from './overlap';
-import { MAX_MOSEUP_COUNT, MOSEUP_FRAME_RE } from './judgment';
+import { JEOM_FRAME_RE, MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, MOSEUP_FRAME_RE } from './judgment';
 import {
   findIntraDraftTermInconsistencies,
   fixResponseTypos,
@@ -174,6 +174,50 @@ const DIFFICULTY_CUE_RE =
 
 const RESOLUTION_VERB_RE =
   /(?:이해함|파악함|익힘|바꿈|바로잡음|구분함|설명함|해석함|정리함|해결함|극복함|확인함|적용함|도출함|분석함|비교함|수정함|개선함)/;
+
+/** 271b #2: 이웃 문장이 같은 사실을 다시 말할 때 쓰는 내용어 어근(불용어 제외) */
+const FACT_REPEAT_STOP = new Set([
+  '활동', '수업', '학생', '자신', '내용', '부분', '대목', '사실', '모습', '태도', '자세',
+  '보임', '돋보', '드러', '나타', '엿보', '뚜렷', '분명', '강점', '지님', '있음', '없음', '하는',
+  '되는', '통해', '따라', '위해', '대한', '대해', '바탕', '서로', '직접', '다시', '같은', '다른',
+  '있는', '없는', '배움', '배우', '확인', '파악', '정리', '알아', '짚어', '살펴', '함께',
+  '처음', '이후', '과정', '결과', '생각', '이해', '표현', '판단', '점검', '설명',
+  '국어', '과학', '수학', '사회', '영어', '역사', '도덕', '음악', '미술', '체육', '정보', '한문',
+  '기술', '가정', '것이', '것을', '것임', '점이', '점을', '점에', '하고', '하며', '하여', '해서',
+  '있어', '보여', '만들', '쓰기', '쓰는', '읽고', '읽기', '보고', '찾고', '찾기', '따져', '따지',
+  '나누', '바꾸', '고쳐', '고치', '적은', '적어', '적고', '남기', '지점', '흐름', '요소', '인식',
+  '감각', '시선', '눈에', '눈을', '방법', '방식', '기준', '차이',
+]);
+
+function factRepeatStems(sentence: string): Set<string> {
+  const toks = sentence.replace(/[‘’'“”"()[\]]/g, ' ').match(/[가-힣]{2,}/g) ?? [];
+  const out = new Set<string>();
+  for (const t of toks) {
+    const clean = t.replace(TRAIL_PARTICLES_RE, '');
+    if (clean.length < 2) continue;
+    const key = clean.slice(0, 2);
+    if (!FACT_REPEAT_STOP.has(key) && !FACT_REPEAT_STOP.has(clean)) out.add(key);
+  }
+  return out;
+}
+
+function detectAdjacentFactRepeat(sentences: readonly string[]): QualityRuleMatch[] {
+  const out: QualityRuleMatch[] = [];
+  for (let i = 0; i < sentences.length - 1; i++) {
+    const a = factRepeatStems(sentences[i]!);
+    const b = factRepeatStems(sentences[i + 1]!);
+    if (a.size < 3 || b.size < 3) continue;
+    const shared = [...a].filter((x) => b.has(x));
+    const ratio = shared.length / Math.min(a.size, b.size);
+    if (shared.length >= 3 && ratio >= 0.45) {
+      out.push({
+        sentenceNo: i + 2,
+        reason: `앞 문장과 같은 내용어(${shared.slice(0, 4).join(', ')})가 ${Math.round(ratio * 100)}% 겹쳐 같은 사실을 다시 말하는 듯함. 한 문장으로 합치거나 다른 내용을 쓸 것.`,
+      });
+    }
+  }
+  return out;
+}
 
 function detectAdjacent2WordRepeat(sentences: readonly string[]): QualityRuleMatch[] {
   const out: QualityRuleMatch[] = [];
@@ -1205,7 +1249,7 @@ export const QUALITY_RULES: readonly QualityRule[] = [
       if (count > MAX_MOSEUP_COUNT) {
         out.push({
           sentenceNo: sentences.length,
-          reason: `한 글에 「모습」이 ${count}번 쓰임(${MAX_MOSEUP_COUNT}번까지 권장). 다른 말(점, 강점, 태도, 판단력)이나 한 일과 잇는 판단으로 바꾸기 권장.`,
+          reason: `한 글에 「모습」이 ${count}번 쓰임(${MAX_MOSEUP_COUNT}번까지 권장). 판단 낱말을 돌려 쓰지 말고 한 일과 이어지는 다양한 문장 짜임으로 바꾸기 권장.`,
         });
       }
       const framed = sentences.flatMap((s, i) => (MOSEUP_FRAME_RE.test(s.trim()) ? [i + 1] : []));
@@ -1217,6 +1261,43 @@ export const QUALITY_RULES: readonly QualityRule[] = [
       }
       return out;
     },
+  },
+  {
+    id: 'judgment-frame-repeat',
+    category: 'AI 티·상투 틀 반복',
+    method: 'compare',
+    level: 'warn',
+    basis: '271b #1: 한 글에 「~점/강점 + 판단어(뚜렷함·돋보임·엿보임·분명함·지님 등)」 틀이 3번 이상 되풀이되면 경고한다.',
+    badExample: '차이를 짚어 내는 점이 뚜렷함. 기준으로 바로잡는 점이 돋보임. 판단을 고치는 점이 엿보임.',
+    goodExamples: [
+      '두 세포의 차이를 나란히 비교해 짚어 냄. 분류 기준을 하나로 세워 잘못 나눈 카드를 바로잡음.',
+      '예상과 다른 그래프 구간을 기울기로 읽어 판단을 수정함. 옆 모둠 자료와 대조해 규칙을 확인함.',
+      '온도계 위치를 조정해 안정된 값을 측정하는 태도가 엿보임. 결과표의 누락된 단위를 보완해 기록함.',
+    ],
+    detect: (sentences) => {
+      const jeomFramed = sentences.flatMap((s, i) => (JEOM_FRAME_RE.test(s.trim()) ? [i + 1] : []));
+      if (jeomFramed.length <= MAX_JEOM_COUNT) return [];
+      return [
+        {
+          sentenceNo: jeomFramed[jeomFramed.length - 1]!,
+          reason: `${jeomFramed.join(', ')}번 문장이 모두 「~점/강점 + 판단어」 틀을 반복함(${MAX_JEOM_COUNT}번까지 권장). 끝말만 바꾸지 말고 한 일로 맺거나 문장 짜임을 다르게 쓰기 권장.`,
+        },
+      ];
+    },
+  },
+  {
+    id: 'adjacent-fact-repeat',
+    category: 'AI 티·이웃 문장 되풀이',
+    method: 'compare',
+    level: 'warn',
+    basis: '271b #2: 이웃한 두 문장의 내용어 어근이 3개 이상이고 짧은 쪽 기준 45% 이상 겹치면 같은 사실을 다시 말하는 것으로 경고한다.',
+    badExample: '논설문에 쓰인 예시와 근거를 나누어 살펴보고 예시와 근거가 서로 다른 것임을 배움. 논설문 속에서 예시와 근거가 다른 것임을 배우며 논지 요소의 차이를 인식함.',
+    goodExamples: [
+      '양파 표피와 입안 상피세포를 현미경으로 관찰하며 염색약을 넣어 핵을 찾음. 버섯을 식물로 잘못 나눈 뒤 광합성 여부로 균계로 옮김.',
+      '운동장 정수기 고장 내용을 건의문으로 정리하며 날짜가 빠진 사실을 확인함. 도서관 의자 문제를 설득할 비 오는 날의 예를 덧붙여 문장을 다듬음.',
+      '소설의 서술자를 바꾸어 쓰며 알 수 있는 정보의 범위를 구분함. 친구의 의견 가운데 수용 여부를 구분해 직접 표시함.',
+    ],
+    detect: (sentences) => detectAdjacentFactRepeat(sentences),
   },
 ];
 
