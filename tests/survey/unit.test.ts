@@ -119,35 +119,57 @@ describe('fidelity', () => {
     expect(isMeaningless('ㅁㄴㅇㄹ')).toBe(true);
   });
   it('부족·충실', () => {
-    const poor = assessFidelity({ 1: '없음', 2: '모름', 3: '-', 4: '그냥', 5: '실험' }, qs);
-    expect(poor.level).toBe('부족');
-    expect(shouldSkipDraft(poor)).toBe(true);
+    const emptyOnly = assessFidelity({ 1: '없음', 2: '모름', 3: '-', 4: '그냥', 5: 'ㅋㅋㅋ' }, qs);
+    expect(emptyOnly.level).toBe('부족');
+    expect(shouldSkipDraft(emptyOnly)).toBe(true);
+    const oneWord = assessFidelity({ 1: '없음', 2: '모름', 3: '-', 4: '그냥', 5: '실험' }, qs);
+    expect(oneWord.level).toBe('보통');
+    expect(shouldSkipDraft(oneWord)).toBe(false);
     const long = '산화 환원 반응을 배우고 철이 녹스는 과정을 집에서 직접 관찰해 보았고 그 원리를 설명할 수 있게 되었다.';
     const good = assessFidelity({ 1: long, 2: long + '1', 3: long + '2', 4: long + '3', 5: long + '4' }, qs);
     expect(good.level).toBe('충실');
     const rep = assessFidelity({ 1: long, 2: long, 3: long, 4: long, 5: long }, qs);
     expect(rep.flags.filter((f) => f.kind === '반복').length).toBe(4);
-    expect(rep.level).toBe('부족');
+    expect(rep.level).toBe('보통');
+    expect(shouldSkipDraft(rep)).toBe(false);
   });
 
-  it('짧게 쓴 학생: 직접 쓴 답 가운데 15자 이상이 둘이면 쓰고, 하나뿐이거나 고르는 문항만 채웠으면 막음', () => {
+  it('짧게 쓴 학생: 쓸 만한 답이 하나라도 있으면(펼친 설문·고르기만 답한 경우 포함) 막지 않고, 쓸 만한 답이 없을 때만 막음', () => {
     const qs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((no) => ({ no, col: no, title: `문항 ${no}`, short: false, choice: no % 2 === 1 }));
     const skip = (a: Record<number, string>): boolean => shouldSkipDraft(assessFidelity(a, qs));
     const picked = { 1: '제목과 단위부터 확인함', 3: '두 자료를 비교함', 5: '질문을 하나로 좁혀서 다시 정함', 7: '사례를 들어 말함', 9: '선택지를 모두 적고 비교함' };
     const one = '키가 작은 콩이 더 빨리 자랐다';
     expect([...one].length).toBeGreaterThanOrEqual(15);
-    expect(skip(picked)).toBe(true);
-    expect(skip({ 1: '비교함', 2: one })).toBe(true);
-    expect(skip({ 2: one, 4: '물을 줬다' })).toBe(true);
+    expect(skip(picked)).toBe(false);
+    expect(skip({ 1: '비교함', 2: one })).toBe(false);
+    expect(skip({ 2: one, 4: '물을 줬다' })).toBe(false);
     expect(skip({ 2: one, 4: '물을 매일 주니 뿌리가 썩었다' })).toBe(false);
-    // 되풀이한 답, 없음류, 뜻 없는 답, 문항을 옮겨 적은 답은 세지 않음
-    expect(skip({ 2: one, 4: one })).toBe(true);
-    expect(skip({ 2: one, 4: '없음', 6: 'ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ' })).toBe(true);
+    // 되풀이한 답·없음류·뜻 없는 답이 섞여도 첫 쓸 만한 답이 있으면 막지 않음
+    expect(skip({ 2: one, 4: one })).toBe(false);
+    expect(skip({ 2: one, 4: '없음', 6: 'ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ' })).toBe(false);
     const long = '콩을 키우며 알게 된 것 한 가지를 쓰세요';
-    expect(shouldSkipDraft(assessFidelity({ 2: one, 4: long }, qs.map((q) => (q.no === 4 ? { ...q, title: long } : q))))).toBe(true);
+    expect(shouldSkipDraft(assessFidelity({ 2: one, 4: long }, qs.map((q) => (q.no === 4 ? { ...q, title: long } : q))))).toBe(false);
+    // 쓸 만한 답이 하나도 없을 때만 막음
+    expect(skip({})).toBe(true);
+    expect(shouldSkipDraft(assessFidelity(
+      { 1: '없음', 2: '모름', 3: 'ㅋㅋㅋㅋ', 4: '그냥', 6: long },
+      qs.map((q) => (q.no === 6 ? { ...q, title: long } : q)),
+    ))).toBe(true);
   });
 
-  it('쓰기 칸이 하나뿐인 설문(옛 접기 설문 포함): 직접 쓴 답이 한두 단어라도 있으면 막지 않고, 빈 답·없음류만 막음', () => {
+  it('펼친 설문(쓰기 칸 6개): 한 칸에만 짧게 답해도 막지 않음', () => {
+    const unfolded = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((no) => ({
+      no, col: no, title: `문항 ${no}`, short: false, choice: no % 2 === 1,
+    }));
+    const r = assessFidelity({ 2: '폭을 바꿈.' }, unfolded);
+    expect(r.level).toBe('보통');
+    expect(shouldSkipDraft(r)).toBe(false);
+    expect(r.flags).toContainEqual({ no: 2, kind: '짧은 답' });
+    // 쓸 만한 답이 하나도 없으면 막음
+    expect(shouldSkipDraft(assessFidelity({ 1: '', 2: '없음', 4: '모름' }, unfolded))).toBe(true);
+  });
+
+  it('쓰기 칸이 하나뿐인 설문(옛 접기 설문 포함): 직접 쓴 답이 한두 단어라도 있으면 막지 않고, 쓸 만한 답이 없으면 막음', () => {
     const folded = [
       { no: 3, col: 3, title: '가장 기억에 남는 활동은 무엇인가요?', short: false, choice: true },
       { no: 4, col: 4, title: '배운 점과 느낀 점을 써 주세요.', short: false, choice: false },
@@ -165,10 +187,10 @@ describe('fidelity', () => {
     const single = [{ no: 1, col: 1, title: '배운 점을 써 주세요.', short: false, choice: false }];
     expect(shouldSkipDraft(assessFidelity({ 1: '폭을 바꿈.' }, single))).toBe(false);
     expect(shouldSkipDraft(assessFidelity({ 1: '' }, single))).toBe(true);
-    // 쓰기 칸이 빈 답·없음류·의미 없는 답뿐이면 막음
+    // 모든 문항이 빈 답·없음류·의미 없는 답뿐이면 막음
     expect(shouldSkipDraft(assessFidelity({ 3: '', 4: '' }, folded))).toBe(true);
-    expect(shouldSkipDraft(assessFidelity({ 3: '양파 표피 관찰하기', 4: '없음' }, folded))).toBe(true);
-    expect(shouldSkipDraft(assessFidelity({ 3: '양파 표피 관찰하기', 4: 'ㅋㅋㅋㅋ' }, folded))).toBe(true);
+    expect(shouldSkipDraft(assessFidelity({ 3: '없음', 4: '모름' }, folded))).toBe(true);
+    expect(shouldSkipDraft(assessFidelity({ 3: '-', 4: 'ㅋㅋㅋㅋ' }, folded))).toBe(true);
   });
 });
 
