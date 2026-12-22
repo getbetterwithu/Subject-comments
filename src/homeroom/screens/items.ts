@@ -45,7 +45,7 @@ function itemCards(s: StudentView): Safe {
   )}</div>`;
 }
 
-function detail(s: StudentView, idx: number, total: number, showPrev: boolean): Safe {
+function detail(s: StudentView, idx: number, total: number): Safe {
   const pickable = s.items.filter((it) => !it.blocked);
   const allOn = pickable.length > 0 && pickable.every((it) => it.selected);
   const noneOn = !s.items.some((it) => it.selected);
@@ -67,13 +67,6 @@ function detail(s: StudentView, idx: number, total: number, showPrev: boolean): 
         <h3 class="rk-title">관찰 메모 <span class="opt-tag">선택</span></h3>
         <textarea class="big" id="hrMemo" rows="3" placeholder="직접 보신 일이 있으면 적어 주세요.">${s.memo.text}</textarea>
         ${memoBlocks.map((m) => html`<p class="err">${m.text}</p>`)}
-        ${showPrev
-          ? html`<div style="margin-top:12px">
-              <div class="title-row"><strong>이미 적은 다른 학기 글</strong><span class="chip ${s.existing.problem ? 'warn' : 'acc'}">남은 분량 약 ${s.existing.remainChars}자</span></div>
-              <textarea class="big" id="hrPrev" rows="2" placeholder="있으면 붙여 넣으세요.">${s.existing.text}</textarea>
-              ${s.existing.problem ? html`<p class="err">${s.existing.problem}</p>` : ''}
-            </div>`
-          : ''}
         <div class="btns" style="margin-top:12px;justify-content:space-between">
           <button type="button" class="btn sm" data-act="prev" ${idx <= 0 ? 'disabled' : ''}>← 이전 학생</button>
           <button type="button" class="btn sm" data-act="next" ${idx < 0 || idx >= total - 1 ? 'disabled' : ''}>다음 학생 →</button>
@@ -111,7 +104,6 @@ function render(root: HTMLElement): void {
   if (!s) void loadStudent(activeId, view.redraw);
   const idx = list.findIndex((x) => x.id === activeId);
   const c6 = sum.counts6;
-  const showPrev = cv.settings.hasPrevTerm === 'some' || !!s?.existing.text.trim();
   const seg = (id: Filter, label: string, n: number): Safe =>
     html`<button type="button" class="${filter === id ? 'on' : ''}" data-filter="${id}" aria-pressed="${filter === id ? 'true' : 'false'}">${label} ${n}</button>`;
 
@@ -124,7 +116,7 @@ function render(root: HTMLElement): void {
         </div>
         <div class="roster" role="group" aria-label="학생">${shown.length ? shown.map((x) => tile(x, x.id === activeId)) : html`<p class="dim">해당 학생 없음</p>`}</div>
       </aside>
-      <div class="detail-col">${s ? detail(s, idx, list.length, showPrev) : html`<div class="card"><p class="lead" role="status">학생 내용을 불러오는 중입니다…</p></div>`}</div>
+      <div class="detail-col">${s ? detail(s, idx, list.length) : html`<div class="card"><p class="lead" role="status">학생 내용을 불러오는 중입니다…</p></div>`}</div>
     </div>`.s;
 
   const id = cv.id;
@@ -168,11 +160,6 @@ function render(root: HTMLElement): void {
   memo.addEventListener('input', () => void (s.memo.text = memo.value));
   memo.addEventListener('change', () => {
     void act('관찰 메모를 저장하는 중입니다…', () => hrCall().patchStudent(id, s.id, { memo: memo.value }), view.redraw);
-  });
-  const prev = root.querySelector<HTMLTextAreaElement>('#hrPrev');
-  prev?.addEventListener('input', () => void (s.existing.text = prev.value));
-  prev?.addEventListener('change', () => {
-    void act('다른 학기 글을 반영하는 중입니다…', () => hrCall().patchStudent(id, s.id, { existingText: prev.value }), view.redraw);
   });
 }
 

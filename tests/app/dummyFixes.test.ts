@@ -348,7 +348,7 @@ describe('더미 시험 후속 수정 회귀 테스트', () => {
       };
     });
     show('pairs');
-    expect($('#pairsSampleNote')?.textContent).toContain('지어낸 문장');
+    expect($('#pairsSampleNote')?.textContent).toContain('샘플 문장');
     expect($('#pairsSampleNote')?.textContent).toContain('우리 반 학생의 실제 기록이 아닙니다');
     expect($('[data-act="diff"]')?.getAttribute('title')).toBeTruthy();
     expect($('[data-act="fresh"]')?.getAttribute('title')).toBeTruthy();

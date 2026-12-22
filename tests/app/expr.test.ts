@@ -192,7 +192,7 @@ describe('말투 화면', () => {
   it('문구, 칸 추가·지우기, 글 치면 크기만 고침', async () => {
     await setup();
     show('tone');
-    expect($('.tone1 .label')?.textContent).toContain('예전 세특');
+    expect($('.tone1 .label')?.textContent).toContain('예전에 작성한 세부능력 및 특기사항');
     expect($$('textarea.big').length).toBe(1);
     $('[data-act="add"]')!.click();
     expect($$('textarea.big').length).toBe(2);

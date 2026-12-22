@@ -51,4 +51,11 @@ describe('1단계 화면 모양', () => {
       expect(ts, f).not.toMatch(/hr-q\b|hr-class-row|side-stack|작성 시기|다른 학기 글|지어낸/);
     }
   });
+  it('233: 종합의견 항목·메모에 다른 학기 글 칸이 없고, 문항 카드에 정의 없는 hr-fixed가 없고, 세특 화면 문구에 「지어낸」이 없음', () => {
+    const code = (rel: string) => readFileSync(join(SRC, rel), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(code('homeroom/screens/items.ts')).not.toMatch(/hrPrev|다른 학기 글|hasPrevTerm|showPrev/);
+    expect(code('homeroom/screens/questions.ts')).not.toContain('hr-fixed');
+    for (const f of ['start', 'subject', 'pairs', 'toneCheck']) expect(code(`app/screens/${f}.ts`), f).not.toContain('지어낸');
+    expect(code('app/copy.ts')).not.toContain('예전 세특');
+  });
 });

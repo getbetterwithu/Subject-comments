@@ -825,7 +825,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect(board).not.toBeNull();
     for (const st of FORM_STEPS) expect(board.textContent).toContain(st.label);
     for (const st of WRITE_STEPS) expect(board.textContent).toContain(st.label);
-    expect($('.door-bridge-card [data-act="startDemo"]')?.textContent).toContain('지어낸 응답으로 먼저 체험해 보기');
+    expect($('.door-bridge-card [data-act="startDemo"]')?.textContent).toContain('샘플 응답으로 먼저 체험해 보기');
 
     // 상태 필터 동작
     $('[data-door-filter="demo"]')!.click();

@@ -46,7 +46,7 @@ describe('표 붙여넣기(화면)', () => {
     expect(e.defaultPrevented).toBe(true);
     expect(samples()).toEqual([A, `${B}\n${D}`, C]);
     expect($$('textarea.big')).toHaveLength(3);
-    expect($('.tone-paste-note')?.textContent).toContain('칸 3개를 예전 세특 3개로 나눠 넣었습니다');
+    expect($('.tone-paste-note')?.textContent).toContain('칸 3개를 예전에 작성한 세부능력 및 특기사항 3개로 나눠 넣었습니다');
     expect($('.tone-paste-note')?.getAttribute('role')).toBe('status');
   });
 

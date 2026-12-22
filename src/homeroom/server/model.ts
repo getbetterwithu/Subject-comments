@@ -411,7 +411,7 @@ export function findingsOf(c: ClassRec, s: StudentRec, d: SavedDraft): Finding[]
     ? [{ rule: 'C01', level: 'block', basis: '기재요령 최대 글자 수(학년 단위)', text: '', start: 0, end: d.text.length,
         reason: size.chars > CHAR_LIMIT
           ? `${CHAR_LIMIT}자를 ${size.chars - CHAR_LIMIT}자 넘었습니다. 줄여 주세요.`
-          : `다른 학기 글까지 합쳐 학년 한도 ${size.limitBytes}바이트를 ${size.totalBytes - size.limitBytes}바이트 넘었습니다. 줄여 주세요.` }]
+          : `학년 한도 ${size.limitBytes}바이트를 ${size.totalBytes - size.limitBytes}바이트 넘었습니다. 줄여 주세요.` }]
     : [];
   return [...limit, ...(d.text === d.original ? d.warnings : recheck(c, s, d))];
 }

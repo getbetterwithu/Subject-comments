@@ -72,7 +72,7 @@ function render(root: HTMLElement): void {
   const cards = items.map((it, n) => {
     const num = html`<span class="qe-num">${n + 1}</span>`;
     if (it.fixed) {
-      return html`<article class="qe-card hr-fixed" aria-label="문항 ${n + 1}"><header class="qe-card-head">${num}<span class="chip">고정 · 필수</span></header><p class="qe-act">${it.title}</p></article>`;
+      return html`<article class="qe-card" data-fixed aria-label="문항 ${n + 1}"><header class="qe-card-head">${num}<span class="chip">고정 · 필수</span></header><p class="qe-act">${it.title}</p></article>`;
     }
     const i = qIndex(it.id);
     const q = sv.questions[i]!;

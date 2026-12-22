@@ -203,7 +203,7 @@ describe('종합의견 1단계', () => {
     expect(calls).toContain('POST /api/hr/classes');
     expect($('#screen .screen')!.classList.contains('body')).toBe(true);
     // 1~3번 고정 문항(세특 문항 카드 모양)과 학생에게 보일 모습
-    expect($$('.qe-card.hr-fixed').length).toBe(3);
+    expect($$('.qe-card[data-fixed]').length).toBe(3);
     expect($('.qe-preview #hrPv')!.textContent).toContain('학번');
     // 다음 단계: 설문 만들기
     $('#todo [data-nav="next"]')!.click();

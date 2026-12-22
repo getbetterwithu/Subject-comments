@@ -3,7 +3,7 @@
  * - 기록 종류를 다시 고르는 화면은 두지 않음(1안, 2026-12-22). 작성기 고르기는 대문 한 곳에서만
  * - 1단계(설문 만들기와 응답 받기) · 응답 받기 전 체험 브리지 · 2단계(세특 만들기) 흐름과 전체 작업 목록(상태 필터 포함)
  * - 로컬 환경에서 고른 AI가 없으면 AI 고르기, 그다음 고른 과목이 없으면 과목 고르기
- * - 기존 진입점(새 설문 만들기, 받은 응답 파일로 바로 시작, 지어낸 응답으로 먼저 체험해 보기, 파일 열기/저장, 구글 드라이브)과 저장 멈춤 알림 유지
+ * - 기존 진입점(새 설문 만들기, 받은 응답 파일로 바로 시작, 샘플 응답으로 먼저 체험해 보기, 파일 열기/저장, 구글 드라이브)과 저장 멈춤 알림 유지
  */
 import './start.css';
 import {
@@ -232,7 +232,7 @@ registerScreen({
             <h1>세특 작성</h1>
           </div>
           <div class="door-sub-acts">
-            <button type="button" class="btn demo" data-act="startDemo" data-subj="${demoSubj}">지어낸 응답으로 먼저 체험해 보기</button>
+            <button type="button" class="btn demo" data-act="startDemo" data-subj="${demoSubj}">샘플 응답으로 먼저 체험해 보기</button>
             <button type="button" class="btn outline-teal" data-act="startUpload">받은 응답 파일로 바로 시작</button>
             <button type="button" class="btn primary" data-act="newForm">새 설문 만들기</button>
           </div>
@@ -268,7 +268,7 @@ registerScreen({
               <span class="chip demo">응답 받기 전</span>
               <h3>2단계 미리 <br>체험해 보기</h3>
               <p>샘플 응답 10명</p>
-              <button type="button" class="btn demo" data-act="startDemo" data-subj="${demoSubj}">지어낸 응답으로 먼저 체험해 보기</button>
+              <button type="button" class="btn demo" data-act="startDemo" data-subj="${demoSubj}">샘플 응답으로 먼저 체험해 보기</button>
               <p class="door-bridge-note">끝까지 해 보려면 쓸 AI를 골라야 합니다.</p>
             </article>
             <div class="door-bridge-arrow" aria-hidden="true">↓</div>

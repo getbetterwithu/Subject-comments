@@ -103,7 +103,7 @@ registerScreen({
           <div class="pr-tools"><button type="button" class="btn sm" data-act="diff" aria-pressed="${showDiff ? 'true' : 'false'}" title="두 문장에서 달라진 부분에 색으로 표시합니다">다른 부분 표시</button><button type="button" class="btn sm" data-act="fresh" ${busy ? 'disabled' : ''} title="현재 문제 대신 AI가 다른 문장 쌍 10문제를 새로 만듭니다(1~2분)">${freshFor === w ? '고른 문장을 지우고 새로 받기' : '새 문제 받기'}</button><button type="button" class="btn primary" data-act="check" ${busy || !allPicked(tw) ? 'disabled' : ''}>고른 결과로 표현 정하기</button></div>
           <p class="pr-help pr-bar-note">「다른 부분 표시」는 두 문장에서 달라진 곳을 색으로 짚어 주며, 「새 문제 받기」는 AI가 다른 보기 10문제를 새로 만듭니다(1~2분).</p></div>
         ${freshFor === w ? html`<div class="pr-confirm" role="status"><p>현재 10문제에서 고른 결과가 지워집니다. 고친 말과 확정한 표현은 남습니다.</p><button type="button" class="btn sm" data-act="cancel-fresh">취소</button></div>` : ''}
-        ${err}${pastBox(w)}<p class="pr-sample-note" id="pairsSampleNote">아래 보기는 표현을 고르기 위해 지어낸 문장이며 우리 반 학생의 실제 기록이 아닙니다.</p><div aria-busy="${making ? 'true' : 'false'}" class="pr-list${showDiff ? ' show-diff' : ''}">${making ? load : tw.pairs.map((_, i) => card(tw, i))}</div>`
+        ${err}${pastBox(w)}<p class="pr-sample-note" id="pairsSampleNote">아래 보기는 표현을 고르기 위한 샘플 문장이며 우리 반 학생의 실제 기록이 아닙니다.</p><div aria-busy="${making ? 'true' : 'false'}" class="pr-list${showDiff ? ' show-diff' : ''}">${making ? load : tw.pairs.map((_, i) => card(tw, i))}</div>`
       : html`<div class="card pr-start"><h2 class="h2">비슷한 두 문장 가운데 하나를 열 번 고릅니다</h2>
           <p class="lead">고른 문장을 보고 선생님이 쓰시는 표현을 정합니다. 정답은 없으니 더 마음에 드는 쪽을 고르세요.</p>
           <p class="pr-help">예전 방식으로 정해 둔 표현이 있어 그대로 두었습니다. 시작하면 10문제에서 고른 결과로 표현을 다시 정합니다.</p>

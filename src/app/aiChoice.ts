@@ -1,3 +1,4 @@
+import { APP_NAME } from './appName';
 /**
  * 어떤 AI로 쓸지 고르기(GPT · 클로드 · 구글). 이 컴퓨터에 설치한 세특 작업실에서만 쓰인다.
  * 서버: skills/seteuk-studio/scripts/serve.ts의 GET /api/status, POST /api/choose, POST /api/login, POST /api/install
@@ -8,7 +9,7 @@ export interface AiInfo { id: AiId; label: string; state: AiState; hint: string 
 /** local=false: 이 컴퓨터에 설치한 것이 아닌 공개 웹사이트(list는 빈 목록) */
 export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[] }
 
-const OFF_MESSAGE = '세특 작업실이 꺼져 있습니다. 바탕화면의 「세특 작업실」을 다시 눌러 주세요.';
+const OFF_MESSAGE = `${APP_NAME}이 꺼져 있습니다. 바탕화면의 「${APP_NAME}」을 다시 눌러 주세요.`;
 /** 도구 확인이 끝나기를 기다리는 상한. 넘기면 'checking'이 남은 채로 돌려준다 */
 const CHECK_LIMIT_MS = 70_000;
 const POLL_MS = 700;

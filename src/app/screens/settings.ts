@@ -1,6 +1,7 @@
 /** 설정 화면 (메인 담당). 규칙은 docs/UI.md */
 import type { Tab } from '../../types';
 import { copyOf } from '../copy';
+import { APP_NAME } from '../appName';
 import { openSettings, registerScreen, refresh, settingsPane, setSettingsPane, type SettingsPane } from '../router';
 import { html, on, raw, pressTwice, isBusy, setBusy, ICON, type Safe } from '../ui';
 import { settings, saveSettings } from '../settings';
@@ -106,7 +107,7 @@ function installGuide(local: boolean): Safe {
           <li><a href="${SETUP_FILE_URL}" rel="noopener noreferrer">설치 파일</a>을 받아 두 번 누릅니다.</li>
           <li>「Windows의 PC 보호」 창이 뜨면 「추가 정보」를 누르고 「실행」을 누릅니다.</li>
           <li>「구독 중인 AI를 선택해 주세요」에서 ChatGPT, Claude, Gemini(구글) 가운데 하나를 누릅니다.</li>
-          <li>로그인 창이 뜨면 로그인하고 「허용」을 누릅니다. 바탕화면에 「세특 작업실」이 생깁니다.</li>
+          <li>로그인 창이 뜨면 로그인하고 「허용」을 누릅니다. 바탕화면에 「${APP_NAME}」이 생깁니다.</li>
         </ol>
         <p class="set-note">${CLAUDE_PAID}</p></div>`;
 }

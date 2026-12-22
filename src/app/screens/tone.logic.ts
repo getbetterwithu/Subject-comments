@@ -131,7 +131,7 @@ export function mergeIntoSamples(samples: string[], at: number, kept: string[], 
 }
 
 /** 화면에 보일 한 줄 안내 */
-export function pasteNote(added: number, skipped: number, dropped: number, max = MAX_TONE_SAMPLES, kindLabel = '예전 세특'): string {
+export function pasteNote(added: number, skipped: number, dropped: number, max = MAX_TONE_SAMPLES, kindLabel = '예전에 작성한 세부능력 및 특기사항'): string {
   const parts = [`칸 ${added}개를 ${kindLabel} ${added}개로 나눠 넣었습니다`];
   if (skipped) parts.push(`비었거나 짧은 칸·제목·숫자뿐인 칸 ${skipped}개는 건너뛰었습니다`);
   if (dropped) parts.push(`${kindLabel}은 ${max}편까지 받으므로 넘친 ${dropped}개는 넣지 않았습니다`);

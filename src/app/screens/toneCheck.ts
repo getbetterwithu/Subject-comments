@@ -58,7 +58,7 @@ function result(w: Work): Safe {
   return html`<section class="card tc-main"><div class="tc-head"><h2 class="h2">이런 표현으로 쓰겠습니다</h2>${tw.confirmed && !toneStale(w) ? html`<span class="chip">확정함</span>` : ''}</div>
     <p class="lead">${d.summary}</p>
     ${tw.preview
-      ? html`<div class="tc-sample"><div class="label">이 표현으로 써 본 글</div><p>${tw.preview}</p></div><p class="tc-help">표현을 보여 드리려고 지어낸 글입니다. 어느 학생의 세특에도 들어가지 않습니다.</p>`
+      ? html`<div class="tc-sample"><div class="label">이 표현으로 써 본 글</div><p>${tw.preview}</p></div><p class="tc-help">표현을 보여 드리려고 만든 샘플 글입니다. 어느 학생의 세특에도 들어가지 않습니다.</p>`
       : isBusy(TONE_BUSY) ? '' : html`<button type="button" class="btn" data-act="preview">이 표현으로 써 본 글 보기</button>`}
     <h3 class="h3">정한 것</h3>
     ${toneRulesChanged(d) ? html`<p class="tc-help tc-changed" role="note">표현 기준이 바뀌었습니다. 「문장 끝맺음」과 「역량을 쓰는 말」은 이제 교사의 판단을 어디에 어떻게 쓸지를 정합니다. 고르신 쪽은 그대로입니다.</p>` : ''}

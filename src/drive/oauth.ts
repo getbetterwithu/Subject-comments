@@ -8,6 +8,7 @@
  */
 import { driveConfig, DRIVE_SCOPE, GOOGLE_AUTH_URL, redirectUriOf, type DriveConfig } from './config';
 import { DriveError } from './errors';
+import { APP_NAME } from '../app/appName';
 
 export const OAUTH_CHANNEL = 'seteuk.drive.oauth';
 /** 로그인 창을 기다리는 시간(15분) */
@@ -22,9 +23,9 @@ export const POPUP_CLOSED_TICKS = 3;
 export const LOGIN_FAILED = '구글 로그인을 마치지 못했습니다. 다시 눌러 주세요.';
 /** 원래 창에서 신호가 없을 때 로그인 창에 띄우는 안내(성공 / 실패·취소) */
 export const OAUTH_ORPHAN_MESSAGE =
-  '구글 로그인은 됐지만 기다리던 화면이 닫혔거나 시간이 지났습니다. 세특 작업실에서 단추를 다시 눌러 주세요.';
+  `구글 로그인은 됐지만 기다리던 화면이 닫혔거나 시간이 지났습니다. ${APP_NAME}에서 단추를 다시 눌러 주세요.`;
 export const OAUTH_ERROR_ORPHAN_MESSAGE =
-  '구글 로그인을 마치지 못했습니다. 세특 작업실에서 단추를 다시 눌러 주세요.';
+  `구글 로그인을 마치지 못했습니다. ${APP_NAME}에서 단추를 다시 눌러 주세요.`;
 /** 만료 이 시간 전부터는 새로 받음 */
 const EXPIRY_MARGIN_MS = 60 * 1000;
 

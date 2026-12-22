@@ -2,7 +2,7 @@
  * 앱 정의 표: 세특 작성기와 종합의견 작성기가 갈리는 값을 한곳에 둔다.
  * 껍데기(router.ts)는 앱을 모르고 이 표만 읽는다. 「종합의견이면」 갈래를 화면 곳곳에 두지 않는다.
  *
- * - 이름: 두 작성기를 아우르는 앱 이름(APP_NAME)은 아직 정하지 않았다(지금 값은 예전 이름 그대로). 바꿀 곳은 여기 한 곳.
+ * - 이름: 두 작성기를 아우르는 앱 이름(APP_NAME)은 아직 정하지 않았다(지금 값은 예전 이름 그대로). 바꿀 곳은 appName.ts 한 곳.
  * - 색: 값만 둔다. 화면 색을 실제로 바꾸는 일은 다음 차례(색 고리)에서 한다.
  * - 단계 판단: 세특은 steps.logic.ts, 종합의견은 homeroom/nav.ts가 계산한다. 이 표는 그 함수를 부르기만 한다.
  */
@@ -18,8 +18,9 @@ import { state, work } from './store';
 
 export type AppKind = 'seteuk' | 'hr';
 
-/** 두 작성기를 아우르는 앱 이름(소유자가 정함). 정해지면 이 값만 바꿈 */
-export const APP_NAME = copyOf('subj').appName;
+/** 두 작성기를 아우르는 앱 이름(소유자가 정함). 값은 appName.ts 한 곳 */
+export { APP_NAME } from './appName';
+import { APP_NAME } from './appName';
 
 export interface AppDef {
   kind: AppKind;
