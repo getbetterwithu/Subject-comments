@@ -502,8 +502,7 @@ export function unsafeToKeep(kind: Tab, w: Work, text: string): boolean {
 export function nameLeaksOf(w: Work, row: number, text: string): NameLeak[] {
   const det = w.survey?.detected;
   const me = det?.students.find((s) => s.row === row);
-  const classTexts = (det?.students ?? []).map((s) => Object.values(s.answers).join('\n'));
-  return findNameLeaks(text, det, { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [], classTexts });
+  return findNameLeaks(text, det, { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [] });
 }
 
 /**

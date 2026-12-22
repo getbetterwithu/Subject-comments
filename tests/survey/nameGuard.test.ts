@@ -49,13 +49,10 @@ describe('findNameLeaks', () => {
       expect(findNameLeaks(draft, ROSTER, { selfRow: 0, sourceTexts: src })).toEqual([]);
     });
 
-    it('「이음새랑」「이음새하고」: 반의 여러 학생이 함께 쓴 말이고 호칭으로 불린 적이 없으면 성명이 아님', () => {
+    it('264f: 「이음새하고」는 꼴만으로 가릴 수 없어 반에서 여럿이 써도 성명처럼 잡음(초안에서는 그 문장만 뺌)', () => {
       const mine = ['다리 이음새하고 온도계 사진을 비교했다'];
-      const classTexts = [mine[0]!, '교과서에 나온 철로 이음새 사진은 열팽창 때문이다', '실험을 했다'];
       const draft = '다리 이음새와 온도계 사진을 비교하여 열팽창을 설명함.';
-      expect(findNameLeaks(draft, ROSTER, { selfRow: 0, sourceTexts: mine, classTexts })).toEqual([]);
-      // 이 학생 혼자 쓴 말이면 지금처럼 잡음(성명과 모양이 같아 가릴 수 없음)
-      expect(texts(findNameLeaks(draft, ROSTER, { selfRow: 0, sourceTexts: mine, classTexts: [mine[0]!, '실험을 했다'] }))).toEqual(['이음새']);
+      expect(texts(findNameLeaks(draft, ROSTER, { selfRow: 0, sourceTexts: mine }))).toEqual(['이음새']);
     });
 
     it('「읽는 사람이 선생님이나」의 「사람이」는 「○○ 선생님」 꼴이어도 이름이 아님(성명 + 선생님은 계속 잡음)', () => {
@@ -72,13 +69,6 @@ describe('findNameLeaks', () => {
       const src = ['옆 반 이민수하고 자료를 찾았다', '학원에서 박서준이랑 문제를 풀었다', '동아리 정하율랑 같이 했다'];
       const draft = '이민수와 자료를 찾고 박서준과 문제를 풀었으며 정하율과 함께함.';
       expect(texts(findNameLeaks(draft, ROSTER, { selfRow: 0, sourceTexts: src }))).toEqual(['이민수', '박서준', '정하율']);
-    });
-
-    it('여러 학생이 함께 부른 이름이라도 호칭(선배·친구·형 등)으로 불린 적이 있으면 계속 잡음', () => {
-      const mine = ['강도현이랑 실험을 했다'];
-      const classTexts = [mine[0]!, '동아리 강도현 선배가 알려 주었다'];
-      expect(texts(findNameLeaks('강도현과 실험을 설계함.', ROSTER, { selfRow: 0, sourceTexts: mine, classTexts }))).toEqual(['강도현']);
-      // 호칭 없이 둘 이상이 함께 쓴 성명은 이름인지 가릴 수 없어 놓침(남은 위험으로 보고)
     });
   });
 });

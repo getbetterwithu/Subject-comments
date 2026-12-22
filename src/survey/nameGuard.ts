@@ -36,7 +36,7 @@ const SURNAMES = new Set(
 
 /** 응답에서 친구를 부를 때 성명 뒤에 붙는 말 */
 const FRIEND_TAIL = '이랑|랑|한테|에게|이가|이는|이와|이하고|하고|이네|이도|이를|이의|선배|후배|쌤|친구|이 ?형|이 ?누나|이 ?언니|이 ?오빠';
-/** 사람에게만 붙는 꼬리(호칭). 이것이 붙어 불린 적이 있으면 반에서 여럿이 쓴 말이어도 사람 이름으로 봄 */
+/** 사람에게만 붙는 꼬리(호칭). 이것이 붙으면 아래 꼴 예외를 타지 않고 사람 이름으로 봄 */
 const PERSON_TAIL = new RegExp('^(?:선배|후배|쌤|친구|씨|이 ?형|이 ?누나|이 ?언니|이 ?오빠|형|누나|언니|오빠)');
 
 /** 한글 한 글자의 받침 번호(0 = 받침 없음) */
@@ -47,13 +47,6 @@ const finalOf = (ch: string): number => {
 /** 이름 글자에 쓰는 받침: 없음·ㄱ·ㄴ·ㄹ·ㅁ·ㅂ·ㅇ(「욱」「섭」「윤」「율」「림」「영」). 나머지 받침(ㄷ·ㅅ·ㅈ·ㅊ·ㅋ·ㅌ·ㅍ·ㅎ·ㄲ·ㅆ·겹받침)은 이름 글자에 쓰지 않음 */
 const NAME_FINALS = new Set([0, 1, 4, 8, 16, 17, 21]);
 
-/**
- * 264: 응답에서 「성씨로 시작하는 세 글자 + 꼬리」로 뽑은 말이 성명이 아니라 보통명사+조사로 보이면 true.
- * - 「문장이랑」「배율이랑」: 받침 있는 두 글자 낱말 뒤의 「이」 + 「랑」이라 성명(세 글자)이 아님. 성명이면 「김지민이랑」처럼 네 글자 뒤에 꼬리가 옴
- * - 「꽃밭」처럼 이름에 쓰지 않는 받침이 든 글자가 있으면 성명이 아님
- * - 「이음새」처럼 반의 여러 학생 응답에 함께 나오고 사람 호칭으로 불린 적이 없으면 수업에서 같이 쓴 말로 봄
- * 성명(성+이름+하고/랑)은 계속 잡음. 친구를 부르는 호칭(선배·친구·형 등)이 붙은 것은 이 예외를 타지 않음
- */
 /** 세 글자가 성명 꼴이 아님: 받침 있는 두 글자 낱말 + 「이」(「문장이」「사람이」), 또는 이름에 쓰지 않는 받침이 든 글자 */
 function notNameShape(tok: string): boolean {
   if (tok.length !== 3) return false;
@@ -61,15 +54,16 @@ function notNameShape(tok: string): boolean {
   return ![tok[1]!, tok[2]!].every((ch) => NAME_FINALS.has(finalOf(ch)));
 }
 
-function looksLikeCommonWord(tok: string, tail: string, classTexts: readonly string[]): boolean {
+/**
+ * 264: 응답에서 「성씨로 시작하는 세 글자 + 꼬리」로 뽑은 말이 성명이 아니라 보통명사+조사로 보이면 true.
+ * - 「문장이랑」「배율이랑」: 받침 있는 두 글자 낱말 뒤의 「이」 + 「랑」이라 성명(세 글자)이 아님. 성명이면 「김지민이랑」처럼 네 글자 뒤에 꼬리가 옴
+ * - 「꽃밭」처럼 이름에 쓰지 않는 받침이 든 글자가 있으면 성명이 아님
+ * 꼴만으로 가릴 수 없는 말(「이음새」)은 성명으로 잡고, 초안에서는 그 문장만 빼서 받음(workLogic). 이름 검사를 느슨하게 하지 않음(264f)
+ * 친구를 부르는 호칭(선배·친구·형 등)이 붙은 것은 이 예외를 타지 않음
+ */
+function looksLikeCommonWord(tok: string, tail: string): boolean {
   if (PERSON_TAIL.test(tail)) return false;
-  if (notNameShape(tok)) return true;
-  const re = new RegExp(`(?<![가-힣])${escapeRe(tok)}`);
-  const shared = classTexts.filter((t) => re.test(t)).length >= 2;
-  if (!shared) return false;
-  // 반 어디서든 호칭이 붙어 불렸으면 사람으로 봄
-  const called = new RegExp(`(?<![가-힣])${escapeRe(tok)}(?=\\s?${PERSON_TAIL.source.slice(1)})`);
-  return !classTexts.some((t) => called.test(t));
+  return notNameShape(tok);
 }
 
 const LABEL_RE = /(?<![가-힣])(?:학생 [A-Z]{1,2}|인물\d+)(?![A-Za-z0-9])/g;
@@ -79,8 +73,6 @@ export interface LeakOptions {
   selfRow?: number | null;
   /** 명단 밖 이름을 찾을 때 볼 원래 응답(보통 이 학생의 답) */
   sourceTexts?: readonly string[];
-  /** 반 학생마다 응답을 이은 글(한 학생에 한 줄). 여러 학생이 함께 쓴 보통명사를 이름으로 보지 않으려고 씀 */
-  classTexts?: readonly string[];
 }
 
 /** 글에서 이 학생이 아닌 사람의 이름으로 보이는 말 */
@@ -140,7 +132,7 @@ export function findNameLeaks(text: string, survey: DetectedSurvey | null | unde
     for (const m of src.matchAll(re)) {
       const tok = m[1]!;
       if (!SURNAMES.has(tok[0]!) || tok === selfName || rosterNames.has(tok)) continue;
-      if (looksLikeCommonWord(tok, src.slice(m.index! + 3, m.index! + 6), opts.classTexts ?? [])) continue;
+      if (looksLikeCommonWord(tok, src.slice(m.index! + 3, m.index! + 6))) continue;
       if (new RegExp(`(?<![가-힣])${escapeRe(tok)}`).test(text)) put(tok, 'outside');
     }
   }
