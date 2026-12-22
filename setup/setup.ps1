@@ -21,6 +21,8 @@ param(
   [string]$Desktop = '',
   [string]$SearchPath = '',
   [string]$TestAiInstaller = '',
+  # agy 로그인 확인을 기다리는 최대 시간(초). 시험에서 줄여 씁니다.
+  [int]$LoginWaitSec = 180,
   [switch]$OwnNode,
   [string]$TestSnap = '',
   [switch]$TestChild
@@ -50,7 +52,7 @@ $Gui = -not ($Uninstall -or $AiOnly -or $StatusFile -or $NoGui -or $TestSnap -or
 
 function Say([string]$Text) { Write-Host "  $Text" }
 # 설치 창이 읽는 지금 단계(app → node → link → ai → done). 반쯤 쓴 파일을 읽지 않게 다른 이름으로 쓴 뒤 바꿉니다.
-$Status = [ordered]@{ step = 'start'; error = ''; aiState = ''; login = $false }
+$Status = [ordered]@{ step = 'start'; error = ''; aiState = ''; login = $false; loginState = '' }
 function Set-Status([string]$Step, [hashtable]$More = @{}) {
   if (-not $StatusFile) { return }
   if ($Step) { $Status.step = $Step }
@@ -195,15 +197,152 @@ function Find-InApp([string]$Ai) {
   return $null
 }
 
+function Get-AgyAppDirs {
+  if ($SearchPath -or -not $env:LOCALAPPDATA) { return @() }
+  return @(
+    (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\bin'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\resources\app\bin')
+  )
+}
+
+function Get-AgyExtraDirs {
+  $dirs = @()
+  if (-not $env:LOCALAPPDATA) { return $dirs }
+  $dirs += Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'
+  $pkgRoot = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
+  try {
+    $pkgs = @(Get-ChildItem -LiteralPath $pkgRoot -Directory -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -like 'Google.AntigravityCLI_*' } |
+      ForEach-Object FullName)
+    $dirs += $pkgs
+  } catch { }
+  return $dirs
+}
+
+# 외부 CLI를 시간 제한 안에 실행합니다(넘으면 프로세스 트리를 끝내 설치가 멈추지 않게 함).
+function Invoke-Bounded([string]$Exe, [string]$ArgLine, [int]$TimeoutSec = 10, [switch]$Capture) {
+  $res = @{ Ok = $false; TimedOut = $false; ExitCode = -1; Output = '' }
+  $proc = $null
+  try {
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    if ($Exe -match '\.(cmd|bat)$') {
+      $psi.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
+      $psi.Arguments = "/d /s /c `"`"$Exe`" $ArgLine`""
+    }
+    else {
+      $psi.FileName = $Exe
+      $psi.Arguments = $ArgLine
+    }
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $proc = New-Object Diagnostics.Process
+    $proc.StartInfo = $psi
+    if (-not $proc.Start()) { return $res }
+    try { $proc.StandardInput.Close() } catch { }
+    $outTask = $proc.StandardOutput.ReadToEndAsync()
+    $errTask = $proc.StandardError.ReadToEndAsync()
+    if (-not $proc.WaitForExit([Math]::Max(1, $TimeoutSec) * 1000)) {
+      $res.TimedOut = $true
+      try {
+        $tk = Join-Path $env:SystemRoot 'System32\taskkill.exe'
+        Start-Process -FilePath $tk -ArgumentList @('/PID', [string]$proc.Id, '/T', '/F') -WindowStyle Hidden -Wait | Out-Null
+      } catch {
+        try { $proc.Kill() } catch { }
+      }
+      return $res
+    }
+    $proc.WaitForExit()
+    $res.ExitCode = $proc.ExitCode
+    $res.Ok = ($proc.ExitCode -eq 0)
+    if ($Capture) { $res.Output = $outTask.GetAwaiter().GetResult() }
+    else { $null = $outTask.GetAwaiter().GetResult() }
+    $null = $errTask.GetAwaiter().GetResult()
+  } catch { } finally {
+    if ($proc) { $proc.Dispose() }
+  }
+  return $res
+}
+
+function Get-AgyVersion([string]$Exe, [int]$TimeoutSec = 10) {
+  $r = Invoke-Bounded $Exe '--version' $TimeoutSec -Capture
+  if (-not $r.Ok) { return $null }
+  if ($r.Output -match '(\d+)\.(\d+)(?:\.(\d+))?') {
+    $maj = [int]$Matches[1]; $min = [int]$Matches[2]; $pat = if ($Matches[3]) { [int]$Matches[3] } else { 0 }
+    return [Version]::new($maj, $min, $pat)
+  }
+  return [Version]::new(0, 0, 0)
+}
+
+# 여러 곳에 agy가 있으면(PATH·agy\bin·WinGet·앱 bin) --version 판 번호가 가장 높은 것을 고릅니다.
+function Find-BestAgy([string[]]$MoreDirs = @()) {
+  $seen = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+  $bestExe = $null
+  $bestVer = $null
+  foreach ($dir in @(Get-SearchDirs) + $MoreDirs + @(Get-AgyExtraDirs) + @(Get-AgyAppDirs)) {
+    if (-not $dir) { continue }
+    foreach ($ext in '.exe', '.cmd') {
+      $file = [IO.Path]::Combine($dir, 'agy' + $ext)
+      if (-not [IO.File]::Exists($file)) { continue }
+      if (-not $seen.Add($file)) { continue }
+      $ver = Get-AgyVersion $file 10
+      if ($null -eq $ver) { continue }
+      if ($null -eq $bestVer -or $ver -gt $bestVer) {
+        $bestVer = $ver
+        $bestExe = $file
+      }
+    }
+  }
+  return $bestExe
+}
+
+# agy 로그인 여부만 끝 코드로 봅니다(시간 제한을 두고, 이메일이 섞일 수 있는 출력은 버림).
+function Test-AgyLogin([string]$Exe, [int]$TimeoutSec = 10) {
+  $r = Invoke-Bounded $Exe 'login --status' $TimeoutSec
+  return $r.Ok
+}
+
 # 그 AI의 공식 로그인 창을 새 창으로 띄웁니다. 선생님은 열린 브라우저에서 「허용」만 누르면 됩니다.
 # 앱 「설정」에서 부른 설치(-AiOnly)는 창 없이 돌아 입력이 막혀 있어도 로그인 창을 띄웁니다.
+# agy는 창을 띄운 것만으로 로그인 완료로 적지 않고, 제한 시간 안에 login --status로 실제 결과를 확인합니다.
 function Open-Login([string]$Exe, [string[]]$LoginArgs) {
   if ($TestAiInstaller -or ([Console]::IsInputRedirected -and -not $AiOnly)) { return }
+  $isAgy = [IO.Path]::GetFileNameWithoutExtension($Exe) -ieq 'agy'
   try {
+    if ($isAgy) {
+      Set-Status '' @{ login = $false; loginState = 'waiting' }
+      Say '로그인 창을 띄웁니다. 열린 브라우저에서 로그인하고 「허용」을 눌러 주세요.'
+      Start-Process -FilePath $Exe -ArgumentList $LoginArgs | Out-Null
+      $waitSec = [Math]::Max(1, $LoginWaitSec)
+      $stepMs = if ($waitSec -le 10) { 300 } else { 2000 }
+      $deadline = (Get-Date).AddSeconds($waitSec)
+      while ((Get-Date) -lt $deadline) {
+        $rem = [Math]::Max(1, [Math]::Min(10, [int][Math]::Ceiling(($deadline - (Get-Date)).TotalSeconds)))
+        if (Test-AgyLogin $Exe $rem) {
+          Set-Status '' @{ login = $true; loginState = 'ok' }
+          Say '로그인되었습니다. 학생부 작업실에서 바로 쓸 수 있습니다.'
+          return
+        }
+        Start-Sleep -Milliseconds $stepMs
+      }
+      if (Test-AgyLogin $Exe 3) {
+        Set-Status '' @{ login = $true; loginState = 'ok' }
+        Say '로그인되었습니다. 학생부 작업실에서 바로 쓸 수 있습니다.'
+        return
+      }
+      Set-Status '' @{ login = $false; loginState = 'pending' }
+      Say '로그인 완료를 아직 확인하지 못했습니다. 로그인 창에서 「허용」을 누른 뒤 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'
+      return
+    }
     Say '로그인 창을 띄웁니다. 열린 브라우저에서 로그인하고 「허용」을 눌러 주세요.'
     Start-Process -FilePath $Exe -ArgumentList $LoginArgs | Out-Null
     Set-Status '' @{ login = $true }
-  } catch { Say '로그인 창을 띄우지 못했습니다. 학생부 작업실 「설정」에서 「로그인 창 열기」를 눌러 주세요.' }
+  } catch {
+    if ($isAgy) { Set-Status '' @{ login = $false; loginState = 'pending' } }
+    Say '로그인 창을 띄우지 못했습니다. 학생부 작업실 「설정」에서 「로그인 창 열기」를 눌러 주세요.'
+  }
 }
 
 # ───── 설치 창(그래픽) ─────
@@ -247,7 +386,7 @@ function New-Wizard {
     small = & $font 9 $false; brand = & $font 11 $true; step = & $font 9.5 $false; stepB = & $font 9.5 $true; btn = & $font 10 $true; mark = & $font 9 $true
   }
   $script:Mark = [Drawing.Image]::FromStream((New-Object IO.MemoryStream (, [Convert]::FromBase64String($WizPng))))
-  $script:W = @{ Page = 'start'; Ai = ''; Pct = 0.0; Step = ''; Spin = 0; Hover = ''; Notice = ''; Proc = $null; StatusPath = ''; Code = 1; Error = ''; AiState = ''; Login = $false; Hits = (New-Object Collections.ArrayList) }
+  $script:W = @{ Page = 'start'; Ai = ''; Pct = 0.0; Step = ''; Spin = 0; Hover = ''; Notice = ''; Proc = $null; StatusPath = ''; Code = 1; Error = ''; AiState = ''; Login = $false; LoginState = ''; Hits = (New-Object Collections.ArrayList) }
   if ($Ai -in 'gpt', 'claude', 'google') { $script:W.Ai = $Ai }
 }
 
@@ -540,6 +679,9 @@ function Draw-Done($g) {
   if ($script:W.AiState -eq 'failed') {
     Write-Text $g "$label 프로그램을 설치하지 못했습니다.`n학생부 작업실 「설정」에서 다른 AI를 고르거나,`n나중에 한 번 더 해 주세요." $script:F.body $script:C.warn 248 236 440 72 'center'
   }
+  elseif ($script:W.LoginState -eq 'ok') { Write-Text $g "$label 로그인이 확인되었습니다.`n학생부 작업실에서 바로 쓸 수 있습니다." $script:F.body $script:C.ink2 248 236 440 64 'center' }
+  elseif ($script:W.LoginState -eq 'pending') { Write-Text $g "$label 로그인이 아직 확인되지 않았습니다.`n로그인한 뒤 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요." $script:F.body $script:C.ink2 248 236 440 64 'center' }
+  elseif ($script:W.LoginState -eq 'waiting') { Write-Text $g "$label 로그인 창이 열렸습니다.`n로그인하고 「허용」을 눌러 주세요." $script:F.body $script:C.ink2 248 236 440 64 'center' }
   elseif ($script:W.Login) { Write-Text $g "$label 로그인 창이 열리면`n로그인하고 「허용」을 눌러 주세요." $script:F.body $script:C.ink2 268 236 400 64 'center' }
   elseif ($script:W.AiState -eq 'found') { Write-Text $g "이 컴퓨터에 있는 $label 프로그램을 그대로 씁니다." $script:F.body $script:C.ink2 268 236 400 64 'center' }
   else { Write-Text $g '쓸 AI는 학생부 작업실 「설정」에서 고를 수 있습니다.' $script:F.body $script:C.ink2 268 236 400 64 'center' }
@@ -586,7 +728,7 @@ function Draw-Wizard($g) {
 # 창 없는 파워셸로 이 파일을 다시 돌려 설치함. 단계는 상태 파일로 받음
 function Start-Install {
   $script:W.Page = 'run'; $script:W.Pct = 2; $script:W.Step = 'app'; $script:W.Notice = ''; $script:W.Error = ''
-  $script:W.AiState = ''; $script:W.Login = $false
+  $script:W.AiState = ''; $script:W.Login = $false; $script:W.LoginState = ''
   $script:W.StatusPath = Join-Path ([IO.Path]::GetTempPath()) ('seteuk-status-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.json')
   $q = { param($s) '"' + ([string]$s).Replace('"', '\"') + '"' }
   $pick = if ($script:W.Ai) { $script:W.Ai } else { 'none' }
@@ -622,7 +764,7 @@ function Step-Install {
   if ($p -and $p.HasExited) {
     $code = $p.ExitCode
     $st = Read-InstallStatus
-    if ($st) { $script:W.Error = [string]$st.error; $script:W.AiState = [string]$st.aiState; $script:W.Login = [bool]$st.login }
+    if ($st) { $script:W.Error = [string]$st.error; $script:W.AiState = [string]$st.aiState; $script:W.Login = [bool]$st.login; $script:W.LoginState = [string]$st.loginState }
     Remove-Item -LiteralPath $script:W.StatusPath -Force -ErrorAction SilentlyContinue
     $script:W.Proc = $null
     $script:W.Code = $code
@@ -746,7 +888,7 @@ function Save-WizardShots([string]$Dir) {
     $g.Dispose()
     $bmp.Save((Join-Path $Dir "$($s.Name).png"), [Drawing.Imaging.ImageFormat]::Png)
     $bmp.Dispose()
-    $script:W.Hover = ''; $script:W.AiState = ''; $script:W.Login = $false; $script:W.Error = ''
+    $script:W.Hover = ''; $script:W.AiState = ''; $script:W.Login = $false; $script:W.LoginState = ''; $script:W.Error = ''
   }
 }
 
@@ -887,12 +1029,30 @@ if ($Ai -ne 'none') {
     claude = @{ Label = 'Claude'; Name = 'claude'; Login = @('auth', 'login'); Url = 'https://claude.ai/install.ps1'; Dir = Join-Path $env:USERPROFILE '.local\bin' }
     google = @{ Label = 'Gemini(구글)'; Name = 'agy'; Login = @('login'); Url = 'https://antigravity.google/cli/install.ps1'; Dir = Join-Path $env:LOCALAPPDATA 'agy\bin' }
   }[$Ai]
-  $found = Find-Tool $tool.Name @($tool.Dir)
-  if (-not $found) { $found = Find-InApp $Ai; if ($found) { Say "$($tool.Label): 이 컴퓨터의 앱 안에 든 것을 씁니다." } }
+  if ($Ai -eq 'google') {
+    $found = Find-BestAgy @($tool.Dir)
+  }
+  else {
+    $found = Find-Tool $tool.Name @($tool.Dir)
+    if (-not $found) { $found = Find-InApp $Ai; if ($found) { Say "$($tool.Label): 이 컴퓨터의 앱 안에 든 것을 씁니다." } }
+  }
   if ($found) {
-    Set-Status '' @{ aiState = 'found' }
-    Say "$($tool.Label): 이미 있어 그대로 씁니다."
-    if ($AiOnly) { Open-Login $found $tool.Login }
+    if ($Ai -eq 'google') {
+      if (Test-AgyLogin $found 10) {
+        Set-Status '' @{ aiState = 'found'; login = $true; loginState = 'ok' }
+        Say "$($tool.Label): 이미 설치되어 있고 로그인되어 있습니다. 학생부 작업실에서 바로 쓸 수 있습니다."
+      }
+      else {
+        Set-Status '' @{ aiState = 'found'; login = $false; loginState = 'pending' }
+        Say "$($tool.Label): 이미 설치되어 있지만 아직 로그인되지 않았습니다."
+        Open-Login $found $tool.Login
+      }
+    }
+    else {
+      Set-Status '' @{ aiState = 'found' }
+      Say "$($tool.Label): 이미 있어 그대로 씁니다."
+      if ($AiOnly) { Open-Login $found $tool.Login }
+    }
   }
   else {
     Say "$($tool.Label): 공식 설치 프로그램으로 설치하는 중입니다. 몇 분 걸릴 수 있습니다."
@@ -900,11 +1060,26 @@ if ($Ai -ne 'none') {
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     if ($TestAiInstaller) { & $ps -NoProfile -ExecutionPolicy Bypass -File $TestAiInstaller | Out-Host }
     else { & $ps -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; irm $($tool.Url) | iex" | Out-Host }
-    $got = Find-Tool $tool.Name @($tool.Dir)
+    $got = if ($Ai -eq 'google') { Find-BestAgy @($tool.Dir) } else { Find-Tool $tool.Name @($tool.Dir) }
     if ($got) {
-      Set-Status '' @{ aiState = 'installed' }
-      Say "$($tool.Label): 설치했습니다."
-      Open-Login $got $tool.Login
+      if ($Ai -eq 'google') {
+        # 설치 직후 시간 제한을 두고 한 번 실행해 초기 업데이트가 로그인·검사 전에 끝나도록 합니다.
+        $null = Invoke-Bounded $got '--version' 15
+        if (Test-AgyLogin $got 10) {
+          Set-Status '' @{ aiState = 'installed'; login = $true; loginState = 'ok' }
+          Say "$($tool.Label): 설치했고 이미 로그인되어 있습니다. 학생부 작업실에서 바로 쓸 수 있습니다."
+        }
+        else {
+          Set-Status '' @{ aiState = 'installed'; login = $false; loginState = 'pending' }
+          Say "$($tool.Label): 설치했습니다."
+          Open-Login $got $tool.Login
+        }
+      }
+      else {
+        Set-Status '' @{ aiState = 'installed' }
+        Say "$($tool.Label): 설치했습니다."
+        Open-Login $got $tool.Login
+      }
     }
     else {
       Set-Status 'done' @{ aiState = 'failed' }
@@ -914,7 +1089,12 @@ if ($Ai -ne 'none') {
   }
 }
 if ($AiOnly) {
-  Say '다 됐습니다. 로그인을 마친 뒤 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'
+  if ($Ai -eq 'google' -and $Status.loginState -ne 'ok') {
+    Say '설치는 끝났지만 아직 구글 로그인이 남았습니다. 로그인 창에서 「허용」을 누른 뒤 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'
+  }
+  else {
+    Say '다 됐습니다. 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'
+  }
   if (-not [Console]::IsInputRedirected) { Start-Sleep -Seconds 6 }
   exit 0
 }
