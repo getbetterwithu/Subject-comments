@@ -70,9 +70,12 @@ const finalOf = (ch: string): number => {
 const stripTrailingI = (tok: string): string =>
   tok.length === 3 && tok[2] === '이' && finalOf(tok[1]!) > 0 ? tok.slice(0, 2) : tok;
 
-/** 268a: 글에서 두 글자 후보 뒤에 오면 사람 자리로 보는 표지(받침 있음/없음) */
-const PERSON_MARK_BATCHIM = '이(?:가|랑|와|하고|에게|한테|는|도|를|의|네)|과 함께|에게|한테|하고|이?\\s?(?:선생님|선배|후배|쌤|씨|님)';
-const PERSON_MARK_OPEN = '가|랑|와 함께|하고|에게|한테|\\s?(?:선생님|선배|후배|쌤|씨|님)';
+/**
+ * 268a: 글에서 두 글자 후보 뒤에 오면 사람 자리로 보는 표지(받침 있음/없음).
+ * 268e: 받침 뒤 은·을·의·도, 받침 없는 뒤 는·를·의·도도 사람 자리로 봄(「김준은」「지민의」). 보통명사는 COMMON_NOUNS로 거름
+ */
+const PERSON_MARK_BATCHIM = '이(?:가|랑|와|하고|에게|한테|는|도|를|의|네)|과 함께|에게|한테|하고|[은을의도](?![가-힣])|이?\\s?(?:선생님|선배|후배|쌤|씨|님)';
+const PERSON_MARK_OPEN = '가|랑|와 함께|하고|에게|한테|[는를의도](?![가-힣])|\\s?(?:선생님|선배|후배|쌤|씨|님)';
 
 /** 268a: 짐작으로 만든 두 글자 후보가 글에서 사람 자리에 쓰였는가(흔한 보통명사면 아님) */
 export function usedAsPerson(text: string, cand: string): boolean {

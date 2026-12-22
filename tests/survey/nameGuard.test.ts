@@ -114,6 +114,29 @@ describe('268a 이름 검사 오탐 줄이기(보호는 그대로)', () => {
     expect(usedAsPerson('대상이 선생님이나 학교임', '대상')).toBe(false);
     expect(usedAsPerson('문장이랑 근거', '문장')).toBe(false);
     expect(usedAsPerson('준호 선생님께 여쭘', '준호')).toBe(true);
-    expect(usedAsPerson('준호의 표', '준호')).toBe(false);
+    // 268e: 받침 없는 뒤 의·는·를·도도 사람 자리
+    expect(usedAsPerson('준호의 표', '준호')).toBe(true);
+    expect(usedAsPerson('준호도움', '준호')).toBe(false);
+  });
+});
+
+describe('268e 사람 표지 빈틈(그록 268a 검토 실패 입력 1·2)', () => {
+  it('1. 「이」를 뗀 두 글자 김준이 은·도·의·을 앞에 있어도 잡음', () => {
+    const src = ['김준이랑 실험했다'];
+    for (const d of ['김준은 표를 만들었다.', '김준도 표를 만들었다.', '김준의 표를 살펴봄.', '김준을 도와 표를 만들었다.']) {
+      expect(texts(findNameLeaks(d, ROSTER, { selfRow: 0, sourceTexts: src }))).toEqual(['김준']);
+    }
+  });
+  it('2. 명단 밖 성 뗀 지민이 은·도·의 앞에 있어도 잡음', () => {
+    const src = ['옆 반 김지민이랑 실험했다'];
+    for (const d of ['지민은 표를 만들었다.', '지민도 표를 만들었다.', '지민의 표를 살펴봄.']) {
+      expect(texts(findNameLeaks(d, ROSTER, { selfRow: 0, sourceTexts: src }))).toEqual(['지민']);
+    }
+  });
+  it('267 오탐 네 가지는 은·을·의·도가 붙어도 잡지 않음(보통명사 목록)', () => {
+    expect(texts(findNameLeaks('문장은 짧게, 문장의 근거를 표시함.', ROSTER, { selfRow: 0, sourceTexts: ['문장이랑 근거를 표시했다'] }))).toEqual([]);
+    expect(texts(findNameLeaks('주장을 찾고 주장의 근거를 따짐.', ROSTER, { selfRow: 0, sourceTexts: ['주장이랑 근거를 나눴다'] }))).toEqual([]);
+    expect(texts(findNameLeaks('원문을 다시 읽고 원문의 뜻을 요약함.', ROSTER, { selfRow: 0, sourceTexts: ['원문이랑 요약을 비교했다'] }))).toEqual([]);
+    expect(texts(findNameLeaks('읽는 대상을 고려하고 대상의 처지를 생각함.', ROSTER, { selfRow: 0, sourceTexts: ['읽는 대상이 선생님이나 학교라서 높임말을 썼다'] }))).toEqual([]);
   });
 });
