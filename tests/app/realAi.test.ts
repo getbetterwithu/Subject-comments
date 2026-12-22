@@ -83,9 +83,30 @@ describe('실제 AI 연결', () => {
 
     const tone = { version: 1 as const, rules: [], undecided: [], summary: '', requests: [], samples: [], rejected: [] };
     const fStaged = mockFetch([ok({ status: 'insufficient', insufficientReason: '직접 쓴 답이 한 낱말뿐임', scenes: [], competencies: [] })]);
-    const stagedOut = await makeRealAi({ fetch: fStaged.fetch, sleep: noSleep }).draft({ ...draftArgs, tone });
+    // 254-A: 단계 쓰기는 내용 있는 답이 하나라도 있으면 답으로 씀. 근거 부족은 답이 모두 비었거나 「없음」뿐일 때만
+    const stagedOut = await makeRealAi({ fetch: fStaged.fetch, sleep: noSleep }).draft({ ...draftArgs, tone, student: { label: '학생 A', answers: { 2: '없음', 3: '' } } });
     expect(stagedOut.enough).toBe(false);
     expect(stagedOut.warnings).toContain('직접 쓴 답이 한 낱말뿐임');
+  });
+
+  it('254-A: 단계 쓰기에서 글감 고르기가 근거 부족이라 해도 짧은 답 한 개로 초안을 냄', async () => {
+    addKey({ name: '학교', value: FAKE_ANT_KEY, kind: 'anthropic' });
+    const tone = { version: 1 as const, rules: [], undecided: [], summary: '', requests: [], samples: [], rejected: [] };
+    const line = '산화 환원 반응 수업에서 녹이 스는 모습을 관찰함.';
+    const f = mockFetch((req) => {
+      const body = JSON.stringify(req.body);
+      if (body.includes('작업: 글감 고르기')) return ok({ status: 'insufficient', insufficientReason: '직접 쓴 답이 짧음', scenes: [], competencies: [] });
+      if (body.includes('사실 확인')) return ok({ issues: [] });
+      if (body.includes('parts') && body.includes('verdict')) return ok({ whole: '', parts: [{ nos: [1], snag: '없음', verdict: 'keep', rewrite: '' }] });
+      return ok({ parts: [{ scene: 1, text: line, judgment: '' }] });
+    });
+    const out = await makeRealAi({ fetch: f.fetch, sleep: noSleep }).draft({ ...draftArgs, tone, student: { label: '학생 A', answers: { 2: '녹을 관찰함', 3: '' } } });
+    expect(out.enough).toBe(true);
+    expect(out.draft).toBe(line);
+    // 쓰는 단계에 간 글감은 학생이 쓴 답뿐
+    const write = f.calls.map((c) => JSON.stringify(c.body)).find((b) => b.includes('## 글감(역량 순서대로)'))!;
+    expect(write).toContain('1) 한 일: 녹을 관찰함');
+    expect(write).toContain('녹을 관찰함');
   });
 
   it('첫 키 크레딧 부족 → 다음 키, 상태 저장(값 없음)', async () => {
