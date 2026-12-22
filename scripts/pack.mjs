@@ -82,6 +82,8 @@ for (const dir of [app, download]) {
   writeFileSync(join(dir, 'setup.sh'), text(join(setup, 'setup.sh')), { mode: 0o755 });
 }
 writeFileSync(join(download, 'install.md'), guide);
+// 선생님이 받아 두 번 누르는 설치 파일 하나(setup.ps1을 받아 실행)
+writeFileSync(join(download, 'SeteukStudio-Setup.cmd'), text(join(setup, 'SeteukStudio-Setup.cmd')).replace(/\n/g, '\r\n'));
 const MIT = `Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.

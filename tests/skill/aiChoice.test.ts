@@ -5,9 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { AiChoice, ChoiceError, createAntigravityBackend, extendCliPath, fileStore, loginWindowCommand, windowsCli, type AiId, type BackendAdapter, type BackendStatus, type ChoiceOptions } from '../../skills/seteuk-studio/scripts/backends';
+import { AiChoice, ChoiceError, createAntigravityBackend, desktopAppDirs, extendCliPath, fileStore, installWindowCommand, loginWindowCommand, windowsCli, type AiId, type BackendAdapter, type BackendStatus, type ChoiceOptions } from '../../skills/seteuk-studio/scripts/backends';
 import { LocalBridge, Roster, bootScript, serve } from '../../skills/seteuk-studio/scripts/serve';
-import { chooseAi, getAiStatus, openAiLogin } from '../../src/app/aiChoice';
+import { chooseAi, getAiStatus, installAi, openAiLogin } from '../../src/app/aiChoice';
 
 type Mark = 'ready' | 'login' | 'install';
 const cleanups: (() => unknown)[] = [];
@@ -318,5 +318,70 @@ describe('도구 찾기와 로그인 창', () => {
     expect(openLogin).toHaveBeenCalledTimes(1);
     await expect(c.login('antigravity')).rejects.toThrow('이 컴퓨터에 없습니다');
     expect(openLogin).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AI 설치 흐름(설정에서 더하기 · 데스크톱 앱 안 찾기)', () => {
+  const json = { 'content-type': 'application/json' };
+
+  it('설치 창은 설치 프로그램을 「AI만」으로 띄우고, 설치 프로그램에 넘기는 이름이 맞음', () => {
+    const env: NodeJS.ProcessEnv = { ComSpec: 'cmd.exe', SystemRoot: 'C:\\Windows' };
+    const pairs: [AiId, string][] = [['codex', 'gpt'], ['claude', 'claude'], ['antigravity', 'google']];
+    for (const [id, name] of pairs) {
+      const w = installWindowCommand(id, 'C:\\앱\\setup.ps1', env, 'win32');
+      expect(w.command).toBe('cmd.exe');
+      expect(w.args.at(-1)).toContain(`-Ai ${name} -AiOnly`);
+      expect(w.args.at(-1)).toContain('"%SETEUK_SETUP%"');
+      expect(w.env.SETEUK_SETUP).toBe('C:\\앱\\setup.ps1');
+      expect(w.env.SETEUK_PS).toMatch(/powershell\.exe$/);
+      const m = installWindowCommand(id, '/앱/setup.sh', {}, 'darwin');
+      expect(m.args.at(-1)).toBe(`bash '/앱/setup.sh' ${name} ai-only`);
+    }
+  });
+
+  it('설치 창은 두 번 눌러도 하나만, 설치할 길이 없으면 고정 문장', async () => {
+    const open = vi.fn(async () => {});
+    const c = choiceOf(tools({ codex: 'install', claude: 'install', antigravity: 'install' }), { openInstall: open });
+    await c.install('claude');
+    await c.install('claude');
+    expect(open).toHaveBeenCalledTimes(1);
+    const none = choiceOf(tools({ codex: 'install', claude: 'install', antigravity: 'install' }));
+    await expect(none.install('codex')).rejects.toBeInstanceOf(ChoiceError);
+    const s = await none.status();
+    expect(s.list[0]!.hint).toContain('「설치하기」');
+  });
+
+  it('POST /api/install: 같은 화면에서만, 고른 AI의 설치 창을 띄움', async () => {
+    const open = vi.fn(async () => {});
+    const { url } = await up(choiceOf(tools({ codex: 'install', claude: 'ready', antigravity: 'install' }), { openInstall: open }));
+    const origin = url.slice(0, -1);
+    const post = (h: Record<string, string>, body: string) => fetch(`${url}api/install`, { method: 'POST', headers: h, body });
+    expect((await post(json, '{"id":"codex"}')).status).toBe(403);
+    expect((await post({ ...json, origin }, '{"id":"gemini"}')).status).toBe(400);
+    expect((await post({ ...json, origin }, '{"id":"antigravity"}')).status).toBe(200);
+    expect(open).toHaveBeenCalledWith('antigravity');
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true}', { status: 200, headers: json }));
+    cleanups.push(() => f.mockRestore());
+    await installAi('claude');
+    expect(f).toHaveBeenCalledWith('/api/install', expect.objectContaining({ method: 'POST', body: '{"id":"claude"}' }));
+  });
+
+  it('Claude 앱·Antigravity 앱 안의 것은 따로 설치한 것이 없을 때만 찾는다', () => {
+    const dir = tempDir();
+    const env: NodeJS.ProcessEnv = { Path: dir, USERPROFILE: dir, LOCALAPPDATA: join(dir, 'L'), APPDATA: join(dir, 'R') };
+    if (process.platform !== 'win32') { env.PATH = dir; delete env.Path; }
+    const key = process.platform === 'win32' ? 'Path' : 'PATH';
+    const other = vi.fn(() => [join(dir, 'claude-app')]);
+    extendCliPath(env, () => [], other);
+    expect(other).toHaveBeenCalledWith(env, { claude: true, agy: true });
+    expect(env[key]!.split(delimiter)).toContain(join(dir, 'claude-app'));
+    const ext = process.platform === 'win32' ? '.exe' : '';
+    writeFileSync(join(dir, `claude${ext}`), '');
+    writeFileSync(join(dir, `agy${ext}`), '');
+    other.mockClear();
+    extendCliPath(env, () => [], other);
+    expect(other).not.toHaveBeenCalled();
+    // 앱이 없으면 아무것도 더하지 않음
+    expect(desktopAppDirs({ APPDATA: join(dir, 'none'), LOCALAPPDATA: join(dir, 'none') })).toEqual([]);
   });
 });

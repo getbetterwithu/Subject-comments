@@ -1,6 +1,6 @@
 /**
  * 어떤 AI로 쓸지 고르기(GPT · 클로드 · 구글). 이 컴퓨터에 설치한 세특 작업실에서만 쓰인다.
- * 서버: skills/seteuk-studio/scripts/serve.ts의 GET /api/status, POST /api/choose, POST /api/login
+ * 서버: skills/seteuk-studio/scripts/serve.ts의 GET /api/status, POST /api/choose, POST /api/login, POST /api/install
  */
 export type AiId = 'codex' | 'claude' | 'antigravity';
 export type AiState = 'ready' | 'login' | 'install' | 'checking';
@@ -55,4 +55,9 @@ export async function chooseAi(id: AiId): Promise<AiStatus> {
 /** 그 AI의 공식 로그인 창을 새 창으로 띄운다. 로그인을 마친 뒤 getAiStatus(true)로 다시 확인한다 */
 export async function openAiLogin(id: AiId): Promise<void> {
   await call('/api/login', { id });
+}
+
+/** 그 AI의 설치 창을 띄운다(공식 설치 → 로그인 창). 끝난 뒤 getAiStatus(true)로 다시 확인한다 */
+export async function installAi(id: AiId): Promise<void> {
+  await call('/api/install', { id });
 }

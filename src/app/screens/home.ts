@@ -12,7 +12,7 @@ import { runStartDemo } from '../jobAction';
 import { registerScreen, refresh, show } from '../router';
 import { state } from '../store';
 import { html, on, raw, type Safe } from '../ui';
-import { bindAiPicker, currentAiStatus, isAiChecking, onAiPickerChange, openAiInstallGuide, refreshAiStatus } from './aiPicker';
+import { bindAiPicker, currentAiStatus, isAiChecking, onAiPickerChange, refreshAiStatus } from './aiPicker';
 import { openPractice } from '../../homeroom/practice';
 import { hrClasses, hrLoaded, hrLoadError, hrView, isPracticeView, loadHr } from '../../homeroom/session';
 
@@ -33,7 +33,7 @@ function aiCard(a: AiInfo, chosen: AiId | null): Safe {
     a.state === 'login'
       ? html`<button type="button" class="btn" data-ai-login="${a.id}">${AI_TEXT.loginBtn}</button>`
       : a.state === 'install'
-        ? html`<button type="button" class="btn" data-ai-install="${a.id}">${AI_TEXT.installGuide}</button>`
+        ? html`<button type="button" class="btn" data-ai-guide>${AI_TEXT.installGuide}</button>`
         : a.state === 'ready' && chosen !== a.id
           ? html`<button type="button" class="btn" data-ai-choose="${a.id}">이 AI로 쓰기</button>`
           : a.state === 'ready'
@@ -143,7 +143,7 @@ function render(root: HTMLElement): void {
   </div>`.s;
 
   bindAiPicker(root, refresh);
-  on(root, 'click', '[data-ai-install]', (b) => openAiInstallGuide(b.dataset.aiInstall as AiId));
+  // 「설치 안내 보기」(data-ai-guide)는 bindAiPicker가 설정 화면의 openAiInstall()로 보냄
   on(root, 'click', '[data-home-app]', (card, ev) => {
     if ((ev.target as Element).closest('button')) return;
     picked = card.dataset.homeApp as 'seteuk' | 'hr';

@@ -1060,7 +1060,9 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect(card!.textContent).toContain('로그인 필요');
     expect(card!.textContent).toContain('설치 필요');
     expect(card!.textContent).toContain('로그인 창 열기');
+    // 설치 안내는 설정 한 곳에만: 대문에서는 그리로 가는 단추만 둠
     expect(card!.textContent).toContain('설치 안내 보기');
+    expect(card!.textContent).not.toContain('공식 설치 안내');
     expect(card!.textContent).toContain('다시 확인');
     expect(card!.querySelector('button[aria-label="닫기"]')).toBeNull();
     // 대문 카드보다 위에 놓임

@@ -1,6 +1,7 @@
 ﻿<#
 세특 작업실 설치(윈도우). 관리자 권한이 필요 없고, 다시 돌리면 새 판으로 바꾸기만 합니다.
-  -Ai gpt|claude|google|none   함께 준비할 AI. 이미 있으면 건드리지 않습니다.
+  -Ai gpt|claude|google|none   함께 준비할 AI. 이미 있으면 건드리지 않습니다. 없으면 단추 창에서 고릅니다.
+  -AiOnly                      AI만 설치하고 로그인 창을 띄웁니다(세특 작업실 「설정」에서 AI를 더할 때).
   -Uninstall                   세특 작업실을 지웁니다(AI 도구와 브라우저에 있는 작업은 그대로).
 놓이는 자리: %LOCALAPPDATA%\SeteukStudio (app 프로그램, settings 설정, logs 기록, node 필요할 때만)
 끝난 번호: 0 다 됨, 1 설치 못 함, 2 세특 작업실은 됐지만 AI 준비가 안 됨, 3 이 창에서는 설치할 수 없음
@@ -8,6 +9,7 @@
 param(
   [ValidateSet('', 'gpt', 'claude', 'google', 'none')][string]$Ai = '',
   [switch]$Uninstall,
+  [switch]$AiOnly,
   # 아래는 시험용
   [string]$From = 'https://getbetterwithu.github.io/Subject-comments/download',
   [string]$Desktop = '',
@@ -87,6 +89,91 @@ function Move-Own([string]$FromDir, [string]$ToDir) {
   }
 }
 
+# 「구독 중인 AI를 선택해 주세요」 창. 단추 하나를 누르면 그 AI로 정합니다. 창을 띄울 수 없으면 나중에 고릅니다.
+function Select-Ai {
+  try {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    [Windows.Forms.Application]::EnableVisualStyles()
+    $font = New-Object Drawing.Font('Malgun Gothic', 11)
+    $form = New-Object Windows.Forms.Form
+    $form.Text = '세특 작업실 설치'
+    $form.StartPosition = 'CenterScreen'
+    $form.FormBorderStyle = 'FixedDialog'
+    $form.MaximizeBox = $false
+    $form.MinimizeBox = $false
+    $form.TopMost = $true
+    $form.ClientSize = New-Object Drawing.Size(460, 330)
+    $form.Font = $font
+    $title = New-Object Windows.Forms.Label
+    $title.Text = '구독 중인 AI를 선택해 주세요'
+    $title.Font = New-Object Drawing.Font('Malgun Gothic', 15, [Drawing.FontStyle]::Bold)
+    $title.AutoSize = $true
+    $title.Location = New-Object Drawing.Point(24, 20)
+    $form.Controls.Add($title)
+    $y = 70
+    foreach ($item in @(@('gpt', 'ChatGPT'), @('claude', 'Claude'), @('google', 'Gemini(구글)'))) {
+      $b = New-Object Windows.Forms.Button
+      $b.Text = $item[1]
+      $b.Tag = $item[0]
+      $b.Font = New-Object Drawing.Font('Malgun Gothic', 13, [Drawing.FontStyle]::Bold)
+      $b.Size = New-Object Drawing.Size(412, 50)
+      $b.Location = New-Object Drawing.Point(24, $y)
+      $b.Add_Click({ $form.Tag = $this.Tag; $form.Close() })
+      $form.Controls.Add($b)
+      $y += 58
+    }
+    $note = New-Object Windows.Forms.Label
+    $note.Text = 'Claude는 유료 요금제(Pro 이상)에 가입한 계정이어야 쓸 수 있습니다.'
+    $note.AutoSize = $true
+    $note.ForeColor = [Drawing.Color]::DimGray
+    $note.Location = New-Object Drawing.Point(24, ($y + 4))
+    $form.Controls.Add($note)
+    $later = New-Object Windows.Forms.Button
+    $later.Text = '나중에 고르기'
+    $later.Size = New-Object Drawing.Size(140, 34)
+    $later.Location = New-Object Drawing.Point(296, ($y + 34))
+    $later.Add_Click({ $form.Tag = 'none'; $form.Close() })
+    $form.Controls.Add($later)
+    $form.Tag = 'none'
+    [void]$form.ShowDialog()
+    $picked = [string]$form.Tag
+    $form.Dispose()
+    if ($picked -in 'gpt', 'claude', 'google') { return $picked }
+  } catch { }
+  return 'none'
+}
+
+# 이미 깔린 데스크톱 앱 안에 든 AI 프로그램. 실제로 열리는 것만 씁니다.
+function Find-InApp([string]$Ai) {
+  if ($SearchPath) { return $null }
+  $list = @()
+  try {
+    if ($Ai -eq 'gpt') {
+      foreach ($p in @(Get-AppxPackage OpenAI.Codex -ErrorAction SilentlyContinue)) { $list += Join-Path $p.InstallLocation 'app\resources\codex.exe' }
+      $list += @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'OpenAI\Codex\bin\*\codex.exe') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | ForEach-Object FullName)
+    }
+    if ($Ai -eq 'claude') {
+      $list += @(Get-ChildItem (Join-Path $env:APPDATA 'Claude\claude-code\*\claude.exe') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | ForEach-Object FullName)
+    }
+    if ($Ai -eq 'google') {
+      foreach ($d in (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\bin'), (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\resources\app\bin')) {
+        foreach ($n in 'agy.exe', 'agy.cmd') { $list += Join-Path $d $n }
+      }
+    }
+  } catch { }
+  foreach ($exe in $list) { if ([IO.File]::Exists($exe) -and (Test-Runs $exe)) { return $exe } }
+  return $null
+}
+
+# 그 AI의 공식 로그인 창을 새 창으로 띄웁니다. 선생님은 열린 브라우저에서 「허용」만 누르면 됩니다.
+function Open-Login([string]$Exe, [string[]]$LoginArgs) {
+  if ([Console]::IsInputRedirected -or $TestAiInstaller) { return }
+  try {
+    Say '로그인 창을 띄웁니다. 열린 브라우저에서 로그인하고 「허용」을 눌러 주세요.'
+    Start-Process -FilePath $Exe -ArgumentList $LoginArgs | Out-Null
+  } catch { Say '로그인 창을 띄우지 못했습니다. 세특 작업실 「설정」에서 「로그인 창 열기」를 눌러 주세요.' }
+}
+
 # ───── 지우기 ─────
 if ($Uninstall) {
   if (Test-Running) { Stop-Setup '세특 작업실이 켜져 있습니다. 그 창을 닫은 뒤 다시 해 주세요.' }
@@ -103,12 +190,12 @@ if ($env:USERNAME -like 'CodexSandbox*') { Stop-Setup '샌드박스 안에서는
 if (-not [Environment]::Is64BitOperatingSystem) { Stop-Setup '64비트 윈도우에서만 쓸 수 있습니다.' }
 if (-not $Ai) {
   $Ai = 'none'
-  if (-not [Console]::IsInputRedirected) {
-    Say '어떤 AI로 쓰시겠어요?  1 GPT   2 클로드   3 구글   (나중에 고르려면 그냥 엔터)'
-    $Ai = switch (Read-Host '  번호') { '1' { 'gpt' } '2' { 'claude' } '3' { 'google' } default { 'none' } }
-  }
+  # 입력이 막힌 곳(자동 시험)에서는 묻지 않고 건너뜁니다.
+  if (-not [Console]::IsInputRedirected -and [Environment]::UserInteractive) { $Ai = Select-Ai }
 }
+if ($AiOnly -and $Ai -eq 'none') { Stop-Setup '설치할 AI를 고르지 않았습니다.' }
 
+if (-not $AiOnly) {
 New-Item -ItemType Directory -Force $Root | Out-Null
 $Work = Join-Path $Root ('new-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory $Work | Out-Null
@@ -191,37 +278,42 @@ try {
 } finally {
   if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue }
 }
+}
 
-# 4. 고른 AI(있으면 건드리지 않음)
+# 4. 고른 AI(있으면 건드리지 않음). 데스크톱 앱 안에 든 것이 있으면 그것을 쓰고, 없을 때만 공식 설치 프로그램으로 설치합니다.
 if ($Ai -ne 'none') {
   $tool = @{
-    gpt    = @{ Label = 'GPT'; Name = 'codex'; Url = 'https://chatgpt.com/codex/install.ps1'; Dir = Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin' }
-    claude = @{ Label = '클로드'; Name = 'claude'; Url = 'https://claude.ai/install.ps1'; Dir = Join-Path $env:USERPROFILE '.local\bin' }
-    google = @{ Label = '구글'; Name = 'agy'; Url = 'https://antigravity.google/cli/install.ps1'; Dir = Join-Path $env:LOCALAPPDATA 'agy\bin' }
+    gpt    = @{ Label = 'ChatGPT'; Name = 'codex'; Login = @('login'); Url = 'https://chatgpt.com/codex/install.ps1'; Dir = Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin' }
+    claude = @{ Label = 'Claude'; Name = 'claude'; Login = @('auth', 'login'); Url = 'https://claude.ai/install.ps1'; Dir = Join-Path $env:USERPROFILE '.local\bin' }
+    google = @{ Label = 'Gemini(구글)'; Name = 'agy'; Login = @('login'); Url = 'https://antigravity.google/cli/install.ps1'; Dir = Join-Path $env:LOCALAPPDATA 'agy\bin' }
   }[$Ai]
   $found = Find-Tool $tool.Name @($tool.Dir)
-  if (-not $found -and $Ai -eq 'gpt' -and -not $SearchPath) {
-    # GPT 앱 안에 든 것을 쓸 수 있으면 따로 설치하지 않습니다.
-    try {
-      foreach ($p in @(Get-AppxPackage OpenAI.Codex)) {
-        $exe = Join-Path $p.InstallLocation 'app\resources\codex.exe'
-        if (Test-Runs $exe) { $found = $exe }
-      }
-    } catch { }
+  if (-not $found) { $found = Find-InApp $Ai; if ($found) { Say "$($tool.Label): 이 컴퓨터의 앱 안에 든 것을 씁니다." } }
+  if ($found) {
+    Say "$($tool.Label): 이미 있어 그대로 씁니다."
+    if ($AiOnly) { Open-Login $found $tool.Login }
   }
-  if ($found) { Say "$($tool.Label): 이미 있어 그대로 씁니다." }
   else {
     Say "$($tool.Label): 공식 설치 프로그램으로 설치하는 중입니다. 몇 분 걸릴 수 있습니다."
     $env:CODEX_NON_INTERACTIVE = '1'
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     if ($TestAiInstaller) { & $ps -NoProfile -ExecutionPolicy Bypass -File $TestAiInstaller | Out-Host }
     else { & $ps -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; irm $($tool.Url) | iex" | Out-Host }
-    if (Find-Tool $tool.Name @($tool.Dir)) { Say "$($tool.Label): 설치했습니다." }
+    $got = Find-Tool $tool.Name @($tool.Dir)
+    if ($got) {
+      Say "$($tool.Label): 설치했습니다."
+      Open-Login $got $tool.Login
+    }
     else {
-      Say "$($tool.Label): 설치하지 못했습니다. 세특 작업실은 설치됐으니 화면에서 다른 AI를 고르거나, 나중에 한 번 더 해 주세요."
+      Say "$($tool.Label): 설치하지 못했습니다. 세특 작업실 「설정」에서 다른 AI를 고르거나, 나중에 한 번 더 해 주세요."
       exit 2
     }
   }
+}
+if ($AiOnly) {
+  Say '다 됐습니다. 로그인을 마친 뒤 세특 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'
+  if (-not [Console]::IsInputRedirected) { Start-Sleep -Seconds 6 }
+  exit 0
 }
 Say '다 됐습니다. 바탕화면의 「세특 작업실」을 눌러 주세요.'
 exit 0

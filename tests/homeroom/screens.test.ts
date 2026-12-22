@@ -152,7 +152,7 @@ describe('대문', () => {
     }
     // 단계 막대는 대문에서 숨김
     expect($('#stage')!.classList.contains('hide')).toBe(true);
-    $('[data-ai-install="antigravity"]')!.click();
+    $('.home-ai.install [data-ai-guide]')!.click();
     expect(state().screen).toBe('settings');
   });
 

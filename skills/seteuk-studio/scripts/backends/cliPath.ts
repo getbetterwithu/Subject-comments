@@ -1,6 +1,7 @@
 /**
  * AI 도구가 설치되는 자리를 이 프로그램의 PATH 뒤에만 덧붙인다(컴퓨터 설정은 바꾸지 않음).
- * 방금 설치해 아직 PATH에 없는 도구와, GPT 앱 안에 든 codex를 찾기 위한 것이다. PATH에 이미 있는 도구가 먼저다.
+ * 방금 설치해 아직 PATH에 없는 도구와, 데스크톱 앱(GPT·Codex 앱, Claude 앱, Antigravity 앱) 안에 든 도구를 찾기 위한 것이다.
+ * PATH에 이미 있는 도구가 먼저다.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -53,10 +54,55 @@ function gptAppDirs(env: NodeJS.ProcessEnv): string[] {
   });
 }
 
-const hasCodex = (dir: string): boolean => ['codex.exe', 'codex.cmd'].some((n) => existsSync(join(dir, n)));
+const hasTool = (name: string) => (dir: string): boolean =>
+  (win ? [`${name}.exe`, `${name}.cmd`] : [name]).some((n) => existsSync(join(dir, n)));
+const hasCodex = hasTool('codex');
+
+/** 실제로 열리는 프로그램만(앱 폴더의 프로그램은 컴퓨터 설정에 따라 막힐 수 있음) */
+const runs = (exe: string): boolean =>
+  existsSync(exe) && spawnSync(exe, ['--version'], { windowsHide: true, stdio: 'ignore', timeout: 30_000, shell: /\.cmd$/i.test(exe) }).status === 0;
+
+/** 폴더 안 하위 폴더 가운데 file이 든 것을 새것 차례로 */
+function newestWith(parent: string, file: string): string[] {
+  try {
+    const dirs = readdirSync(parent).filter((n) => !n.startsWith('.')).map((n) => join(parent, n)).filter((d) => existsSync(join(d, file)));
+    return dirs.sort((a, b) => statSync(join(b, file)).mtimeMs - statSync(join(a, file)).mtimeMs);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Claude 앱과 Antigravity 앱 안에 든 claude·agy의 폴더. 따로 설치한 것이 PATH에 없을 때만 찾는다.
+ * - Claude 앱: 앱이 내려받아 둔 Claude Code(AppData\Roaming\Claude\claude-code\<판>\claude.exe)
+ * - Antigravity 앱: 앱 폴더의 bin(agy)
+ */
+export function desktopAppDirs(env: NodeJS.ProcessEnv, need: { claude: boolean; agy: boolean } = { claude: true, agy: true }): string[] {
+  const home = homedir();
+  const out: string[] = [];
+  if (need.claude) {
+    const base = win ? join(env.APPDATA || join(home, 'AppData', 'Roaming'), 'Claude', 'claude-code') : join(home, 'Library', 'Application Support', 'Claude', 'claude-code');
+    const exe = win ? 'claude.exe' : 'claude';
+    const hit = newestWith(base, exe).find((d) => runs(join(d, exe)));
+    if (hit) out.push(hit);
+  }
+  if (need.agy) {
+    const local = env.LOCALAPPDATA || join(home, 'AppData', 'Local');
+    const dirs = win
+      ? [join(local, 'Programs', 'Antigravity', 'bin'), join(local, 'Programs', 'Antigravity', 'resources', 'app', 'bin')]
+      : ['/Applications/Antigravity.app/Contents/Resources/app/bin', join(home, 'Applications', 'Antigravity.app', 'Contents', 'Resources', 'app', 'bin')];
+    const hit = dirs.find((d) => (win ? ['agy.exe', 'agy.cmd'] : ['agy']).some((n) => runs(join(d, n))));
+    if (hit) out.push(hit);
+  }
+  return out;
+}
 
 /** 이 프로그램의 PATH를 넓힌다. 여러 번 불러도 같은 폴더를 두 번 넣지 않는다 */
-export function extendCliPath(env: NodeJS.ProcessEnv = process.env, appDirs: (env: NodeJS.ProcessEnv) => string[] = gptAppDirs): void {
+export function extendCliPath(
+  env: NodeJS.ProcessEnv = process.env,
+  appDirs: (env: NodeJS.ProcessEnv) => string[] = gptAppDirs,
+  otherApps: (env: NodeJS.ProcessEnv, need: { claude: boolean; agy: boolean }) => string[] = desktopAppDirs,
+): void {
   const key = pathKey(env);
   const add = (dirs: string[]): void => {
     const same = (a: string, b: string): boolean => (win ? a.toLowerCase() === b.toLowerCase() : a === b);
@@ -66,4 +112,7 @@ export function extendCliPath(env: NodeJS.ProcessEnv = process.env, appDirs: (en
   add(officialDirs(env));
   // 앱 찾기는 1초쯤 걸리므로 codex가 다른 곳에 없을 때만 한다.
   if (win && !pathDirs(env).some(hasCodex)) add(appDirs(env).slice(0, 1));
+  // Claude 앱·Antigravity 앱 안의 것도 따로 설치한 것이 없을 때만 찾는다.
+  const need = { claude: !pathDirs(env).some(hasTool('claude')), agy: !pathDirs(env).some(hasTool('agy')) };
+  if (need.claude || need.agy) add(otherApps(env, need));
 }

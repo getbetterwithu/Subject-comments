@@ -1,14 +1,17 @@
 /** AI 고르기 공통 부품(첫 화면 · 설정 화면 · 위 막대 AI 표시). */
-import { chooseAi, getAiStatus, openAiLogin, type AiId, type AiInfo, type AiStatus } from '../aiChoice';
+import { chooseAi, getAiStatus, installAi, openAiLogin, type AiId, type AiInfo, type AiStatus } from '../aiChoice';
 import { AI_TEXT } from '../aiText';
-import { openSettings } from '../router';
 import { html, on, type Safe } from '../ui';
 
 let cached: AiStatus | null = null;
 let aiErr = '';
+let aiNote = '';
 let loading = false;
 let checking = false;
 const listeners = new Set<() => void>();
+
+/** 설치 안내는 설정 한 곳에만 있음. 어느 화면에서든 이 신호를 보내면 설정 화면(settings.ts openAiInstall)이 받아 엶 */
+export const AI_INSTALL_EVENT = 'seteuk:open-ai-install';
 
 export function onAiPickerChange(fn: () => void): () => void {
   listeners.add(fn);
@@ -54,20 +57,11 @@ export function activeAiLabel(): string | null {
 export function resetAiPickerForTest(): void {
   cached = null;
   aiErr = '';
+  aiNote = '';
   loading = false;
   checking = false;
   listeners.clear();
 }
-
-/**
- * 「설치 안내 보기」: 바깥 주소로 바로 가지 않고 설정 화면의 설치 안내 한 곳으로 감.
- * 설정 화면이 설치 안내 부분을 여는 함수를 내보내면 setAiInstallOpener로 바꿔 끼움(없으면 설정의 AI 칸)
- */
-let openInstall: (id: AiId) => void = () => openSettings('ai');
-export function setAiInstallOpener(fn: (id: AiId) => void): void {
-  openInstall = fn;
-}
-export const openAiInstallGuide = (id: AiId): void => openInstall(id);
 
 const STATE_CHIP: Record<AiInfo['state'], { text: string; cls: string }> = {
   ready: { text: AI_TEXT.ready, cls: 'ok' },
@@ -76,7 +70,8 @@ const STATE_CHIP: Record<AiInfo['state'], { text: string; cls: string }> = {
   checking: { text: AI_TEXT.checking, cls: '' },
 };
 
-function aiCard(info: AiInfo, chosen: AiId | null): Safe {
+/** installHere: 설정 화면이면 「설치하기」, 다른 화면이면 설정의 설치 안내로 가는 단추 */
+function aiCard(info: AiInfo, chosen: AiId | null, installHere: boolean): Safe {
   const badge = STATE_CHIP[info.state];
   const isChosen = chosen === info.id;
   let action: Safe;
@@ -89,7 +84,9 @@ function aiCard(info: AiInfo, chosen: AiId | null): Safe {
     </div>`;
   } else if (info.state === 'install') {
     action = html`<div class="ai-card-acts">
-      <button type="button" class="btn sm" data-ai-install="${info.id}">${AI_TEXT.installGuide}</button>
+      ${installHere
+        ? html`<button type="button" class="btn primary" data-ai-install="${info.id}" ${loading ? 'disabled' : ''}>설치하기</button>`
+        : html`<button type="button" class="btn sm" data-ai-guide>${AI_TEXT.installGuide}</button>`}
       <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>${AI_TEXT.recheck}</button>
     </div>`;
   } else {
@@ -97,7 +94,7 @@ function aiCard(info: AiInfo, chosen: AiId | null): Safe {
   }
   const hintText = info.state === 'ready'
     ? info.hint.replace(/^바로 쓸 수 있습니다\.\s*/, '').trim()
-    : info.hint;
+    : info.state === 'install' && !installHere ? '이 컴퓨터에 아직 없습니다. 설정에서 설치할 수 있습니다.' : info.hint;
   return html`<article class="ai-card ${isChosen ? 'chosen' : ''}" data-ai-id="${info.id}">
     <div class="ai-card-head">
       <h3>${info.label}</h3>
@@ -108,23 +105,17 @@ function aiCard(info: AiInfo, chosen: AiId | null): Safe {
   </article>`;
 }
 
-export function renderAiCards(status: AiStatus, compact = false, showGlobalRefresh = false): Safe {
+export function renderAiCards(status: AiStatus, compact = false, showGlobalRefresh = false, installHere = false): Safe {
   return html`<div class="ai-picker ${compact ? 'compact' : ''}">
-    <div class="ai-grid">${status.list.map((x) => aiCard(x, status.chosen))}</div>
+    <div class="ai-grid">${status.list.map((x) => aiCard(x, status.chosen, installHere))}</div>
     <p class="ai-hint">클로드는 무료 계정으로는 쓸 수 없습니다. 유료 계정으로 로그인해 주세요.</p>
     ${showGlobalRefresh ? html`<div class="ai-required-foot"><button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>${AI_TEXT.recheck}</button></div>` : ''}
+    ${aiNote ? html`<p class="ai-hint ai-note" role="status">${aiNote}</p>` : ''}
     ${aiErr ? html`<p class="err ai-err" role="alert">${aiErr}</p>` : ''}
   </div>`;
 }
 
 export function bindAiPicker(root: HTMLElement, onChanged: () => void): void {
-  on(root, 'click', '[data-ai-install]', (b) => {
-    const id = b.dataset.aiInstall as AiId | undefined;
-    if (!id) return;
-    // 「AI를 골라 주세요」 창 안에서 눌렀으면 창을 닫고 설정으로 감
-    root.closest('#aiGate')?.querySelector<HTMLElement>('[data-gate-close]')?.click();
-    openAiInstallGuide(id);
-  });
   on(root, 'click', '[data-ai-choose]', async (b) => {
     const id = b.dataset.aiChoose as AiId | undefined;
     if (!id || loading) return;
@@ -154,6 +145,28 @@ export function bindAiPicker(root: HTMLElement, onChanged: () => void): void {
       notify();
     } catch (e) {
       aiErr = e instanceof Error ? e.message : '로그인 창을 열지 못했습니다.';
+    } finally {
+      loading = false;
+      onChanged();
+    }
+  });
+
+  on(root, 'click', '[data-ai-guide]', () => {
+    document.dispatchEvent(new CustomEvent(AI_INSTALL_EVENT));
+  });
+
+  on(root, 'click', '[data-ai-install]', async (b) => {
+    const id = b.dataset.aiInstall as AiId | undefined;
+    if (!id || loading) return;
+    loading = true;
+    aiErr = '';
+    aiNote = '';
+    onChanged();
+    try {
+      await installAi(id);
+      aiNote = '설치 창을 띄웠습니다. 「승인」과 로그인 창의 「허용」을 누른 뒤 「다시 확인」을 눌러 주세요.';
+    } catch (e) {
+      aiErr = e instanceof Error ? e.message : '설치 창을 열지 못했습니다.';
     } finally {
       loading = false;
       onChanged();
