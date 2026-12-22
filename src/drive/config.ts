@@ -13,6 +13,9 @@ export interface DriveConfig {
 /** 이 앱이 만들거나 연 파일만 다루는 권한 */
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
+/** 응답 시트 읽기 권한(읽기만). 학생 설문 응답 시트는 구글 설문이 만든 파일이라 drive.file로는 열 수 없음. 시트 주소로 올릴 때만 더 받음 */
+export const SHEETS_READ_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
+
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets';
 

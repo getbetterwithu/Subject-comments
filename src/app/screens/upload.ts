@@ -5,7 +5,9 @@ import { registerScreen, refresh, show, nextStep, setStepNext, refreshNav, type 
 import { fitText, html, on, raw, pickFile, flash, CONFIRM_MS, isBusy, setBusy, pressTwice, aiLoad, ICON, type Safe } from '../ui';
 import { cleanNames, state, update, work, tab, hasDrafts } from '../store';
 import { setActivities, setActivityCommon, commonActivities, ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA, activityPresetData } from '../workLogic';
-import { parseSurveyFile, detectSurvey } from '../../survey';
+import { parseSurveyFile, detectSurvey, type SheetTable } from '../../survey';
+import { driveAvailable } from '../../drive/config';
+import { readSheetResponses } from '../driveFlow';
 import { createJob, currentJob, isDemo, readSavedForms } from '../jobs';
 import { byteLimit, niceBytes } from '../../rules/check';
 import { ai } from '../ai';
@@ -25,6 +27,20 @@ function avgLen(values: string[]): number {
 }
 
 export async function takeFile(file: File, t: Tab): Promise<void> {
+  await takeTable(async () => ({ name: file.name, table: parseSurveyFile(await file.arrayBuffer()) }), t, '읽을 수 없는 파일입니다');
+}
+
+/**
+ * 구글 응답 시트 주소로 올리기. 단추를 누른 그 자리에서 불러야 구글 로그인 창이 막히지 않음.
+ * 읽은 표는 파일과 같은 길로 들어감
+ */
+export async function takeSheet(address: string, t: Tab, read: (a: string) => Promise<{ name: string; table: SheetTable }> = (a) => readSheetResponses(a)): Promise<void> {
+  sheetUrl[t] = address.trim();
+  await takeTable(() => read(address), t, null);
+}
+
+/** 읽은 표를 작업에 넣음(파일·시트 공통). failText가 null이면 읽기 오류의 한 줄을 그대로 보임 */
+async function takeTable(load: () => Promise<{ name: string; table: SheetTable }>, t: Tab, failText: string | null): Promise<void> {
   const key = `upload:${t}`;
   if (isBusy(key)) return;
   // 파일을 올린 작업. 읽는 동안 다른 작업을 열어도 여기에 넣음
@@ -32,8 +48,10 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
   const fromDemo = currentJob()?.kind === 'demo';
   setBusy(key, true);
   refresh();
+  let stage: 'read' | 'detect' = 'read';
   try {
-    const table = parseSurveyFile(await file.arrayBuffer());
+    const { name: fileName, table } = await load();
+    stage = 'detect';
     const otherForms = await readSavedForms();
     const knownForms = [...(curState.forms ?? []), ...otherForms];
     const madeHere = knownForms.flatMap((f) => f.template.items.flatMap((it) => [it.choice.question, it.write.question]));
@@ -61,9 +79,9 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
       editedTitleFor[t] && editedTitleFor[t] === prevWork.survey && prevWork.survey.title.trim()
         ? prevWork.survey.title.trim()
         : '';
-    const inferredTitle = tplMatch?.subject || guessTitle(file.name);
+    const inferredTitle = tplMatch?.subject || guessTitle(fileName.replace(/\s*\(구글 시트\)$/, ''));
     const slice: SurveySlice = {
-      fileName: file.name,
+      fileName,
       table,
       detected,
       useQuestions: detected.questions.map((q) => q.no),
@@ -103,8 +121,9 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
       }
     });
     upError[t] = '';
-  } catch {
-    upError[t] = '읽을 수 없는 파일입니다';
+  } catch (e) {
+    upError[t] =
+      failText ?? (stage === 'read' && e instanceof Error && e.message ? e.message : '시트에서 학생 응답을 찾지 못했습니다. 응답 시트 주소가 맞는지 확인해 주세요.');
   } finally {
     setBusy(key, false);
     if (state().tab === t && state().screen === 'upload') refresh();
@@ -120,6 +139,19 @@ export const activityPresetsFor = (t: Tab): readonly string[] => (t === 'club' ?
 const upError: Record<Tab, string> = { subj: '', club: '' };
 /** 끌어다 놓기 안내(여러 파일 중 첫 번째만 썼음 등) */
 const upNote: Record<Tab, string> = { subj: '', club: '' };
+/** 응답 시트 주소 입력칸에 넣어 둔 값(다시 그려도 남게) */
+const sheetUrl: Record<Tab, string> = { subj: '', club: '' };
+
+/** 구글 응답 시트 주소로 올리는 칸. 구글 로그인을 쓸 수 있는 주소에서만 보임 */
+function sheetBox(t: Tab): Safe {
+  if (!driveAvailable()) return html``;
+  return html`<div class="up-sheet row" style="margin-top:12px;gap:8px;flex-wrap:wrap">
+      <input type="url" class="input" id="sheetUrlIn" style="flex:1;min-width:240px" value="${sheetUrl[t]}" placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="구글 응답 시트 주소" autocomplete="off">
+      <button type="button" class="btn" data-act="sheet">시트에서 읽어 오기</button>
+    </div>
+    <p class="up-hint">구글 설문 응답 시트를 열고 주소창의 주소를 붙여 넣으세요. 처음 한 번은 구글 로그인 창에서 「스프레드시트 보기」를 허용해야 합니다.</p>`;
+}
+
 /** 초안이 있는데 다른 파일을 놓았을 때: 「초안 지우고 다른 파일」로 확인받기 전까지 기다리는 파일 */
 const pendingDrop: Record<Tab, File | null> = { subj: null, club: null };
 /** 같은 과목(또는 동아리) 새 응답을 올렸을 때, 전에 확정한 말투를 이어 쓸지 고르기 전까지 보관 */
@@ -234,6 +266,7 @@ function emptyView(t: Tab): Safe {
       <div class="drop-title">설문 결과 파일 선택</div>
       <div class="drop-sub">.xlsx · .xls · .csv · 파일을 화면 어디에나 끌어다 놓아도 됩니다</div>
     </button>
+    ${sheetBox(t)}
     ${dropMessages(t)}`;
 }
 
@@ -356,6 +389,7 @@ function loadedView(sv: SurveySlice, t: Tab, acts: string[]): Safe {
           </div>
           <button type="button" class="btn" data-act="other">다른 파일 올리기</button>
         </div>
+        ${sheetBox(t)}
         <div class="label">사용할 문항 선택 <span style="font-weight:600">초안의 근거로 쓸 문항만 「사용」으로 둡니다</span></div>
         ${main}
       </div>
@@ -452,6 +486,20 @@ registerScreen({
         pendingRole[t] = null;
         if (p) update((x) => void (x.survey && (x.survey = changeRole(x.survey, p.col, p.choice))));
         refresh();
+      }
+      else if (act === 'sheet') {
+        const v = (root.querySelector('#sheetUrlIn') as HTMLInputElement | null)?.value.trim() ?? '';
+        sheetUrl[t] = v;
+        if (!v) {
+          upError[t] = '응답 시트 주소를 붙여 넣어 주세요';
+          refresh();
+          return;
+        }
+        // 초안이 있으면 한 번 더 눌러야 바꿈(「다른 파일 올리기」와 같음)
+        if (hasDrafts(t) && !isDemo() && !pressTwice(el, '초안 지우고 시트 읽기')) return;
+        upError[t] = '';
+        upNote[t] = '';
+        void takeSheet(v, t);
       }
       else if (act === 'other') {
         // 초안이 있으면 한 번 더 눌러야 다른 파일로 바꿈(선택·문장 고르기·초안이 지워지므로)

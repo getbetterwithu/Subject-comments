@@ -1,0 +1,150 @@
+// 다른 사람 이름이 남은 AI 초안은 받지 않음 + 전체 초안이 쓴 글·고친 글을 덮지 않음. 지어낸 이름만 씀.
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { setMock, setRealAi, type AiTasks } from '../../src/app/ai';
+import { setMockDelay } from '../../src/app/mockAi';
+import { clearAll, emptyState, emptyWork, replaceState, student } from '../../src/app/store';
+import { runBatch, runDraft, setPolishRunner, NAME_LEAK_MESSAGE, nameLeaksOf } from '../../src/app/workLogic';
+import type { Work } from '../../src/types';
+
+const ANSWER = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 표로 정리했다';
+const CLEAN = '철이 산소와 결합해 녹스는 산화 반응을 관찰하고 원리를 표로 정리함.';
+const NAMES = ['가나람', '다라솔', '마바윤', '사도현'];
+
+function makeWork(n = 2, mask = true): Work {
+  const w = emptyWork();
+  const students = NAMES.slice(0, n).map((name, i) => ({ row: i, studentId: `9910${i + 1}`, name, answers: { 1: ANSWER } }));
+  w.survey = {
+    fileName: 'sample.xlsx',
+    table: { sheetName: 's', sheetNames: ['s'], headers: ['학번', '이름', '탐구 내용'], rows: students.map((s) => [s.studentId, s.name, ANSWER]) },
+    detected: { columns: [], questions: [{ no: 1, col: 2, title: '탐구 내용', short: false }], students, missingIdentity: false },
+    useQuestions: [1],
+    title: '통합과학',
+    common: true,
+    firstSemester: '',
+  };
+  w.mask = mask;
+  return w;
+}
+
+function stub(draft: AiTasks['draft'], review: AiTasks['review'] = async () => []): void {
+  setMock(false);
+  setRealAi({
+    keywords: async () => [],
+    virtualStudents: async () => [],
+    sentencePair: async () => ['a', 'b'],
+    styleGuide: async () => '',
+    columnRoles: async ({ detected }) => detected,
+    draft,
+    review,
+  });
+}
+
+beforeEach(async () => {
+  await clearAll();
+  replaceState(emptyState(false));
+  setMockDelay(0);
+  setPolishRunner(null);
+});
+afterEach(() => {
+  setRealAi(null);
+  setMock(true);
+  setPolishRunner(null);
+});
+
+describe('다른 사람 이름이 남은 초안은 받지 않음', () => {
+  it('가림을 꺼 둔 반에서 AI가 다른 학생 이름을 쓰면 받지 않고, 전에 있던 글은 그대로', async () => {
+    const w = makeWork(2, false);
+    let calls = 0;
+    stub(async () => (calls++, { enough: true, comps: [], picked: [], draft: `다라솔과 함께 ${CLEAN}` }));
+    student(w, 0).draft = '선생님이 먼저 쓴 글.';
+    await runDraft('subj', w, 0);
+    expect(student(w, 0).draft).toBe('선생님이 먼저 쓴 글.');
+    expect(student(w, 0).error).toBe(NAME_LEAK_MESSAGE);
+    // 받기 전에 한 번 이상 고쳐 쓰게 함
+    expect(calls).toBeGreaterThan(1);
+  });
+
+  it('이름이 없는 초안은 그대로 받음', async () => {
+    const w = makeWork(2, true);
+    stub(async () => ({ enough: true, comps: [], picked: [], draft: CLEAN }));
+    await runDraft('subj', w, 0);
+    expect(student(w, 0).draft).toBe(CLEAN);
+    expect(nameLeaksOf(w, 0, CLEAN)).toEqual([]);
+  });
+
+  it('교정본의 이름표를 되돌리니 다른 학생 이름이 되면 그 교정본은 받지 않음', async () => {
+    const w = makeWork(2, true);
+    stub(
+      async () => ({ enough: true, comps: [], picked: [], draft: CLEAN }),
+      async () => [{ stage: 3, quote: '표로 정리함', message: '부풀림: 표 작성 근거 없음' }],
+    );
+    let polished = 0;
+    setPolishRunner(async () => (polished++, {
+      // 학생 B = 다라솔(가림 표에서 되돌리면 이름이 됨)
+      polished: '학생 B와 함께 철이 산소와 결합해 녹스는 산화 반응을 관찰하고 원리를 정리함.',
+      changes: [{ before: '표로 정리함', after: '정리함', reason: '근거 맞춤' }],
+      factSuspects: [],
+      unresolved: [],
+    }));
+    await runDraft('subj', w, 0);
+    expect(student(w, 0).draft).toBe(CLEAN);
+    expect(student(w, 0).draft).not.toContain('다라솔');
+    expect(polished).toBeGreaterThan(0);
+  });
+});
+
+describe('전체 초안은 쓴 글·고친 글을 덮지 않음', () => {
+  it('차례를 기다리는 동안 선생님이 글을 넣은 학생은 건너뜀', async () => {
+    const w = makeWork(4, true);
+    const sent: string[] = [];
+    stub(async (a) => {
+      sent.push(a.student.label);
+      // 첫 요청이 나가는 순간 넷째 학생(아직 차례가 오지 않음)에 선생님이 글을 씀
+      if (sent.length === 1) student(w, 3).draft = '선생님이 직접 쓴 글.';
+      await new Promise((r) => setTimeout(r, 0));
+      return { enough: true, comps: [], picked: [], draft: CLEAN };
+    });
+    await runBatch('subj', w);
+    expect(student(w, 3).draft).toBe('선생님이 직접 쓴 글.');
+    expect(sent).toHaveLength(3);
+    for (const r of [0, 1, 2]) expect(student(w, r).draft).toBe(CLEAN);
+  });
+
+  it('AI가 쓰는 동안 선생님이 글을 넣으면 그 글을 덮지 않음', async () => {
+    const w = makeWork(1, true);
+    stub(async () => {
+      student(w, 0).draft = '쓰는 동안 선생님이 넣은 글.';
+      return { enough: true, comps: [], picked: [], draft: CLEAN };
+    });
+    await runBatch('subj', w);
+    expect(student(w, 0).draft).toBe('쓰는 동안 선생님이 넣은 글.');
+    expect(student(w, 0).prevDraft).toBeUndefined();
+  });
+
+  it('이미 초안이 있는 학생은 처음부터 넣지 않음', async () => {
+    const w = makeWork(2, true);
+    student(w, 1).draft = '선생님이 고친 글.';
+    const sent: string[] = [];
+    stub(async (a) => (sent.push(a.student.label), { enough: true, comps: [], picked: [], draft: CLEAN }));
+    await runBatch('subj', w);
+    expect(sent).toHaveLength(1);
+    expect(student(w, 1).draft).toBe('선생님이 고친 글.');
+  });
+
+  it('자동 교정 중에 선생님이 글을 고치면 교정본으로 덮지 않음', async () => {
+    const w = makeWork(1, true);
+    stub(
+      async () => ({ enough: true, comps: [], picked: [], draft: CLEAN }),
+      async () => [{ stage: 3, quote: '표로 정리함', message: '부풀림: 표 작성 근거 없음' }],
+    );
+    let polished = 0;
+    setPolishRunner(async () => {
+      polished++;
+      student(w, 0).draft = '교정 중에 선생님이 고친 글.';
+      return { polished: '철이 산소와 결합해 녹스는 산화 반응을 관찰하고 원리를 정리함.', changes: [], factSuspects: [], unresolved: [] };
+    });
+    await runDraft('subj', w, 0);
+    expect(polished).toBe(1);
+    expect(student(w, 0).draft).toBe('교정 중에 선생님이 고친 글.');
+  });
+});

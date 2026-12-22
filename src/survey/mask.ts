@@ -71,6 +71,28 @@ const HONORIFIC_STOP = new Set(
 
 const HONORIFIC_RE = /(?<![가-힣])([가-힣]{2,3})(\s?)(쌤|선생님|선배님|선배|후배|언니|오빠|누나)(?=[^가-힣]|$|께|이|가|은|는|을|를|과|와|도|의|한테|에게|랑|이랑|들)|(?<![가-힣])([가-힣]{2,3})(쌤|선생님|선배님?|후배|언니|오빠|누나)/g;
 
+/** 「○○ 선생님」「○○쌤」 꼴의 앞말이 사람 이름으로 보이는지 */
+function isHonorificName(nameTok: string, gap: string): boolean {
+  if (HONORIFIC_STOP.has(nameTok) || /^(학생|인물)/.test(nameTok)) return false;
+  // 띄어 쓴 「○○ 선생님」에서 앞말이 조사·어미로 끝나면 이름이 아님(「이유는 선생님」「보고 선배」)
+  if (gap && /[는을를고서에게며면의께한던할된]$/.test(nameTok)) return false;
+  // 앞 글자가 과목·직함으로 끝나면(「통합과학쌤」의 앞부분 등) 두지 않음
+  if ([...HONORIFIC_STOP].some((w) => w.length >= 2 && nameTok.endsWith(w))) return false;
+  return true;
+}
+
+/** 글에서 「○○ 선생님」「○○쌤」「○○ 선배」 꼴로 불린 이름(명단과 관계없이) */
+export function honorificNames(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(HONORIFIC_RE)) {
+    const nameTok = m[1] ?? m[4] ?? '';
+    if (nameTok && isHonorificName(nameTok, m[2] ?? '') && !out.includes(nameTok)) out.push(nameTok);
+  }
+  return out;
+}
+
+export { hasBatchim, escapeRe };
+
 interface NameRule {
   re: RegExp;
   label: string;
@@ -175,11 +197,7 @@ export function maskSurvey(survey: DetectedSurvey, opts: MaskOptions = {}): Mask
       const nameTok: string = a1 ?? a2;
       const title: string = t1 ?? t2;
       const gap: string = sp ?? '';
-      if (HONORIFIC_STOP.has(nameTok) || /^(학생|인물)/.test(nameTok)) return m;
-      // 띄어 쓴 「○○ 선생님」에서 앞말이 조사·어미로 끝나면 이름이 아님(「이유는 선생님」「보고 선배」)
-      if (gap && /[는을를고서에게며면의께한던할된]$/.test(nameTok)) return m;
-      // 앞 글자가 과목·직함으로 끝나면(「통합과학쌤」의 앞부분 등) 두지 않음
-      if ([...HONORIFIC_STOP].some((w) => w.length >= 2 && nameTok.endsWith(w))) return m;
+      if (!isHonorificName(nameTok, gap)) return m;
       return `${personLabel(nameTok)}${gap}${title}`;
     });
     return out;

@@ -32,6 +32,8 @@ export interface DriveToken {
   accessToken: string;
   /** 만료 시각(ms) */
   expiresAt: number;
+  /** 받을 때 더 청한 권한(drive.file 말고). 없으면 drive.file만 */
+  scopes?: string[];
 }
 
 /** 팝업이 원래 창에 넘기는 값 */
@@ -108,12 +110,17 @@ export function browserEnv(): OAuthEnv {
 }
 
 /** 구글 로그인 주소 */
-export function buildAuthUrl(cfg: DriveConfig, redirectUri: string, state: string, hint?: { prompt?: 'consent' | 'select_account' }): string {
+export function buildAuthUrl(
+  cfg: DriveConfig,
+  redirectUri: string,
+  state: string,
+  hint?: { prompt?: 'consent' | 'select_account'; scopes?: readonly string[] },
+): string {
   const p = new URLSearchParams({
     client_id: cfg.clientId,
     redirect_uri: redirectUri,
     response_type: 'token',
-    scope: DRIVE_SCOPE,
+    scope: [DRIVE_SCOPE, ...(hint?.scopes ?? []).filter((x) => x !== DRIVE_SCOPE)].join(' '),
     state,
     include_granted_scopes: 'true',
   });
@@ -193,8 +200,9 @@ function popupClosed(win: unknown): boolean {
 let cached: DriveToken | null = null;
 
 /** 메모리에 있는 토큰(만료가 가까우면 null) */
-export function currentToken(now = Date.now()): DriveToken | null {
-  return cached && cached.expiresAt - EXPIRY_MARGIN_MS > now ? cached : null;
+export function currentToken(now = Date.now(), need: readonly string[] = []): DriveToken | null {
+  if (!cached || cached.expiresAt - EXPIRY_MARGIN_MS <= now) return null;
+  return need.every((x) => x === DRIVE_SCOPE || cached!.scopes?.includes(x)) ? cached : null;
 }
 
 /** 토큰 버림(401을 받았을 때, 로그아웃) */
@@ -206,12 +214,14 @@ export function forgetToken(): void {
  * 토큰 받기: 메모리에 쓸 만한 것이 있으면 그것, 없으면 팝업 로그인.
  * 단추를 누른 그 순간에 불러야 팝업이 막히지 않음.
  */
-export function requestToken(cfg: DriveConfig = driveConfig(), env: OAuthEnv = browserEnv()): Promise<DriveToken> {
-  const have = currentToken(env.now());
+export function requestToken(cfg: DriveConfig = driveConfig(), env: OAuthEnv = browserEnv(), need: readonly string[] = []): Promise<DriveToken> {
+  const have = currentToken(env.now(), need);
   if (have) return Promise.resolve(have);
   if (!cfg.clientId.trim()) return Promise.reject(new DriveError('config', '드라이브 저장이 설정되지 않았습니다.'));
   const state = env.random();
-  const url = buildAuthUrl(cfg, redirectUriOf(cfg, env.location), state);
+  // 전에 받은 권한도 함께 청함(include_granted_scopes와 같이, 새 토큰으로 앞 권한을 잃지 않게)
+  const scopes = [...new Set([...(cached?.scopes ?? []), ...need])].filter((x) => x !== DRIVE_SCOPE);
+  const url = buildAuthUrl(cfg, redirectUriOf(cfg, env.location), state, scopes.length ? { scopes } : undefined);
   return new Promise<DriveToken>((resolve, reject) => {
     const ch = env.channel(OAUTH_CHANNEL);
     let timer: unknown = null;
@@ -234,7 +244,7 @@ export function requestToken(cfg: DriveConfig = driveConfig(), env: OAuthEnv = b
         reject(new DriveError('cancelled', LOGIN_FAILED));
         return;
       }
-      cached = { accessToken: m.accessToken, expiresAt: env.now() + (m.expiresIn ?? 3600) * 1000 };
+      cached = { accessToken: m.accessToken, expiresAt: env.now() + (m.expiresIn ?? 3600) * 1000, ...(scopes.length ? { scopes } : {}) };
       resolve(cached);
     };
     const win = env.open(url);

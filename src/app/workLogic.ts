@@ -2,6 +2,7 @@
 import type { Work, Tab, StudentWork, PolishMeta, FixStep } from '../types';
 import type { Question, StudentResponse } from '../survey/types';
 import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
+import { findNameLeaks, type NameLeak } from '../survey/nameGuard';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
 import { checkText, byteLimit, niceBytes, type CheckResult, type RecordKind } from '../rules/check';
 import { SHORT_RUN_CHARS } from '../rules/naturalFlow';
@@ -493,6 +494,21 @@ export function unsafeToKeep(kind: Tab, w: Work, text: string): boolean {
   return maskTexts({ ...w, mask: true }, [text]).texts[0] !== text;
 }
 
+/**
+ * AI가 쓴 글에 이 학생이 아닌 사람의 이름이 남았는지(명단 대조 + 명단 밖 이름 꼴).
+ * 가림을 되돌린 뒤 다른 학생 이름이 들어가거나, 응답 속 명단 밖 친구 이름을 옮겨 쓴 글을 받지 않으려고 씀.
+ */
+export function nameLeaksOf(w: Work, row: number, text: string): NameLeak[] {
+  const det = w.survey?.detected;
+  const me = det?.students.find((s) => s.row === row);
+  return findNameLeaks(text, det, { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [] });
+}
+
+/** 이름이 남은 글을 받지 않았을 때 선생님에게 보일 말(이름은 적지 않음) */
+export const NAME_LEAK_MESSAGE = '초안에 다른 사람 이름으로 보이는 말이 있어 받지 않았습니다. 「다시 만들기」를 눌러 주세요.';
+/** AI에 고쳐 달라고 보낼 말. 이름 자체는 보내지 않음 */
+const NAME_LEAK_FIX = '개인정보: 다른 사람의 이름이나 「학생 B」 같은 이름표가 들어 있음 — 사람 이름을 모두 빼고 주어 없이 쓸 것';
+
 function formatCodeBlocks(
   kind: Tab,
   w: Work,
@@ -502,8 +518,11 @@ function formatCodeBlocks(
   questionTexts?: string[],
   /** 4회차: 분량 ±10%·수단 순위 막음까지 볼 때 */
   owner?: { top: boolean; target: number; material: number },
-): { blocks: string[]; warns: QualityIssue[]; ruleBlocks: number } {
+  /** 이 학생 줄 번호. 주면 다른 사람 이름이 남았는지도 봄 */
+  row?: number,
+): { blocks: string[]; warns: QualityIssue[]; ruleBlocks: number; leaks: number } {
   const res = ruleCheck(kind, w, text);
+  const leaks = row === undefined ? 0 : nameLeaksOf(w, row, text).length;
   const q = checkQuality(text, { samples, activities, questionTexts });
   const blocks = [
     ...res.issues.map((i) => `코드 검사(${i.kind}): 「${i.text}」 ${i.rule}`),
@@ -511,9 +530,10 @@ function formatCodeBlocks(
     // 7-9(라): 짧은 문장도 자동 수정 대상
     ...shortSentenceIssues(text).map((x) => `${x.sentenceNo}번 문장(${x.id}): ${x.reason}`),
     ...(owner ? ownerBlocks(kind, text, activities ?? [], owner) : []),
+    ...(leaks ? [NAME_LEAK_FIX] : []),
   ];
   const warns = q.filter((x) => x.level === 'warn');
-  return { blocks, warns, ruleBlocks: res.issues.length };
+  return { blocks, warns, ruleBlocks: res.issues.length + (leaks ? 1 : 0), leaks };
 }
 
 /** 4회차 소유자 결정의 막음: 분량 ±10%, 과목 탭의 같은 순위 수단 중복, 상위권 밖 문제 만들기(동아리 탭은 수단 순위 미적용) */
@@ -558,9 +578,20 @@ export function clearUnpolished(st: StudentWork): void {
   else delete st.draftWarnings;
 }
 
-export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean> {
+export interface RunDraftOptions {
+  /**
+   * 전체 초안처럼 빈 학생만 채울 때: 기다리는 동안이나 AI가 쓰는 동안 선생님이 글을 넣었으면
+   * 그 글을 덮지 않고 이 학생은 건너뜀
+   */
+  keepExisting?: boolean;
+}
+
+export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOptions = {}): Promise<boolean> {
   const src = w.survey?.detected.students.find((s) => s.row === row);
   if (!src || isLoading(w, row) || noRoom(kind, w) || clubNameMissing(kind, w)) return true;
+  /** 빈 학생만 채우는데 이미 글이 있음(선생님이 쓰거나 고친 글) */
+  const filled = (): boolean => !!opts.keepExisting && !!w.students[String(row)]?.draft?.trim();
+  if (filled()) return true;
   if (shouldSkipDraft(fidelityOf(w, src))) {
     update(() => void (student(w, row).status = '근거 부족'));
     listener(w, row);
@@ -597,6 +628,8 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
     seated = true;
     // 기다리는 동안 작업을 닫거나 휴지통에 넣었으면(누를 때 열려 있던 작업이 이제 없으면) AI를 부르지 않고 자리를 돌려줌
     if (openAtClick && !workAlive(w)) return false;
+    // 자리를 기다리는 동안 선생님이 글을 넣었으면 부르지 않음
+    if (filled()) return true;
     setPhase(w, row, hadDraft ? 'redo' : 'draft');
     // 아래 재료(활동 체크, 지시, 말투, 고른 문장)는 자리를 받은 뒤 한 번에 읽음. 기다리는 동안 바꾼 것까지 함께 씀
     // 코드 검사(문항 문구를 베꼈는지)는 원래 제목으로, AI에 보내는 문항은 보낼 때 가림
@@ -652,7 +685,7 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
         st.error = '';
       });
     } else {
-      let check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts, owner);
+      let check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts, owner, row);
       for (
         let retry = 0;
         // 바깥 재시도는 초안 예산이 남았을 때만(안쪽 재시도로 예산을 다 썼으면 중복해서 다시 부르지 않음)
@@ -666,12 +699,16 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
         if (nextOut.rescued !== undefined && unsafeToKeep(kind, w, nextOut.draft)) throw new Error(nextOut.rescued || '실패');
         if (nextOut.enough && nextOut.draft.trim()) {
           out = nextOut;
-          check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts, owner);
+          check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts, owner, row);
         } else {
           break;
         }
       }
 
+      // 다른 사람 이름이 남은 글은 받지 않음(고쳐 쓰게 한 뒤에도 남아 있으면). 전에 있던 글은 그대로 둠
+      if (check1.leaks > 0) throw new Error(NAME_LEAK_MESSAGE);
+      // AI가 쓰는 동안 선생님이 글을 넣었으면 덮지 않음
+      if (filled()) return true;
       update(() => {
         const st = student(w, row);
         // 고쳐 둔 초안이 있었으면 하나 보관(「되돌리기」)
@@ -782,15 +819,21 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
         }
         for (const u of pOut.unresolved) if (!unresolved.includes(u)) unresolved.push(u);
         const check2 = candidate
-          ? formatCodeBlocks(kind, w, candidate, samples, checkedActs, questionTexts, owner)
-          : { blocks: ['교정 결과가 비어 있음'], warns: [] as QualityIssue[], ruleBlocks: 1 };
+          ? formatCodeBlocks(kind, w, candidate, samples, checkedActs, questionTexts, owner, row)
+          : { blocks: ['교정 결과가 비어 있음'], warns: [] as QualityIssue[], ruleBlocks: 1, leaks: 0 };
         // 받는 조건: 바뀌었고, 코드 검사 위반이 늘지 않았고(처음에 없던 위반을 만들면 안 받음), 쓰던 활동이 빠지지 않음
         const lostActivity = !!candidate && !act && !!actMissing(candidate);
+        // 교정하는 동안 선생님이 글을 고쳤으면 그 글을 덮지 않고 멈춤
+        if (student(w, row).draft !== current) break;
+        // 다른 사람 이름이 들어간 교정본은 받지 않음(가림을 되돌린 뒤 생긴 이름 포함)
+        const leaky = check2.leaks > 0;
         const worse = check.blocks.length === 0 ? check2.blocks.length > 0 : check2.blocks.length > check.blocks.length;
         // 7-9(결함 2): 앞 회차에서 없앤 경고가 되살아나면 받지 않음
         const revived = check2.warns.filter((x) => clearedWarns.has(warnKey(x)));
-        if (!candidate || candidate === current || worse || lostActivity || revived.length) {
-          rejectedBlocks = lostActivity
+        if (!candidate || candidate === current || worse || lostActivity || leaky || revived.length) {
+          rejectedBlocks = leaky
+            ? [NAME_LEAK_FIX]
+            : lostActivity
             ? ['체크된 활동이 문장에서 빠짐']
             : revived.length && !worse
               ? revived.map((x) => `앞에서 고친 경고가 되살아남(${x.id}): ${x.reason}`)
@@ -1135,7 +1178,7 @@ export async function runBatch(kind: Tab, w: Work): Promise<void> {
     const worker = async (): Promise<void> => {
       while (!stop && next < targets.length) {
         const row = targets[next++]!;
-        const ok = await runDraft(kind, w, row);
+        const ok = await runDraft(kind, w, row, { keepExisting: true });
         if (!ok) stop = true;
         b.done++;
         listener(w, null);
