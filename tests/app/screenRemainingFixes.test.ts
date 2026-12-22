@@ -189,7 +189,8 @@ describe('화면 확인에서 남은 작은 것들', () => {
     show('work');
     expect($('#filters [data-f="rv"]')?.textContent).toContain('확인할 학생');
     const guide = $('#actGuide')?.textContent ?? '';
-    expect(guide).toContain('「발표」와 「보고서 제출」은 예시로 미리 체크해 두었습니다');
+    expect(guide).toContain('모두 꺼진 채로 들어옵니다');
+    expect(guide).not.toContain('미리 체크해 두었습니다');
     expect(guide).toContain('답에 쓰지 않았어도');
     expect(guide).toContain('초안을 만들기 전에 확인해 주세요');
     expect(guide).toContain('참여한 활동');
