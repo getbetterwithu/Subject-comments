@@ -132,11 +132,13 @@ describe('268a 판정 기록(ai-trace)', () => {
     });
     expect(meta).toEqual({ materialTier: 'medium', blocked: [{ stage: 'read', reason: '문장 삭제로 분량이 하한(1350바이트) 밑으로 줄거나 하한 미만이어서 원문 유지', beforeBytes: 300, afterBytes: 0 }] });
     expect(JSON.stringify(meta)).not.toContain('학생 글 원문');
-    // 265d: 하한 회복과 교사 활동 수도 남음
-    const rec = stagedDecisionMeta({ materialTier: 'medium', checkedActivities: 3, recover: { offeredFacts: 2, offeredActivities: 1, added: 1, beforeBytes: 1300, afterBytes: 1380 } });
-    expect(rec).toEqual({ materialTier: 'medium', checkedActivities: 3, recover: { offeredFacts: 2, offeredActivities: 1, added: 1, beforeBytes: 1300, afterBytes: 1380 }, blocked: [] });
+    // 265d·265e: 하한 회복(268d recovery)과 교사 활동 수도 남음
+    const rec = stagedDecisionMeta({ materialTier: 'medium', checkedActivities: 3, recovery: { attempted: true, addedCount: 1, addedBytes: 80, droppedCount: 2 } });
+    expect(rec).toEqual({ materialTier: 'medium', checkedActivities: 3, recovery: { attempted: true, addedCount: 1, addedBytes: 80, droppedCount: 2 }, blocked: [] });
     const d = decisionTrace(JSON.stringify({ task: '초안 단계 결과', meta: rec }));
-    expect(d?.meta.recover).toEqual(rec.recover);
+    expect(d?.meta.recovery).toEqual(rec.recovery);
+    const skipped = decisionTrace(JSON.stringify({ task: 'x', meta: { recovery: { attempted: false, addedCount: 0, addedBytes: 0, droppedCount: 0, skippedReason: '안 쓴 사실·활동 없음', text: '글' } } }));
+    expect(skipped?.meta.recovery).toEqual({ attempted: false, addedCount: 0, addedBytes: 0, droppedCount: 0, skippedReason: '안 쓴 사실·활동 없음' });
     expect(d?.meta.checkedActivities).toBe(3);
   });
 
