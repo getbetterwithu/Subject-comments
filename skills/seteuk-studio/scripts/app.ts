@@ -10,7 +10,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AiChoice, BACKENDS, extendCliPath, fileStore, openInstallWindow, openLoginWindow, pickBackend, shutdownBackends } from './backends';
 import { mountHomeroom, type HomeroomMount } from '../../../src/homeroom/mount';
@@ -154,28 +154,30 @@ export function findAppBrowser(
   env: NodeJS.ProcessEnv = process.env,
 ): AppBrowserSpec {
   if (platform === 'win32') {
+    // 시험(다른 운영체제에서 돌 때)에서도 윈도우 경로로 잇도록 win32.join
+    const wj = win32.join;
     const pf = env.PROGRAMFILES || env.ProgramFiles || 'C:\\Program Files';
     const pf86 = env['PROGRAMFILES(X86)'] || env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
     const local = env.LOCALAPPDATA || '';
     const chromeCandidates = [
-      join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-      join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-      ...(local ? [join(local, 'Google', 'Chrome', 'Application', 'chrome.exe')] : []),
+      wj(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      wj(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      ...(local ? [wj(local, 'Google', 'Chrome', 'Application', 'chrome.exe')] : []),
     ];
     for (const exe of chromeCandidates) {
       if (exists(exe)) return { kind: 'chrome', command: exe, args: [`--app=${url}`], label: 'chrome (앱 창)' };
     }
     const edgeCandidates = [
-      join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-      join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-      ...(local ? [join(local, 'Microsoft', 'Edge', 'Application', 'msedge.exe')] : []),
+      wj(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      wj(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      ...(local ? [wj(local, 'Microsoft', 'Edge', 'Application', 'msedge.exe')] : []),
     ];
     for (const exe of edgeCandidates) {
       if (exists(exe)) return { kind: 'edge', command: exe, args: [`--app=${url}`], label: 'edge (앱 창)' };
     }
     return {
       kind: 'default',
-      command: join(env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe'),
+      command: wj(env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe'),
       args: ['url.dll,FileProtocolHandler', url],
       label: 'default (기본 브라우저)',
     };

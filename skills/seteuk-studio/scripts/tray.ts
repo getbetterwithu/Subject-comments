@@ -7,7 +7,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 
 export interface TrayOptions {
   /** setup/tray.ico 우선, 없으면 setup/studio.ico */
@@ -29,13 +29,15 @@ export const encodePs = (script: string): string => Buffer.from(script, 'utf16le
 
 /** tray.ico가 있으면 쓰고, 없으면 studio.ico로 대신한다. */
 export function resolveTrayIcon(appDir: string, exists: (p: string) => boolean = existsSync): string {
-  const tray = join(appDir, 'tray.ico');
-  return exists(tray) ? tray : join(appDir, 'studio.ico');
+  // 윈도우 경로(C:\…)면 어느 운영체제에서 돌든 윈도우식으로 이음(시험이 리눅스에서도 돎)
+  const j = /^[A-Za-z]:[\\/]|\\/.test(appDir) ? win32.join : join;
+  const tray = j(appDir, 'tray.ico');
+  return exists(tray) ? tray : j(appDir, 'studio.ico');
 }
 
 /** Windows PowerShell 실행 파일 경로 */
 export function powershellExe(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 
 /** 트레이 아이콘 WinForms 스크립트(단위 시험으로도 확인 가능) */
