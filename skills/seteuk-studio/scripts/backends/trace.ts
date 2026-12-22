@@ -29,6 +29,10 @@ export interface AiTraceMeta {
   blocked?: readonly { stage: string; reason: string; beforeBytes: number; afterBytes: number }[];
   /** 268a: 이름 검사로 뺀 문장 수와 판정 종류별 개수(잡힌 말 자체는 남기지 않음) */
   nameGuard?: { dropped: number; kinds: Record<string, number>; regenerated?: boolean; outcome: string };
+  /** 265d: 하한 회복(268b) 결과(개수·바이트만) */
+  recover?: { offeredFacts: number; offeredActivities: number; added: number; beforeBytes: number; afterBytes: number };
+  /** 265d: 쓰기에 건넨 교사 체크 활동 수 */
+  checkedActivities?: number;
 }
 
 export interface AiTraceEntry {

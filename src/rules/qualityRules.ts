@@ -15,6 +15,7 @@ import {
   type SpacingInconsistency,
   type TemplateRepeat,
 } from './overlap';
+import { MAX_MOSEUP_COUNT, MOSEUP_FRAME_RE } from './judgment';
 import {
   findIntraDraftTermInconsistencies,
   fixResponseTypos,
@@ -1183,6 +1184,37 @@ export const QUALITY_RULES: readonly QualityRule[] = [
           });
         }
       });
+      return out;
+    },
+  },
+  {
+    id: 'moseup-overuse',
+    category: 'AI 티·상투 틀 반복',
+    method: 'compare',
+    level: 'warn',
+    basis: '268b #4: 한 글에 「모습」이 3번 이상 나오거나 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀이 두 문장 이상 되풀이되면 경고한다.',
+    badExample: '원리를 비교하는 모습을 보임. 오차를 고치는 모습이 돋보임. 자료를 정리하는 모습이 드러남.',
+    goodExamples: [
+      '원리를 비교해 차이를 짚어 내는 점이 뚜렷함. 오차를 고쳐 조건을 맞추는 태도가 엿보임. 자료를 표로 정리해 핵심을 요약함.',
+      '실험 결과를 그래프로 옮겨 흐름을 읽어 내는 탐구력을 보임. 모둠원 의견을 조율해 결론을 이끄는 강점을 지님.',
+      '근거의 빈틈을 찾아 질문으로 확인하는 모습을 보임. 친구의 조언을 반영해 글의 구성을 다듬음.',
+    ],
+    detect: (sentences, text) => {
+      const out: QualityRuleMatch[] = [];
+      const count = text.match(/모습/g)?.length ?? 0;
+      if (count > MAX_MOSEUP_COUNT) {
+        out.push({
+          sentenceNo: sentences.length,
+          reason: `한 글에 「모습」이 ${count}번 쓰임(${MAX_MOSEUP_COUNT}번까지 권장). 다른 말(점, 강점, 태도, 판단력)이나 한 일과 잇는 판단으로 바꾸기 권장.`,
+        });
+      }
+      const framed = sentences.flatMap((s, i) => (MOSEUP_FRAME_RE.test(s.trim()) ? [i + 1] : []));
+      if (framed.length >= 2) {
+        out.push({
+          sentenceNo: framed[framed.length - 1]!,
+          reason: `${framed.join(', ')}번 문장이 모두 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀을 반복함. 끝말만 바꾸지 말고 문장 짜임을 다르게 쓰기 권장.`,
+        });
+      }
       return out;
     },
   },

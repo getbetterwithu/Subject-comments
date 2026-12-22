@@ -4,8 +4,10 @@ import {
   UNPOLISHED_NOTE, canRescue, writeMinBytes, lengthNote, widenScenes, fallbackScenes, shortProblems, usefulAnswer, FILL_FORBIDDEN, FILL_STOP, enoughWritten, groundsOf, joinLeaning, materialTask, rankScenes, sceneLimit, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
   thinMaterial, isVeryThin, shortContextLabel, writtenBytesOf, unsupportedEmotionFlags, surveyWordingFlags, repeatedActivityProblems, AVG_BYTES_PER_CHAR,
   materialTier, MATERIAL_TIER_LABEL, unsupportedDegreeFlags,
+  inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf,
 } from '../../src/ai/tasks';
-import { judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
+import { MAX_MOSEUP_COUNT, judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
+import { checkQuality } from '../../src/rules/qualityRules';
 import { AiError, type AiErrorKind } from '../../src/ai/errors';
 import { type Provider, emptyUsage } from '../../src/ai/types';
 import { flowProblems } from '../../src/rules/naturalFlow';
@@ -272,7 +274,8 @@ describe('활동은 답에 드러났을 때만', () => {
     const { user } = materialTask.build(role);
     expect(user).toContain('역할극 (1, 2번 문항. 답: 역할극에서 상대 역을 맡음)');
     expect(user).toContain('보고서 제출 (한 번만)');
-    expect(user).not.toContain('사례 발표');
+    // 268b #1: 답에 드러나지 않아도 교사가 체크한 활동은 글감 활동 목록에 표시함(반응 지어내기 금지)
+    expect(user).toContain('사례 발표 (교사 체크·학생 답에 없음');
   });
   it('답에 없는 발표는 한 장면에만 붙이고, 짝과 다른 내용에 붙은 이름은 이름만 빼게 함', async () => {
     const base: StagedInput = { ...input, student: { ...input.student, answers: input.student.answers.map((a) => ({ ...a, text: a.text.replace('빠졌다고 발표했다', '빠졌다') })) } };
@@ -1053,5 +1056,189 @@ describe('264: 쓰기 단계 분량·품질 고치기(누적 보호·위쪽 범�
     const out = await runStaged(runner({ write: W([S1, S2, S3]), read: { whole: '', parts: [1, 2, 3].map(keep) } }).run, mid500);
     expect(out.materialTier).toBe('medium');
     expect(out.materialTierLabel).toBe(MATERIAL_TIER_LABEL.medium);
+  });
+});
+
+describe('268b: 교사 활동·지어낸 활동명·하한 회복·틀 반복·수업 맥락', () => {
+  it('1. 교사 체크 활동은 답에 없어도 글감 활동 목록에 들어가고, 알맹이 있는 장면에 한 번만 붙음', async () => {
+    const st: StagedInput = {
+      ...input,
+      subjectName: '사회',
+      classActivities: ['지역 조사 발표'],
+      questions: [{ no: 1, text: '동네 지도 만들기' }],
+      student: { label: '학생 A', answers: [{ no: 1, text: '가로등이 적은 골목을 표시했어요' }] },
+    };
+    const matUser = materialTask.build(st).user;
+    expect(matUser).toContain('지역 조사 발표 (교사 체크·학생 답에 없음');
+    const twoScenes: MaterialOutput = {
+      status: 'ok',
+      insufficientReason: '',
+      competencies: [],
+      scenes: [
+        { topic: '지도 표시', steps: [{ kind: '한 일', what: '골목을 표시함' }, { kind: '알맹이', what: '가로등 부족을 찾음' }], questionNos: [1], competency: '탐구', judgment: '빈 곳을 짚어 내는 태도', activity: '지역 조사 발표' },
+        { topic: '보완안', steps: [{ kind: '한 일', what: '설치 자리를 적음' }, { kind: '알맹이', what: '통학로를 먼저 고름' }], questionNos: [1], competency: '해석', judgment: '우선순위를 세우는 힘', activity: '지역 조사 발표' },
+      ],
+    };
+    const { run, calls } = runner({ material: twoScenes, write: W(['가로등이 적은 골목을 표시해 지역 조사 발표로 공유함.']), read: { whole: '', parts: [keep(1)] } });
+    await runStaged(run, st);
+    const writeScenes = (calls[1]!.input as WriteInput).scenes;
+    expect(writeScenes.map((s) => s.activity)).toEqual(['지역 조사 발표', '']);
+  });
+
+  it('2. 교사가 고르지 않은 활동 이름을 지어내면 fabricationFlags가 분량 보호보다 먼저 제거를 허용하고, 문항 활동명 Echo를 잡음', async () => {
+    const sci: StagedInput = {
+      ...input,
+      subjectName: '과학',
+      classActivities: ['양파 표피와 입안 상피세포를 현미경으로 관찰하기'],
+      questions: [{ no: 1, text: '양파 표피와 입안 상피세포를 현미경으로 관찰하기 활동에서 배운 점' }],
+      student: { label: '학생 A', answers: [{ no: 1, text: '핵이 뚜렷이 보였어요. '.repeat(20) }] },
+    };
+    const bad = '식물 세포와 동물 세포의 구조를 살펴보는 활동에서 핵을 관찰함.';
+    const good = '양파 표피와 입안 상피세포를 현미경으로 관찰하는 활동에서 핵을 확인함.';
+    expect(inventedActivityFlags(bad, sci).join()).toContain('식물 세포와 동물 세포의 구조를 살펴보는 활동');
+    expect(inventedActivityFlags(good, sci)).toEqual([]);
+
+    // 분량 보호보다 먼저 허용되는지(하한 1350 위 → 밑으로 줄어도 지어낸 활동명 제거는 허용)
+    const pad = '관찰에서 배율을 바꾸며 세포 경계와 핵의 위치를 기록하고 초점을 다시 맞추어 비교함. '.repeat(12).trim();
+    const baseSents = [bad, pad.slice(0, 180) + '.', pad.slice(0, 180) + ' 확인함.', pad.slice(0, 180) + ' 정리함.'];
+    const fixed = '현미경으로 양파 표피와 입안 상피세포의 핵을 관찰함.';
+    const { run } = runner({
+      write: W(baseSents),
+      read: { whole: '', parts: [{ nos: [1], snag: '지어낸 활동명', verdict: 'rewrite', rewrite: fixed }, keep(2), keep(3), keep(4)] },
+    });
+    const out = await runStaged(run, { ...sci, targetBytes: 1500, maxBytes: 1650 });
+    expect(out.sentences[0]).toBe(fixed);
+
+    // 국어 10115 유형: 문항 활동 제목을 「한 일」로 그대로 옮긴 경우 softCheck가 잡음
+    const ko: StagedInput = {
+      ...input,
+      subjectName: '국어',
+      questions: [{ no: 1, text: '논설문의 논증 방법을 찾고 근거가 타당한지 따지기 활동에서 배운 점과 느낀 점을 써 주세요.' }],
+      student: { label: '학생 A', answers: [{ no: 1, text: '언니는 주장만 보면 된다고 했는데 근거가 맞는지 따지는 것도 해야 했음' }] },
+    };
+    const echoedScene: MaterialOutput['scenes'][number] = {
+      topic: '논설문',
+      steps: [{ kind: '한 일', what: '논설문의 논증 방법을 찾고 근거가 타당한지 따짐' }, { kind: '알맹이', what: '근거의 타당성도 함께 봄' }],
+      questionNos: [1], competency: '탐구', judgment: '주장과 근거를 가려 보는 태도', activity: '',
+    };
+    expect(questionActivityEchoProblems(echoedScene, ko).length).toBeGreaterThan(0);
+    const genuineScene: MaterialOutput['scenes'][number] = {
+      ...echoedScene,
+      steps: [{ kind: '한 일', what: '언니의 말과 비교해 주장만 보지 않고 근거가 맞는지 확인함' }],
+    };
+    expect(questionActivityEchoProblems(genuineScene, ko)).toEqual([]);
+  });
+
+  it('3. 중간 글감이 사실 확인 축소로 하한 밑이 되면 안 쓴 사실·교사 체크 활동만으로 한 번 회복하고, 재료가 없거나 매우 짧음이면 부르지 않음', async () => {
+    const mid: StagedInput = {
+      ...input,
+      targetBytes: 1500,
+      maxBytes: 1650,
+      classActivities: ['발표'],
+      student: { label: '학생 A', answers: [{ no: 2, text: '모래와 진흙에 물을 부어 빠지는 시간을 재고 자갈까지 비교했다. '.repeat(6) }] },
+    };
+    expect(materialTier(mid)).toBe('medium');
+    const long1 = '모래와 진흙에 물을 부어 빠지는 시간을 재고 비교하여 물 빠짐의 차이를 확인하며 변인을 통제해 결과를 살피는 점이 뚜렷함.';
+    const long2 = '첫 측정에서 물이 흘러넘친 문제를 확인한 뒤 깔때기 기울기를 바로잡아 다시 재고 결과를 표로 기록하며 오차를 줄이는 태도가 엿보임.';
+    const long3 = '자갈과 흙을 섞은 통에서도 같은 양의 물을 부어 시간을 비교하고 알갱이 크기가 빠르기에 미치는 영향을 짚어 내며 실험 조건을 맞추는 힘이 있음.';
+    const long4 = '측정한 수치를 막대그래프로 옮겨 한눈에 비교하고 예상과 달랐던 모래의 값을 다시 확인하며 자료의 흐름을 읽어 내는 역량을 보임.';
+    const long5 = '모둠 안에서 서로 다른 측정 결과를 대조해 잰 시점의 차이를 찾아내고 기준 시간을 통일하자고 제안하며 합의점을 찾는 강점을 지님.';
+    const long6 = '결과표의 빈칸과 단위를 다시 확인해 측정값과 단위 표기가 서로 맞는지 점검하고 누락된 수치를 채워 넣으며 기록을 정확히 맞추는 힘이 있음.';
+    const long7 = '모래통과 자갈통의 구멍 크기가 같은지도 미리 살펴보고 다른 변인이 끼어들 여지가 없는지 하나씩 지워 가며 실험 설계를 점검하는 자세를 보임.';
+    const long8 = '예상과 다르게 나온 값을 남긴 채 다시 잴 조건을 적음.';
+    const unusedStep = '온도 변화까지 추가로 재어 따뜻한 물과 찬물의 통과 속도가 다름을 기록함';
+    const richMat: MaterialOutput = {
+      status: 'ok', insufficientReason: '', competencies: [],
+      scenes: [
+        { topic: '물 빠짐', steps: [{ kind: '한 일', what: long1 }, { kind: '알맹이', what: unusedStep }], questionNos: [2], competency: '탐구', judgment: '변인을 통제해 결과를 살피는 점', activity: '' },
+        { topic: '재측정', steps: [{ kind: '한 일', what: long2 }, { kind: '알맹이', what: '기울기 보정으로 오차를 줄임' }], questionNos: [2], competency: '해석', judgment: '오차를 줄이는 태도', activity: '' },
+      ],
+    };
+    // 8문장 합 ~1,440B(하한 1,350 이상) → verify가 not_in_response로 1문장 축소(~1,340B) → recover 1회 호출!
+    const shrunk = '모래와 진흙에 물을 부어 빠지는 시간을 재고 비교함.';
+    const added = '온도 변화까지 추가로 재어 따뜻한 물과 찬물의 통과 속도가 다름을 기록하여 발표함.';
+    const r = runner({
+      material: richMat,
+      write: W([long1, long2, long3, long4, long5, long6, long7, long8]),
+      read: { whole: '', parts: [1, 2, 3, 4, 5, 6, 7, 8].map(keep) },
+      verify: { issues: [{ no: 1, kind: 'not_in_response', quote: '변인을 통제해', reason: '응답에 없음', clause: '', fixed: shrunk }] },
+    });
+    let recoverCalls = 0;
+    const origRun = r.run;
+    const runWithRecover: typeof origRun = async (task, i, w) => {
+      if (task.name === 'recover') {
+        recoverCalls++;
+        expect((i as { unusedActivities: string[] }).unusedActivities).toContain('발표');
+        expect((i as { unusedFacts: string[] }).unusedFacts).toContain(unusedStep);
+        return { additions: [{ text: added, used: unusedStep }, { text: long2, used: '중복' }] } as never;
+      }
+      return origRun(task, i, w);
+    };
+    const out = await runStaged(runWithRecover, mid);
+    expect(recoverCalls).toBe(1);
+    expect(out.sentences).toContain(added);
+    // 중복 문장(long2)은 걸러짐
+    expect(out.sentences.filter((s) => s === long2).length).toBe(1);
+    // 265d: 회복 결과가 기록 칸에 남음(개수·바이트만, 글 없음)
+    expect(out.recover).toMatchObject({ added: 1, offeredActivities: expect.any(Number), offeredFacts: expect.any(Number) });
+    expect(out.recover!.afterBytes).toBeGreaterThan(out.recover!.beforeBytes);
+    expect(out.checkedActivities).toBe(mid.classActivities?.length ?? 0);
+    expect(JSON.stringify(out.recover)).not.toContain(added);
+
+    // 안 쓴 사실·활동이 없으면 recover를 부르지 않음
+    let noMatRecover = 0;
+    const noneLeft = unusedMaterialOf([long1, long2], [{ ...richMat.scenes[0]!, steps: [{ kind: '한 일', what: long1 }] }], []);
+    expect(noneLeft).toEqual({ unusedFacts: [], unusedActivities: [] });
+    const tiny: StagedInput = { ...mid, classActivities: [], student: { label: '학생 A', answers: [{ no: 2, text: '폭을 바꿈' }] } };
+    expect(materialTier(tiny)).toBe('veryThin');
+    await runStaged(async (task, i, w) => {
+      if (task.name === 'recover') { noMatRecover++; return { additions: [] } as never; }
+      return origRun(task, i, w);
+    }, tiny);
+    expect(noMatRecover).toBe(0);
+  });
+
+  it('4. 한 글에 「모습」 2번 초과 또는 「~모습(을/이) 보임·돋보임·드러남」 틀 반복을 잡음', () => {
+    const bad = [
+      '원리를 비교하는 모습을 보임.',
+      '오차를 고치는 모습이 돋보임.',
+      '자료를 정리하는 모습이 드러남.',
+    ];
+    expect(MAX_MOSEUP_COUNT).toBe(2);
+    const issues = repeatedEndingProblems(bad);
+    expect(issues.some((m) => m.includes('「모습」이 3번'))).toBe(true);
+    expect(issues.some((m) => m.includes('틀을 씀'))).toBe(true);
+    expect(checkQuality(bad.join(' ')).some((x) => x.id === 'moseup-overuse')).toBe(true);
+
+    const good = [
+      '원리를 비교해 차이를 짚어 내는 점이 뚜렷함.',
+      '오차를 고쳐 조건을 맞추는 태도가 엿보임.',
+      '근거의 빈틈을 찾아 질문하는 모습을 보임.',
+    ];
+    expect(repeatedEndingProblems(good)).toEqual([]);
+    expect(checkQuality(good.join(' ')).some((x) => x.id === 'moseup-overuse')).toBe(false);
+
+    const built = writeTask.build({ base: input, scenes: material.scenes }).system;
+    expect(built).toContain('「모습」은 2번까지만');
+  });
+
+  it('5. shortContextLabel이 「배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.」 꼬리를 떼고 활동 주제만 남김', () => {
+    const koHeaders = [
+      ['설명하는 글을 읽고 중심 내용을 골라 요약하기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', '요약하기'],
+      ['논설문의 논증 방법을 찾고 근거가 타당한지 따지기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', '근거가 타당한지 따지기'],
+      ['학교에 바라는 점을 근거를 들어 건의하는 글 쓰기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', '건의하는 글 쓰기'],
+      ['친구의 의견을 듣고 내 글의 초고 고쳐 쓰기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', '내 글의 초고 고쳐 쓰기'],
+      ['소설 속 인물의 갈등이 풀리는 과정 정리하기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', '갈등이 풀리는 과정 정리하기'],
+      ['소설의 서술자를 바꾸어 한 장면 다시 쓰기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', '바꾸어 한 장면 다시 쓰기'],
+    ] as const;
+    for (const [raw, expected] of koHeaders) {
+      const got = shortContextLabel(raw);
+      expect(got).not.toContain('써 주세요');
+      expect(got).not.toContain('생각한 것');
+      expect(got).toBe(expected);
+    }
+    const sci = shortContextLabel('양파 표피와 입안 상피세포를 현미경으로 관찰하기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.');
+    expect(sci).not.toContain('써 주세요');
+    expect(sci).toContain('관찰하기');
   });
 });

@@ -132,6 +132,12 @@ describe('268a 판정 기록(ai-trace)', () => {
     });
     expect(meta).toEqual({ materialTier: 'medium', blocked: [{ stage: 'read', reason: '문장 삭제로 분량이 하한(1350바이트) 밑으로 줄거나 하한 미만이어서 원문 유지', beforeBytes: 300, afterBytes: 0 }] });
     expect(JSON.stringify(meta)).not.toContain('학생 글 원문');
+    // 265d: 하한 회복과 교사 활동 수도 남음
+    const rec = stagedDecisionMeta({ materialTier: 'medium', checkedActivities: 3, recover: { offeredFacts: 2, offeredActivities: 1, added: 1, beforeBytes: 1300, afterBytes: 1380 } });
+    expect(rec).toEqual({ materialTier: 'medium', checkedActivities: 3, recover: { offeredFacts: 2, offeredActivities: 1, added: 1, beforeBytes: 1300, afterBytes: 1380 }, blocked: [] });
+    const d = decisionTrace(JSON.stringify({ task: '초안 단계 결과', meta: rec }));
+    expect(d?.meta.recover).toEqual(rec.recover);
+    expect(d?.meta.checkedActivities).toBe(3);
   });
 
   it('서버는 정해진 칸만 남기고 글·모르는 칸은 버림', () => {

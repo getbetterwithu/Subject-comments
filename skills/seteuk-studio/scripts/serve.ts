@@ -430,6 +430,11 @@ export function decisionTrace(raw: string): { task: string; meta: AiTraceMeta } 
     for (const [k, v] of Object.entries((ng.kinds ?? {}) as Record<string, unknown>)) if (LEAK_KINDS.has(k)) kinds[k] = num(v);
     meta.nameGuard = { dropped: num(ng.dropped), kinds, ...(typeof ng.regenerated === 'boolean' ? { regenerated: ng.regenerated } : {}), outcome: short(ng.outcome, 20) };
   }
+  const rc = m.recover as Record<string, unknown> | undefined;
+  if (rc && typeof rc === 'object') {
+    meta.recover = { offeredFacts: num(rc.offeredFacts), offeredActivities: num(rc.offeredActivities), added: num(rc.added), beforeBytes: num(rc.beforeBytes), afterBytes: num(rc.afterBytes) };
+  }
+  if (typeof m.checkedActivities === 'number') meta.checkedActivities = num(m.checkedActivities);
   if (typeof m.status === 'string') meta.status = short(m.status, 30);
   return Object.keys(meta).length ? { task, meta } : null;
 }

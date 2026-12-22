@@ -11,6 +11,10 @@ export interface DecisionMeta {
   materialTier?: string;
   blocked?: { stage: string; reason: string; beforeBytes: number; afterBytes: number }[];
   nameGuard?: { dropped: number; kinds: Record<string, number>; regenerated?: boolean; outcome: string };
+  /** 265d: 하한 회복(268b) 결과. 건넨 안 쓴 사실·활동 수, 붙인 문장 수, 전후 바이트 */
+  recover?: { offeredFacts: number; offeredActivities: number; added: number; beforeBytes: number; afterBytes: number };
+  /** 265d: 쓰기에 건넨 교사 체크 활동 수 */
+  checkedActivities?: number;
 }
 
 export type DecisionSink = (task: string, meta: DecisionMeta) => void;
@@ -40,9 +44,11 @@ export function leakKinds(leaks: readonly NameLeak[]): Record<string, number> {
 }
 
 /** 단계를 나누어 쓴 결과에서 기록할 칸: 글감 분량 판정과 막힌 고침(글 없이 단계·사유·바이트) */
-export function stagedDecisionMeta(res: Pick<StagedResult, 'materialTier' | 'blocked'>): DecisionMeta {
+export function stagedDecisionMeta(res: Pick<StagedResult, 'materialTier' | 'blocked' | 'recover' | 'checkedActivities'>): DecisionMeta {
   return {
     ...(res.materialTier ? { materialTier: res.materialTier } : {}),
+    ...(res.checkedActivities !== undefined ? { checkedActivities: res.checkedActivities } : {}),
+    ...(res.recover ? { recover: { ...res.recover } } : {}),
     blocked: (res.blocked ?? []).map((b) => ({ stage: b.stage, reason: b.reason, beforeBytes: b.beforeBytes, afterBytes: b.afterBytes })),
   };
 }
