@@ -227,7 +227,8 @@ export const ICON = {
   left: svg('<path d="M10 3L5 8l5 5"/>'),
   right: svg('<path d="M6 3l5 5-5 5"/>'),
   x: svg('<path d="M4 4l8 8M12 4l-8 8"/>', 14),
-  mark: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9.5 10h6M9.5 14h3"/><path d="M12.5 18l1.8 1.8 3.4-3.9"/></svg>',
+  /** 앱 표지(사람과 말풍선). 바탕색은 currentColor라 앱마다 색만 바꿔 씀(세특 초록, 종합의견 남색) */
+  mark: '<svg class="app-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" fill="currentColor"/><circle cx="12" cy="12.5" r="3.6" fill="#fff"/><path d="M5.8 24c.6-4 3.2-6.2 6.2-6.2s5.6 2.2 6.2 6.2z" fill="#fff"/><path d="M17 7h9.5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H22l-3 2.6V15h-2a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 17 7z" fill="#7FE0C9"/><path d="M18.5 10.2h6M18.5 12.4h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
 } as const;
 
 /** 여러 줄 칸을 글 길이만큼 늘림(칸 안 스크롤 없이 다 보이게). 한 줄 칸은 그대로 둠 */

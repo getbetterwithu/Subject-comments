@@ -173,7 +173,7 @@ async function decideGuide(): Promise<void> {
   if (!e) return;
   setBusy(BUSY_GUIDE, true);
   errMsg = '';
-  loadMsg = 'AI가 말투를 살피고 있어요';
+  loadMsg = 'AI가 표현을 살피고 있어요';
   refresh();
   try {
     const guide = await ai().styleGuide({
@@ -273,7 +273,7 @@ registerScreen({
     }
 
     const lead = play.done
-      ? html`<p class="lead" id="sampleLead">선택한 문장을 확인한 뒤 <span class="em-ask">「이 말투로 확정」</span>을 누르세요.</p>`
+      ? html`<p class="lead" id="sampleLead">선택한 문장을 확인한 뒤 <span class="em-ask">「이 표현으로 확정」</span>을 누르세요.</p>`
       : html`<p class="lead" id="sampleLead">예시 학생(<span class="em-stu">${student.name}</span>)의 응답을 보고 두 표현 가운데 <span class="em-ask">더 마음에 드는 쪽을 누르세요.</span></p>`;
 
     // 앞 문장·앞 학생에서 이어지는 요청과 이 문장에 한 요청을 나눠 보임(긴 요청은 줄이고 전체는 title)
@@ -312,7 +312,7 @@ registerScreen({
     if (play.done) {
       body = html`<div class="stage-box chosen-box">
         ${vbar}
-        <p class="dim" style="margin:0 0 4px">선택한 문장을 기준으로 전체 학생 초안의 말투를 맞춥니다.</p>
+        <p class="dim" style="margin:0 0 4px">선택한 문장을 기준으로 전체 학생 초안의 표현을 맞춥니다.</p>
         <div class="expr-done-grid">${vs.map((st, idx) =>
           html`<div class="done-stu-card"><h4>${st.name} (${(play.picks[idx] ?? []).length}문장)</h4><p>${(play.picks[idx] ?? []).join(' ') || '—'}</p></div>`,
         )}</div>
@@ -320,7 +320,7 @@ registerScreen({
         <div class="btns">${
           isBusy(BUSY_GUIDE)
             ? aiLoad(loadMsg, { inline: true, key: BUSY_GUIDE })
-            : html`<button type="button" class="btn primary" data-act="decide">이 말투로 확정</button>`
+            : html`<button type="button" class="btn primary" data-act="decide">이 표현으로 확정</button>`
         }</div>
       </div>`;
     } else {
@@ -330,7 +330,7 @@ registerScreen({
         cards = html`<div class="vers">${play.pair.map((t, k) => {
           const isOn = sel === k;
           const label = k === 0 ? '표현 A' : '표현 B';
-          const toneTag = w.tone.used && play.refines === 0 && k === 0 ? html`<span class="chip acc">파악한 말투</span>` : '';
+          const toneTag = w.tone.used && play.refines === 0 && k === 0 ? html`<span class="chip acc">파악한 표현</span>` : '';
           let act: Safe | '' = '';
           if (isOn) {
             act = fineOpen
@@ -367,7 +367,7 @@ registerScreen({
 
     root.innerHTML = html`${head}${lead}${body}`.s;
     fitText(root.querySelector<HTMLTextAreaElement>('[data-role="req"]'));
-    setStepNext(stepState(w, 'expr') === 'done' ? {} : { why: play.done ? '「이 말투로 확정」을 눌러 주세요' : '두 표현 가운데 하나씩 끝까지 골라 주세요' });
+    setStepNext(stepState(w, 'expr') === 'done' ? {} : { why: play.done ? '「이 표현으로 확정」을 눌러 주세요' : '두 표현 가운데 하나씩 끝까지 골라 주세요' });
 
     // ── 이벤트 ──
     const pick = (k: 0 | 1) => {

@@ -68,7 +68,7 @@ function card(tw: ToneWork, i: number): Safe {
   const picked = tw.picks.find((x) => x.no === p.no)?.picked;
   const [a, b] = diffWords(p.a, p.b);
   const opt = (side: 'a' | 'b', parts: WordPart[]): Safe =>
-    html`<button type="button" class="pr-opt${picked === side ? ' on' : ''}" data-no="${p.no}" data-side="${side}" aria-pressed="${picked === side ? 'true' : 'false'}"><span class="pr-text">${sentence(parts)}</span><span class="pr-foot">${footText(picked === side)}</span></button>`;
+    html`<button type="button" class="pr-opt${picked === side ? ' on' : picked ? ' off' : ''}" data-no="${p.no}" data-side="${side}" aria-pressed="${picked === side ? 'true' : 'false'}"><span class="pick-mark" aria-hidden="true">✓</span><span class="pr-text">${sentence(parts)}</span><span class="pr-foot">${footText(picked === side)}</span></button>`;
   return html`<article class="pr-card" role="group" aria-label="문제 ${i + 1}"><div class="pr-no">문제 ${i + 1} / ${tw.pairs.length}</div><div class="pr-opts">${opt('a', a)}${opt('b', b)}</div></article>`;
 }
 
@@ -100,12 +100,12 @@ registerScreen({
       : '';
     root.innerHTML = (tw
       ? html`<div class="pr-bar"><div class="pr-prog"><strong data-left role="status">${progressText(tw)}</strong><span class="pr-meter" aria-hidden="true"><i style="width:${percent(tw)}%"></i></span></div>
-          <div class="pr-tools"><button type="button" class="btn sm" data-act="diff" aria-pressed="${showDiff ? 'true' : 'false'}" title="두 문장에서 달라진 부분에 색으로 표시합니다">다른 부분 표시</button><button type="button" class="btn sm" data-act="fresh" ${busy ? 'disabled' : ''} title="현재 문제 대신 다른 문장 쌍 10문제를 새로 만듭니다">${freshFor === w ? '고른 문장을 지우고 새로 받기' : '새 문제 받기'}</button><button type="button" class="btn primary" data-act="check" ${busy || !allPicked(tw) ? 'disabled' : ''}>고른 결과로 말투 확인하기</button></div>
+          <div class="pr-tools"><button type="button" class="btn sm" data-act="diff" aria-pressed="${showDiff ? 'true' : 'false'}" title="두 문장에서 달라진 부분에 색으로 표시합니다">다른 부분 표시</button><button type="button" class="btn sm" data-act="fresh" ${busy ? 'disabled' : ''} title="현재 문제 대신 다른 문장 쌍 10문제를 새로 만듭니다">${freshFor === w ? '고른 문장을 지우고 새로 받기' : '새 문제 받기'}</button><button type="button" class="btn primary" data-act="check" ${busy || !allPicked(tw) ? 'disabled' : ''}>고른 결과로 표현 정하기</button></div>
           <p class="pr-help pr-bar-note">「다른 부분 표시」는 두 문장에서 달라진 곳을 색으로 짚어 주며, 「새 문제 받기」는 다른 보기 10문제를 다시 받습니다.</p></div>
-        ${freshFor === w ? html`<div class="pr-confirm" role="status"><p>현재 10문제에서 고른 결과가 지워집니다. 고친 말과 확정한 말투는 남습니다.</p><button type="button" class="btn sm" data-act="cancel-fresh">취소</button></div>` : ''}
-        ${err}${pastBox(w)}<p class="pr-sample-note" id="pairsSampleNote">아래 보기는 말투를 고르기 위해 지어낸 문장이며 우리 반 학생의 실제 기록이 아닙니다.</p><div aria-busy="${making ? 'true' : 'false'}" class="pr-list${showDiff ? ' show-diff' : ''}">${making ? load : tw.pairs.map((_, i) => card(tw, i))}</div>`
+        ${freshFor === w ? html`<div class="pr-confirm" role="status"><p>현재 10문제에서 고른 결과가 지워집니다. 고친 말과 확정한 표현은 남습니다.</p><button type="button" class="btn sm" data-act="cancel-fresh">취소</button></div>` : ''}
+        ${err}${pastBox(w)}<p class="pr-sample-note" id="pairsSampleNote">아래 보기는 표현을 고르기 위해 지어낸 문장이며 우리 반 학생의 실제 기록이 아닙니다.</p><div aria-busy="${making ? 'true' : 'false'}" class="pr-list${showDiff ? ' show-diff' : ''}">${making ? load : tw.pairs.map((_, i) => card(tw, i))}</div>`
       : html`<div class="card pr-start"><h2 class="h2">비슷한 두 문장 가운데 하나를 열 번 고릅니다</h2>
-          <p class="lead">고른 문장을 보고 선생님이 쓰시는 말투를 정합니다. 정답은 없으니 더 마음에 드는 쪽을 고르세요.</p>
+          <p class="lead">고른 문장을 보고 선생님이 쓰시는 표현을 정합니다. 정답은 없으니 더 마음에 드는 쪽을 고르세요.</p>
           <p class="pr-help">문제를 만드는 데 1~2분쯤 걸립니다.</p>
           <button type="button" class="btn primary" data-act="make" ${busy ? 'disabled' : ''}>10문제 만들기</button>${load}${err}</div>${pastBox(w)}`).s;
     setStepNext(next(w));
@@ -143,6 +143,7 @@ registerScreen({
       b.parentElement!.querySelectorAll<HTMLElement>('.pr-opt').forEach((x) => {
         const me = x === b;
         x.classList.toggle('on', me);
+        x.classList.toggle('off', !me);
         x.setAttribute('aria-pressed', String(me));
         x.querySelector('.pr-foot')!.textContent = footText(me);
       });

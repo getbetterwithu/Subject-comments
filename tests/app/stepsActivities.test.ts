@@ -82,7 +82,7 @@ describe('잠금 이유와 지금 할 일', () => {
   it('화면마다 지금 할 일 한 줄', () => {
     const w = withSurvey();
     expect(todoLine(w, 'upload')).toBe('사용할 문항을 선택하고 수업 활동을 입력해 주세요');
-    expect(todoLine(w, 'tone')).toBe('결정된 말투를 확인하고 그대로 쓸지 다듬을지 정하세요');
+    expect(todoLine(w, 'tone')).toBe('정한 표현을 확인하고 그대로 쓸지 다듬을지 정하세요');
     expect(todoLine(w, 'work')).toBe('학생별 초안 확인');
     expect(todoLine(emptyWork(), 'upload')).toBe('설문 응답 파일을 올려 주세요');
   });

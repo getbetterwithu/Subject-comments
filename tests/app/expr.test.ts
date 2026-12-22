@@ -222,7 +222,7 @@ describe('말투 화면', () => {
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     show('tone');
     $('[data-act="analyze"]')!.click();
-    expect($('.ai-load')?.textContent).toContain('AI가 말투를 분석하고 있어요');
+    expect($('.ai-load')?.textContent).toContain('AI가 표현을 분석하고 있어요');
     expect($('.task-nav [data-nav="next"]')).toBeNull();
     await flush();
     expect(work().tone.used).toBe(true);
@@ -307,9 +307,9 @@ describe('표현 월드컵 화면', () => {
     const total = e.students.reduce((a, s) => a + new Set(s.comps).size, 0);
     expect(work().expr!.chosen.length).toBe(total);
     expect($('.chosen-box')).not.toBeNull();
-    expect($('[data-act="decide"]')?.textContent).toBe('이 말투로 확정');
+    expect($('[data-act="decide"]')?.textContent).toBe('이 표현으로 확정');
     $('[data-act="decide"]')!.click();
-    expect($('.ai-load')?.textContent).toContain('AI가 말투를 살피고 있어요');
+    expect($('.ai-load')?.textContent).toContain('AI가 표현을 살피고 있어요');
     await flush();
     expect(work().styleGuide).toContain('문장 끝');
     expect(state().screen).toBe('expr');

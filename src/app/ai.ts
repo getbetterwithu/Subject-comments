@@ -199,7 +199,7 @@ export function ai(): AiTasks {
 /** 문장 고르기와 말투 확인용 창구. 이 일들을 못 하는 연결이면 오류 */
 export function toneAi(): ToneTasks {
   const { tonePairs, toneDecide, tonePreview } = ai();
-  if (!tonePairs || !toneDecide || !tonePreview) throw new AiUnavailable('지금 연결로는 말투를 정할 수 없습니다');
+  if (!tonePairs || !toneDecide || !tonePreview) throw new AiUnavailable('지금 연결로는 표현을 정할 수 없습니다');
   return { tonePairs, toneDecide, tonePreview };
 }
 

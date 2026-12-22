@@ -30,9 +30,9 @@ function toneNext(): StepNext {
   const n = nextStep('tone');
   const lock = n ? stepLock(n) : null;
   if (lock) return { why: lock };
-  if (isBusy(BUSY)) return { why: 'AI가 말투를 분석하고 있습니다' };
+  if (isBusy(BUSY)) return { why: 'AI가 표현을 분석하고 있습니다' };
   const w = work();
-  if (!(w.tone.used && w.styleGuide.trim())) return { why: '「말투 분석」을 마치거나 「건너뛰기」를 눌러 주세요' };
+  if (!(w.tone.used && w.styleGuide.trim())) return { why: '「표현 분석」을 마치거나 「건너뛰기」를 눌러 주세요' };
   return { onNext: goNext };
 }
 
@@ -88,7 +88,7 @@ function guideCard(guide: string, n: number, t: Tab) {
     const i = l.indexOf(':');
     return i > 0 && i < 16 ? html`<dt>${l.slice(0, i).trim()}</dt><dd>${l.slice(i + 1).trim()}</dd>` : html`<dt></dt><dd>${l}</dd>`;
   });
-  return html`<div class="tone-result"><div class="h3">분석한 말투 <span class="chip">${c.toneAnalyzedChip(n)}</span></div><dl class="kv">${kv}</dl><p class="up-hint">${c.toneRetryHint}</p></div>`;
+  return html`<div class="tone-result"><div class="h3">분석한 표현 <span class="chip">${c.toneAnalyzedChip(n)}</span></div><dl class="kv">${kv}</dl><p class="up-hint">${c.toneRetryHint}</p></div>`;
 }
 
 registerScreen({
@@ -105,7 +105,7 @@ registerScreen({
 
     const ready = showGuide;
     const nextLock = stepLock(nextStep('tone') ?? 'expr');
-    root.innerHTML = html`<h2 class="h2">말투</h2>
+    root.innerHTML = html`<h2 class="h2">표현</h2>
       <div class="tone1">
         <div>
           <div class="label">${c.pastRecord} <span class="opt-tag">선택</span></div>
@@ -116,9 +116,9 @@ registerScreen({
               }<button type="button" class="btn sm danger" data-x="${i}" aria-label="${c.pastRecord} ${i + 1} 삭제" ${busy ? 'disabled' : ''}>삭제</button></div></div>`,
           )}</div>
           ${pasteMsg ? html`<p class="up-note tone-paste-note" role="status">${pasteMsg}${beforePaste ? html` <button type="button" class="btn sm" data-act="undoPaste">붙여넣기 되돌리기</button>` : ''}</p>` : ''}
-          <div class="tone-tools"><button type="button" class="btn sm" data-act="add" ${busy ? 'disabled' : ''}>${c.pastRecord} 추가</button><span class="grow"></span><button type="button" class="btn" data-act="skip" ${busy || nextLock ? 'disabled' : ''} title="${nextLock ?? ''}">건너뛰기</button><button type="button" class="btn primary" data-act="analyze" ${busy || !n ? 'disabled' : ''}>말투 분석</button></div>
+          <div class="tone-tools"><button type="button" class="btn sm" data-act="add" ${busy ? 'disabled' : ''}>${c.pastRecord} 추가</button><span class="grow"></span><button type="button" class="btn" data-act="skip" ${busy || nextLock ? 'disabled' : ''} title="${nextLock ?? ''}">건너뛰기</button><button type="button" class="btn primary" data-act="analyze" ${busy || !n ? 'disabled' : ''}>표현 분석</button></div>
           <p class="tone-paste-help">${c.tonePasteHelp}</p>
-          ${busy ? aiLoad('AI가 말투를 분석하고 있어요', { inline: true, key: BUSY }) : ''}
+          ${busy ? aiLoad('AI가 표현을 분석하고 있어요', { inline: true, key: BUSY }) : ''}
           ${errMsg ? html`<p class="err">${errMsg}</p>` : ''}
         </div>
         <div>${ready

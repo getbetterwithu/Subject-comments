@@ -97,8 +97,8 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
     const msg = toneEl.querySelector('span');
     if (msg) {
       msg.textContent = w.pairs?.decision
-        ? '말투 확인에서 「이대로 쓰기」를 누르지 않아 기본 말투로 초안을 씁니다.'
-        : '아직 말투를 확정하지 않아 기본 말투로 초안을 씁니다.';
+        ? '표현 정하기에서 「이대로 쓰기」를 누르지 않아 기본 표현으로 초안을 씁니다.'
+        : '아직 표현을 확정하지 않아 기본 표현으로 초안을 씁니다.';
     }
   }
   const staleCount = infos.filter((i) => isDraftStale(w, i.st)).length;
@@ -532,7 +532,7 @@ registerScreen({
           </div>
         </div>
         <div class="club-name hide" id="clubName"><label for="clubNameIn">동아리명</label><input class="input" id="clubNameIn" autocomplete="off"><button type="button" class="btn primary" data-act="clubName">정하기</button></div>
-        <div class="club-name hide" id="toneNotice" role="status"><span></span><span style="flex:1"></span><button type="button" class="btn" data-act="go-tone">말투 확인으로 가기</button></div>
+        <div class="club-name hide" id="toneNotice" role="status"><span></span><span style="flex:1"></span><button type="button" class="btn" data-act="go-tone">표현 정하기로 가기</button></div>
         <div class="batch-bar hide" id="staleNotice" role="status"><span></span></div>
         <div id="batchLoad" class="batch-bar hide" role="status" aria-live="polite"></div>
         <div class="same" id="same"></div>
