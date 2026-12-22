@@ -101,9 +101,9 @@ registerScreen({
 
     /** 단추 위 한 줄: 다음으로 가면 무엇이 일어나는지 */
     const hint = (v: View): { text: string; ai?: boolean } => {
-      if (!v.picks.length) return { text: '활동을 고르면 학생이 그 가운데 가장 기억에 남는 활동 하나를 골라 그 활동에 대해 쓰는 문항이 설문에 들어갑니다.' };
+      if (!v.picks.length) return { text: '활동을 고르면 활동마다 문항이 하나씩 설문에 들어갑니다.' };
       if (v.bank === undefined) return { text: '활동 목록을 불러오는 중입니다.' };
-      if (!changed(v)) return { text: '고른 활동이 설문의 보기로 들어 있습니다. 바꾸지 않고 넘어가면 고친 문항도 그대로 남습니다.' };
+      if (!changed(v)) return { text: '고른 활동의 문항이 설문에 들어 있습니다. 바꾸지 않고 넘어가면 고친 문항도 그대로 남습니다.' };
       const n = slotsNow(v).slots.length;
       return n ? { text: `직접 적은 활동 ${n}개의 문항은 AI가 만듭니다. 1~2분쯤 걸립니다.`, ai: true } : { text: '기다리지 않고 바로 넘어갑니다.' };
     };
@@ -144,7 +144,7 @@ registerScreen({
         <div class="un-pick-head"><span class="un-name">${p.unit.name}</span><button type="button" class="btn sm un-tap" data-drop="${p.unit.id}" aria-label="${p.unit.name} 단원 빼기">단원 빼기</button></div>
         ${p.acts
           ? html`<ul class="un-pick-acts">${p.acts.map((a) => html`<li><span>${a.name}${a.own ? html` <span class="un-own">직접 적음</span>` : ''}</span><button type="button" class="btn sm un-tap" data-out="${p.unit.id}|${a.id}" aria-label="${a.name} 빼기">빼기</button></li>`)}</ul>`
-          : html`<p class="un-q">${old ? `전에 넣은 문항 ${old}개를 그대로 씁니다. 활동을 고르면 고른 활동이 학생이 고르는 보기로 바뀝니다.` : '왼쪽에서 활동을 고르면 그 활동이 학생이 고르는 보기가 됩니다.'}</p>`}
+          : html`<p class="un-q">${old ? `전에 넣은 문항 ${old}개를 그대로 씁니다. 활동을 고르면 그 활동의 문항으로 바뀝니다.` : '왼쪽에서 활동을 고르면 그 활동의 문항이 들어갑니다.'}</p>`}
       </li>`;
     };
 
@@ -239,7 +239,7 @@ registerScreen({
           <section class="un-card" aria-labelledby="un-list-t">
             <div class="un-head"><h2 class="un-title" id="un-list-t">이번 학기에 수업한 단원</h2>${units.length ? html`<span class="chip">${units.length}개 단원</span>` : ''}</div>
             ${units.length
-              ? html`<p class="un-lead">수업한 단원을 누르고 주로 한 활동을 골라 주세요. 고른 활동은 학생이 고르는 보기가 되고, 학생은 가장 기억에 남는 활동 하나를 골라 그 활동에 대해 씁니다.</p>${listHtml(seen, v)}`
+              ? html`<p class="un-lead">수업한 단원을 누르고 주로 한 활동을 골라 주세요. 활동 하나가 설문 문항 하나가 됩니다.</p>${listHtml(seen, v)}`
               : html`<div class="un-empty">${v.grade ? '이 학년의 단원 자료가 없습니다. 기본 문항으로 시작해 주세요.' : '학년을 고르면 그 학년이 배우는 단원이 나옵니다'}</div>`}
           </section>
           <div class="un-side">

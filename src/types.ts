@@ -8,6 +8,7 @@ import type { QualityIssue } from './rules/qualityRules';
 import type { ToneDecision, TonePair, TonePick } from './ai/tasks/tone';
 import type { TypoFix } from './rules/typo';
 import type { SurveyItem, SurveyTemplate } from './forms/types';
+import type { BankItem } from './curriculum/bank';
 import type { Revision } from './curriculum/types';
 
 export type Tab = 'subj' | 'club';
@@ -49,8 +50,8 @@ export interface FormUnits {
   used?: {
     /** 설문에 들어 있는 단원과 활동. 문항을 빼면 함께 바뀜 */
     key: string;
-    /** 미리 만든 문항. 활동을 접은 문항은 단원이 하나일 때만 unitId가 있음 */
-    source: SurveyItem[];
+    /** 미리 만든 문항(직접 적은 활동은 그 이름이 든 기본 문항) */
+    source: BankItem[];
     /** 설문에 넣은 문항(되돌릴 때 씀) */
     items: SurveyItem[];
     /** AI가 만든 문항의 id → 그 활동 */

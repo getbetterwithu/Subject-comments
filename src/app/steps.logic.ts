@@ -175,7 +175,7 @@ export function todoLine(w: Work, id: ScreenId, kind: Tab = 'subj'): string {
     case 'subject':
       return '과목을 고르거나 응답을 기다리는 설문을 이어서 여세요';
     case 'units':
-      return '단원마다 주로 한 활동을 고르면 학생이 그 가운데 가장 기억에 남는 활동을 골라 씁니다';
+      return '단원마다 주로 한 활동을 고르면 활동마다 문항이 하나씩 나옵니다';
     case 'questions':
       return '설문 문항을 우리 반 수업에 맞게 고치세요';
     case 'formMake':
