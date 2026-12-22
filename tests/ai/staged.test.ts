@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  type MaterialOutput, type ReadOutput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
-  UNPOLISHED_NOTE, canRescue, writeMinBytes, lengthNote, widenScenes, fallbackScenes, shortProblems, enoughWritten, groundsOf, joinLeaning, materialTask, rankScenes, sceneLimit, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
+  type MaterialOutput, type ReadOutput, type WriteInput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
+  UNPOLISHED_NOTE, canRescue, writeMinBytes, lengthNote, widenScenes, fallbackScenes, shortProblems, usefulAnswer, FILL_FORBIDDEN, FILL_STOP, enoughWritten, groundsOf, joinLeaning, materialTask, rankScenes, sceneLimit, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
 } from '../../src/ai/tasks';
 import { judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { AiError, type AiErrorKind } from '../../src/ai/errors';
@@ -604,26 +604,30 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
     const note = lengthNote({ base: input, scenes: material.scenes });
     expect(note).not.toMatch(/충분|늘이지 않는다/);
     expect(note).toContain('500자 안팎(450~550자)');
-    expect(note).toContain('450자보다 짧게 끝내지 않는다');
-    expect(note).toContain('지어 넣지 않는다');
+    // 254-C: 글감이 적으면 하한을 강요하지 않고, 채울 수 있는 것과 없는 것, 못 채우면 짧게 끝냄을 알림
+    expect(note).not.toContain('짧게 끝내지 않는다');
+    expect(note).toContain(FILL_FORBIDDEN);
+    expect(note).toContain(FILL_STOP);
     const { user } = writeTask.build({ base: input, scenes: material.scenes });
-    expect(user).toContain('## 수업에서 다룬 것');
+    expect(user).toContain('## 수업 맥락');
     expect(user).toContain('- 활동: 발표');
     expect(user).toContain('- 문항: 해 본 실험');
     // 글감이 넉넉하면 범위만 알리고 수업 맥락은 붙이지 않음
     const rich = [1, 2, 3, 4, 5].map((n) => ({ ...material.scenes[0]!, topic: `t${n}`, steps: [{ kind: '한 일' as const, what: long(`실험 ${n}`) }, { kind: '알맹이' as const, what: long(`결과 ${n}`) }] }));
     expect(lengthNote({ base: input, scenes: rich })).toContain('분량이 넘치면 뒤 장면부터 줄이고');
-    expect(writeTask.build({ base: input, scenes: rich }).user).not.toContain('수업에서 다룬 것');
+    expect(lengthNote({ base: input, scenes: rich })).toContain('450자보다 짧게 끝내지 않는다');
+    expect(writeTask.build({ base: input, scenes: rich }).user).not.toContain('수업 맥락');
   });
 
   it('원인 2. 모든 장면을 쓰고도 하한보다 짧으면 글감을 풀어 쓰게 한 번 더 받음(남은 장면이 있으면 그 장면부터)', () => {
     const j = '조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력';
     const one = [{ scene: 1, text: `모래와 진흙에 물을 부어 빠지는 시간을 비교하며 ${j}을 보임.`, judgment: j }];
-    expect(shortProblems(one, 1, 180, 1350).join()).toContain('분량이 모자람(180바이트, 적어도 1350바이트)');
-    expect(shortProblems(one, 1, 180, 1350).join()).toContain('지어내지 말 것');
+    expect(shortProblems(one, 1, 180, 1350).join()).toContain('분량이 모자람(180바이트, 목표 하한 1350바이트)');
+    expect(shortProblems(one, 1, 180, 1350).join()).toContain(FILL_FORBIDDEN);
+    expect(shortProblems(one, 1, 180, 1350).join()).toContain(FILL_STOP);
     expect(shortProblems(one, 2, 180, 1350)).toEqual([]);
     expect(shortProblems(one, 1, 1400, 1350)).toEqual([]);
-    expect(writeTask.softCheck!({ parts: one }, { base: input, scenes: material.scenes.slice(0, 1) }).fix.join()).toContain('빠짐없이 풀어 쓰고');
+    expect(writeTask.softCheck!({ parts: one }, { base: input, scenes: material.scenes.slice(0, 1) }).fix.join()).toContain('빠진 것이 있으면 풀어 쓸 것');
   });
 
   it('원인 3. 확인 단계가 말만 고치며 글을 범위 밑으로 크게 줄이면 받지 않고, 틀린 사실을 바로잡는 고침은 받음', async () => {
@@ -651,7 +655,7 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
     const two: StagedInput = { ...input, student: { label: '학생 A', answers: [{ no: 2, text: '물 빠짐 실험을 함' }, { no: 3, text: '모래가 빨랐다' }] } };
     const one: StagedInput = { ...input, student: { label: '학생 A', answers: [{ no: 2, text: '물 빠짐 실험' }] } };
     expect(fallbackScenes(two, groundsOf(two)).map((s) => s.steps[0]!.what)).toEqual(['물 빠짐 실험을 함', '모래가 빨랐다']);
-    expect(fallbackScenes(one, groundsOf(one))).toMatchObject([{ topic: '해 본 실험', questionNos: [2], competency: '탐구', judgment: '' }]);
+    expect(fallbackScenes(one, groundsOf(one))).toMatchObject([{ topic: '해 본 실험', questionNos: [2], competency: '', judgment: '' }]);
     for (const st of [two, one]) {
       const { run } = runner({ material: { ...material, status: 'insufficient', insufficientReason: '한 일이 드러나지 않음', scenes: [] }, write: W(['물 빠짐 실험에서 모래와 진흙을 비교함.']), read: { whole: '', parts: [keep(1)] } });
       const out = await runStaged(run, st);
@@ -684,12 +688,94 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
       expect(w.scenes.flatMap((x) => x.steps.map((y) => y.what))).toEqual(facts);
       const { user } = writeTask.build(w);
       // 분량은 선생님이 정한 범위로 알리고, 답에 드러난 단원 활동과 문항을 채울 거리로 줌
-      expect(user).toContain('500자 안팎(450~550자)으로 쓴다');
+      expect(user).toContain('500자 안팎(450~550자)을 목표로 쓴다');
       expect(user).toContain('- 활동: 물의 순환 모형 만들기');
       expect(user).toContain('- 문항: 물의 순환 모형 만들기에서 가장 기억에 남는 것');
-      expect(user).toContain('없는 활동, 결과, 수치, 이유, 태도는 지어 넣지 않는다');
+      expect(user).toContain(FILL_FORBIDDEN);
       // 답에 드러나지 않은 보고서 제출은 채울 거리에도 넣지 않음
       expect(user).not.toContain('보고서 제출');
     }
+  });
+});
+
+describe('254-C: 지어내기 압력 없애기', () => {
+  const one: StagedInput = { ...input, student: { label: '학생 A', answers: [{ no: 2, text: '폭을 바꿈' }] } };
+  const insufficient = { material: { ...material, status: 'insufficient' as const, insufficientReason: '짧음', scenes: [] } };
+
+  it('1. 짧은 답 한 개 학생의 쓰기 입력과 다시 받기 지시에 「맡은 일」이나 채우기 강요가 없고, 허용·금지·멈춤이 한 기준으로 들어감', async () => {
+    const { run, calls } = runner({ ...insufficient, write: W(['물 빠짐 실험에서 모래 폭을 바꾸어 봄.']), read: { whole: '', parts: [keep(1)] } });
+    await runStaged(run, one);
+    const w = calls[1]!.input as WriteInput;
+    const req = writeTask.build(w);
+    const retry = writeTask.softCheck!(W(['폭을 바꿈.']), w).fix.join('\n');
+    for (const t of [req.system + req.user, retry]) {
+      expect(t).not.toMatch(/학생이 맡은 일|짧게 끝내지 않는다|채울 것|넣어 채운다/);
+    }
+    expect(req.user).toContain(FILL_FORBIDDEN);
+    expect(req.user).toContain(FILL_STOP);
+    expect(retry).toContain(FILL_FORBIDDEN);
+    expect(retry).toContain(FILL_STOP);
+    // 문항 글을 한 일로 옮기지 않게 하고, 글감 고르기도 같은 기준
+    expect(req.user).toContain('문항 글을 학생이 한 일로 옮기지 않음');
+    const mat = materialTask.build(one).system;
+    expect(mat).not.toContain('문항과 활동 목록으로 알 수 있는 만큼');
+    expect(mat).not.toContain('가장 가까운 역량');
+    expect(mat).toContain('문항 글을 학생이 한 일로 옮기지 않고');
+  });
+
+  it('1. 수업 맥락에는 학생이 내용 있는 답을 한 문항의 활동만 들어감(답에 없는 수단과 빈 문항의 활동은 빠짐)', async () => {
+    const st: StagedInput = {
+      ...input, classActivities: ['물 빠짐 실험', '자갈 실험', '발표'],
+      questions: [{ no: 1, text: '물 빠짐 실험에서 한 일' }, { no: 2, text: '자갈 실험에서 한 일' }],
+      student: { label: '학생 A', answers: [{ no: 1, text: '모래 폭을 바꿈' }, { no: 2, text: 'ㅋㅋㅋ' }] },
+    };
+    const { run, calls } = runner({ ...insufficient, write: W(['물 빠짐 실험에서 모래 폭을 바꿈.']), read: { whole: '', parts: [keep(1)] } });
+    await runStaged(run, st);
+    const user = writeTask.build(calls[1]!.input as WriteInput).user;
+    expect(user).toContain('- 활동: 물 빠짐 실험');
+    expect(user).not.toContain('- 활동: 자갈 실험');
+    expect(user).not.toContain('- 활동: 발표');
+  });
+
+  it('2. 내용 없는 답 기준은 충실도 검사와 같고, 「ㅋㅋㅋ」·「그냥」을 쓰고 활동을 고른 학생은 고른 활동으로 초안이 나옴', async () => {
+    for (const t of ['ㅋㅋㅋㅋ', '그냥', '별로 없음', '기억 안 남', 'ㅁㄴㅇㄹ', '---', '...', '모르겠어요']) expect(usefulAnswer(t, '한 일')).toBe(false);
+    expect(usefulAnswer('폭을 바꿈', '한 일')).toBe(true);
+    const picked: StagedInput = {
+      ...input,
+      questions: [{ no: 3, text: '가장 기억에 남는 활동', choice: true }, { no: 4, text: '그 활동에서 한 일' }],
+      student: { label: '학생 A', answers: [{ no: 3, text: '물 빠짐 실험' }, { no: 4, text: 'ㅋㅋㅋㅋ' }] },
+    };
+    for (const junk of ['ㅋㅋㅋㅋ', '그냥']) {
+      const st = { ...picked, student: { label: '학생 A', answers: [{ no: 3, text: '물 빠짐 실험' }, { no: 4, text: junk }] } };
+      expect(fallbackScenes(st, groundsOf(st)).map((x) => x.steps[0]!.what)).toEqual(['물 빠짐 실험']);
+      const { run, calls } = runner({ ...insufficient, write: W(['물 빠짐 실험에 참여함.']), read: { whole: '', parts: [keep(1)] } });
+      const out = await runStaged(run, st);
+      expect(out.enough).toBe(true);
+      expect(JSON.stringify((calls[1]!.input as WriteInput).scenes)).not.toContain(junk);
+    }
+  });
+
+  it('2. 되메운 장면은 역량과 판단을 비우고, 쓰기는 판단 없이 한 일만으로 쓰게 하며 판단이 없다고 다시 받지 않음', async () => {
+    const [scene] = fallbackScenes(one, groundsOf(one));
+    expect(scene).toMatchObject({ competency: '', judgment: '' });
+    const w: WriteInput = { base: { ...one, targetBytes: 60, maxBytes: 66 }, scenes: [scene!] };
+    const req = writeTask.build(w);
+    expect(req.user).not.toMatch(/역량:|판단:/);
+    expect(req.system).toContain('판단을 지어 붙이지 않고 한 일만으로 쓴다');
+    expect(writeTask.softCheck!(W(['물 빠짐 실험에서 모래 폭을 바꾸어 봄.']), w).fix.join()).not.toContain('교사의 판단이 없음');
+    // 판단이 있는 장면은 전처럼 판단을 요구함
+    expect(writeTask.softCheck!(W(['물 빠짐 실험에서 모래 폭을 바꾸어 봄.']), { ...w, scenes: [{ ...scene!, judgment: '조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력' }] }).fix.join()).toContain('교사의 판단이 없음');
+    // 글감 고르기도 역량과 판단을 함께 비운 장면은 다시 받지 않음
+    expect(materialTask.softCheck!({ ...material, scenes: [scene!] }, one).fix).toEqual([]);
+  });
+
+  it('3. 글감 고르기가 ok인데 장면이 비어도 답이 있으면 되메우고, 답이 없으면 근거 부족', async () => {
+    const okEmpty = { material: { ...material, status: 'ok' as const, insufficientReason: '', scenes: [] } };
+    expect(materialTask.check!(okEmpty.material, one)).toEqual([]);
+    const { run, calls } = runner({ ...okEmpty, write: W(['모래 폭을 바꿈.']), read: { whole: '', parts: [keep(1)] } });
+    expect((await runStaged(run, one)).enough).toBe(true);
+    expect((calls[1]!.input as WriteInput).scenes.map((x) => x.steps[0]!.what)).toEqual(['폭을 바꿈']);
+    const blank = runner(okEmpty);
+    expect(await runStaged(blank.run, { ...one, student: { label: '학생 A', answers: [{ no: 2, text: '없음' }] } })).toMatchObject({ enough: false, insufficientReason: '쓸 장면이 없음' });
   });
 });
