@@ -545,6 +545,19 @@ export function onlyLeakSlotsChanged(before: string, after: string, leakNos: rea
   return parts.every((p, i) => leakNos.includes(i + 1) || after.includes(p));
 }
 
+/**
+ * 268e: 다시 받기 전에 이름 검사로 잡힌 말(명단 밖 이름·짐작 후보 포함)을 이름표로 바꿈.
+ * maskTexts는 명단과 호칭 꼴만 가리므로 그 밖의 잡힌 말이 AI로 나가지 않게 함. 가림 설정과 상관없이 늘 바꿈.
+ * 이름표(「인물N」)는 가림표와 겹치지 않는 번호를 쓰고 되돌리지 않음 — 다시 받은 글에 남으면 이름 검사(label)가 잡음
+ */
+export function hideLeakWords(texts: readonly string[], words: readonly string[], taken: ReadonlySet<string> = new Set()): string[] {
+  const uniq = [...new Set(words.map((x) => x.trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
+  if (!uniq.length) return [...texts];
+  const labels: string[] = [];
+  for (let n = 1; labels.length < uniq.length; n++) if (!taken.has(`인물${n}`)) labels.push(`인물${n}`);
+  return texts.map((t) => uniq.reduce((acc, word, i) => acc.split(word).join(labels[i]!), t));
+}
+
 /** 268a: 뺀 자리만 다시 쓰게 할 때 AI에 보낼 말. 이름 자체는 보내지 않음 */
 export const leakRewriteNote = (nos: readonly number[]): string =>
   `개인정보: ${nos.join(', ')}번 문장에 다른 사람 이름으로 보이는 말이 있음 — 그 문장만 사람 이름 없이(주어 없이) 같은 내용으로 다시 쓰고, 나머지 문장은 글자 그대로 둘 것. 응답에 없는 말을 보태지 않음`;
@@ -770,6 +783,12 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
           regenerated = true;
           const nos = leakSentenceNos(w, row, out.draft);
           const masked = maskTexts(w, [out.draft]);
+          // 268e: 잡힌 말은 초안과 학생 답 양쪽에서 이름표로 바꾼 뒤 보냄(명단 밖 이름·짐작 후보는 maskTexts가 가리지 않음)
+          const caught = nameLeaksOf(w, row, out.draft).filter((l) => l.kind !== 'label').map((l) => l.text);
+          const taken = new Set(masked.table.map((e) => e.masked));
+          const hide = (xs: readonly string[]): string[] => hideLeakWords(xs, caught, taken);
+          const me0 = meNow();
+          const meHidden: AiStudent = { ...me0, answers: Object.fromEntries(Object.entries(me0.answers).map(([k, v]) => [k, hide([v])[0]!])) };
           const s = settings();
           callsUsed += POLISH_CALL_BUDGET;
           try {
@@ -778,16 +797,16 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
               recordKind: recordKind(kind, w),
               title: aiTitle(w),
               questions: aiQuestions(w),
-              student: meNow(),
-              draft: masked.texts[0] ?? out.draft,
+              student: meHidden,
+              draft: hide([masked.texts[0] ?? out.draft])[0]!,
               limitBytes: limitBytes(kind, w),
               targetBytes: targetBytes(kind, w),
               meansPlan: plan,
               codeIssues: [leakRewriteNote(nos)],
               reviewIssues: [],
-              samples: maskTexts(w, samples).texts,
+              samples: hide(maskTexts(w, samples).texts),
               customBanned: [{ words: s.avoidWords, category: AVOID_CATEGORY }],
-              classActivities: maskTexts(w, shownActs).texts,
+              classActivities: hide(maskTexts(w, shownActs).texts),
             });
             callsUsed += callsOf(pOut) - POLISH_CALL_BUDGET;
             const again = unmaskText(pOut.polished, masked.table).trim();

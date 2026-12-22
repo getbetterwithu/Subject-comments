@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { setMock, setRealAi, type AiTasks } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { clearAll, emptyState, emptyWork, replaceState, student } from '../../src/app/store';
-import { runDraft, setPolishRunner, leakDroppedNote, leakSentenceNos, onlyLeakSlotsChanged, leakRewriteNote, type PolishRunArgs } from '../../src/app/workLogic';
+import { runDraft, setPolishRunner, leakDroppedNote, leakSentenceNos, onlyLeakSlotsChanged, leakRewriteNote, hideLeakWords, type PolishRunArgs } from '../../src/app/workLogic';
 import { setDecisionSink, stagedDecisionMeta, type DecisionMeta } from '../../src/app/decisionLog';
 import { decisionTrace } from '../../skills/seteuk-studio/scripts/serve';
 import type { Work } from '../../src/types';
@@ -152,5 +152,42 @@ describe('268a 판정 기록(ai-trace)', () => {
     expect(decisionTrace('{"task":"x","meta":{"draft":"글"}}')).toBeNull();
     expect(decisionTrace('깨진 글')).toBeNull();
     expect(decisionTrace(JSON.stringify({ task: 'x', meta: { materialTier: '지어낸 값' } }))).toBeNull();
+  });
+});
+
+describe('268e 다시 받기 전 잡힌 말 가림(그록 268a 검토 실패 입력 3·4)', () => {
+  const sentAll = (a: PolishRunArgs): string => JSON.stringify([a.draft, a.student, a.samples, a.classActivities]);
+
+  for (const mask of [true, false]) {
+    it(`3. 명단 밖 이름·짐작 후보를 초안과 학생 답 양쪽에서 가려 보냄(가림 ${mask ? '켬' : '끔'})`, async () => {
+      const w = makeWork();
+      w.mask = mask;
+      w.survey!.detected.students[0]!.answers = { 1: `${ANSWER}. 옆 반 김지민이랑 실험했고 김준이랑 표를 그렸다` };
+      stub(async () => ({ enough: true, comps: [], picked: [], draft: `지민이가 표를 만들었다. 김준은 표를 고쳤다. ${CLEAN}` }));
+      const seen = polishWith(() => `표를 만들었다. 표를 고쳤다. ${CLEAN}`);
+      await runDraft('subj', w, 0);
+      const ask = seen.find((a) => a.codeIssues.some((c) => /^개인정보: \d/.test(c)))!;
+      expect(ask).toBeDefined();
+      for (const word of ['지민', '김준', '김지민']) expect(sentAll(ask)).not.toContain(word);
+      expect(ask.draft).toContain('인물');
+      expect(student(w, 0).draft).toBe(`표를 만들었다. 표를 고쳤다. ${CLEAN}`);
+    });
+  }
+
+  it('4. 다시 받은 글이 표지에 없던 조사(「지민은」)로 이름을 남기면 고친 표지로 잡아 그 문장을 뺌', async () => {
+    const w = makeWork();
+    w.survey!.detected.students[0]!.answers = { 1: `${ANSWER}. 옆 반 김지민이랑 실험했다` };
+    stub(async () => ({ enough: true, comps: [], picked: [], draft: `지민이가 표를 만들었다. ${CLEAN}` }));
+    polishWith(() => `지민은 표를 만들었다. ${CLEAN}`);
+    await runDraft('subj', w, 0);
+    expect(student(w, 0).draft).toBe(CLEAN);
+    expect(student(w, 0).draftWarnings).toEqual([leakDroppedNote(1)]);
+    expect(JSON.stringify(student(w, 0))).not.toContain('지민');
+  });
+
+  it('hideLeakWords: 긴 말부터, 가림표와 겹치지 않는 번호로 바꿈', () => {
+    expect(hideLeakWords(['김지민이랑 지민이가'], ['지민', '김지민'])).toEqual(['인물1이랑 인물2이가']);
+    expect(hideLeakWords(['지민이가'], ['지민'], new Set(['인물1']))).toEqual(['인물2이가']);
+    expect(hideLeakWords(['그대로'], [])).toEqual(['그대로']);
   });
 });
