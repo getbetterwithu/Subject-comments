@@ -153,17 +153,20 @@ export function parseRedirectHash(hash: string): OAuthMessage | null {
 }
 
 /**
- * 앱이 시작할 때 맨 먼저 부름. 이 창이 로그인 팝업으로 돌아온 창이면 주소에서 토큰을 먼저 지운 뒤
- * 원래 창에 넘기고, 2초 안에 수신 신호가 오면 창을 닫음. 신호가 없으면 닫지 않고 안내를 보임.
+ * 앱이 시작할 때 맨 먼저 부름. 주소 뒤에 #access_token 또는 #error가 있으면:
+ * 1. 주소창·방문 기록에서 토큰을 먼저 지움.
+ * 2. window.name이 비었더라도(타 출처 이동 중 브라우저가 비우는 경우 대비) 항상 같은 출처 BroadcastChannel로 넘김.
+ * 3. 2초 안에 수신 신호(ack)가 오면(기다리던 원래 창이 있음) 창을 닫음.
+ * 4. 수신 신호가 없으면 창을 닫지 않고:
+ *    - 팝업 이름(OAUTH_POPUP_NAME)이 없는 창이고 onContinue가 주어졌으면 앱 화면을 계속 그림(앱 본 창 보호).
+ *    - 그 외(원래 창이 닫힌 팝업 등)에는 안내 문구만 보임.
  */
-export function handleOAuthRedirect(env: OAuthEnv = browserEnv()): boolean {
+export function handleOAuthRedirect(env: OAuthEnv = browserEnv(), onContinue?: () => void): boolean {
   const msg = parseRedirectHash(env.location.hash);
   if (!msg) return false;
   // 토큰이 주소창·방문 기록에 남지 않게 먼저 지움
   env.replaceUrl(`${env.location.origin}${env.location.pathname}`);
-  // 앱 본 창으로 돌아온 경우 닫지 않고, 앱 화면을 계속 그리도록 false를 돌려줌
   const popup = env.isPopup ? env.isPopup() : true;
-  if (!popup) return false;
   const ch = env.channel(OAUTH_CHANNEL);
   let settled = false;
   let timer: unknown = null;
@@ -187,6 +190,10 @@ export function handleOAuthRedirect(env: OAuthEnv = browserEnv()): boolean {
     if (settled) return;
     settled = true;
     finish();
+    if (!popup && onContinue) {
+      onContinue();
+      return;
+    }
     (env.showNotice ?? showDomNotice)(msg.error ? OAUTH_ERROR_ORPHAN_MESSAGE : OAUTH_ORPHAN_MESSAGE);
   }, OAUTH_ACK_TIMEOUT_MS);
   ch.postMessage(msg);

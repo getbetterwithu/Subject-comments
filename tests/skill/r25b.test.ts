@@ -73,16 +73,38 @@ describe('246-B launch.vbs · 알림 영역(tray)', () => {
 });
 
 describe('246-B 구글 로그인 팝업 닫힘 보호', () => {
-  const makeEnv = (isPopup: boolean): { env: OAuthEnv; closeWindow: ReturnType<typeof vi.fn>; replaceUrl: ReturnType<typeof vi.fn>; postMessage: ReturnType<typeof vi.fn> } => {
+  const makeBus = () => {
+    const clients = new Set<{ onmessage: ((ev: { data: unknown }) => void) | null; closed: boolean }>();
+    return () => {
+      const client = { onmessage: null as ((ev: { data: unknown }) => void) | null, closed: false };
+      clients.add(client);
+      return {
+        postMessage: (msg: unknown) => {
+          for (const other of clients) {
+            if (other !== client && !other.closed) other.onmessage?.({ data: msg });
+          }
+        },
+        close: () => {
+          client.closed = true;
+          clients.delete(client);
+        },
+        get onmessage() { return client.onmessage; },
+        set onmessage(fn: ((ev: { data: unknown }) => void) | null) { client.onmessage = fn; },
+      };
+    };
+  };
+
+  const makeEnv = (isPopup: boolean, channel = makeBus()) => {
     const closeWindow = vi.fn();
     const replaceUrl = vi.fn();
-    const postMessage = vi.fn();
+    const showNotice = vi.fn();
+    const timers: (() => void)[] = [];
     const env: OAuthEnv = {
       open: () => null,
-      channel: () => ({ postMessage, close: () => {}, onmessage: null }),
+      channel,
       random: () => 'r1',
       now: () => 0,
-      setTimeout: () => 1,
+      setTimeout: (fn) => { timers.push(fn); return timers.length; },
       clearTimeout: () => {},
       setInterval: () => 1,
       clearInterval: () => {},
@@ -91,25 +113,62 @@ describe('246-B 구글 로그인 팝업 닫힘 보호', () => {
       location: { protocol: 'http:', hostname: '127.0.0.1', origin: 'http://127.0.0.1:4780', pathname: '/', hash: '#access_token=tok123&expires_in=3600&state=s1' },
       replaceUrl,
       closeWindow,
-      showNotice: () => {},
+      showNotice,
     };
-    return { env, closeWindow, replaceUrl, postMessage };
+    return { env, closeWindow, replaceUrl, showNotice, fireTimers: () => timers.splice(0).forEach((fn) => fn()) };
   };
 
-  it('앱 본 창(isPopup=false)으로 토큰이 돌아오면 주소의 토큰만 지우고 닫지 않으며 false를 반환한다', () => {
-    const { env, closeWindow, replaceUrl, postMessage } = makeEnv(false);
-    expect(OAUTH_POPUP_NAME).toBe('seteuk-drive-login');
-    expect(handleOAuthRedirect(env)).toBe(false);
+  it('window.name이 빈 팝업(isPopup=false)이어도 채널로 토큰을 넘기고, ack를 받으면 닫는다', () => {
+    const bus = makeBus();
+    const received: unknown[] = [];
+    const opener = bus();
+    opener.onmessage = (ev) => {
+      received.push(ev.data);
+      opener.postMessage({ type: 'ack', state: 's1' });
+    };
+    const onContinue = vi.fn();
+    const { env, closeWindow, replaceUrl, fireTimers } = makeEnv(false, bus);
+    expect(handleOAuthRedirect(env, onContinue)).toBe(true);
     expect(replaceUrl).toHaveBeenCalledWith('http://127.0.0.1:4780/');
-    expect(closeWindow).not.toHaveBeenCalled();
-    expect(postMessage).not.toHaveBeenCalled();
+    expect(received).toHaveLength(1);
+    expect(closeWindow).toHaveBeenCalledTimes(1);
+    fireTimers();
+    expect(onContinue).not.toHaveBeenCalled();
   });
 
-  it('구글 로그인 작은 창(isPopup=true)으로 돌아오면 기존처럼 BroadcastChannel로 넘기고 true를 반환한다', () => {
-    const { env, replaceUrl, postMessage } = makeEnv(true);
-    expect(handleOAuthRedirect(env)).toBe(true);
+  it('이름 있는 팝업(isPopup=true)도 채널로 넘기고, ack를 받으면 닫는다', () => {
+    const bus = makeBus();
+    const opener = bus();
+    opener.onmessage = () => opener.postMessage({ type: 'ack', state: 's1' });
+    const onContinue = vi.fn();
+    const { env, closeWindow, replaceUrl } = makeEnv(true, bus);
+    expect(OAUTH_POPUP_NAME).toBe('seteuk-drive-login');
+    expect(handleOAuthRedirect(env, onContinue)).toBe(true);
     expect(replaceUrl).toHaveBeenCalledWith('http://127.0.0.1:4780/');
-    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(closeWindow).toHaveBeenCalledTimes(1);
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+
+  it('앱 본 창(isPopup=false, ack 없음)이면 주소의 토큰만 지우고 닫지 않으며 onContinue로 앱을 계속 그린다', () => {
+    const onContinue = vi.fn();
+    const { env, closeWindow, replaceUrl, showNotice, fireTimers } = makeEnv(false);
+    expect(handleOAuthRedirect(env, onContinue)).toBe(true);
+    expect(replaceUrl).toHaveBeenCalledWith('http://127.0.0.1:4780/');
+    expect(closeWindow).not.toHaveBeenCalled();
+    fireTimers();
+    expect(closeWindow).not.toHaveBeenCalled();
+    expect(onContinue).toHaveBeenCalledTimes(1);
+    expect(showNotice).not.toHaveBeenCalled();
+  });
+
+  it('이름 있는 팝업(isPopup=true)에서 원래 창이 닫혀 ack가 없으면 창을 닫지 않고 안내만 보인다', () => {
+    const onContinue = vi.fn();
+    const { env, closeWindow, showNotice, fireTimers } = makeEnv(true);
+    expect(handleOAuthRedirect(env, onContinue)).toBe(true);
+    fireTimers();
+    expect(closeWindow).not.toHaveBeenCalled();
+    expect(onContinue).not.toHaveBeenCalled();
+    expect(showNotice).toHaveBeenCalledTimes(1);
   });
 });
 

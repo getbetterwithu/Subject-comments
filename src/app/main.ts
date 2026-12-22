@@ -48,9 +48,7 @@ function hasConnectPolicy(): boolean {
   );
 }
 
-async function boot(): Promise<void> {
-  // 구글 로그인 작은 창(팝업)으로 돌아온 경우에만 토큰을 넘기고 닫음(앱 본 창이면 닫지 않고 계속 그림)
-  if (handleOAuthRedirect()) return;
+async function startApp(): Promise<void> {
   const host = document.getElementById('app')!;
   // 접속 제한이 없으면 키가 새는 길을 막지 못하므로 시작하지 않음(개발 서버는 예외)
   if (!import.meta.env.DEV && !hasConnectPolicy()) {
@@ -75,6 +73,13 @@ async function boot(): Promise<void> {
   window.addEventListener('pagehide', () => {
     if (isDirty()) void saveNow();
   });
+}
+
+async function boot(): Promise<void> {
+  // 토큰이 돌아오면 window.name이 비어도 항상 채널로 넘김.
+  // ack를 받은 창만 닫고, ack가 없고 팝업 이름이 없는 창(앱 본 창)이면 startApp()으로 계속 그림.
+  if (handleOAuthRedirect(undefined, () => void startApp())) return;
+  await startApp();
 }
 
 void boot();
