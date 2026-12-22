@@ -298,7 +298,7 @@ const bodyOf = (sentences: readonly string[]): string => sentences.map((s) => s.
 
 /** 쓰기에서 이보다 짧으면 다시 쓰게 함. 글감이 적어도 선생님이 정한 범위의 하한(254: 글감만큼으로 낮추지 않음) */
 export function writeMinBytes(input: WriteInput): number {
-  return sizeRange(input.base.targetBytes).min;
+  return sizeRange(input.base.targetBytes, input.base.maxBytes).min;
 }
 
 /** 학생이 직접 쓴 내용 있는 답의 총 나이스 바이트(보기에서 고른 답은 뺌) */
@@ -335,7 +335,7 @@ export const isVeryThin = (input: WriteInput): boolean => materialTier(input.bas
 /** 254·264·264b·264e: 아래·목표·위 글자 수를 실측 평균 비율로 환산하고, FILL_STOP은 매우 짧은 답에만 붙임 */
 export function lengthNote(input: WriteInput): string {
   const { targetBytes, maxBytes } = input.base;
-  const { min, max } = sizeRange(targetBytes);
+  const { min, max } = sizeRange(targetBytes, maxBytes);
   const upperBytes = Math.min(max, maxBytes);
   const minShownBytes = Math.min(min, upperBytes);
   const upperChars = maxCharsOf(upperBytes);
@@ -1064,7 +1064,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   // 역량 순서가 글을 정함: 순위대로, 한 역량에 한 장면, 분량에 맞는 수만. 모자라면 걸러 낸 장면을 뒤에 붙임(254)
   const limit = sceneLimit(input.targetBytes);
   const scenes = widenScenes(rankScenes(inOrder(usable(mat.scenes, grounds, input)), input.competencyOrder, limit), inOrder(usable(mat.scenes, grounds, input, true)), limit);
-  const { min: minBytes } = sizeRange(input.targetBytes);
+  const { min: minBytes } = sizeRange(input.targetBytes, input.maxBytes);
   const wrote = await run(writeTask, { base: input, scenes }, 'write');
   const split = (texts: string[]): string[] => joinLeaning(texts.map(tidy).flatMap(splitSentences).map((s) => s.trim()).filter(Boolean));
   // 글에 들어간 판단(②가 옮긴 구절이 문장에 있으면 그것, 아니면 글감의 판단)

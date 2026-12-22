@@ -4,7 +4,7 @@
  */
 import { claudeBackend, createClaudeBackend, mapClaudeModel } from './claude';
 import { codexBackend, createCodexBackend, mapCodexModel } from './codex';
-import { antigravityBackend, createAntigravityBackend, mapAntigravityModel } from './antigravity';
+import { antigravityBackend, createAntigravityBackend, mapAntigravityModel, parseAgyModels, pickWriteModel } from './antigravity';
 import { geminiBackend, createGeminiBackend, mapGeminiModel } from './gemini';
 import {
   BACKEND_NAMES,
@@ -32,6 +32,8 @@ export {
   mapClaudeModel,
   mapCodexModel,
   mapAntigravityModel,
+  parseAgyModels,
+  pickWriteModel,
   mapGeminiModel,
 };
 

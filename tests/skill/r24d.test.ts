@@ -141,12 +141,12 @@ describe('231b 단일 실행 큐·실패 갈래', () => {
 });
 
 describe('231b agy 모델 매핑·codex 격리 플래그', () => {
-  it('mapAntigravityModel이 기본 hydrogen-low, 쓰기 hydrogen-medium, 명시 모델을 돌려준다', () => {
+  it('mapAntigravityModel이 기본 hydrogen-low, 쓰기 neon-medium(268a), 명시 모델을 돌려준다', () => {
     expect(mapAntigravityModel()).toBe('gemini-4-hydrogen-low');
     expect(mapAntigravityModel('')).toBe('gemini-4-hydrogen-low');
     expect(mapAntigravityModel('light')).toBe('gemini-4-hydrogen-low');
-    expect(mapAntigravityModel('write')).toBe('gemini-4-hydrogen-medium');
-    expect(mapAntigravityModel('claude-opus-5-5')).toBe('gemini-4-hydrogen-medium');
+    expect(mapAntigravityModel('write')).toBe('gemini-4-neon-medium');
+    expect(mapAntigravityModel('claude-opus-5-5')).toBe('gemini-4-neon-medium');
     expect(mapAntigravityModel('gemini-4-hydrogen-low')).toBe('gemini-4-hydrogen-low');
     expect(mapAntigravityModel('gemini-4-neon-high')).toBe('gemini-4-neon-high');
   });

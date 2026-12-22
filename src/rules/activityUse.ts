@@ -193,18 +193,22 @@ export function activityMissingReason(text: string, activities: readonly string[
   return `참여한 활동(${acts.join(', ')})이 문장에 하나도 쓰이지 않음`;
 }
 
-/** 4회차 소유자 결정: 목표 분량 대비 ±10%를 벗어나면 다시 씀(목표 750이면 675~825) */
+/** 4회차 소유자 결정: 목표 분량 대비 -10%를 밑돌거나 나이스 한도를 넘으면 다시 씀(목표 750이면 675~750) */
 export const SIZE_TOLERANCE = 0.1;
 
-/** 목표 분량의 허용 범위(바이트, 하한은 올림·상한은 내림) */
-export function sizeRange(targetBytes: number): { min: number; max: number } {
-  return { min: Math.ceil(targetBytes * (1 - SIZE_TOLERANCE)), max: Math.floor(targetBytes * (1 + SIZE_TOLERANCE)) };
+/**
+ * 목표 분량의 허용 범위(바이트, 하한은 올림·상한은 내림).
+ * 268a #3: 상한은 그 과목의 나이스 한도(limitBytes)를 넘지 않음. 한도를 주지 않으면 목표가 곧 한도(일반 1,500, 한 학기 750)
+ */
+export function sizeRange(targetBytes: number, limitBytes: number = targetBytes): { min: number; max: number } {
+  const max = Math.min(Math.floor(targetBytes * (1 + SIZE_TOLERANCE)), limitBytes > 0 ? limitBytes : targetBytes);
+  return { min: Math.min(Math.ceil(targetBytes * (1 - SIZE_TOLERANCE)), max), max };
 }
 
 /** 분량이 허용 범위를 벗어났으면 사유 한 줄, 아니면 null */
-export function sizeReason(bytes: number, targetBytes: number): string | null {
+export function sizeReason(bytes: number, targetBytes: number, limitBytes?: number): string | null {
   if (!targetBytes) return null;
-  const { min, max } = sizeRange(targetBytes);
+  const { min, max } = sizeRange(targetBytes, limitBytes);
   if (bytes > max) return `분량 초과(${bytes}바이트, 목표 ${targetBytes}·허용 ${min}~${max}) — 응답 내용은 그대로 두고 겹치는 말을 줄일 것`;
   if (bytes < min) return `분량 부족(${bytes}바이트, 목표 ${targetBytes}·허용 ${min}~${max}) — 응답에 있는 내용으로만 늘리고, 응답이 모자라면 지어내지 말 것`;
   return null;
@@ -214,9 +218,9 @@ export function sizeReason(bytes: number, targetBytes: number): string | null {
  * 분량을 다시 쓰게 할 것인가: 넘칠 때는 늘 그렇고, 모자랄 때는 학생 응답 전체(바이트)가 목표 이상일 때만.
  * 응답이 목표보다 적으면 늘릴 재료가 없으므로 지어내지 않게 다시 쓰지 않고 선생님 확인(분량)으로만 남김
  */
-export function sizeFixable(bytes: number, targetBytes: number, materialBytes: number): boolean {
-  if (!sizeReason(bytes, targetBytes)) return false;
-  return bytes > sizeRange(targetBytes).max || materialBytes >= targetBytes;
+export function sizeFixable(bytes: number, targetBytes: number, materialBytes: number, limitBytes?: number): boolean {
+  if (!sizeReason(bytes, targetBytes, limitBytes)) return false;
+  return bytes > sizeRange(targetBytes, limitBytes).max || materialBytes >= targetBytes;
 }
 
 /* ───── 4회차 소유자 결정: 수단(활동) 순위 ───── */

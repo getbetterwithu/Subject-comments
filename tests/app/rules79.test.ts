@@ -63,10 +63,10 @@ describe('7-9 소유자 문장 규칙(코드 검사)', () => {
       '좌표평면 위의 세 점을 이어 삼각형의 넓이를 구하는 문제를 만듦.',
     ]) expect(blocks(ok)).not.toContain('score-mention');
   });
-  it('결정(4회차로 바뀜): 분량이 목표 ±10%(675~825)를 벗어나면 다시 쓰기 사유', () => {
-    expect(sizeReason(825, 750)).toBeNull();
+  it('결정(4회차·268a): 분량이 목표 -10%~나이스 한도(675~750)를 벗어나면 다시 쓰기 사유', () => {
+    expect(sizeReason(750, 750)).toBeNull();
     expect(sizeReason(675, 750)).toBeNull();
-    expect(sizeReason(826, 750)).toContain('분량 초과');
+    expect(sizeReason(751, 750)).toContain('분량 초과');
     expect(sizeReason(674, 750)).toContain('분량 부족');
   });
   it('(다) 학생마다 활동 목록 순서를 돌려 보냄(같은 활동, 다른 앞자리)', () => {

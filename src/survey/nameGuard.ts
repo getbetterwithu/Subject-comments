@@ -5,6 +5,9 @@
  * - 명단의 다른 학생 이름(성명 전체, 조사·호칭이 붙은 성 뗀 이름)
  * - 명단 밖 이름: 「○○ 선생님」「○○ 선배」 꼴, 이 학생 응답에서 친구처럼 불린 성명(「김도윤이랑」).
  *   보통명사+조사(「문장이랑」「이음새하고」)는 성명으로 보지 않음(264)
+ * - 268a: 짐작으로 만든 두 글자 후보(「이」를 뗀 것, 명단 밖에서 성을 뗀 것)는 글에서 사람 자리에 쓰였을 때만
+ *   (뒤에 이가·가·와 함께·랑·하고·에게·한테·씨·님·선생님 같은 사람 표지) 이름으로 보고, 흔한 보통명사는 거름.
+ *   명단 안 이름과 성+이름 세 글자는 그대로 엄하게 봄
  */
 import type { DetectedSurvey } from './types';
 import { escapeRe, hasBatchim, honorificNames } from './mask';
@@ -23,6 +26,20 @@ const COMMON_WORD_NAMES = new Set(
     '가람 가온 가을 겨울 고은 구슬 기대 나라 나래 누리 다운 다정 도움 마루 미리 미소 바다 바른 보람 보배 사랑 새벽 소리 소망 소원 ' +
     '수지 슬기 시원 아름 여름 여유 영재 우리 우주 유리 유지 은하 은혜 이슬 자유 재미 정성 정의 주연 지도 지우 지원 지혜 진리 진실 ' +
     '진주 차분 하나 하늘 하루 한결 한별 해결 행복 화해 희망'
+  ).split(/\s+/),
+);
+
+/**
+ * 268a: 짐작 후보에서 거를 흔한 보통명사(성처럼 읽히는 첫 글자 + 받침 + 「이」로 「김준이」 꼴과 헷갈리는 말 등).
+ * 명단에 있는 이름은 이 목록과 상관없이 잡음
+ */
+export const COMMON_NOUNS = new Set(
+  (
+    '문장 주장 원문 대상 마음 모둠 사람 배율 주방 자료 근거 내용 생각 의견 질문 결과 과정 문단 주제 요약 표현 단어 낱말 독자 ' +
+    '상대 활동 실험 관찰 수업 발표 장면 인물 갈등 시점 서술 원인 이유 방법 기준 개념 문제 정답 답변 설명 비교 분석 탐구 모형 ' +
+    '구조 세포 입자 온도 변화 차이 규칙 조건 조사 정리 기록 수정 초안 본문 제목 문항 공식 계산 도형 함수 변수 단원 교과 과목 ' +
+    '선생 학생 학급 학교 교실 운동 공간 시간 순서 목적 목표 성장 진로 동아리 반장 부장 모양 색깔 소설 시조 논설 건의 정보 사실 ' +
+    '신문 방송 전문 원리 법칙 현상 물질 에너지 생물 식물 동물 지구 우주 역사 문화 사회 경제 정치 지리 환경 기술 정성 장점 단점 손잡이'
   ).split(/\s+/),
 );
 
@@ -52,6 +69,17 @@ const finalOf = (ch: string): number => {
  */
 const stripTrailingI = (tok: string): string =>
   tok.length === 3 && tok[2] === '이' && finalOf(tok[1]!) > 0 ? tok.slice(0, 2) : tok;
+
+/** 268a: 글에서 두 글자 후보 뒤에 오면 사람 자리로 보는 표지(받침 있음/없음) */
+const PERSON_MARK_BATCHIM = '이(?:가|랑|와|하고|에게|한테|는|도|를|의|네)|과 함께|에게|한테|하고|이?\\s?(?:선생님|선배|후배|쌤|씨|님)';
+const PERSON_MARK_OPEN = '가|랑|와 함께|하고|에게|한테|\\s?(?:선생님|선배|후배|쌤|씨|님)';
+
+/** 268a: 짐작으로 만든 두 글자 후보가 글에서 사람 자리에 쓰였는가(흔한 보통명사면 아님) */
+export function usedAsPerson(text: string, cand: string): boolean {
+  if (cand.length !== 2 || COMMON_NOUNS.has(cand) || COMMON_WORD_NAMES.has(cand)) return false;
+  const mark = hasBatchim(cand.slice(-1)) ? PERSON_MARK_BATCHIM : PERSON_MARK_OPEN;
+  return new RegExp(`(?<![가-힣])${escapeRe(cand)}(?=${mark})`).test(text);
+}
 
 const LABEL_RE = /(?<![가-힣])(?:학생 [A-Z]{1,2}|인물\d+)(?![A-Za-z0-9])/g;
 
@@ -85,6 +113,11 @@ export function findNameLeaks(text: string, survey: DetectedSurvey | null | unde
   /** 264g #3: 성 뗀 두 글자 이름(조사·호칭이 붙은 꼴) 검사 — 명단 안·밖 공통 */
   const checkGiven = (given: string, kind: LeakKind): void => {
     if (given.length !== 2 || given === selfGiven || COMMON_WORD_NAMES.has(given)) return;
+    // 268a: 명단 밖에서 성을 떼어 만든 두 글자는 짐작 후보라 사람 자리에 쓰였을 때만
+    if (kind === 'outside') {
+      if (usedAsPerson(text, given)) put(given, kind);
+      return;
+    }
     const tail = hasBatchim(given.slice(-1))
       ? '이(?:가|는|랑|와|의|도|를|에게|한테|하고|네)|아(?![가-힣])|\\s?(?:선배|후배|쌤|씨)'
       : '랑|한테|에게|하고|네(?![가-힣])|야(?![가-힣])|\\s?(?:선배|후배|쌤|씨)';
@@ -112,6 +145,8 @@ export function findNameLeaks(text: string, survey: DetectedSurvey | null | unde
     const n = rosterNames.has(raw) ? raw : stripTrailingI(raw);
     if (n === selfName || n === selfGiven) continue;
     const kind: LeakKind = rosterNames.has(raw) || rosterNames.has(n) ? 'roster' : 'outside';
+    // 268a: 「이」를 떼어 만든 명단 밖 후보와 명단 밖 두 글자는 사람 자리에 쓰였을 때만(「대상이 선생님」의 「대상」은 보통명사라 거름)
+    if (kind === 'outside' && n.length === 2 && !usedAsPerson(text, n)) continue;
     put(n, kind);
     if (n.length >= 3) checkGiven(n.slice(-2), kind);
   }
@@ -127,7 +162,8 @@ export function findNameLeaks(text: string, survey: DetectedSurvey | null | unde
       // 264g #1: 사람 호칭(선배·친구·형 등)이 없으면 「이」를 뗀 두 글자 후보로 바꿔 계속 검사
       const base = PERSON_TAIL.test(tail) ? tok : stripTrailingI(tok);
       if (base === selfName || base === selfGiven) continue;
-      if (new RegExp(`(?<![가-힣])${escapeRe(base)}`).test(text)) put(base, 'outside');
+      // 268a: 성명 세 글자는 어디서나, 「이」를 떼어 만든 두 글자(「문장이랑」→「문장」)는 사람 자리에 쓰였을 때만
+      if (base.length === 2 ? usedAsPerson(text, base) : new RegExp(`(?<![가-힣])${escapeRe(base)}`).test(text)) put(base, 'outside');
       if (base.length >= 3) checkGiven(base.slice(-2), 'outside');
     }
   }

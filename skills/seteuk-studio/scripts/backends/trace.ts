@@ -23,6 +23,12 @@ export interface AiTraceMeta {
   attempts?: number;
   /** 업무 상태(ok, weak, insufficient, fix-source, rejected 등) */
   status?: string;
+  /** 268a: 직접 쓴 답 분량 판정(veryThin·medium·rich) */
+  materialTier?: string;
+  /** 268a: 단계 결과에서 분량 보호 등으로 막은 고침(글 없이 단계·사유·바이트만) */
+  blocked?: readonly { stage: string; reason: string; beforeBytes: number; afterBytes: number }[];
+  /** 268a: 이름 검사로 뺀 문장 수와 판정 종류별 개수(잡힌 말 자체는 남기지 않음) */
+  nameGuard?: { dropped: number; kinds: Record<string, number>; regenerated?: boolean; outcome: string };
 }
 
 export interface AiTraceEntry {

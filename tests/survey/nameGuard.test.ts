@@ -1,6 +1,6 @@
 // 명단 대조로 AI 초안에 남은 다른 사람 이름 찾기. 지어낸 이름만 씀.
 import { describe, it, expect } from 'vitest';
-import { findNameLeaks, honorificNames } from '../../src/survey';
+import { findNameLeaks, usedAsPerson, honorificNames } from '../../src/survey';
 import type { DetectedSurvey } from '../../src/survey/types';
 
 const det = (names: string[], answers: Record<number, string>[] = []): DetectedSurvey =>
@@ -47,11 +47,11 @@ describe('findNameLeaks', () => {
       expect(texts(findNameLeaks('김준이와 실험했다.', ROSTER, { selfRow: 0, sourceTexts: ['김준이랑 실험했다'] }))).toEqual(['김준']);
       expect(texts(findNameLeaks('김준이 선생님과 이야기했다.', ROSTER, { selfRow: 0 }))).toEqual(['김준']);
       expect(texts(findNameLeaks('유건이와 함께 조사함.', ROSTER, { selfRow: 0, sourceTexts: ['유건이랑 조사했다'] }))).toEqual(['유건']);
-      // 꼴만으로 가릴 수 없는 일반어(문장이랑·배율이랑·주방이랑·사람이)도 같은 규칙으로 잡음(초안에서는 그 문장만 뺌)
-      expect(texts(findNameLeaks('근거가 이상한 문장이 몇 개 있음.', ROSTER, { selfRow: 0, sourceTexts: ['문장이랑 주장을 표시했다'] }))).toEqual(['문장']);
-      expect(texts(findNameLeaks('관찰 그림에 배율이 빠짐.', ROSTER, { selfRow: 0, sourceTexts: ['배율이랑 세포 이름을 적었다'] }))).toEqual(['배율']);
-      expect(texts(findNameLeaks('집 주방이 실험 장소가 됨.', ROSTER, { selfRow: 0, sourceTexts: ['집 주방이랑 수업이 이어졌다'] }))).toEqual(['주방']);
-      expect(texts(findNameLeaks('건의문은 읽는 사람이 선생님이나 학교라는 점을 생각해 씀.', ROSTER, { selfRow: 0 }))).toEqual(['사람']);
+      // 268a: 「이」를 떼어 만든 짐작 후보는 글에서 사람 자리에 쓰였을 때만 잡음. 일반어(문장·배율·주방·사람)는 잡지 않음
+      expect(texts(findNameLeaks('근거가 이상한 문장이 몇 개 있음.', ROSTER, { selfRow: 0, sourceTexts: ['문장이랑 주장을 표시했다'] }))).toEqual([]);
+      expect(texts(findNameLeaks('관찰 그림에 배율이 빠짐.', ROSTER, { selfRow: 0, sourceTexts: ['배율이랑 세포 이름을 적었다'] }))).toEqual([]);
+      expect(texts(findNameLeaks('집 주방이 실험 장소가 됨.', ROSTER, { selfRow: 0, sourceTexts: ['집 주방이랑 수업이 이어졌다'] }))).toEqual([]);
+      expect(texts(findNameLeaks('건의문은 읽는 사람이 선생님이나 학교라는 점을 생각해 씀.', ROSTER, { selfRow: 0 }))).toEqual([]);
       expect(texts(findNameLeaks('도유진 선생님의 설명을 듣고 질문함.', ROSTER, { selfRow: 0 }))).toEqual(['도유진']);
     });
 
@@ -83,5 +83,37 @@ describe('findNameLeaks', () => {
       const draft = '이민수와 자료를 찾고 박서준과 문제를 풀었으며 정하율과 함께함.';
       expect(texts(findNameLeaks(draft, ROSTER, { selfRow: 0, sourceTexts: src }))).toEqual(['이민수', '박서준', '정하율']);
     });
+  });
+});
+
+describe('268a 이름 검사 오탐 줄이기(보호는 그대로)', () => {
+  it('267 오탐 네 가지(문장이랑·주장이랑·원문이랑·대상이 선생님이나)는 잡지 않음', () => {
+    expect(texts(findNameLeaks('문장마다 근거를 표시하며 문장을 고쳐 씀.', ROSTER, { selfRow: 0, sourceTexts: ['문장이랑 근거를 표시했다'] }))).toEqual([]);
+    expect(texts(findNameLeaks('글쓴이의 주장을 찾아 근거와 맞대어 봄.', ROSTER, { selfRow: 0, sourceTexts: ['주장이랑 근거를 나눴다'] }))).toEqual([]);
+    expect(texts(findNameLeaks('원문을 다시 읽고 요약을 고침.', ROSTER, { selfRow: 0, sourceTexts: ['원문이랑 요약을 비교했다'] }))).toEqual([]);
+    expect(texts(findNameLeaks('읽는 대상을 고려해 건의문을 씀.', ROSTER, { selfRow: 0, sourceTexts: ['읽는 대상이 선생님이나 학교라서 높임말을 썼다'] }))).toEqual([]);
+    expect(texts(findNameLeaks('읽는 대상이 선생님이나 학교라는 점을 생각해 씀.', ROSTER, { selfRow: 0 }))).toEqual([]);
+  });
+
+  it('짐작 후보도 글에서 사람 자리(이가·이랑·이와·에게·한테·씨·님·선생님)에 쓰이면 잡음', () => {
+    const src = ['김준이랑 실험했다'];
+    expect(texts(findNameLeaks('김준이가 표를 그림.', ROSTER, { selfRow: 0, sourceTexts: src }))).toEqual(['김준']);
+    expect(texts(findNameLeaks('김준이랑 실험함.', ROSTER, { selfRow: 0, sourceTexts: src }))).toEqual(['김준']);
+    expect(texts(findNameLeaks('김준에게 설명함.', ROSTER, { selfRow: 0, sourceTexts: src }))).toEqual(['김준']);
+    expect(texts(findNameLeaks('김준 씨와 정리함.', ROSTER, { selfRow: 0, sourceTexts: src }))).toEqual(['김준']);
+    // 사람 자리가 아니면(「김준」이 다른 말 속에 쓰이지 않은 채 조사 없이) 짐작 후보는 잡지 않음
+    expect(texts(findNameLeaks('실험 결과를 표로 정리함.', ROSTER, { selfRow: 0, sourceTexts: src }))).toEqual([]);
+  });
+
+  it('명단 안 이름과 성+이름 세 글자는 사람 표지 없이도 그대로 잡음', () => {
+    expect(texts(findNameLeaks('김한빛의 자료를 정리함.', ROSTER, { selfRow: 0, sourceTexts: ['김한빛이랑 조사했다'] }))).toContain('김한빛');
+    expect(texts(findNameLeaks('김지민의 표를 살펴봄.', ROSTER, { selfRow: 0, sourceTexts: ['옆 반 김지민이랑 실험했다'] }))).toContain('김지민');
+  });
+
+  it('usedAsPerson: 흔한 보통명사는 사람 표지가 있어도 이름으로 보지 않음', () => {
+    expect(usedAsPerson('대상이 선생님이나 학교임', '대상')).toBe(false);
+    expect(usedAsPerson('문장이랑 근거', '문장')).toBe(false);
+    expect(usedAsPerson('준호 선생님께 여쭘', '준호')).toBe(true);
+    expect(usedAsPerson('준호의 표', '준호')).toBe(false);
   });
 });

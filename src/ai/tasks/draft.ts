@@ -326,11 +326,11 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   const shortOwners = pieceOwners(out.sentences, qualitySplit);
   for (const q of shortSentenceIssues(draftText(out))) note.push(remapSentenceNo(`문장 ${q.sentenceNo} [${q.id}]: ${q.reason}`, shortOwners, out.sentences));
   // 7-9 결정: 분량이 목표를 크게 넘으면 다시 씀
-  // 4회차: 분량이 목표 ±10%를 벗어나면 다시 씀(모자랄 때 지어내지 않음)
-  const size = sizeReason(niceBytes(draftText(out)), input.targetBytes);
+  // 4회차: 분량이 목표 -10%~나이스 한도를 벗어나면 다시 씀(모자랄 때 지어내지 않음)
+  const size = sizeReason(niceBytes(draftText(out)), input.targetBytes, input.maxBytes);
   // 새 말투로 쓰는 글은 직접 쓴 답이 목표만큼 있을 때만 늘리게 함(고른 보기 문구로 분량을 채우지 않게)
   const material = input.tone ? niceBytes(splitAnswers(input).written.join(' ')) : materialBytes(input);
-  if (size) (sizeFixable(niceBytes(draftText(out)), input.targetBytes, material) ? fix : note).push(size);
+  if (size) (sizeFixable(niceBytes(draftText(out)), input.targetBytes, material, input.maxBytes) ? fix : note).push(size);
   // 4회차: 수단 순위(같은 순위 중복·상위권 밖 문제 만들기는 다시 씀, 누락·선택 확인은 기록)
   if (input.meansPlan) {
     const mp = meansProblems(draftText(out), acts, input.meansPlan.top);
@@ -437,7 +437,7 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 - 한 일만 늘어놓은 문장, 판단만 있고 한 일이 없는 문장은 쓰지 않는다.
 
 ## 분량과 짜임
-- 분량: 목표 약 ${input.targetBytes}바이트(한글 약 ${chars}자), 허용 범위 ${sizeRange(input.targetBytes).min}~${sizeRange(input.targetBytes).max}바이트, 절대 ${input.maxBytes}바이트(한글 ${maxChars}자)를 넘지 않는다. 한글 1자는 3바이트, 영문·숫자·공백은 1바이트. 응답이 모자라 하한에 못 미치면 지어내서 채우지 않는다.
+- 분량: 목표 약 ${input.targetBytes}바이트(한글 약 ${chars}자), 허용 범위 ${sizeRange(input.targetBytes, input.maxBytes).min}~${sizeRange(input.targetBytes, input.maxBytes).max}바이트, 절대 ${input.maxBytes}바이트(한글 ${maxChars}자)를 넘지 않는다. 한글 1자는 3바이트, 영문·숫자·공백은 1바이트. 응답이 모자라 하한에 못 미치면 지어내서 채우지 않는다.
 - 3~5문장이 기본이며, 근거 있는 역량이 많고 분량 한도가 허용하면 앞순위부터 자연스럽게 담고 한도가 부족하면 뒤순위 역량부터 줄인다. 응답이 적으면 적게 쓰고, 분량을 채우려고 지어내지 않는다.
 - 장면마다 짜임은 ${mt.scene} → 행동과 알아낸 것 → 드러난 역량과 교사의 판단 → 변화. 응답에 없는 단계는 건너뛰되 판단은 빼지 않는다. 근거 없는 성장·변화 문장은 만들지 않는다.
 - 「처음에는 … 이후에는 …」 같은 변화는 응답에 전후가 함께 있을 때만 쓴다. 없으면 한 일의 과정을 서술한다.
