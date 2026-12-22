@@ -114,10 +114,11 @@ export const hrApi = {
     call<{ started: number; summary: Summary }>(`${c(id)}/drafts`, { method: 'POST', body: { ...(studentIds ? { studentIds } : {}), ...(fresh ? { fresh: true } : {}) } }),
   putDraft: (id: string, sid: string, text: string) => call<StudentReply>(`${s(id, sid)}/draft`, { method: 'PUT', body: { text } }),
   restoreDraft: (id: string, sid: string) => call<StudentReply>(`${s(id, sid)}/draft/restore`, { method: 'POST' }),
-  resolveOverlap: (id: string, sid: string, sentence: string) => call<StudentReply>(`${s(id, sid)}/draft/overlap`, { method: 'POST', body: { sentence } }),
+  resolveOverlap: (id: string, sid: string, sentence: number) => call<StudentReply>(`${s(id, sid)}/draft/overlap`, { method: 'POST', body: { sentence } }),
   dismissProblem: (id: string, sid: string, key: string, dismissed: boolean) =>
     call<StudentReply>(`${s(id, sid)}/draft/dismiss`, { method: 'POST', body: { key, dismissed } }),
-  checkDraft: (id: string, sid: string, text: string) => call<StudentReply>(`${s(id, sid)}/draft/check`, { method: 'POST', body: { text } }),
+  /** text가 null이면 「읽고 확인함」을 풂 */
+  checkDraft: (id: string, sid: string, text: string | null) => call<StudentReply>(`${s(id, sid)}/draft/check`, { method: 'POST', body: { text } }),
   getExportPreview: (id: string) => call<ExportView>(`${c(id)}/export`),
   /** 내려받기 주소(a href로 엶) */
   exportCsvUrl: (id: string) => `${c(id)}/export.csv`,

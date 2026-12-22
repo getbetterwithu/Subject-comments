@@ -1,0 +1,13 @@
+/* 종합의견 2단계 화면에만 필요한 배치(나머지 모양은 세특 class를 그대로 씀) */
+.hr-split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.hr-picks { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.hr-low { opacity: 0.55; }
+.hr-drafts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.hr-draft { display: flex; flex-direction: column; gap: 10px; }
+.hr-draft p { margin: 0; overflow-wrap: anywhere; }
+.hr-draft footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.hr-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.hr-table th, .hr-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+@media (max-width: 960px) {
+  .hr-split, .hr-drafts { grid-template-columns: minmax(0, 1fr); }
+}
