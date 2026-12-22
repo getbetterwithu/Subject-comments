@@ -54,6 +54,10 @@ export interface SavedDraft {
   questions: string[];
   fixItems: { source: string; reason: string }[];
   text: string;
+  /** 근거 약함 표시(거절하지 않고 초안을 함께 보일 때 true) */
+  weak?: boolean;
+  /** 근거 약함 구체 사유 */
+  weakReasons?: string[];
   /** 직접 고치기 전의 글. 겹치는 문구를 바꾸면 함께 바뀜 */
   original: string;
   /** 겹치는 문구를 바꾸기 전, AI가 처음 쓴 초안. 바꾼 적이 없으면 없음 */
@@ -399,7 +403,7 @@ export function stateOf(c: ClassRec): ClassState {
   const written = c.students.filter((s) => s.draft?.status === 'ok' && s.draft.basis === basis.get(s.id));
   const findings = new Map(written.map((s) => [s.id, findingsOf(c, s, s.draft!)]));
   const classFindings = checkClass(written.map((s) => ({ id: s.id, text: s.draft!.text })), c.tone.sample ? [c.tone.sample] : []);
-  const phrases = written.flatMap((s) => s.draft!.sentences.map((x, sentence) => ({ s, sentence, phrase: x.judgment })).filter((x) => flat(s.draft!.text).includes(flat(x.phrase))));
+  const phrases = written.flatMap((s) => s.draft!.sentences.map((x, sentence) => ({ s, sentence, phrase: x.judgment })).filter((x) => x.phrase && flat(s.draft!.text).includes(flat(x.phrase))));
   const overlaps = new Map(
     written.map((s) => [
       s.id,
@@ -482,7 +486,8 @@ export function summaryView(c: ClassRec, st: ClassState) {
       checked: exportable,
       exportable,
       hadEdited: draft === 'none' && s.draft?.status === 'ok' && s.draft.text !== s.draft.original,
-      issue: ['insufficient', 'rejected', 'fix-source', 'error'].includes(draft) || !!st.problems.get(s.id) || !!st.overlaps.get(s.id)?.length,
+      issue: ['insufficient', 'rejected', 'fix-source', 'error'].includes(draft) || (draft === 'ok' && !!s.draft?.weak) || !!st.problems.get(s.id) || !!st.overlaps.get(s.id)?.length,
+      weak: draft === 'ok' && !!s.draft?.weak,
     };
   });
   const n = (f: (s: (typeof students)[number]) => boolean): number => students.filter(f).length;
@@ -592,6 +597,8 @@ function draftView(c: ClassRec, s: StudentRec, st: ClassState) {
   const ok = status === 'ok' ? d! : null;
   return {
     status,
+    weak: !!ok?.weak,
+    weakReasons: ok?.weakReasons ?? [],
     message: d?.message || (status === 'none' && s.draft ? '6단계에서 고른 답이 바뀌었습니다. 「초안 만들기」를 누르면 새로 씁니다.' : MESSAGE[status]),
     questions: d?.questions ?? [],
     fixItems: (d?.fixItems ?? []).map((x) => ({ itemId: x.source, label: labelOf(c, x.source), reason: x.reason })),

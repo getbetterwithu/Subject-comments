@@ -376,14 +376,16 @@ describe('처음부터 내보내기까지', () => {
     expect(few.summary.counts6.few).toBe(1);
   });
 
-  it('검사를 통과하지 못한 글은 어디에도 남기지 않음', async () => {
+  it('검사를 통과하지 못한 글은 거절하지 않고 근거 약함 표시·한 줄 질문과 함께 일반 초안을 돌려줌', async () => {
     const a = await open(async (r) => (r.role === 'quality' ? '{"pass":false,"reasons":["어색합니다."]}' : smart(r)));
     const { at, ids } = await upload(a);
     await confirm(a, at, ids[0]!);
     await settled(a, at);
     const { draft } = (await a.send('GET', `${at}/students/${ids[0]}`)).json.student;
-    expect(draft).toMatchObject({ status: 'rejected', text: '', sentences: [], exportable: false });
-    expect(draft.questions.length).toBeGreaterThan(0);
+    expect(draft).toMatchObject({ status: 'ok', weak: true });
+    expect(draft.text.length).toBeGreaterThan(0);
+    expect(draft.weakReasons.length).toBeGreaterThan(0);
+    expect(draft.questions).toEqual(['이 학생에 대해 기억나는 장면이 있으면 한 줄로 적어 주세요.']);
     expect(readFileSync(join(a.root, 'data', 'classes', `${at.split('/').at(-1)}.json`), 'utf8')).not.toContain('학생으로');
   });
 });

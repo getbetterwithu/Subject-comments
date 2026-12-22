@@ -194,9 +194,9 @@ export function checkDraft(draft: Draft, ctx: DraftContext): Finding[] {
       if (!sure && (notNames.has(stem) || (!doubted.has(stem) && !(inSentence && guessedInSource(stem)) && (inVocab || inSource)))) continue;
       out.push({
         rule: 'C06',
-        // 문장 밖의 말은 생기부에 들어가지 않으므로, 짐작만으로는 글을 떨어뜨리지 않음
-        level: sure || f.sentence !== undefined ? 'block' : 'warn',
-        reason: '사람 이름으로 보입니다.',
+        // 확인된 명단 실명(sure)과 근거에 없는 새 이름 후보(지어낸 이름)는 막고, 근거에 이미 있는 짐작 이름 오탐만 주의(warn)로 낮춰 초안을 숨기지 않는다.
+        level: sure || !inSource ? 'block' : 'warn',
+        reason: sure || !inSource ? '사람 이름으로 보입니다.' : '사람 이름인지 확인이 필요합니다.',
         basis: '운영 규칙(개인정보)',
         text: f.text.slice(x.start, x.end),
         start: x.start,
@@ -219,7 +219,7 @@ export function checkDraft(draft: Draft, ctx: DraftContext): Finding[] {
   }
   const kinds = new Set(draft.competencies).size;
   if (charCount(whole) < ctx.targetMax / 2 || kinds < 2 || kinds > 3) {
-    put('W10', 'warn', '글이 짧거나 역량이 치우쳤습니다. 장면을 더 고르거나 메모를 한 줄 보태 주세요.', '운영 규칙', whole);
+    put('W10', 'warn', '글이 짧거나 역량이 치우쳤습니다. 근거 범위 안에서 장면을 더 구체적으로 풀어 쓰거나 메모를 보태 주세요.', '운영 규칙', whole);
   }
 
   draft.sentences.forEach((s, i) => {

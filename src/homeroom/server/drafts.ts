@@ -1,3 +1,4 @@
+import { recordAiTrace } from '../../../skills/seteuk-studio/scripts/backends/trace';
 import { KNOWLEDGE } from '../ai/knowledge';
 import { aiFailure, type AiLink } from '../ai/link';
 import { toneProblem } from '../ai/tone';
@@ -34,9 +35,7 @@ const blank = (basis: string, over: Partial<SavedDraft>): SavedDraft => ({
 });
 
 const NO_MATERIAL = [
-  '학급이나 모둠에서 맡아 꾸준히 한 일이 있었나요?',
-  '친구를 도운 장면을 보신 적이 있나요? 언제, 무엇을 했는지 한 줄이면 됩니다.',
-  '1학기보다 2학기에 달라진 행동이 있었나요?',
+  '이 학생에 대해 기억나는 장면이 있으면 한 줄로 적어 주세요.',
 ];
 
 /** 학생들의 글을 뒤에서 차례로 씀(한 번에 AT_ONCE명). 재료가 바뀌면 쓰던 것을 멈추고 결과를 버림 */
@@ -112,7 +111,12 @@ export class DraftQueue {
     if (basisOf(s, p) !== job.basis) return this.finish(job, { status: 'error', message: '6단계에서 고른 답이 바뀌었습니다. 다시 만들어 주세요.' });
     if (!p.result.send) {
       const why = draftProblem(c, s, p);
-      return this.finish(job, why ? { status: 'error', message: why } : { status: 'insufficient', questions: NO_MATERIAL });
+      if (why) {
+        recordAiTrace({ app: 'homeroom', task: 'writeVerified', backend: 'rule', model: 'rule', ms: 0, ok: false, errorCode: 'blocked', meta: { status: 'error', blockedReason: why } });
+        return this.finish(job, { status: 'error', message: why });
+      }
+      recordAiTrace({ app: 'homeroom', task: 'writeVerified', backend: 'rule', model: 'rule', ms: 0, ok: true, meta: { status: 'weak', insufficientReason: '선택된 근거 없음' } });
+      return this.finish(job, { status: 'insufficient', questions: NO_MATERIAL });
     }
     const budget = budgetOf(c, s);
     if (!budget.ok) return this.finish(job, { status: 'error', message: '이미 적은 다른 학기 글이 길어 새로 쓸 자리가 모자랍니다.' });
@@ -132,6 +136,7 @@ export class DraftQueue {
     };
     const { settings, tone } = c;
     const role = roleForAi(c, s);
+    const tDraft0 = Date.now();
     const result = await writeVerified({
       prepared: p.result,
       info: {
@@ -147,7 +152,26 @@ export class DraftQueue {
       judgments: this.book(c),
       ai,
     });
-    this.finish(job, savedOf(result, p.result.send.sources, failure?.message));
+    const saved = savedOf(result, p.result.send.sources, failure?.message);
+    recordAiTrace({
+      app: 'homeroom',
+      task: 'writeVerified',
+      backend: 'pipeline',
+      model: 'light',
+      ms: Date.now() - tDraft0,
+      ok: result.status === 'passed',
+      errorCode: result.status === 'passed' ? null : result.status,
+      meta: {
+        status: saved.weak ? 'weak' : result.status,
+        chars: result.status === 'passed' ? result.text.length : 0,
+        flaws: result.flaws,
+        retries: Math.max(0, result.writes - 1),
+        ...(result.status === 'fix-source' ? { blockedReason: result.sources.map((x) => `${x.id}:${x.reason}`).join('; ') } : {}),
+        ...(result.status === 'insufficient' ? { insufficientReason: result.reasons.join('; ') } : {}),
+        ...(result.status === 'passed' && result.weak ? { insufficientReason: (result.weakReasons ?? []).join('; ') } : {}),
+      },
+    });
+    this.finish(job, saved);
     // 사용량이 떨어졌거나 로그인이 풀렸으면 기다리는 학생도 보내지 않음
     if (result.status === 'failed' && failure?.stop) {
       const rest = this.waiting;
@@ -168,8 +192,11 @@ function savedOf(r: VerifyResult, sources: SavedDraft['sources'], failure: strin
     case 'passed':
       return {
         status: 'ok', text: r.text, original: r.text, sources, unused: r.unused.map(({ source, reason }) => ({ source, reason })), warnings: r.findings,
-        sentences: (r.draft.sentences as ((typeof r.draft.sentences)[number] & JudgedSentence)[]).map((x): SavedSentence => ({
-          text: x.text.trim(), competency: x.competency, judgment: x.judgment, evidence: x.evidence,
+        ...(r.weak ? { weak: true, weakReasons: r.weakReasons ?? [], questions: [
+          '이 학생에 대해 기억나는 장면이 있으면 한 줄로 적어 주세요.',
+        ] } : {}),
+        sentences: (r.draft.sentences as ((typeof r.draft.sentences)[number] & Partial<JudgedSentence>)[]).map((x): SavedSentence => ({
+          text: x.text.trim(), competency: x.competency ?? '', judgment: x.judgment ?? '', evidence: x.evidence,
           strength: r.rows.find((row) => row.competency === x.competency)?.strength ?? 'once',
         })),
       };

@@ -359,7 +359,7 @@ describe('연결부', () => {
     const bridge = new LocalBridge({ adapter: adapter(async (i) => (seen.push(i), '{"ok":true}')), roster: rosterOf() });
     const [status, res] = await bridge.handle(body('학생 A의 응답'));
     expect(status).toBe(200);
-    expect(seen[0]).toEqual({ model: 'claude-sonnet-5-5', system: '고정 지식\n\n작업 지시', user: '학생 A의 응답', schema: { type: 'object', properties: { ok: { type: 'boolean' } } }, effort: 'low' });
+    expect(seen[0]).toEqual({ app: 'seteuk', task: 'seteuk', model: 'claude-sonnet-5-5', system: '고정 지식\n\n작업 지시', user: '학생 A의 응답', schema: { type: 'object', properties: { ok: { type: 'boolean' } } }, effort: 'low' });
     expect((res as { content: { text: string }[] }).content[0]!.text).toBe('{"ok":true}');
   });
 
@@ -425,10 +425,10 @@ describe('연결부', () => {
     expect(bridge.stopped).toBe(true);
   });
 
-  it('도구 실패는 529(앱이 잠시 뒤 다시 시도), 오류 원문은 넘기지 않음', async () => {
+  it('도구 실패는 529로 뭉개지 않고 400과 실패 갈래 문장으로 알리며, 오류 원문은 넘기지 않음', async () => {
     const bridge = new LocalBridge({ adapter: adapter(async () => { throw new Error('학생 글 원문'); }, 'codex'), roster: rosterOf() });
     const [status, res] = await bridge.handle(body('학생 A'));
-    expect(status).toBe(529);
+    expect(status).toBe(400);
     expect(JSON.stringify(res)).not.toContain('학생 글 원문');
   });
 
@@ -454,10 +454,11 @@ describe('연결부', () => {
     expect(r).toMatchObject({ status: 'error', error: { kind: 'bad_request', status: 400 } });
     expect((r as { error: Error }).error.message).toBe(text);
     expect(calls).toBe(1);
-    // 비교하기: 529로 돌려주는 보통 실패는 앱이 세 번 더 부름
+    // 시간 초과도 529로 뭉개지 않아 앱이 겹 재시도하지 않음
     let plain = 0;
-    await viaApp(new LocalBridge({ adapter: adapter(async () => { plain++; throw new BackendError('antigravity', 'timeout', 'x'); }, 'antigravity'), roster: rosterOf() }));
-    expect(plain).toBe(4);
+    const t = await viaApp(new LocalBridge({ adapter: adapter(async () => { plain++; throw new BackendError('antigravity', 'timeout', 'x'); }, 'antigravity'), roster: rosterOf() }));
+    expect(t).toMatchObject({ status: 'error', error: { kind: 'bad_request', status: 400 } });
+    expect(plain).toBe(1);
   });
 
   it('끄기 시작하면 기다리던 요청도 새 요청도 도구로 보내지 않음', async () => {
