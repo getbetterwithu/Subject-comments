@@ -133,7 +133,7 @@ describe('반 전체 개념 충돌 탐지(C2)', () => {
 });
 
 describe('271b: 판단 틀 반복·이웃 문장 되풀이(269 실패 문장)', () => {
-  it('「~점/강점 + 판단어」 틀이 3번 이상이면 judgment-frame-repeat 경고', () => {
+  it('「~점/강점 + 판단어」 틀이 2번 이상이면 judgment-frame-repeat 경고(265g: 1번까지)', () => {
     const text = [
       '두 세포의 생김새를 나란히 비교하여 차이를 짚어 내는 점이 뚜렷함.',
       '잘못 나눈 결과를 단일 기준으로 바로잡는 점이 돋보임.',
@@ -142,7 +142,9 @@ describe('271b: 판단 틀 반복·이웃 문장 되풀이(269 실패 문장)', 
     ].join(' ');
     expect(checkQuality(text).some((i) => i.id === 'judgment-frame-repeat' && i.level === 'warn')).toBe(true);
     const two = '두 세포의 차이를 짚어 내는 점이 뚜렷함. 잘못 나눈 결과를 바로잡는 점이 돋보임.';
-    expect(checkQuality(two).some((i) => i.id === 'judgment-frame-repeat')).toBe(false);
+    expect(checkQuality(two).some((i) => i.id === 'judgment-frame-repeat')).toBe(true);
+    const one = '두 세포의 차이를 짚어 내는 점이 뚜렷함. 잘못 나눈 결과를 단일 기준으로 바로잡음.';
+    expect(checkQuality(one).some((i) => i.id === 'judgment-frame-repeat')).toBe(false);
   });
 
   it('moseup-overuse 경고는 「점」을 대안으로 권하지 않음', () => {

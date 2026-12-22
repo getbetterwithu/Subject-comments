@@ -128,9 +128,9 @@ describe('199: 한 번에 쓰는 초안의 빈 판단 칸, 예전 말투 결정 
     expect(v.own).toBe('발표로 맺는 문장을 하나 넣는다.');
   });
 
-  it('271b #1: 「점/강점 + 판단어」 틀이 3번 이상이면 잡고, 「모습」 경고 문구는 「점」을 대안으로 권하지 않음', async () => {
+  it('271b #1·265g: 「점/강점 + 판단어」 틀이 2번 이상이면 잡고, 「모습」 경고 문구는 「점」을 대안으로 권하지 않음', async () => {
     const { repeatedEndingProblems, MAX_JEOM_COUNT } = await import('../../src/rules/judgment');
-    expect(MAX_JEOM_COUNT).toBe(2);
+    expect(MAX_JEOM_COUNT).toBe(1);
     const sci10101 = [
       '두 세포의 생김새를 나란히 비교하여 차이를 짚어 내는 점이 뚜렷함.',
       '잘못 나눈 결과를 단일 기준으로 바로잡는 점이 돋보임.',
@@ -139,8 +139,9 @@ describe('199: 한 번에 쓰는 초안의 빈 판단 칸, 예전 말투 결정 
     ];
     const jeomIssues = repeatedEndingProblems(sci10101);
     expect(jeomIssues.some((m) => m.includes('「~점/강점 + 판단어」 틀'))).toBe(true);
-    // 2번까지는 허용
-    expect(repeatedEndingProblems(sci10101.slice(0, 2))).toEqual([]);
+    // 265g: 1번까지만 허용(271a 검토 단일 기준)
+    expect(repeatedEndingProblems(sci10101.slice(0, 2)).some((m) => m.includes('「~점/강점 + 판단어」 틀'))).toBe(true);
+    expect(repeatedEndingProblems(sci10101.slice(0, 1))).toEqual([]);
     // 「모습」 경고가 「점」이나 「강점」을 대안으로 권하지 않음
     const moseupIssues = repeatedEndingProblems([
       '원리를 비교하는 모습을 보임.',

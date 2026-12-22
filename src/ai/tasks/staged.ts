@@ -5,7 +5,7 @@
 import { checkText, niceBytes, type RecordKind } from '../../rules/check';
 import { RANK1, RANK2, type ActivityGround, activityGround, activityMissingReason, meansProblems, renderMeansPlan, sizeRange, usedActivities, type MeansPlan } from '../../rules/activityUse';
 import { BANNED_NOTE, eunNeun, plainWords } from '../../rules/bannedWords';
-import { checkQuality, shortSentenceIssues } from '../../rules/qualityRules';
+import { adjacentFactRepeat, checkQuality, shortSentenceIssues } from '../../rules/qualityRules';
 import { flowProblems, wordProblems } from '../../rules/naturalFlow';
 import { isMeaningless, isNoneLike, isOffTopic } from '../../survey/fidelity';
 import { splitSentences } from '../../rules/toneMatch';
@@ -14,7 +14,7 @@ import {
   NAME_QUOTES, cleanList, clubBodyProblems, compName, int, intArr, modeFocus, modeName, modeTerms, obj, renderQuestions, renderStudent, str, strArr,
 } from './common';
 import { type ToneDecision, renderToneDecision, toneTargets } from './tone';
-import { type JudgedUnit, judgmentKept, judgmentShapeProblems, linkProblems, repeatedEndingProblems, repeatsAction, spareSceneProblems } from '../../rules/judgment';
+import { MAX_JEOM_COUNT, type JudgedUnit, judgmentKept, judgmentShapeProblems, linkProblems, repeatedEndingProblems, repeatsAction, spareSceneProblems } from '../../rules/judgment';
 
 export interface StagedInput {
   mode: WritingMode;
@@ -123,7 +123,7 @@ export interface MaterialOutput {
 
 const MAX_SCENES = 4;
 /** 271a #6: 판단 구절 가운데 「~하는 점」으로 끝나도 되는 수 */
-const MAX_POINT_JUDGMENTS = 2;
+const MAX_POINT_JUDGMENTS = MAX_JEOM_COUNT;
 /** 한 장면(근거 → 역량 → 판단)을 쓰는 데 드는 글자 수 어림 */
 const SCENE_CHARS = 120;
 /** 분량에 맞는 장면 수: 750바이트면 2개, 1500바이트면 4개. 활동을 늘어놓지 않도록 많아야 4개 */
@@ -417,7 +417,7 @@ export const writeTask: TaskDef<WriteInput, WriteOutput> = {
 당신은 글을 잘 쓰는 고등학교 교사다. 수업에서 지켜본 학생 한 명을 글감만으로 쓴다. 다른 교사와 입학사정관이 한 번 읽고 그 학생이 어떤 역량을 어떤 모습으로 보였는지 떠올릴 수 있으면 잘 쓴 글이다. 활동을 차례로 늘어놓은 기록은 잘 쓴 글이 아니다.
 
 - 장면마다 세 가지를 잇는다: 학생이 한 일과 알아낸 것(근거) → 그 일에서 드러난 역량 → 그 역량에 대한 교사의 판단. 판단은 글감의 「판단」 구절을 그대로 넣고, 그 판단을 뒷받침하는 한 일과 같은 문장에 둔다. 한 일만 늘어놓고 판단이 없는 장면, 판단만 있고 한 일이 없는 문장은 쓰지 않는다. 다만 글감에 「판단」이 적히지 않은 장면은 판단을 지어 붙이지 않고 한 일만으로 쓴다(judgment는 빈 문자열).
-- 판단은 한 일을 다시 말하지 않고 한 일에 바로 이어 붙인다. 판단을 맺는 서술어는 정해 둔 목록에서 돌려 고르지 않고, 그 문장의 한 일과 판단 구절에 맞는 말을 고른다(무엇을 짚어 냈으면 「~을 짚어 냄」, 고쳐 나갔으면 「~하는 태도로 이어 감」, 판단 구절이 「눈」이면 「~하는 눈을 지님」). 한 글에서 같은 맺음 서술어는 한 번만 쓰고, 「~하는 점이 뚜렷함/돋보임/엿보임/분명함」처럼 「점이 + 평가하는 말」 꼴은 한 글에 한 번까지만 쓴다. 한 글에 「모습」은 2번까지만 쓰고, 「~모습을 보임/돋보임/드러남/나타남」 같은 같은 틀을 문장마다 돌려 쓰지 않는다. 판단만 따로 떼어 새 문장으로 시작하지 않는다.
+- 판단은 한 일을 다시 말하지 않고 한 일에 바로 이어 붙인다. 판단을 맺는 서술어는 정해 둔 목록에서 돌려 고르지 않고, 그 문장의 한 일과 판단 구절에 맞는 말을 고른다(무엇을 짚어 냈으면 「~을 짚어 냄」, 고쳐 나갔으면 「~하는 태도로 이어 감」, 판단 구절이 「눈」이면 「~하는 눈을 지님」). 한 글에서 같은 맺음 서술어는 한 번만 쓰고, 「~하는 점이 뚜렷함/돋보임/엿보임/분명함」처럼 「점이/강점을 + 평가하는 말」 꼴은 한 글에 ${MAX_JEOM_COUNT}번까지만 쓴다. 한 글에 「모습」은 2번까지만 쓰고, 「~모습을 보임/돋보임/드러남/나타남」 같은 같은 틀을 문장마다 돌려 쓰지 않는다. 판단만 따로 떼어 새 문장으로 시작하지 않는다.
 - 판단을 놓는 자리는 선생님의 말투(문장 끝맺음)를 따른다. 판단을 앞에 두고 한 일로 맺거나(「~하는 탐구력을 바탕으로 ~을 찾아냄」, 「~하는 학생으로, ~을 밝혀냄」), 한 일을 쓴 뒤 판단으로 맺는다(「~을 찾아내며 ~하는 탐구력을 보임」). 정한 것이 없으면 장면마다 어울리는 쪽으로 쓰되 같은 꼴을 잇달아 쓰지 않는다.
 - 장면 1이 역량 순서가 가장 앞선 장면이다. 장면 차례를 바꾸지 않는다. 앞 장면일수록 자세히 쓴다. 장면 1은 두 문장까지 쓸 수 있고, 나머지는 한 문장으로 쓴다(분량 안내가 장면마다 두 문장까지 쓰라고 하면 그것을 따른다). 장면은 분량이 넘치지 않는 한 모두 쓴다.
 - 글감에 있는 사실만 쓴다. 교사가 고른 활동 목록에 없는 활동 이름을 새로 지어내지 않고, 문항의 활동 제목을 학생이 직접 「한 일」이나 근거처럼 옮겨 쓰지 않는다(「수업 맥락」은 무엇에 관한 단원인지 참고만 하고, 「~을 다룬 활동에서」처럼 맥락으로만 쓰며 학생 반응·과정은 지어내지 않는다). 글감의 판단 말고는 태도와 정도를 보태지 않고, 글감의 말이 가리키는 범위를 넓히거나 좁히지 않는다(제목은 제목으로, 우리 반은 우리 반으로). 이유와 결과는 글감이 그렇다고 한 것만 쓰고, 두 일을 매끄럽게 이으려고 사정이나 움직임을 지어 넣지 않는다. 학생의 입말은 교사가 쓰는 말로 바꾼다. 문장을 어색하게 만드는 자잘한 사실은 분량이 넘칠 때만 버린다.
@@ -470,7 +470,6 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
         ...(isVeryThin(input) ? [] : shortProblems(unitsOf(out), input.scenes.length, niceBytes(text), writeMinBytes(input))),
         ...repeatedEndingProblems(textsOf(out).map(tidy)),
         // 271a #6·#7: 같은 맺음 되풀이, 판단이 같은 문장의 한 일을 다시 말함
-        ...judgmentFrameProblems(textsOf(out).map(tidy)),
         ...unitsOf(out).flatMap((u, i) => (judgmentEchoesAction(u.text, u.judgment) ? [`${i + 1}번 문장: 판단 「${u.judgment}」이 같은 문장의 한 일을 다시 말함. 한 일에 없는 역량의 성질로 쓰거나 한 일 쪽 군말을 덜 것`] : [])),
         ...unsupportedEmotionFlags(text, input.base),
         ...surveyWordingFlags(text),
@@ -854,32 +853,7 @@ export function dropChosenEchoes(scenes: readonly Scene[], input: Pick<StagedInp
 }
 
 // ───────── 271a #6: 맺음 틀 되풀이 ─────────
-
-/** 판단으로 맺는 서술어(「점이 뚜렷함」의 「뚜렷함」) */
-const EVAL_END_RE = /(뚜렷함|돋보임|엿보임|분명함|드러남|눈에\s?띔|인상적임|두드러짐|나타남|보임|지님|있음)\.?$/;
-/** 「~하는 점이/점에 ~」로 맺는 꼴 */
-const POINT_FRAME_RE = /점(?:이|에서|에|을)\s*(?:[가-힣]+\s)?[가-힣]+\.?$/;
-/** 한 글에서 「점이 ~」 꼴로 맺는 문장은 이만큼까지 */
-export const MAX_POINT_FRAME = 1;
-
-/**
- * 271a #6: 한 글에서 같은 판단 서술어로 두 번 넘게 맺거나, 「~하는 점이 뚜렷함/돋보임/엿보임」 꼴을 문장마다 돌려 쓰는지.
- * 끝말 목록만 바꾸면 다음 꼴로 옮겨 가므로, 같은 맺음을 두 번 쓰지 않고 한 일에 맞는 서술어를 고르게 함
- */
-export function judgmentFrameProblems(texts: readonly string[]): string[] {
-  const p: string[] = [];
-  const ends = texts.map((t) => EVAL_END_RE.exec(t.trim())?.[1]?.replace(/\s/g, '') ?? '');
-  const byEnd = new Map<string, number[]>();
-  ends.forEach((e, i) => { if (e) byEnd.set(e, [...(byEnd.get(e) ?? []), i + 1]); });
-  for (const [e, nos] of byEnd) {
-    if (nos.length > 1) p.push(`${nos.join(', ')}번 문장이 모두 「${e}」으로 맺음. 한 글에서 같은 맺음은 한 번만 쓰고, 그 문장의 한 일에 맞는 서술어로 바꿀 것`);
-  }
-  const framed = texts.flatMap((t, i) => (POINT_FRAME_RE.test(t.trim()) ? [i + 1] : []));
-  if (framed.length > MAX_POINT_FRAME) {
-    p.push(`${framed.join(', ')}번 문장이 모두 「~하는 점이 ~함」 꼴로 맺음. 한 글에 ${MAX_POINT_FRAME}번까지만 쓰고, 나머지는 한 일에서 나온 말(「~을 짚어 냄」, 「~하는 눈을 지님」, 「~하는 태도로 이어 감」)로 맺을 것`);
-  }
-  return p;
-}
+// 265g: 「~점/강점 + 판단어」 상한과 같은 평가 맺음 되풀이는 judgment.ts repeatedEndingProblems 한 곳에서 셈(MAX_JEOM_COUNT=1)
 
 // ───────── 271a #7: 같은 사실 되풀이 ─────────
 
@@ -893,12 +867,15 @@ export function judgmentEchoesAction(text: string, judgment: string): boolean {
   return same >= 3 && same / Math.max(1, jw.length) >= 0.3;
 }
 
-/** 이웃한 두 문장이 이만큼 같은 낱말을 쓰면 같은 장면을 되풀이했을 수 있음(read가 뺀다고 하면 분량 보호 없이 받음) */
+/**
+ * 이웃한 두 문장이 이만큼 같은 낱말을 쓰면 같은 장면을 되풀이했을 수 있음(read가 뺀다고 하면 분량 보호 없이 받음).
+ * 265g: 품질 검사 adjacent-fact-repeat가 되풀이로 짚는 짝도 같은 예외로 받음(선생님 화면 경고와 쓰기 흐름의 기준을 하나로)
+ */
 const NEIGHBOR_ECHO_WORDS = 4;
 export const neighborEcho = (s: string, seen: readonly string[], at: readonly number[], dropping: ReadonlySet<number> = new Set()): boolean => {
   // 이웃도 함께 빠지면 같은 사실이 둘 다 사라지므로 남는 이웃만 봄
   const near = [Math.min(...at) - 2, Math.max(...at)].filter((k) => k >= 0 && k < seen.length && !at.includes(k + 1) && !dropping.has(k + 1));
-  return near.some((k) => sameWords(seen[k]!, s) >= NEIGHBOR_ECHO_WORDS);
+  return near.some((k) => sameWords(seen[k]!, s) >= NEIGHBOR_ECHO_WORDS || (k < Math.min(...at) - 1 ? adjacentFactRepeat(seen[k]!, s) : adjacentFactRepeat(s, seen[k]!)) !== null);
 };
 
 /** 「보는 것보다 직접 가 보는 것이」처럼 한 문장에 되풀이한 「~는 것」(A를 받은 문장 308개 가운데 2개, 공식 예시 273개 가운데 0개가 걸림) */
@@ -1140,7 +1117,6 @@ export function readHints(sentences: readonly string[], input: StagedInput): str
     ...sentences.flatMap((s, i) => at([...sentenceFlags(s, input), ...wordProblems(s)], i)),
     ...splitScenes(sentences),
     ...repeatedEndingProblems(sentences),
-    ...judgmentFrameProblems(sentences),
     ...flowProblems(sentences).map((m) => m.replace(/^문장 (\d+)/, '$1번 문장')),
   ];
 }
@@ -1394,6 +1370,9 @@ export const recoverTask: TaskDef<RecoverInput, RecoverOutput> = {
   check: () => [],
 };
 
+/** 읽기 단계가 문장을 지운 이유가 「응답에 없는 말」 쪽인가(265g: 회복 제외 목록에 남길지) */
+const UNGROUNDED_SNAG_RE = /근거\s?(?:없|가\s?없)|응답에\s?없|답에\s?없|지어|꾸며|사실과\s?다|과장/;
+
 /** 271a #3: 회복으로 보탠 문장의 수정 이유(화면에 그대로 보이므로 교사가 읽을 말) */
 export const RECOVER_REASON = '분량이 모자라 학생 답에서 아직 쓰지 않은 내용을 보탬';
 
@@ -1552,12 +1531,13 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     if (shrinks) {
       blocked.push({ stage: 'verify', reason: `규칙 고침으로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만에서 크게 줄어 원문 유지`, before: l.text, after: fixed, beforeBytes: niceBytes(l.text), afterBytes: niceBytes(fixed) });
     }
-    if (!fixed || fixed === l.text || shrinks || !acceptable(l.text, fixed, input, judgments, loose)) return { line: { ...l, issues: [...l.issues, ...xs] }, total: curTotal };
     const factIssues = xs.filter((x) => x.kind === 'not_in_response' || x.kind === 'exaggerated');
+    // 265g(271a 검토 #2): 사실 확인이 응답에 없음·과장이라 짚은 구절은 고침을 못 받아도 회복 재료에서 뺌
+    for (const fi of factIssues) if (fi.quote.trim() && fi.quote.trim() !== l.text.trim()) removedByVerify.push(fi.quote.trim());
+    if (!fixed || fixed === l.text || shrinks || !acceptable(l.text, fixed, input, judgments, loose)) return { line: { ...l, issues: [...l.issues, ...xs] }, total: curTotal };
     if (factIssues.length && niceBytes(fixed) < niceBytes(l.text)) {
       // 268d #1: 사실 확인이 뺀 문장·인용은 「안 쓴 사실」로 되살리지 않도록 제외 목록에 기록
       removedByVerify.push(l.text);
-      for (const fi of factIssues) if (fi.quote.trim()) removedByVerify.push(fi.quote.trim());
     }
     changes.push({ before: l.text, after: fixed, reason: xs.map((x) => x.reason.trim()).join(' ') });
     return { line: { text: fixed, issues: [] }, total: nextTotalAfter(curTotal, l.text, fixed, false) };
@@ -1583,6 +1563,8 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
           return keep;
         }
         readTotal = nextTotalAfter(readTotal, s, '', true);
+        // 265g(271a 검토 #2): 지어낸 말이 있거나 근거 없는 말이라며 지운 문장은 회복이 다시 올리지 않게 제외 목록에 남김
+        if (fabCount(s) > 0 || UNGROUNDED_SNAG_RE.test(r.snag)) removedByVerify.push(s);
         changes.push({ before: s, after: '', reason: r.snag.trim() });
         return [];
       }

@@ -201,15 +201,22 @@ function factRepeatStems(sentence: string): Set<string> {
   return out;
 }
 
+/** 이웃한 두 문장이 같은 사실을 다시 말하는가(겹친 내용어와 비율). 쓰기 흐름(staged neighborEcho)도 같은 기준을 씀 */
+export function adjacentFactRepeat(first: string, second: string): { shared: string[]; ratio: number } | null {
+  const a = factRepeatStems(first);
+  const b = factRepeatStems(second);
+  if (a.size < 3 || b.size < 3) return null;
+  const shared = [...a].filter((x) => b.has(x));
+  const ratio = shared.length / Math.min(a.size, b.size);
+  return shared.length >= 3 && ratio >= 0.45 ? { shared, ratio } : null;
+}
+
 function detectAdjacentFactRepeat(sentences: readonly string[]): QualityRuleMatch[] {
   const out: QualityRuleMatch[] = [];
   for (let i = 0; i < sentences.length - 1; i++) {
-    const a = factRepeatStems(sentences[i]!);
-    const b = factRepeatStems(sentences[i + 1]!);
-    if (a.size < 3 || b.size < 3) continue;
-    const shared = [...a].filter((x) => b.has(x));
-    const ratio = shared.length / Math.min(a.size, b.size);
-    if (shared.length >= 3 && ratio >= 0.45) {
+    const hit = adjacentFactRepeat(sentences[i]!, sentences[i + 1]!);
+    if (hit) {
+      const { shared, ratio } = hit;
       out.push({
         sentenceNo: i + 2,
         reason: `앞 문장과 같은 내용어(${shared.slice(0, 4).join(', ')})가 ${Math.round(ratio * 100)}% 겹쳐 같은 사실을 다시 말하는 듯함. 한 문장으로 합치거나 다른 내용을 쓸 것.`,
@@ -1267,7 +1274,7 @@ export const QUALITY_RULES: readonly QualityRule[] = [
     category: 'AI 티·상투 틀 반복',
     method: 'compare',
     level: 'warn',
-    basis: '271b #1: 한 글에 「~점/강점 + 판단어(뚜렷함·돋보임·엿보임·분명함·지님 등)」 틀이 3번 이상 되풀이되면 경고한다.',
+    basis: '271b #1·265g: 한 글에 「~점/강점 + 판단어(뚜렷함·돋보임·엿보임·분명함·지님 등)」 틀이 2번 이상 되풀이되면 경고한다(쓰기 흐름과 같은 기준 1번).',
     badExample: '차이를 짚어 내는 점이 뚜렷함. 기준으로 바로잡는 점이 돋보임. 판단을 고치는 점이 엿보임.',
     goodExamples: [
       '두 세포의 차이를 나란히 비교해 짚어 냄. 분류 기준을 하나로 세워 잘못 나눈 카드를 바로잡음.',

@@ -133,10 +133,13 @@ export function spareSceneProblems(units: readonly JudgedUnit[], sceneCount: num
 export const MAX_MOSEUP_COUNT = 2;
 /** 「~모습을 보임/돋보임/드러남/드러냄/나타남/엿보임/보여 줌」 공통 틀 */
 export const MOSEUP_FRAME_RE = /모습(?:을|이)\s*(?:보임|돋보임|드러남|드러냄|나타남|엿보임|보여\s*줌|보여줌)\.?$/;
-/** 한 글에 「~점/강점 + 판단어」 맺음 틀 허용 상한(271b #1) */
-export const MAX_JEOM_COUNT = 2;
+/** 한 글에 「~점/강점 + 판단어」 맺음 틀 허용 상한(271b #1, 265g: 271a 검토대로 1번을 쓰기·글감·품질 검사·말투 지시의 단일 기준으로) */
+export const MAX_JEOM_COUNT = 1;
 /** 「~점이 뚜렷함/돋보임/엿보임/분명함」「~강점을 지님」 공통 판단 틀 */
 export const JEOM_FRAME_RE = /(?:점|강점)(?:이|을|에|도)?\s*(?:뚜렷함|돋보임|엿보임|분명함|두드러짐|눈에\s*띔|드러남|드러냄|보임|나타남|지님|있음)\.?$/;
+
+/** 265g(271a #6): 평가만 하는 맺음말. 한 글 어디서든 두 번 쓰면 돌려 쓰기(「지님」, 「보임」처럼 한 일과 잇는 말은 넣지 않음) */
+const EVAL_WORD_RE = /(뚜렷함|돋보임|엿보임|분명함|두드러짐|눈에\s?띔|인상적임)\.?$/;
 
 /** 판단을 맺는 끝말(「~하는 모습을 보임」의 「보임」). 판단이 없는 문장은 빈 문자열 */
 const JUDGMENT_END_RE = /(?:모습|태도|자세|면모|역량|[가-힣]+력)(?:을|를|이|가)?\s*([가-힣]+(?:\s[가-힣]+)?)\.?$/;
@@ -148,12 +151,14 @@ export function judgmentEnding(text: string): string {
 /**
  * 판단을 맺은 문장이 잇달아 같은 끝말로 끝나거나, 한 글에 「모습」이 3번 이상 나오거나,
  * 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀이 두 문장 이상 되풀이되거나,
- * 「~점/강점 + 판단어」 틀이 3번 이상 되풀이됨(끝말만 돌려 쓰기 포함). 문제 없으면 빈 목록
+ * 「~점/강점 + 판단어」 틀이 2번 이상 되풀이되거나, 그 밖의 문장이 같은 평가 맺음말(뚜렷함·돋보임 등)을 두 번 씀. 문제 없으면 빈 목록
  */
 export function repeatedEndingProblems(texts: readonly string[]): string[] {
   const p: string[] = [];
   const ends = texts.map(judgmentEnding);
+  const consecutive = new Set<number>();
   for (let i = 1; i < ends.length; i++) {
+    if (ends[i] && ends[i] === ends[i - 1]) consecutive.add(i);
     if (ends[i] && ends[i] === ends[i - 1]) p.push(`${i}번과 ${i + 1}번 문장이 모두 「${ends[i]}」으로 끝남. 뒤 문장은 끝말만 바꾸지 말고 문장 짜임을 달리하거나 판단을 앞에 둘 것`);
   }
   const moseupCount = texts.join(' ').match(/모습/g)?.length ?? 0;
@@ -167,6 +172,18 @@ export function repeatedEndingProblems(texts: readonly string[]): string[] {
   const jeomFramed = texts.flatMap((t, i) => (JEOM_FRAME_RE.test(t.trim()) ? [i + 1] : []));
   if (jeomFramed.length > MAX_JEOM_COUNT) {
     p.push(`${jeomFramed.join(', ')}번 문장이 모두 「~점/강점 + 판단어」 틀을 씀(${MAX_JEOM_COUNT}번까지). 끝말만 바꾸지 말고 한 일로 맺거나 문장 짜임을 다르게 쓸 것`);
+  }
+  // 위 틀로 이미 센 문장과, 잇달아 같은 끝말로 이미 짚은 짝은 다시 짚지 않음(한 문장을 두 번 짚지 않게)
+  const byWord = new Map<string, number[]>();
+  texts.forEach((t, i) => {
+    const s = t.trim();
+    if (JEOM_FRAME_RE.test(s) || MOSEUP_FRAME_RE.test(s)) return;
+    const w = EVAL_WORD_RE.exec(s)?.[1]?.replace(/\s/g, '');
+    if (w) byWord.set(w, [...(byWord.get(w) ?? []), i]);
+  });
+  for (const [w, at] of byWord) {
+    if (at.length < 2 || (at.length === 2 && at[1] === at[0]! + 1 && consecutive.has(at[1]!))) continue;
+    p.push(`${at.map((i) => i + 1).join(', ')}번 문장이 모두 「${w}」으로 맺음. 한 글에서 같은 평가 맺음은 한 번만 쓰고, 그 문장의 한 일에 맞는 서술어로 바꿀 것`);
   }
   return p;
 }

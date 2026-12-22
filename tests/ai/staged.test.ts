@@ -5,9 +5,9 @@ import {
   thinMaterial, isVeryThin, shortContextLabel, writtenBytesOf, unsupportedEmotionFlags, surveyWordingFlags, repeatedActivityProblems, AVG_BYTES_PER_CHAR,
   materialTier, MATERIAL_TIER_LABEL, unsupportedDegreeFlags,
   inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf, recoverActivityActionFlags,
-  chosenEcho, hasOwnFact, titleOnly, dropChosenEchoes, judgmentFrameProblems, judgmentEchoesAction, neighborEcho, MAX_POINT_FRAME, RECOVER_REASON, ownAnswers,
+  chosenEcho, hasOwnFact, titleOnly, dropChosenEchoes, judgmentEchoesAction, neighborEcho, RECOVER_REASON, ownAnswers,
 } from '../../src/ai/tasks';
-import { MAX_MOSEUP_COUNT, judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
+import { MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { checkQuality } from '../../src/rules/qualityRules';
 import { AiError, type AiErrorKind } from '../../src/ai/errors';
 import { type Provider, emptyUsage } from '../../src/ai/types';
@@ -1384,6 +1384,15 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
     expect(out.changes.some((c) => c.reason.includes('하한'))).toBe(false);
   });
 
+  it('265g(271a 검토 #2). 사실 확인이 응답에 없다고 짚은 구절은 고침을 못 받아도 회복 재료에서 뺌', async () => {
+    const line = '모래와 진흙에 물을 부어 빠지는 시간을 재고 흘러넘침이 사라짐을 확인함.';
+    const issue = { no: 1, kind: 'not_in_response', quote: '흘러넘침이 사라짐', reason: '응답과 다름', clause: '', fixed: '' };
+    const { run, calls } = runner({ material: usedOnly, write: W([line]), read: { whole: '', parts: [keep(1)] }, verify: { issues: [issue] } });
+    const out = await runStaged(run, mid);
+    expect(calls.some((c) => c.name === 'recover')).toBe(false);
+    expect(out.recovery).toMatchObject({ attempted: false, skippedReason: '안 쓴 학생 답 없음' });
+  });
+
   it('3. 안 쓴 학생 답이 없으면 활동만으로 회복을 부르지 않음', async () => {
     const all: StagedInput = { ...mid, student: { label: '학생 A', answers: [{ no: 2, text: longAns }] } };
     const { run, calls } = runner({ material: usedOnly, write: W([firstLine]), read: { whole: '', parts: [keep(1)] } });
@@ -1400,10 +1409,17 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
       '예상과 다른 값을 다시 재는 점이 엿보임.',
       '기준을 맞추어 비교하는 점이 분명함.',
     ];
-    expect(judgmentFrameProblems(rotated).join()).toContain('「~하는 점이 ~함」');
-    expect(judgmentFrameProblems(['원인을 좁혀 가는 태도가 돋보임.', '흐름을 읽어 내는 눈이 돋보임.']).join()).toContain('「돋보임」');
-    expect(judgmentFrameProblems(['조건을 하나씩 바꾸어 원인을 좁혀 가는 끈기를 보임.', '예상과 다른 값을 다시 재어 확인함.'])).toEqual([]);
-    expect(MAX_POINT_FRAME).toBe(1);
+    // 265g: 「점이 ~」 꼴과 같은 평가 맺음은 judgment.ts 한 곳(MAX_JEOM_COUNT=1)에서 세고, 한 문장을 두 번 짚지 않음
+    const rp = repeatedEndingProblems(rotated);
+    expect(rp.filter((m) => m.includes('「~점/강점 + 판단어」'))).toHaveLength(1);
+    expect(rp).toHaveLength(1);
+    expect(repeatedEndingProblems(rotated.slice(0, 1))).toEqual([]);
+    // 사이를 두고 같은 평가 맺음을 다시 쓰면 짚고, 잇달아 쓴 것은 한 번만 짚음
+    expect(repeatedEndingProblems(['원인을 좁혀 가는 끈기가 돋보임.', '값을 다시 잼.', '흐름을 읽어 내는 눈이 돋보임.']).join()).toContain('「돋보임」으로 맺음');
+    expect(repeatedEndingProblems(['원인을 좁혀 가는 태도가 돋보임.', '흐름을 읽어 내는 태도가 돋보임.'])).toHaveLength(1);
+    // 대안으로 권하는 「~하는 눈을 지님」은 평가 맺음으로 다시 잡지 않음
+    expect(repeatedEndingProblems(['근거를 짚어 내는 눈을 지님.', '값을 다시 잼.', '자료를 맞대어 보는 눈을 지님.'])).toEqual([]);
+    expect(MAX_JEOM_COUNT).toBe(1);
   });
 
   it('7. 판단이 같은 문장의 한 일을 다시 말하면 짚음(국어 10115 유형)', () => {
@@ -1421,6 +1437,10 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
     const c = '자갈을 섞어 같은 실험을 다시 해 봄.';
     expect(neighborEcho(b, [a, b, c], [2])).toBe(true);
     expect(neighborEcho(c, [a, b, c], [3])).toBe(false);
+    // 265g: 품질 검사 adjacent-fact-repeat가 짚는 짝도 같은 예외로 받음(국어 10105 유형)
+    const k1 = '논설문에 쓰인 예시와 근거를 나누어 살펴보고, 예시와 근거가 서로 다른 것임을 배움.';
+    const k2 = '논설문 속에서 예시와 근거가 다른 것임을 배우며 논지 요소의 차이를 인식함.';
+    expect(neighborEcho(k2, [k1, k2], [2])).toBe(true);
     // 이웃도 함께 빠지면 되풀이로 보지 않음
     expect(neighborEcho(b, [a, b, c], [2], new Set([1]))).toBe(false);
     const drop = (no: number): ReadOutput['parts'][number] => ({ nos: [no], snag: '앞 문장과 같은 사실', verdict: 'drop', rewrite: '' });
