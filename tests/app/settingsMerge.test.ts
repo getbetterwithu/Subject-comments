@@ -63,24 +63,27 @@ afterEach(() => {
 });
 
 describe('위 막대', () => {
-  it('작업 이름·저장 표시·가림 표시만 있고 「작업 관리」 단추와 시트가 없음', () => {
+  it('작업 이름·저장 표시·가림 표시만 있고 「작업 관리」 단추와 시트가 없음(누르는 단추가 아닌 글자)', () => {
     show('work');
     const slot = $('#manage')!;
     expect(slot.textContent).toContain('가상 과학');
     expect(slot.querySelector('[data-sc-time]')).not.toBeNull();
-    expect(slot.querySelector('.sc-tag')?.textContent).toBe('가림 켜짐');
+    expect(slot.querySelector('.sc-mask')?.textContent).toBe('개인정보 가려짐');
+    expect(slot.querySelector('button, [data-go]')).toBeNull();
     expect(slot.textContent).not.toContain('작업 관리');
     expect(slot.querySelector('[aria-haspopup]')).toBeNull();
     expect(document.querySelector('dialog')).toBeNull();
     expect(document.querySelector('.topbar')!.textContent).not.toContain('작업 관리');
   });
 
-  it('작업 이름을 누르면 설정의 「이 작업」 칸이 열림(다른 칸을 보던 중이어도)', () => {
+  it('「설정」을 누르면 설정의 첫 칸 「이 작업」이 열림(다른 칸을 보던 중이어도)', () => {
+    show('work');
     show('settings');
     ($('.set-nav [data-pane="ai"]') as HTMLElement).click();
     expect(pane('ai').hidden).toBe(false);
-    show('work');
-    ($('.sc-trigger') as HTMLElement).click();
+    ($('#setBtn') as HTMLElement).click();
+    expect(state().screen).toBe('work');
+    ($('#setBtn') as HTMLElement).click();
     expect(state().screen).toBe('settings');
     expect(pane('work').hidden).toBe(false);
     expect(pane('ai').hidden).toBe(true);

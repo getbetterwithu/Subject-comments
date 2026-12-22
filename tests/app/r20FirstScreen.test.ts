@@ -189,9 +189,10 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
 
   it('빈 처음 화면과 저장 멈춤(saveBlock) 알림을 표시한다', async () => {
     show('start');
-    expect($('.door-gate-grid')?.textContent).toContain('세특 작성');
-    expect($('.door-gate-grid')?.textContent).toContain('행동특성 및');
-    expect($('.door-gate-card.homeroom button')?.hasAttribute('disabled')).toBe(true);
+    // 기록 종류를 다시 고르는 화면(옛 대문 카드) 없이 바로 세특 작업 목록(1안)
+    expect($('.door-gate-grid')).toBeNull();
+    expect(document.body.textContent).not.toContain('어떤 기록을 작성할까요?');
+    expect($('.door-flow-board')).not.toBeNull();
     expect($('#appFooter')?.textContent).toContain('© 2026 서울대학교사범대학부설중학교. All rights reserved.');
     expect($('#appFooter img.school-mark')).not.toBeNull();
     expect($('[data-act="newForm"]')).not.toBeNull();
@@ -358,7 +359,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect(mySubject()).toBe('한문');
     expect($('#mySubjectBtn')?.classList.contains('hide')).toBe(false);
     expect($('#mySubjectBtn')?.textContent).toBe('한문');
-    expect($('.door-gate-grid')).not.toBeNull();
+    expect($('.door-flow-board')).not.toBeNull();
 
     // 위 막대 과목 눌러 바꾸기
     $('#mySubjectBtn')!.click();
@@ -580,7 +581,6 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     await flush();
     expect($('[data-job-err]')?.textContent).toContain('작업을 열지 못했습니다');
 
-    $('[data-door-view="seteuk"]')!.click();
     vi.mocked(createJob).mockRejectedValueOnce(new Error('fail'));
     $('[data-act="newForm"]')!.click();
     await flush();
@@ -648,7 +648,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     });
     show('start');
     expect($('.sc-form-item')).toBeNull();
-    expect($('.door-gate-grid')).not.toBeNull();
+    expect($('.door-flow-board')).not.toBeNull();
     expect(document.body.textContent).toContain('AI 연결 설정');
     expect(document.body.textContent).not.toContain('API 키 등록');
 
@@ -684,7 +684,6 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect(saveBlock()).toBe('newer');
     show('start');
     expect(document.body.textContent).toContain('다른 창에서 더 새로 저장해 자동 저장을 멈췄습니다');
-    $('[data-door-view="seteuk"]')!.click();
     $('[data-act="newForm"]')!.click();
     await flush();
     expect(listJobs()).toHaveLength(2);
@@ -817,15 +816,11 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     const d1 = await startDemo('과학');
     show('start');
 
-    // 대문 첫 모습: 종합의견 카드는 열리지 않음
-    const homeBtn = $('.door-gate-card.homeroom button') as HTMLButtonElement;
-    expect(homeBtn.disabled).toBe(true);
-    homeBtn.click();
-    expect($('.door-flow-board')).toBeNull();
+    // 종합의견 「준비 중」 카드는 없음(작성기 고르기는 대문 한 곳에서만)
+    expect($('.door-gate-card.homeroom')).toBeNull();
     expect($('.job-row.is-demo .chip.demo')?.textContent).toBe('체험');
 
-    // 세특 작성 열기 → 실제 단계 이름 및 체험 입구 표시
-    $('[data-door-view="seteuk"]')!.click();
+    // 바로 실제 단계 이름 및 체험 입구 표시
     const board = $('.door-flow-board')!;
     expect(board).not.toBeNull();
     for (const st of FORM_STEPS) expect(board.textContent).toContain(st.label);
@@ -908,19 +903,11 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     await renameJob(wJob.id, '2학년 대기 설문');
 
     show('start');
-    // 상단 칩: 설문 작성 중과 응답 대기가 따로 세어짐
-    const metaText = $('.door-hero-meta')?.textContent ?? '';
-    expect(metaText).toContain('설문 작성 중 1');
-    expect(metaText).toContain('응답 대기 1');
-    expect(metaText).toContain('쓰는 중 2');
+    // 옛 대문의 상단 칩·「최근 3건」 안내는 없어지고 처음부터 전체 목록(4건)
     expect([j3.id, j4.id]).toHaveLength(2);
-    // 4건 이상 안내와 전체 보기 단추
-    const more = $('.door-more-row')?.textContent ?? '';
-    expect(more).toContain('외 1건');
-    expect(more).toContain('전체 4건 보기');
+    expect(document.querySelectorAll('.job-row').length).toBeGreaterThanOrEqual(4);
 
-    // 세특 작성 화면: 필터 분리 & 1단계 QR 대상 작업명 표시
-    $('[data-door-view="seteuk"]')!.click();
+    // 필터 분리 & 1단계 QR 대상 작업명 표시
     $('[data-door-filter="form"]')!.click();
     expect([...document.querySelectorAll('.job-row')].map((el) => el.getAttribute('data-job-id'))).toEqual([fJob.id]);
     $('[data-door-filter="waiting"]')!.click();
@@ -979,17 +966,14 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     // 3) 빈 설문 작업 쌓임 방지: 같은 과목으로 「새 설문 만들기」를 3번 눌러도 작성 중 1건만 유지
     await setMySubject('수학');
     show('start');
-    $('[data-door-view="seteuk"]')!.click();
     $('[data-act="newForm"]')!.click();
     await flush();
     const firstFormId = currentJob()!.id;
     show('start');
-    $('[data-door-view="seteuk"]')!.click();
     $('[data-act="newForm"]')!.click();
     await flush();
     expect(currentJob()!.id).toBe(firstFormId);
     show('start');
-    $('[data-door-view="seteuk"]')!.click();
     $('[data-act="newForm"]')!.click();
     await flush();
     expect(currentJob()!.id).toBe(firstFormId);
@@ -1001,7 +985,6 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     });
     await saveNow();
     show('start');
-    $('[data-door-view="seteuk"]')!.click();
     $('[data-act="newForm"]')!.click();
     await flush();
     expect(currentJob()!.id).not.toBe(firstFormId);
@@ -1065,9 +1048,9 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect(card!.textContent).not.toContain('공식 설치 안내');
     expect(card!.textContent).toContain('다시 확인');
     expect(card!.querySelector('button[aria-label="닫기"]')).toBeNull();
-    // 대문 카드보다 위에 놓임
+    // 작업 목록 흐름보다 위에 놓임
     const pageKids = [...document.querySelectorAll('.door-page > *')];
-    expect(pageKids.indexOf(card!)).toBeLessThan(pageKids.findIndex((el) => el.classList.contains('door-gate-grid')));
+    expect(pageKids.indexOf(card!)).toBeLessThan(pageKids.findIndex((el) => el.classList.contains('door-flow-board')));
 
     // 새 작업·응답 올리기·체험 시작은 막고 카드로 안내
     const countBefore = listJobs().length;
@@ -1076,7 +1059,6 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect(listJobs()).toHaveLength(countBefore);
     expect($('[data-ai-gate-warn]')?.textContent).toContain('먼저 위에서 AI 프로그램을 하나 연결해 주세요.');
 
-    $('[data-door-view="seteuk"]')!.click();
     $('[data-act="newForm"]')!.click();
     await flush();
     expect(listJobs()).toHaveLength(countBefore);

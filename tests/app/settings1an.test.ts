@@ -54,7 +54,7 @@ afterEach(() => {
 });
 
 describe('학번·이름 가림: 설정의 스위치 하나', () => {
-  it('설정 스위치가 두 탭 모든 작업의 가림을 함께 바꾸고, 「가림 켜짐/꺼짐」 표시도 따름', () => {
+  it('설정 스위치가 두 탭 모든 작업의 가림을 함께 바꾸고, 위 막대의 가림 글자도 따름', () => {
     expect(settings().maskDefault).toBe(true);
     show('settings');
     const t = $('[data-act="maskDefault"]')!;
@@ -67,7 +67,7 @@ describe('학번·이름 가림: 설정의 스위치 하나', () => {
     const host = document.createElement('div');
     document.body.append(host);
     mountManage(host);
-    expect(host.querySelector('.sc-tag')?.textContent).toBe('가림 꺼짐');
+    expect(host.querySelector('.sc-mask')?.textContent).toBe('개인정보 가리지 않음');
     $('[data-act="maskDefault"]')!.click();
     expect(state().works.subj.mask).toBe(true);
     expect(state().works.club.mask).toBe(true);

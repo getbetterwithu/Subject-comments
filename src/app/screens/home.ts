@@ -119,7 +119,7 @@ function render(root: HTMLElement): void {
       : html`<p class="dim">${chosenNote}</p>`}
     ${err ? html`<p class="err" role="alert">${err}</p>` : ''}
     <section class="home-sec">
-      <div class="sec-h"><span class="num">그다음</span><h2>무엇을 쓸까요?</h2><p>두 작성기는 진행 순서와 화면이 같습니다.</p></div>
+      <div class="sec-h"><span class="num">그다음</span><h2>무엇을 쓸까요?</h2></div>
       <div class="home-apps">
         ${appCard('seteuk', {
           icon: ICON_BOOK,

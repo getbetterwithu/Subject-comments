@@ -117,12 +117,14 @@ describe('내보내기', () => {
     update((w) => { w.selected = 0; w.mask = false; student(w, 0).prevDraft = '앞선 초안'; });
     mountManage(host);
     mountManage(host);
-    expect(host.querySelectorAll('button')).toHaveLength(1);
+    // 누르는 단추가 아닌 상태 글자
+    expect(host.querySelectorAll('button')).toHaveLength(0);
+    expect(host.querySelector('[role="status"]')).not.toBeNull();
     expect(host.querySelector('dialog')).toBeNull();
-    expect(host.textContent).toContain('가림 꺼짐');
+    expect(host.textContent).toContain('개인정보 가리지 않음');
     expect(host.textContent).not.toContain('작업 관리');
     // 위 막대의 같은 단추(앱 틀 안에 있어야 화면 이동이 걸림)
-    ($('#manage .sc-trigger') as HTMLElement).click();
+    ($('#setBtn') as HTMLElement).click();
     expect(state().screen).toBe('settings');
     const pane = $('#screen [data-p="work"]')!;
     expect(pane.textContent).toContain('과목 세특 6명');

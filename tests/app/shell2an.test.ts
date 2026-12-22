@@ -165,7 +165,6 @@ describe('새 흐름 2안 앱 틀', () => {
       s.forms = [sampleForm(false)];
     });
     show('start');
-    $('[data-door-view="seteuk"]')!.click();
     const txt = document.body.textContent ?? '';
     expect(txt).toContain('새 설문 만들기');
     expect(txt).toContain('받은 응답 파일로 바로 시작');

@@ -1,6 +1,5 @@
 /** 공통 레이아웃(위 막대·두 묶음 전환·단계 막대·지금 할 일)과 화면 이동. */
 import type { ScreenId, Tab } from '../types';
-import { copyOf } from './copy';
 import { setAiChooser } from './ai';
 import { askAiChoice } from './aiGate';
 import { currentJob, demoSubjects, isDemo, mySubject, onJobs, setMySubject } from './jobs';
@@ -9,31 +8,39 @@ import { exitDemoToPreviousJob, restartOpenDemo, runJobAction } from './jobActio
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
 import { state, update, hasSurvey, hasAnyWork, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
 import {
-  BAR_WORD, STEP_GROUPS, WRITE_STEPS, activeFormJob, allSteps, barStates, formSteps, lockNotes, lockReason, stepGroupOf, stepState, todoLine,
+  BAR_WORD, STEP_GROUPS, WRITE_STEPS, activeFormJob, allSteps, barStates, lockNotes, lockReason, stepGroupOf,
   type StepGroup,
 } from './steps.logic';
 import { mountManage } from './screens/manage';
 import schoolMarkUrl from './assets/school-mark.png';
 import { fitText, html, on, pressTwice, raw, ICON, type Safe } from './ui';
-import { HR_GROUP_LABEL, hrGroupSteps, hrHeadline, hrLockReason, hrStepState } from '../homeroom/nav';
 import { hrView } from '../homeroom/session';
 import { HR_STEPS, hrGroupOf, isHrScreen } from '../homeroom/steps';
+import { APP_NAME, appDef, ownerOf, type AppKind } from './appDef';
+import { closeTopModal, skipNextPop, takeSkip, trackModal } from './navHistory';
 
 /**
- * 앱 종류: 세특(seteuk) / 종합의견(hr). 지금 화면이 종합의견 화면이면 hr.
+ * 앱 종류: 세특(seteuk) / 종합의견(hr). 화면 id로 앱 정의 표(appDef.ts)에서 찾음.
  * 대문·설정처럼 두 앱이 같이 쓰는 화면에서는 마지막으로 연 앱을 따름. 단계 목록·잠금·할 일을 이것으로 고름
  */
-export type AppKind = 'seteuk' | 'hr';
+export type { AppKind } from './appDef';
 let lastKind: AppKind = 'seteuk';
 export function appKind(id: ScreenId = state().screen): AppKind {
-  if (isHrScreen(id)) return 'hr';
-  if (stepGroupOf(id)) return 'seteuk';
-  return lastKind;
+  return ownerOf(id) ?? lastKind;
 }
+/** 지금 앱의 정의 */
+const curDef = () => appDef(appKind());
+/** 화면을 가진 앱의 정의(두 앱이 같이 쓰는 화면이면 지금 앱) */
+const defOf = (id: ScreenId) => appDef(ownerOf(id) ?? appKind());
 /** 두 앱 모두에서 묶음 찾기 */
 const groupOf = (id: ScreenId): StepGroup | null => stepGroupOf(id) ?? hrGroupOf(id);
 /** 대문·작업 목록처럼 단계 막대를 숨기는 화면 */
 const noStage = (id: ScreenId): boolean => id === 'start' || id === 'home';
+/**
+ * 본문 틀(class `body`: 여백·최대 너비·가운데 정렬)을 껍데기가 모든 화면에 씌움(화면이 빠뜨릴 수 없게).
+ * 대문은 안쪽 `.home`이 자기 틀을 그려서 뺌.
+ */
+const OWN_FRAME = new Set<ScreenId>(['home']);
 
 export interface Screen {
   id: ScreenId;
@@ -64,26 +71,28 @@ export type SettingsPane = 'work' | 'ai' | 'priv' | 'ban' | 'wipe';
 let pane: SettingsPane = 'work';
 export const settingsPane = (): SettingsPane => pane;
 export function setSettingsPane(p: SettingsPane): void {
+  const changed = pane !== p;
   pane = p;
+  // 설정 칸을 바꾸면 이동 기록에 한 칸(뒤로 = 앞 칸)
+  if (changed && state().screen === 'settings' && host && histReady && !fromHistory) pushHist('settings');
 }
+/** 다음에 여는 설정의 칸을 누가 정했는지(정하지 않고 설정을 열면 늘 첫 칸) */
+let paneAsked = false;
 export function openSettings(p: SettingsPane): void {
   pane = p;
+  paneAsked = true;
   show('settings');
 }
 
 let fromHistory = false;
+let popBound = false;
 let histReady = false;
 
 /** 지금 화면 또는 지정한 묶음의 단계 목록 */
 export function stepsFor(target?: Tab | StepGroup): { id: ScreenId; label: string }[] {
-  if (appKind() === 'hr') return hrGroupSteps(target === 'form' || target === 'write' ? target : (groupOf(state().screen) ?? lastGroup));
-  if (target === 'form') return formSteps(state());
-  if (target === 'write') return groupSteps('write');
-  const curGroup = stepGroupOf(state().screen) ?? lastGroup;
-  if (curGroup === 'form') return formSteps(state());
-  const t = target ?? tab();
-  const cupTitle = copyOf(t).cupTitle;
-  return groupSteps('write').map((s) => (s.id === 'cup' ? { ...s, label: cupTitle } : s));
+  const def = curDef();
+  if (target === 'form' || target === 'write') return def.steps(target);
+  return def.steps(groupOf(state().screen) ?? lastGroup, target ?? tab());
 }
 
 /** 묶음의 단계 목록(STEP_GROUPS 한곳에서 읽음) */
@@ -97,7 +106,7 @@ function activeGroup(): StepGroup {
 
 /** 열 수 있는 화면인지 */
 export function canOpen(id: ScreenId): boolean {
-  if (isHrScreen(id)) return hrLockReason(id, hrView()) === null;
+  if (isHrScreen(id)) return appDef('hr').lockReason(id) === null;
   if (id === 'home') return true;
   if (id === 'start' || id === 'settings' || id === 'subject' || id === 'upload') return true;
   if (id === 'units' || id === 'questions' || id === 'formMake') return lockReason(work(), id, tab(), state()) === null;
@@ -132,17 +141,19 @@ export function mountShell(el: HTMLElement): void {
   setAiChooser(askAiChoice);
   el.innerHTML = html`<div class="app app-top">
     <header class="topbar">
-      <button type="button" class="brand" data-go="home" aria-label="${copyOf('subj').appName}: 처음 화면으로">${raw(ICON.mark)}<span class="brand-name">${copyOf('subj').appName}</span></button>
-      <button type="button" class="btn sm nav-jobs-btn" id="jobsBtn" data-go="start">작업 목록</button>
-      <button type="button" class="subj-pill hide" id="mySubjectBtn" data-act="pick-my-subject" title="내 과목 바꾸기"></button>
+      <button type="button" class="brand" data-go="home" aria-label="${APP_NAME}: 처음 화면으로">${raw(ICON.mark)}<span class="brand-name">${APP_NAME}</span></button>
+      <span class="app-kind hide" id="appKindTag"></span>
+      <span class="topbar-div hide" id="tabsDiv" aria-hidden="true"></span>
       <div class="tabs group-tabs" id="tabs" role="group" aria-label="작업 묶음"></div>
       <span class="topbar-gap"></span>
       <span class="chip demo hide" id="demoTopBadge">체험</span>
       <button type="button" class="btn sm hide" id="exitDemoBtn" data-act="exit-demo" aria-label="내 작업으로 돌아가기"><span class="exit-long">내 작업으로&nbsp;</span>돌아가기</button>
-      <button type="button" class="ai-pill hide" id="aiBadge" data-go="settings" data-pane="ai" title="쓰고 있는 AI 바꾸기"><span class="ai-dot" aria-hidden="true"></span><span id="aiBadgeText"></span></button>
-      <span class="saved hide" id="saved" aria-hidden="true"></span>
+      <button type="button" class="subj-pill hide" id="mySubjectBtn" data-act="pick-my-subject" title="내 과목 바꾸기"></button>
       <div class="manage-slot" id="manage"></div>
-      <button type="button" class="btn" id="setBtn" data-go="settings">설정</button>
+      <span class="saved hide" id="saved" aria-hidden="true"></span>
+      <span class="topbar-div" aria-hidden="true"></span>
+      <button type="button" class="ai-pill hide" id="aiBadge" data-go="settings" data-pane="ai" title="쓰고 있는 AI 바꾸기"><span class="ai-dot" aria-hidden="true"></span><span id="aiBadgeText"></span></button>
+      <button type="button" class="btn" id="setBtn" data-go="settings" data-pane="work">설정</button>
     </header>
     <div class="stage" id="stage">
       <nav class="steps" id="steps" aria-label="단계"></nav>
@@ -174,7 +185,11 @@ export function mountShell(el: HTMLElement): void {
 
   on(el, 'click', '[data-go]', (b) => {
     if ((b as HTMLButtonElement).disabled) return;
-    if (b.dataset.pane) pane = b.dataset.pane as SettingsPane;
+    if (b.dataset.closeSettings !== undefined && state().screen === 'settings') return void closeSettings();
+    if (b.dataset.pane) {
+      pane = b.dataset.pane as SettingsPane;
+      paneAsked = true;
+    }
     show(b.dataset.go as ScreenId);
   });
 
@@ -183,7 +198,7 @@ export function mountShell(el: HTMLElement): void {
     if (appKind() === 'hr') {
       const last = g === 'form' ? lastHrFormStep : lastHrWriteStep;
       lastGroup = g;
-      show(canOpen(last) ? last : hrGroupSteps(g)[0]!.id);
+      show(canOpen(last) ? last : appDef('hr').steps(g)[0]!.id);
       return;
     }
     if (g === 'form') {
@@ -226,24 +241,96 @@ export function mountShell(el: HTMLElement): void {
   show(state().screen);
   void refreshAiStatus();
 
-  history.replaceState({ ...(history.state ?? {}), screen: state().screen, jobId: currentJob()?.id ?? null }, '');
+  history.replaceState({ ...(history.state ?? {}), ...histEntry(state().screen) }, '');
   histReady = true;
+  // 듣는 곳은 한 번만(틀을 다시 만들어도 popstate 하나에 한 번만 처리)
+  if (popBound) return;
+  popBound = true;
   window.addEventListener('popstate', (e) => {
-    const st = e.state as { screen?: ScreenId; jobId?: string | null } | null;
+    // 이 앱이 스스로 뒤로 간 것(설정 닫기·창 닫기)은 화면을 이미 맞춰 두었음
+    if (takeSkip()) return;
+    // 겹쳐 뜨는 창이 열려 있으면 뒤로 = 창 닫기
+    if (closeTopModal()) return;
+    const st = e.state as HistEntry | null;
     const id = st?.screen;
     if (!id || !screens.has(id)) return;
     const curJobId = currentJob()?.id ?? null;
-    const target = st?.jobId !== undefined && st.jobId !== curJobId ? 'start' : id;
+    const curClassId = hrView()?.id ?? null;
+    // 다른 세특 작업의 기록이면 작업 목록으로, 다른 반의 기록이면 학년·반으로
+    const otherJob = !isHrScreen(id) && st?.jobId !== undefined && st.jobId !== curJobId;
+    const otherClass = isHrScreen(id) && st?.classId !== undefined && st.classId !== curClassId;
+    const target: ScreenId = otherJob ? 'start' : otherClass ? 'hrClass' : id;
+    if (target === 'settings' && st?.pane) {
+      pane = st.pane;
+      paneAsked = true;
+    }
     fromHistory = true;
     try {
       show(target);
-      if (target === 'start' && st?.jobId !== curJobId) {
-        history.replaceState({ screen: 'start', jobId: curJobId }, '');
+      // 열려던 화면이 잠겨 다른 화면이 열렸으면 기록을 지금 화면에 맞춤
+      if (state().screen !== id || otherJob || otherClass) {
+        history.replaceState({ ...histEntry(state().screen) }, '');
       }
     } finally {
       fromHistory = false;
     }
   });
+}
+
+/** 이동 기록 한 칸: 화면, 세특 작업 번호, 종합의견 반 번호, 설정 칸 */
+interface HistEntry {
+  screen: ScreenId;
+  jobId: string | null;
+  classId?: string | null;
+  pane?: SettingsPane;
+  /** 설정 화면을 연 뒤 이어서 쌓인 설정 칸 수(「닫기」가 이만큼 뒤로 감) */
+  setDepth?: number;
+  modal?: string;
+}
+
+function histEntry(id: ScreenId): HistEntry {
+  const e: HistEntry = { screen: id, jobId: currentJob()?.id ?? null };
+  if (isHrScreen(id)) e.classId = hrView()?.id ?? null;
+  if (id === 'settings') e.pane = pane;
+  return e;
+}
+
+function pushHist(id: ScreenId): void {
+  const prev = history.state as HistEntry | null;
+  const e = histEntry(id);
+  if (id === 'settings') e.setDepth = prev?.screen === 'settings' ? (prev.setDepth ?? 1) + 1 : 1;
+  history.pushState(e, '');
+}
+
+/** 같은 화면이어도 새 칸이 필요한지(작업·반·설정 칸이 바뀜) */
+function sameEntry(hs: HistEntry | null, id: ScreenId): boolean {
+  if (!hs || hs.screen !== id || hs.modal) return false;
+  const e = histEntry(id);
+  if (id !== 'start' && (hs.jobId ?? null) !== e.jobId) return false;
+  if (isHrScreen(id) && (hs.classId ?? null) !== (e.classId ?? null)) return false;
+  if (id === 'settings' && hs.pane !== e.pane) return false;
+  return true;
+}
+
+/**
+ * 설정 「닫기」: 설정을 열기 전 화면으로. 새 기록을 쌓지 않고 설정을 연 칸들만큼 뒤로 감
+ * (그래서 닫은 뒤 뒤로를 눌러도 설정이 다시 열리지 않음).
+ */
+function closeSettings(): void {
+  const hs = history.state as HistEntry | null;
+  const depth = hs?.screen === 'settings' ? (hs.setDepth ?? 0) : 0;
+  fromHistory = true;
+  try {
+    show(beforeSettings);
+  } finally {
+    fromHistory = false;
+  }
+  if (depth > 0) {
+    skipNextPop();
+    history.go(-depth);
+  } else if (histReady) {
+    history.replaceState({ ...histEntry(state().screen) }, '');
+  }
 }
 
 function drawSaved(at: string | null): void {
@@ -266,17 +353,27 @@ function drawSaved(at: string | null): void {
 function drawChrome(): void {
   if (!host) return;
   const s = state();
-  const appName = copyOf('subj').appName;
-  const brandName = host.querySelector('.brand-name');
-  if (brandName) brandName.textContent = appName;
-  if (typeof document !== 'undefined') document.title = appName;
+  const def = curDef();
+  // 앱 이름(두 작성기 공통) 옆에 지금 작성기 이름. 대문에서는 작성기를 고르기 전이라 앱 이름만
+  const onHome = s.screen === 'home';
+  const kindTag = host.querySelector('#appKindTag') as HTMLElement | null;
+  if (kindTag) {
+    kindTag.textContent = def.tagName;
+    kindTag.classList.toggle('hide', onHome);
+  }
+  host.querySelector('.app')?.setAttribute('data-app', def.kind);
+  if (typeof document !== 'undefined') document.title = onHome ? APP_NAME : `${APP_NAME} · ${def.tagName}`;
 
   const grp = activeGroup();
-  const hr = appKind() === 'hr';
-  const groups = hr ? (['form', 'write'] as const).map((id) => ({ id, label: HR_GROUP_LABEL[id] })) : STEP_GROUPS;
-  host.querySelector('#tabs')!.innerHTML = noStage(s.screen)
+  const hr = def.kind === 'hr';
+  const groups = (['form', 'write'] as const).map((id) => ({ id, label: def.groupLabel[id] }));
+  const tabsEl = host.querySelector('#tabs') as HTMLElement;
+  tabsEl.innerHTML = noStage(s.screen)
     ? ''
     : groups.map(({ id: g, label }) => html`<button type="button" data-group="${g}" class="${grp === g ? 'on' : ''}">${label}</button>`.s).join('');
+  // 묶음 단추가 없을 때 빈 테두리 고리가 남지 않게
+  tabsEl.classList.toggle('hide', noStage(s.screen));
+  host.querySelector('#tabsDiv')?.classList.toggle('hide', noStage(s.screen) || onHome);
 
   const stageEl = host.querySelector('#stage') as HTMLElement | null;
   const hideStage = noStage(s.screen);
@@ -295,8 +392,8 @@ function drawChrome(): void {
 
   const idx = here >= 0 ? here : list.findIndex((x) => x.id === lastStep && canOpen(x.id));
   const w = work();
-  const stateOfStep = (id: ScreenId) => (isHrScreen(id) ? hrStepState(id, hrView()) : stepState(w, id, s));
-  const whyLocked = (id: ScreenId): string | null => (isHrScreen(id) ? hrLockReason(id, hrView()) : lockReason(w, id, s.tab, s));
+  const stateOfStep = (id: ScreenId) => defOf(id).stepState(id);
+  const whyLocked = (id: ScreenId): string | null => defOf(id).lockReason(id);
   const states = list.map((x) => stateOfStep(x.id));
   const steps = host.querySelector('#steps') as HTMLElement;
   const bars = barStates(states, idx);
@@ -318,7 +415,7 @@ function drawChrome(): void {
       .join('');
 
   const todo = host.querySelector('#todo') as HTMLElement;
-  const line = !hideStage && here >= 0 ? (isHrScreen(s.screen) ? hrHeadline(s.screen) : todoLine(w, s.screen, s.tab)) : '';
+  const line = !hideStage && here >= 0 ? defOf(s.screen).headline(s.screen) : '';
   const navLocked = here >= 0 && [prevStep(s.screen), nextStep(s.screen)].some((x) => !!x && !!stepLock(x));
   const notes = !hr && !hideStage && (here >= 0 || idx >= 0) && !navLocked ? lockNotes(w, hasSurvey(), s.tab, grp, s) : [];
   const flashNote = notice && notice.screen === s.screen && notice.tab === s.tab && Date.now() < notice.until ? notice.text : '';
@@ -340,7 +437,7 @@ function drawChrome(): void {
       : '';
 
   const slot = host.querySelector('#manage') as HTMLElement | null;
-  if (slot) mountManage(slot);
+  if (slot) mountManage(slot, def.kind);
 
   const jobsBtn = host.querySelector('#jobsBtn') as HTMLElement | null;
   if (jobsBtn) {
@@ -378,6 +475,14 @@ function drawChrome(): void {
     setBtn.classList.toggle('on', inSettings);
     setBtn.textContent = inSettings ? '닫기' : '설정';
     setBtn.dataset.go = inSettings ? beforeSettings : 'settings';
+    // 「설정」은 늘 첫 칸(이 작업), 「닫기」는 기록을 쌓지 않고 앞 화면으로
+    if (inSettings) {
+      delete setBtn.dataset.pane;
+      setBtn.dataset.closeSettings = '';
+    } else {
+      setBtn.dataset.pane = 'work';
+      delete setBtn.dataset.closeSettings;
+    }
   }
 }
 
@@ -446,8 +551,7 @@ export function showWithNote(to: ScreenId, text: string): void {
 
 export function stepLock(target: ScreenId): string | null {
   if (canOpen(target)) return null;
-  if (isHrScreen(target)) return hrLockReason(target, hrView()) ?? '아직 열 수 없습니다';
-  return lockReason(work(), target, tab(), state()) ?? '아직 열 수 없습니다';
+  return defOf(target).lockReason(target) ?? '아직 열 수 없습니다';
 }
 
 export const lockWhy = (why: string | null): Safe => (why ? html`<span class="nav-why">${why}</span>` : html``);
@@ -477,23 +581,23 @@ export function show(id: ScreenId): void {
   else if (stepGroupOf(id) || id === 'start') lastKind = 'seteuk';
 
   const from = state().screen;
-  if (id === 'settings' && from !== 'settings') beforeSettings = from;
+  if (id === 'settings' && from !== 'settings') {
+    beforeSettings = from;
+    if (!paneAsked) pane = 'work';
+  }
+  paneAsked = false;
   if (notice && (notice.screen !== id || notice.tab !== tab())) dropNotice();
   if (from !== id) {
-    if (hasAnyWork()) update((_w, s) => void (s.screen = id));
+    // 종합의견 화면 이름은 세특 작업에 적지 않음(종합의견을 돌아다니는 것만으로 세특 작업이 다시 저장되지 않게)
+    if (hasAnyWork() && !isHrScreen(id)) update((_w, s) => void (s.screen = id));
     else setScreenQuiet(id);
   }
-  const curJobId = currentJob()?.id ?? null;
   if (!fromHistory && host && histReady) {
-    const hs = history.state as { screen?: ScreenId; jobId?: string | null } | null;
-    if (hs?.screen === id) {
-      if (id !== 'start' && (hs?.jobId ?? null) !== curJobId) {
-        history.pushState({ screen: id, jobId: curJobId }, '');
-      } else if (id === 'start' && (hs?.jobId ?? null) !== curJobId) {
-        history.replaceState({ screen: 'start', jobId: curJobId }, '');
-      }
-    } else {
-      history.pushState({ screen: id, jobId: curJobId }, '');
+    const hs = history.state as HistEntry | null;
+    if (!sameEntry(hs, id)) {
+      // 작업 목록은 같은 화면이면 작업 번호만 고쳐 씀(같은 화면이 두 번 쌓이지 않게)
+      if (id === 'start' && hs?.screen === 'start' && !hs.modal) history.replaceState(histEntry('start'), '');
+      else pushHist(id);
     }
   }
   refresh();
@@ -506,12 +610,52 @@ export function refresh(): void {
   stepNext = null;
   const slot = host.querySelector('#screen') as HTMLElement;
   const root = document.createElement('section');
-  root.className = 'screen';
+  root.className = OWN_FRAME.has(state().screen) ? 'screen' : 'screen body';
   root.dataset.screen = state().screen;
   screens.get(state().screen)?.render(root);
   drawChrome();
-  slot.replaceChildren(root);
+  if (state().screen === 'settings') {
+    // 설정은 보던 화면 위에 겹쳐 뜨는 창: 보던 화면은 그대로 두고(누를 수 없게) 창만 새로 그림
+    const under = [...slot.children].find((c) => !c.classList.contains('set-overlay') && (c as HTMLElement).dataset.screen !== 'settings') as HTMLElement | undefined;
+    if (under) {
+      under.setAttribute('inert', '');
+      under.setAttribute('aria-hidden', 'true');
+    }
+    // 창을 문서에서 앞에 둠(창은 화면에 고정되어 있어 순서와 상관없이 위에 보임. 찾기·초점 차례는 창이 먼저)
+    slot.replaceChildren(settingsOverlay(root), ...(under ? [under] : []));
+    document.addEventListener('keydown', onSettingsKey);
+  } else {
+    document.removeEventListener('keydown', onSettingsKey);
+    slot.replaceChildren(root);
+  }
   fitAll(root);
+}
+
+/** 설정 창 틀: 가운데 겹쳐 뜨는 창, 바깥을 누르거나 Esc·「닫기」로 닫음(닫으면 보던 화면 그대로) */
+function settingsOverlay(root: HTMLElement): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'set-overlay';
+  const box = document.createElement('div');
+  box.className = 'set-dialog';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', '설정');
+  box.innerHTML = html`<button type="button" class="btn sm set-close" data-set-close>닫기</button>`.s;
+  box.append(root);
+  wrap.append(box);
+  wrap.addEventListener('click', (e) => {
+    const t = e.target as Element;
+    if (t === wrap || t.closest('[data-set-close]')) closeSettings();
+  });
+  return wrap;
+}
+
+function onSettingsKey(e: KeyboardEvent): void {
+  if (e.key !== 'Escape' || state().screen !== 'settings') return;
+  // 다른 겹쳐 뜨는 창이 위에 있으면 그 창이 먼저 닫힘
+  if (document.querySelector('.qr-modal-backdrop')) return;
+  e.preventDefault();
+  closeSettings();
 }
 
 /** 화면 속 여러 줄 칸을 글 길이만큼 늘림(칸 안에 따로 스크롤이 생기지 않고 페이지 하나로 내려가게) */
@@ -550,10 +694,16 @@ function openSubjectModal(): void {
       <button type="submit" class="btn sm primary">정하기</button>
     </form>
   </div>`.s;
-  const close = () => {
+  // 뒤로를 누르면 창만 닫힘(이동 기록 한 칸)
+  const hide = () => {
     document.removeEventListener('keydown', onKey);
     wrap.remove();
     prev?.focus?.();
+  };
+  const untrack = trackModal('subject', hide);
+  const close = () => {
+    hide();
+    untrack();
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {

@@ -5,6 +5,7 @@
 import { AiNotChosen } from './ai';
 import { bindAiPicker, currentAiStatus, onAiPickerChange, refreshAiStatus, renderAiCards } from './screens/aiPicker';
 import { html } from './ui';
+import { trackModal } from './navHistory';
 
 let waiting: Promise<void> | null = null;
 
@@ -40,14 +41,20 @@ function openDialog(): Promise<void> {
       <p class="dim">고르면 하던 일을 바로 이어서 합니다. 나중에 설정에서 언제든 바꿀 수 있습니다.</p>
       <div class="app ai-gate-cards" data-gate-cards></div>
     </div>`.s;
-    const close = (): void => {
+    const hide = (): void => {
       off();
       document.removeEventListener('keydown', onKey);
       wrap.remove();
       if (prev?.isConnected) prev.focus();
     };
-    const cancel = (): void => {
-      close();
+    // 브라우저 뒤로 = 고르지 않고 닫기(이동 기록 한 칸)
+    let untrack: (navigating?: boolean) => void = () => {};
+    const close = (navigating = false): void => {
+      hide();
+      untrack(navigating);
+    };
+    const cancel = (navigating = false): void => {
+      close(navigating);
       reject(new AiNotChosen());
     };
     const draw = (): void => {
@@ -84,9 +91,15 @@ function openDialog(): Promise<void> {
     wrap.addEventListener('click', (e) => {
       const t = e.target as Element;
       // 「설치 안내 보기」는 설정으로 가므로 창을 닫음
-      if (t === wrap || t.closest('[data-gate-close]') || t.closest('[data-ai-guide]')) cancel();
+      // 「설치 안내 보기」는 바로 설정 화면으로 가므로 기록만 고침
+      if (t.closest('[data-ai-guide]')) cancel(true);
+      else if (t === wrap || t.closest('[data-gate-close]')) cancel();
     });
     document.body.append(wrap);
+    untrack = trackModal('aiGate', () => {
+      hide();
+      reject(new AiNotChosen());
+    });
     draw();
     (wrap.querySelector<HTMLElement>('[data-ai-choose]') ?? wrap.querySelector<HTMLElement>('[data-gate-close]'))?.focus();
   });
