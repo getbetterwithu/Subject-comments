@@ -1,5 +1,5 @@
 import type { AiCall } from '../verify/pipeline';
-import { BackendError, ChoiceError, shutdownBackends, type AiId, type AiInfo, type AiStatus, type BackendAdapter } from '../../../skills/seteuk-studio/scripts/backends';
+import { ChoiceError, failureInfo, shutdownBackends, type AiId, type AiInfo, type AiStatus, type BackendAdapter } from '../../../skills/seteuk-studio/scripts/backends';
 
 // 선생님이 구독해 쓰는 AI 프로그램과 이음. API 키는 받지 않음. AI 고르기는 세특과 하나(skills/seteuk-studio/scripts/backends의 AiChoice)를 같이 씀.
 
@@ -21,14 +21,10 @@ export interface AiLink {
   close(): Promise<{ leftover: boolean }>;
 }
 
-/** 선생님에게 그대로 보여도 되는 실패 이유. stop이면 다른 학생도 부르지 않음 */
+/** 선생님에게 그대로 보여도 되는 실패 이유. stop이면 다른 학생도 부르지 않음(세특과 공통 failureInfo 사용) */
 export function aiFailure(e: unknown): { message: string; stop: boolean } {
-  if (!isBackendError(e)) return { message: 'AI가 답하지 않았습니다. 잠시 뒤 다시 만들어 주세요.', stop: false };
-  if (e.noRetry) return { message: e.message, stop: true };
-  if (e.code === 'not_logged_in') return { message: 'AI 로그인이 풀렸습니다. 설정에서 다시 로그인해 주세요.', stop: true };
-  if (e.code === 'not_installed') return { message: 'AI 프로그램을 찾지 못했습니다. 설정에서 다시 확인해 주세요.', stop: true };
-  if (e.code === 'timeout') return { message: 'AI가 정한 시간 안에 답하지 않았습니다. 다시 만들어 주세요.', stop: false };
-  return { message: 'AI가 답을 내지 못했습니다. 잠시 뒤 다시 만들어 주세요.', stop: false };
+  const info = failureInfo(e);
+  return { message: info.message, stop: info.stop };
 }
 
 /** 검증 시험을 통과한 모델 묶음(클로드는 Sonnet). 다른 회사는 그 프로그램의 기본 모델 */
@@ -59,7 +55,7 @@ export function createAiLink(choice: SharedChoice): AiLink {
     },
     current: () => {
       const adapter = choice.current();
-      return adapter && ((req) => adapter.run({ model: MODEL, system: req.system, user: req.user, signal: req.signal }));
+      return adapter && ((req) => adapter.run({ model: MODEL, system: req.system, user: req.user, signal: req.signal, app: 'homeroom', task: req.role }));
     },
     close: () => shutdownBackends(8000),
   };
@@ -67,5 +63,4 @@ export function createAiLink(choice: SharedChoice): AiLink {
 
 /** 개발용 실행기(run.mjs)는 연결부를 따로 불러와 같은 오류라도 instanceof가 맞지 않을 수 있어 이름도 봄 */
 const named = (e: unknown, name: string): boolean => typeof e === 'object' && e !== null && (e as { name?: unknown }).name === name;
-const isBackendError = (e: unknown): e is BackendError => e instanceof BackendError || named(e, 'BackendError');
 export const isChoiceError = (e: unknown): e is ChoiceError => e instanceof ChoiceError || named(e, 'ChoiceError');

@@ -8,6 +8,9 @@ import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { recordAiTrace, type AiTraceMeta } from './trace';
+
+export { recordAiTrace, isAiTraceEnabled, setAiTraceConfig, resetAiTraceConfig, traceFilePath, defaultTraceDir, redactTraceText, type AiTraceEntry, type AiTraceMeta, type AiTraceConfig } from './trace';
 
 export type BackendName = 'claude' | 'codex' | 'antigravity' | 'gemini';
 export type BackendPreference = BackendName | 'auto';
@@ -30,6 +33,12 @@ export interface RunParams {
   effort?: EffortLevel;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** 기록 장치용: 호출한 앱 구분 */
+  app?: 'seteuk' | 'homeroom' | 'cli';
+  /** 기록 장치용: 작업 이름(draft, plan, write, tonePairs 등) */
+  task?: string;
+  /** 기록 장치용: 실행기가 넘기는 검사/분량/사유 메타 */
+  traceMeta?: AiTraceMeta;
 }
 
 export interface BackendStatus {
@@ -70,6 +79,8 @@ export interface BackendErrorOptions {
   noRetry?: boolean;
   /** 도구의 대화 목록에 이번 글이 남았을 수 있음 */
   leftover?: boolean;
+  /** CLI 종료 코드(있을 때만) */
+  exitCode?: number | null;
 }
 
 export class BackendError extends Error {
@@ -78,6 +89,7 @@ export class BackendError extends Error {
   readonly code: BackendErrorCode;
   readonly noRetry: boolean;
   readonly leftover: boolean;
+  readonly exitCode: number | null;
 
   constructor(backend: BackendName, code: BackendErrorCode, message: string, opts: BackendErrorOptions = {}) {
     super(message);
@@ -85,7 +97,46 @@ export class BackendError extends Error {
     this.code = code;
     this.noRetry = opts.noRetry === true;
     this.leftover = opts.leftover === true;
+    this.exitCode = opts.exitCode ?? null;
   }
+}
+
+export interface FailureInfo {
+  code: string;
+  message: string;
+  /** true이면 같은 묶음의 다른 학생 요청도 멈춘다 */
+  stop: boolean;
+  exitCode: number | null;
+}
+
+/** 두 앱 공통 실패 문구·갈래 분류(종합의견 aiFailure 기준). 529로 뭉개지 않고 갈래를 그대로 보인다. */
+export function failureInfo(e: unknown): FailureInfo {
+  const x = e as { name?: unknown; code?: unknown; noRetry?: unknown; message?: unknown; exitCode?: unknown } | null;
+  const isBe = e instanceof BackendError || (typeof x === 'object' && x !== null && x.name === 'BackendError');
+  if (!isBe) {
+    return { code: 'unknown', message: 'AI가 답하지 않았습니다. 잠시 뒤 다시 만들어 주세요.', stop: false, exitCode: null };
+  }
+  const code = typeof x?.code === 'string' ? x.code : 'exec_failed';
+  const exitCode = typeof x?.exitCode === 'number' ? x.exitCode : null;
+  if (x?.noRetry === true && typeof x.message === 'string' && x.message) {
+    return { code, message: x.message, stop: true, exitCode };
+  }
+  if (code === 'not_logged_in') {
+    return { code, message: 'AI 로그인이 풀렸습니다. 설정에서 다시 로그인해 주세요.', stop: true, exitCode };
+  }
+  if (code === 'not_installed') {
+    return { code, message: 'AI 프로그램을 찾지 못했습니다. 설정에서 다시 확인해 주세요.', stop: true, exitCode };
+  }
+  if (code === 'timeout') {
+    return { code, message: 'AI가 정한 시간 안에 답하지 않았습니다. 다시 만들어 주세요.', stop: false, exitCode };
+  }
+  if (code === 'aborted') {
+    return { code, message: 'AI 요청이 취소되었습니다. 다시 만들어 주세요.', stop: false, exitCode };
+  }
+  if (code === 'invalid_output') {
+    return { code, message: 'AI의 답을 읽지 못했습니다. 다시 만들어 주세요.', stop: false, exitCode };
+  }
+  return { code, message: 'AI가 답을 내지 못했습니다. 잠시 뒤 다시 만들어 주세요.', stop: false, exitCode };
 }
 
 export interface ExecRequest {
@@ -163,6 +214,47 @@ const pending = new Set<Promise<unknown>>();
 const forceKills = new Set<() => void>();
 const tempDirs = new Set<string>();
 
+/* ───── 단일 동시 실행 창구(세특·종합의견 공통) ───── */
+
+let maxConcurrency = 3;
+let activeSlots = 0;
+const slotWaiters: Array<() => void> = [];
+
+export function setBackendConcurrency(limit: number): void {
+  if (Number.isInteger(limit) && limit >= 1 && limit <= 16) maxConcurrency = limit;
+}
+
+export function getBackendConcurrency(): number {
+  return maxConcurrency;
+}
+
+/** 프로세스 전체에서 동시에 실행되는 백엔드 CLI 호출 수를 maxConcurrency 이하로 제한한다. */
+export async function withBackendSlot<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  while (activeSlots >= maxConcurrency) {
+    if (signal?.aborted) throw new BackendError('claude', 'aborted', '요청이 취소되었습니다.');
+    await new Promise<void>((resolve, reject) => {
+      const wake = () => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      const onAbort = () => {
+        const i = slotWaiters.indexOf(wake);
+        if (i >= 0) slotWaiters.splice(i, 1);
+        reject(new BackendError('claude', 'aborted', '요청이 취소되었습니다.'));
+      };
+      slotWaiters.push(wake);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+  activeSlots += 1;
+  try {
+    return await fn();
+  } finally {
+    activeSlots -= 1;
+    slotWaiters.shift()?.();
+  }
+}
+
 /** 끄기가 요청의 뒷정리(임시 폴더·대화 지우기)까지 기다릴 수 있게 run·detect를 세어 둔다. */
 export function trackBackend(adapter: BackendAdapter): BackendAdapter {
   if (adapter.cleanup) cleanupAdapters.add(adapter);
@@ -179,10 +271,50 @@ export function trackBackend(adapter: BackendAdapter): BackendAdapter {
     );
     return job;
   };
+  const runTracked = (params: RunParams): Promise<string> =>
+    track(async () => {
+      const t0 = Date.now();
+      const mapped = adapter.mapModel(params.model) ?? 'default';
+      try {
+        const output = await withBackendSlot(() => adapter.run(params), params.signal);
+        recordAiTrace({
+          app: params.app ?? 'cli',
+          task: params.task ?? 'unknown',
+          backend: adapter.name,
+          model: mapped,
+          ms: Date.now() - t0,
+          ok: true,
+          exitCode: 0,
+          errorCode: null,
+          system: params.system,
+          user: params.user,
+          output,
+          meta: { chars: output.length, ...params.traceMeta },
+        });
+        return output;
+      } catch (err) {
+        const info = failureInfo(err);
+        recordAiTrace({
+          app: params.app ?? 'cli',
+          task: params.task ?? 'unknown',
+          backend: adapter.name,
+          model: mapped,
+          ms: Date.now() - t0,
+          ok: false,
+          exitCode: info.exitCode,
+          errorCode: info.code,
+          errorMessage: info.message,
+          system: params.system,
+          user: params.user,
+          meta: params.traceMeta,
+        });
+        throw err;
+      }
+    });
   return {
     name: adapter.name,
     mapModel: (m) => adapter.mapModel(m),
-    run: (params) => track(() => adapter.run(params)),
+    run: runTracked,
     detect: () => track(() => adapter.detect()),
     ...(adapter.peek ? { peek: () => track(() => adapter.peek!()) } : {}),
     ...(adapter.cleanup ? { cleanup: () => adapter.cleanup!() } : {}),
@@ -336,6 +468,7 @@ export const defaultExecRunner: ExecRunner = (req) =>
       if (stopping || settled) return;
       stopping = true;
       if (process.platform === 'win32' && child.pid) {
+        if (child.exitCode !== null) return;
         // Node의 kill은 Windows에서 부모만 종료한다. 부모가 살아 있을 때 트리 전체를 종료한다.
         const killer = spawn(windowsTaskkill(),
           ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', env: safeCliEnv() });
@@ -471,9 +604,9 @@ export function checkExecResult(backend: BackendName, res: ExecResult): void {
     if (stopped) throw stopped;
     const combined = `${res.stderr}\n${res.stdout}`;
     if (isAuthFailureText(combined)) {
-      throw new BackendError(backend, 'not_logged_in', `${backend} 로그인이 필요합니다.`);
+      throw new BackendError(backend, 'not_logged_in', `${backend} 로그인이 필요합니다.`, { exitCode: res.exitCode });
     }
-    throw new BackendError(backend, 'exec_failed', `${backend} 실행이 실패했습니다.`);
+    throw new BackendError(backend, 'exec_failed', `${backend} 실행이 실패했습니다.`, { exitCode: res.exitCode });
   }
 }
 

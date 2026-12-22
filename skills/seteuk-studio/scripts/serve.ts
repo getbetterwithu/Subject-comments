@@ -17,6 +17,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { detectSurvey, parseSurveyFile } from '../../../src/survey';
 import type { DetectedSurvey, SheetTable } from '../../../src/survey/types';
 import { StudioError } from './agent';
+import { failureInfo, setBackendConcurrency } from './backends/types';
 import { identityGuard } from './studio';
 
 /* ───── 어댑터(backends/)와 맞춘 모양 ───── */
@@ -32,6 +33,10 @@ export interface RunInput {
   user: string;
   schema?: Record<string, unknown>;
   effort?: Effort;
+  /** 기록 장치용: 호출한 앱 구분 */
+  app?: 'seteuk' | 'homeroom' | 'cli';
+  /** 기록 장치용: 작업 이름 */
+  task?: string;
 }
 
 /** backends/의 어댑터 중 이 서버가 쓰는 부분 */
@@ -313,22 +318,23 @@ export class LocalBridge {
     }
     const t0 = Date.now();
     const secs = (): number => Math.round((Date.now() - t0) / 1000);
+    const task = /^#\s*작업:\s*([^\r\n]{1,40})/.exec(input.system)?.[1]?.trim() || 'seteuk';
     let text: string;
     try {
-      text = await adapter.run(input);
+      text = await adapter.run({ ...input, app: 'seteuk', task });
       this.calls++;
     } catch (e) {
-      // 다시 부르면 대화가 더 남거나 막힌 도구를 또 부를 수 있는 실패는 400: 앱은 529·5xx·408·연결 실패만 다시 시도하고
-      // 400은 문구를 그대로 보이며 끝냄(src/ai/providers/anthropic.ts classifyAnthropicError, src/ai/keys.ts run)
+      // 다시 부르면 대화가 더 남거나 막힌 도구를 또 부를 수 있는 실패와 일반 CLI 실패 모두 400으로 실제 갈래 문구를 그대로 보인다.
+      // 529로 뭉개면 anthropic.ts가 「AI 서버가 일시적으로 바쁩니다」로 덮어쓰고 KeyRing이 3번 더 겹 재시도를 한다.
       const fixed = noRetryMessage(e);
       if (fixed !== null) {
         this.o.log?.(`실패(다시 시도하지 않음): ${name} ${model} ${secs()}초. ${fixed}`);
         return fail(400, 'invalid_request_error', fixed);
       }
       if (this.closing) return fail(400, 'invalid_request_error', CLOSING_MESSAGE);
-      // 오류 원문은 학생 글이 섞일 수 있어 넘기지 않음. 앱은 이 종류를 잠시 뒤 다시 시도함
-      this.o.log?.(`실패: ${name} ${model} ${secs()}초`);
-      return fail(529, 'overloaded_error', `${name} 응답을 받지 못했습니다.`);
+      const info = failureInfo(e);
+      this.o.log?.(`실패: ${name} ${model} ${secs()}초 code=${info.code}${info.exitCode !== null ? ` exit=${info.exitCode}` : ''}`);
+      return fail(400, 'invalid_request_error', info.message);
     } finally {
       this.release();
     }
@@ -548,6 +554,7 @@ export interface ServeDeps {
 /** 서버를 띄우고 주소를 돌려줌(끄기 전까지 계속 돎) */
 export async function serve(argv: string[], deps: ServeDeps) {
   const o = parseServeArgs(argv);
+  setBackendConcurrency(o.parallel);
   const log = deps.log ?? ((l: string) => console.error(l));
   let adapter: Adapter | null;
   try {

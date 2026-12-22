@@ -90,12 +90,12 @@ describe('초안 한 편', () => {
     expect(rules(draft({ status: 'blocked', sentences: [], competencies: [], blocked: [{ source: 'q1', reason: '윤서연 이야기' }] }))).toEqual(['C06']);
   });
 
-  it('C06: 근거에 있는 명단 밖 이름도 초안 문장에서는 block으로 막고, 이름 아님 결정으로 풂', () => {
+  it('C06: 근거에 있는 명단 밖 짐작 이름은 warn으로 낮춰 초안을 보여 주고, 이름 아님 결정으로 풂', () => {
     const rareSrc = [...sources, { id: 'q2', text: '친구 연두와 교실 뒤 게시판을 꾸밈.' }];
     const rareSent = S('친구 연두와 교실 뒤 게시판을 꾸밈.', 'q2', '친구 연두와 교실 뒤 게시판을 꾸밈.');
-    const blocked = checkDraft(withFirst(rareSent), { ...ctx, sources: rareSrc }).filter((f) => f.rule === 'C06');
-    expect(blocked.length).toBeGreaterThanOrEqual(1);
-    expect(blocked.every((f) => f.level === 'block' && f.text === '연두와')).toBe(true);
+    const warned = checkDraft(withFirst(rareSent), { ...ctx, sources: rareSrc }).filter((f) => f.rule === 'C06');
+    expect(warned.length).toBeGreaterThanOrEqual(1);
+    expect(warned.every((f) => f.level === 'warn' && f.text === '연두와')).toBe(true);
     const cleared = checkDraft(withFirst(rareSent), { ...ctx, sources: rareSrc, nameDecisions: [{ text: '연두와', action: 'not-name' }] }).filter((f) => f.rule === 'C06');
     expect(cleared).toEqual([]);
   });

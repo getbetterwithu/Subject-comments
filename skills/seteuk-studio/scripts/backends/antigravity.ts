@@ -86,9 +86,19 @@ export const DENY_SCRIPT = [
   '',
 ].join('\n');
 
-/** agy는 앱 모델 이름을 받지 않고 도구 기본 모델을 쓴다. */
-export function mapAntigravityModel(_appModel?: string): string | undefined {
-  return undefined;
+const AGY_WRITE_MODEL = 'gemini-4-hydrogen-medium';
+const AGY_LIGHT_MODEL = 'gemini-4-hydrogen-low';
+
+/** 앱 모델 이름을 agy 모델 이름으로 매핑한다(기본: hydrogen-low로 사고 토큰·지연 폭주 방지). */
+export function mapAntigravityModel(appModel?: string): string | undefined {
+  const raw = appModel?.trim();
+  if (!raw) return AGY_LIGHT_MODEL;
+  const lower = raw.toLowerCase();
+  if (lower.startsWith('gemini-4-') || lower.startsWith('gemini-helium-') || lower.startsWith('gemini-pro-') || lower.startsWith('claude-opus-5-5-') || lower.startsWith('claude-sonnet-5-5-')) {
+    return raw;
+  }
+  if (lower === 'write' || /^gemini-.*pro/i.test(raw) || lower.includes('opus')) return AGY_WRITE_MODEL;
+  return AGY_LIGHT_MODEL;
 }
 
 export function antigravityBrainDir(): string {
@@ -376,7 +386,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
   }
 
   /** 훅이 든 임시 폴더에서 agy를 한 번 실행한다. 끝나면 임시 폴더와 대화를 지운다. */
-  const invoke = async (prompt: string, timeoutMs: number, signal?: AbortSignal): Promise<Invocation> => {
+  const invoke = async (prompt: string, timeoutMs: number, signal?: AbortSignal, model?: string): Promise<Invocation> => {
     const inspector = createStreamInspector();
     const halt = new AbortController();
     let timer: NodeJS.Timeout | undefined;
@@ -409,15 +419,17 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
         writeFileSync(script, DENY_SCRIPT, 'utf8');
         writeFileSync(join(cwd, '.agents', 'hooks.json'), hooks, 'utf8');
         started = true;
+        const args = [
+          '--input-format', 'stream-json',
+          '--output-format', 'stream-json',
+          '--no-server',
+          '--disable-slash-commands',
+          '--settings', JSON.stringify(ANTIGRAVITY_SETTINGS),
+        ];
+        if (model) args.push('--model', model);
         return exec({
           command: 'agy',
-          args: [
-            '--input-format', 'stream-json',
-            '--output-format', 'stream-json',
-            '--no-server',
-            '--disable-slash-commands',
-            '--settings', JSON.stringify(ANTIGRAVITY_SETTINGS),
-          ],
+          args,
           cwd,
           stdin: JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n',
           timeoutMs,
@@ -517,7 +529,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       const startedAt = Date.now();
       let inv: Invocation;
       try {
-        inv = await invoke(prompt, PROBE_TIMEOUT_MS);
+        inv = await invoke(prompt, PROBE_TIMEOUT_MS, undefined, AGY_LIGHT_MODEL);
       } catch (err) {
         if (err instanceof BackendError) return { ok: false, loggedIn: true, reason: err.message === UNSAFE_PATH_MESSAGE ? UNSAFE_PATH_MESSAGE : GUARD_HINT };
         throw err;
@@ -565,8 +577,9 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     if (tripped) throw stopError('guard_failed', TRIPPED_MESSAGE);
 
     const startedAt = Date.now();
+    const mapped = mapAntigravityModel(params.model);
     const once = async (): Promise<Invocation> => {
-      const got = await invoke(buildPrompt(params), params.timeoutMs ?? DEFAULT_TIMEOUT_MS, params.signal);
+      const got = await invoke(buildPrompt(params), params.timeoutMs ?? DEFAULT_TIMEOUT_MS, params.signal, mapped);
       if (got.unsafe) throw unsafeError(got.leftover);
       if (got.leftover) throw leftoverError();
       return got;

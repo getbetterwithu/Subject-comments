@@ -62,6 +62,8 @@ export function createCodexBackend(exec: ExecRunner = defaultExecRunner): Backen
         'read-only',
         '--ephemeral',
         '--no-subagents',
+        '--ignore-user-config',
+        '--ignore-rules',
         '--color',
         'never',
       ];
