@@ -267,7 +267,7 @@ registerScreen({
               ${BRIDGE_SVG}
               <span class="chip demo">응답 받기 전</span>
               <h3>2단계 미리 <br>체험해 보기</h3>
-              <p>지어낸 응답 3명</p>
+              <p>샘플 응답 10명</p>
               <button type="button" class="btn demo" data-act="startDemo" data-subj="${demoSubj}">지어낸 응답으로 먼저 체험해 보기</button>
               <p class="door-bridge-note">끝까지 해 보려면 쓸 AI를 골라야 합니다.</p>
             </article>

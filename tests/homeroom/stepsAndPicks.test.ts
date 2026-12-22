@@ -75,7 +75,7 @@ describe('단계 완료에 쓰는 반 파일 사실', () => {
     const d = klass();
     d.ranksSaved = true;
     d.itemsSaved = true;
-    (d as ClassRec & { form: unknown }).form = { formId: 'f1' };
+    d.form = { formId: 'f1', shareUrl: 'https://example.com/s', editUrl: 'https://example.com/e', madeAt: '' };
     expect(stepFacts(d)).toEqual({ surveyMade: true, ranksSaved: true, itemsSaved: true });
     expect(summaryView(d, stateOf(d)).steps).toMatchObject({ surveyMade: true, ranksSaved: true, itemsSaved: true });
   });

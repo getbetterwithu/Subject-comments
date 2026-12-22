@@ -24,10 +24,12 @@ const done = (yes: boolean): HrStepState => (yes ? 'done' : 'todo');
 export function hrStepState(id: HrScreenId, v: ClassView | null): HrStepState {
   if (!v) return 'todo';
   const n = studentsOf(v);
-  const f = v.summary.steps;
+  const f: Partial<NonNullable<ClassView['summary']['steps']>> = v.summary.steps ?? {};
   switch (id) {
     case 'hrClass':
       return 'done';
+    case 'hrQuestions':
+      // 문항 고치기: 설문을 만들었으면(또는 옛 반처럼 응답이 있으면) 문항은 정한 것으로 봄
     case 'hrSurvey':
       // 옛 반 파일엔 설문 만든 기록(form)이 없으니 응답이 있으면 만든 것으로 봄
       return done(f.surveyMade === true || n > 0);

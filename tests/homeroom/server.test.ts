@@ -11,7 +11,7 @@ import { DEFAULTS, KNOWLEDGE } from '../../src/homeroom/ai/knowledge';
 import type { AiLink } from '../../src/homeroom/ai/link';
 import { createApp, type AppOptions } from '../../src/homeroom/server/app';
 import { FileError, readTable } from '../../src/homeroom/server/files';
-import { basisOf, draftStatus, prepare, stateOf, studentView } from '../../src/homeroom/server/model';
+import { basisOf, classView, draftStatus, prepare, stateOf, studentView } from '../../src/homeroom/server/model';
 import { dataDir, REPO, Store, WEB_OLD } from '../../src/homeroom/server/store';
 import { buildFormPlan, createForm, GOOGLE_SCOPES, parseSheetUrl, readSheet, type FetchLike } from '../../src/homeroom/server/google';
 import { roleForAi } from '../../src/homeroom/server/drafts';
@@ -423,10 +423,12 @@ describe('고치기와 다시 검사', () => {
     expect((await why()).rows[0].status).toMatch(/넘었습니다\. 줄여 주세요\. 고쳐야 할 말도 남아 있습니다\.$/);
     await edit('토익 책을 풂.');
     expect((await why()).rows[0].status).toBe('빈칸: 고쳐야 할 말이 남아 있습니다.');
-    // 다른 학기 글을 합쳐 학년 한도를 넘음
+    // 종합의견은 학기를 나누지 않음(28-②): 옛 화면이 다른 학기 글을 보내도 분량에서 빼지 않음
     await edit(fit);
-    expect((await a.send('PATCH', stu, { existingText: '1학기에 학급 달력을 넘김.' })).json.student.draft).toMatchObject({ overLimit: true, canCheck: false, checked: false });
-    expect((await why()).rows[0].status).toContain('다른 학기 글까지 합쳐');
+    const after = (await a.send('PATCH', stu, { existingText: '1학기에 학급 달력을 넘김.' })).json.student;
+    expect(after.draft).toMatchObject({ chars: 300, overLimit: false, canCheck: true });
+    expect(after.existing).toMatchObject({ text: '', bytes: 0, remainChars: 300, problem: null });
+    expect((await why()).rows[0].status).not.toContain('다른 학기 글');
   });
 
   it('교사가 고친 글에 명단 밖 이름이 남으면 C06 block으로 막고, 이름 아님 결정으로 풂', async () => {
@@ -849,6 +851,32 @@ describe('저장하는 곳', () => {
     expect(backups()).toHaveLength(1);
   });
 
+  it('옛 반 파일(form 칸 없음·작성 시기·다른 학기 글 있음)도 그대로 읽고, 다른 학기 글은 분량에서 빼지 않으며 지우지 않음', async () => {
+    const a = await open();
+    const { at, ids } = await upload(a);
+    const id = at.split('/').pop()!;
+    const file = join(a.root, 'data', 'classes', `${id}.json`);
+    const rec = JSON.parse(readFileSync(file, 'utf8'));
+    delete rec.form;
+    rec.settings = { ...rec.settings, semester: '1학기', hasPrevTerm: 'some' };
+    rec.students[0].existing = '가'.repeat(250);
+    writeFileSync(file, JSON.stringify(rec), 'utf8');
+    const loaded = new Store(join(a.root, 'data')).classes.get(id)!;
+    expect(loaded.form).toBeUndefined();
+    expect(classView(loaded, stateOf(loaded)).form).toBeNull();
+    const s0 = loaded.students.find((s) => s.id === ids[0])!;
+    // 250자(750바이트)가 남아 있어도 300자를 다 씀
+    expect(sizeOf(loaded, s0, '가'.repeat(300))).toMatchObject({ chars: 300, totalBytes: 900, over: false });
+    expect(budgetOf(loaded, s0)).toMatchObject({ ok: true });
+    expect(studentView(loaded, s0, stateOf(loaded)).existing).toMatchObject({ text: '', bytes: 0 });
+    // 옛 칸은 지우지 않음: 다시 저장해도 남음
+    const store = new Store(join(a.root, 'data'));
+    store.save(store.classes.get(id)!);
+    const back = JSON.parse(readFileSync(file, 'utf8'));
+    expect(back.students[0].existing).toBe('가'.repeat(250));
+    expect(back.settings).toMatchObject({ semester: '1학기', hasPrevTerm: 'some' });
+  });
+
   it('옛 cutoff 안이 모두 제외 역량뿐이면 최소 1로 고정함', () => {
     const dir = tempDir();
     const classesDir = join(dir, 'classes');
@@ -1031,6 +1059,18 @@ describe('구글 설문 만들기와 응답 시트 읽기 (가짜 구글)', () =
     expect((await a.send('POST', `${at}/survey/google`, { token: 'x' })).status).toBe(401);
     const made = await a.send('POST', `${at}/survey/google`, { token: TOKEN });
     expect(made.json.form).toMatchObject({ formId: 'F9', editUrl: 'https://docs.google.com/forms/d/F9/edit' });
+    // 만든 설문은 반 파일의 form 칸에 남고, 반 전체와 함께 돌아옴(새로 고쳐도 주소가 남음)
+    expect(made.json.form.responderUrl).toBe('https://docs.google.com/forms/d/F9/viewform');
+    expect(made.json.id).toBe(c.id);
+    expect(made.json.form).not.toHaveProperty('madeAt');
+    const firstForm = (await a.send('GET', at)).json.form;
+    expect(firstForm).toMatchObject({ formId: 'F9', shareUrl: 'https://docs.google.com/forms/d/F9/viewform', editUrl: 'https://docs.google.com/forms/d/F9/edit' });
+    expect(typeof firstForm.madeAt).toBe('string');
+    expect(new Store(join(a.root, 'data')).classes.get(c.id)!.form).toEqual(firstForm);
+    expect((await a.send('GET', '/api/classes')).json.classes[0].formMade).toBe(true);
+    // 다시 만들면 새 설문이 form, 앞 설문은 지우지 않고 formsBefore에 남음
+    await a.send('POST', `${at}/survey/google`, { token: TOKEN });
+    expect(a.store.classes.get(c.id)!.formsBefore).toEqual([firstForm]);
     // 토큰은 자료 폴더 어디에도 남지 않음
     const sheetUrl = 'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit';
     const up = await a.send('POST', `${at}/responses/sheet`, { token: TOKEN, url: sheetUrl });

@@ -11,7 +11,7 @@ import { createForm, GOOGLE_SCOPES, GoogleError, isClientId, readClientId, readS
 import { bad, conflict, createListener, Download, Refusal, type Ctx, type Json, type Listener, type Route } from './http';
 import {
   classCard, className, classView, draftStatus, exportCsv, exportView, findingsOf, newClass, newStudent,
-  otherPhrases, prepare, ranksByCount, stateOf, studentView, summaryView, type Cell, type ClassRec, type ClassState, type Settings, type StudentRec,
+  otherPhrases, prepare, ranksByCount, recordForm, stateOf, studentView, summaryView, type Cell, type ClassRec, type ClassState, type Settings, type StudentRec,
 } from './model';
 import type { Store } from './store';
 import { formItems, formScript, isFixedQuestion, readResponses, SCRIPT_STEPS, surveyProblems, type ReadStudent } from './survey';
@@ -33,6 +33,7 @@ const FIRST: Settings = { level: 'hs', grade: 1, semester: '2학기', classNo: '
 function settingsIn(b: Json, old: Settings): Settings {
   const s = { ...old };
   // 학교급은 고르지 않음(중·고 모두 300자). 옛 반 파일에 남은 값은 읽기만 하고 보낸 값은 받지 않음
+  // 작성 시기·다른 학기 글 칸은 화면에서 뺐음(28-②). 옛 화면이 보내면 받아 두기만 하고 어디에도 쓰지 않음
   if ('grade' in b) s.grade = oneOf(Number(b.grade), [1, 2, 3], '학년');
   if ('semester' in b) s.semester = oneOf(b.semester, ['1학기', '2학기', '학년 전체'], '학기');
   if ('classNo' in b) s.classNo = textIn(String(b.classNo), '반', 10).trim() || old.classNo;
@@ -125,7 +126,7 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
   const takeResponses = (c: ClassRec, name: string, table: string[][], replace: boolean): object => {
     const { students, notices } = readResponses(table, c.survey);
     if (c.students.length) {
-      if (!replace) throw conflict('already-uploaded', '이미 올린 응답이 있습니다. 바꾸면 학생별로 고른 항목, 관찰 메모, 이미 적은 다른 학기 글, 초안이 모두 지워집니다.');
+      if (!replace) throw conflict('already-uploaded', '이미 올린 응답이 있습니다. 바꾸면 학생별로 고른 항목, 관찰 메모, 초안이 모두 지워집니다.');
       store.backup(c.id);
       for (const s of c.students) {
         queue.cancel(c, s);
@@ -193,7 +194,10 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
       needClientId();
       const problem = surveyProblems(c.survey)[0];
       if (problem) throw conflict('survey-problem', `「${problem.text}」 ${problem.reason}`);
-      return { form: await createForm(c.survey, className(c.settings), tokenIn(x.body.token), googleFetch) };
+      const form = await createForm(c.survey, className(c.settings), tokenIn(x.body.token), googleFetch);
+      // 새로 고쳐도 주소가 남게 반 파일에 기록(앞서 만든 설문은 formsBefore에 남김)
+      recordForm(c, { formId: form.formId, shareUrl: form.responderUrl, editUrl: form.editUrl, madeAt: new Date().toISOString() });
+      return wholeReply(c, { form });
     }],
 
     /* 3단계 */
@@ -208,7 +212,7 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
       needClientId();
       const address = textIn(x.body.url, '시트 주소', 500);
       // 이미 올린 반이면 구글을 부르기 전에 먼저 물음
-      if (c.students.length && x.body.replace !== true) throw conflict('already-uploaded', '이미 올린 응답이 있습니다. 바꾸면 학생별로 고른 항목, 관찰 메모, 이미 적은 다른 학기 글, 초안이 모두 지워집니다.');
+      if (c.students.length && x.body.replace !== true) throw conflict('already-uploaded', '이미 올린 응답이 있습니다. 바꾸면 학생별로 고른 항목, 관찰 메모, 초안이 모두 지워집니다.');
       const { name, table } = await readSheet(address, tokenIn(x.body.token), googleFetch);
       return takeResponses(c, name, table, x.body.replace === true);
     }],
