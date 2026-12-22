@@ -18,6 +18,7 @@ import {
 import {
   CLASS_PAIR_MIN_DOCS,
   CLASS_PAIR_SHARE,
+  classPairMinDocs,
   findClassJudgmentPairRepeats,
   JEOM_FRAME_RE,
   judgmentEndingPair,
@@ -41,6 +42,7 @@ export {
   findSpacingInconsistencies,
   findTemplateRepeats,
   findClassJudgmentPairRepeats,
+  classPairMinDocs,
   judgmentEndingPair,
   CLASS_PAIR_MIN_DOCS,
   CLASS_PAIR_SHARE,

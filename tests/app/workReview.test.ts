@@ -224,3 +224,93 @@ describe('틀', () => {
     expect($('#setBtn')?.classList.contains('on')).toBe(true);
   });
 });
+
+describe('273b2: 반 전체 맺음 쏠림 화면 경고', () => {
+  it('272 과학 20편(가상 학생 번호)에서 쏠린 맺음 학생에게만 선생님 확인 경고가 뜨고, 내부 규칙 이름은 보이지 않음', () => {
+    const drafts = [
+      '의심을 다른 모둠 자료와 비교하여 규칙으로 굳히는 눈을 지님. 열린 자세를 갖춤.',
+      '차이를 짚어 내는 눈을 지님. 되찾는 방식을 익힘.',
+      '겉모습이 달라도 구분하는 눈을 지님. 움직임을 살펴봄.',
+      '원인을 다시 세우는 눈을 지님. 받아들이는 방식을 익힘.',
+      '자료를 확인해 보는 눈을 지님. 차이를 읽어 내는 감각을 드러냄.',
+      '대상을 가려내는 눈을 지님. 규칙을 파악하는 감각을 드러냄.',
+      '양파 표피와 입안 상피세포를 현미경으로 직접 관찰함.',
+      '이상한 값을 읽는 방법에서 이유를 찾아내는 눈을 지님. 변화를 정리하는 감각을 보임.',
+      '차이를 짚어 내는 눈을 지님. 한 그래프에서 비교하는 방식을 택함.',
+      '양파 표피와 입안 상피세포를 현미경으로 들여다보며 관찰함.',
+      '잘못된 분류를 바로잡는 눈을 지님. 흐름을 짚어 내는 감각을 드러냄.',
+      '핵의 위치를 짚어 내는 눈을 지님. 경험을 기록함.',
+      '기준을 바로잡는 눈을 지님. 유연함을 갖춤.',
+      '변화를 짝지어 보는 눈을 지님. 규칙을 포착하는 감각을 드러냄.',
+      '오차를 읽어 내는 눈을 지님. 성질을 구분하는 감각을 드러냄.',
+      '평평한 구간을 짚어 내는 눈을 지님. 다섯 묶음으로 나눔.',
+      '기준을 더하려는 눈을 지님. 한 그래프에서 비교하는 방식을 택함.',
+      '고칠 방법을 세우는 눈을 지님. 규칙으로 읽어 내는 감각을 드러냄.',
+      '렌즈를 닦고 김이 나는 것을 알아냄.',
+      '생물 카드를 다섯 계로 분류하며 어려움을 겪음.',
+    ];
+    const t: SheetTable = {
+      sheetName: 's',
+      sheetNames: ['s'],
+      headers: ['응답일시', '학번', '이름', '배운 점(*)'],
+      rows: drafts.map((_, idx) => ['2026-12-22', `S${String(idx + 1).padStart(2, '0')}`, `가상${String(idx + 1).padStart(2, '0')}`, '실험을 관찰하고 원리를 정리함']),
+    };
+    const detected = detectSurvey(t);
+    update((w) => {
+      w.survey = { fileName: 'sci.xlsx', table: t, detected, useQuestions: detected.questions.map((q) => q.no), title: '통합과학', common: false, firstSemester: '' };
+      w.students = {};
+      drafts.forEach((draft, idx) => {
+        Object.assign(student(w, idx), { draft, status: '초안', review: [], reviewedDraft: draft });
+      });
+    });
+
+    const infos = reviewInfo('subj', work());
+    // 0번(눈을 지님): 경고 있음 / 4번(눈을 지님 + 감각을 드러냄): 둘 다 경고 / 6번(직접 관찰함): 경고 없음
+    expect(infos[0]!.frames.some((f) => f.reason.includes('「눈을 지님」'))).toBe(true);
+    expect(infos[0]!.frames.some((f) => f.reason.includes('「감각을 드러냄」'))).toBe(false);
+    expect(infos[4]!.frames.some((f) => f.reason.includes('「눈을 지님」'))).toBe(true);
+    expect(infos[4]!.frames.some((f) => f.reason.includes('「감각을 드러냄」'))).toBe(true);
+    for (const cleanIdx of [6, 9, 18, 19]) {
+      expect(infos[cleanIdx]!.frames.filter((f) => f.reason.includes('같은 맺음'))).toEqual([]);
+    }
+    // 내부 용어·규칙 ID 미노출 확인
+    const allReasons = infos.flatMap((i) => i.frames.map((f) => f.reason)).join('\n');
+    expect(allReasons).not.toMatch(/judgment-noun-repeat|CLASS_PAIR|JEOM_FRAME|findClassJudgmentPairRepeats/);
+    expect(allReasons).toContain('반에서 여러 학생 글이 같은 맺음(「눈을 지님」)으로 끝납니다(20명 중 16명).');
+    expect(allReasons).toContain('반에서 여러 학생 글이 같은 맺음(「감각을 드러냄」)으로 끝납니다(20명 중 6명).');
+
+    // 화면 렌더링 확인: 0번 학생은 #checks에 경고가 보이고, 6번 학생은 보이지 않음
+    update((w) => { w.selected = 0; });
+    show('work');
+    expect($('#checks')?.textContent).toContain('반에서 여러 학생 글이 같은 맺음(「눈을 지님」)으로 끝납니다');
+    update((w) => { w.selected = 6; });
+    show('work');
+    expect($('#checks')?.textContent).not.toContain('같은 맺음');
+  });
+
+  it('소규모 반(5명 이하)은 반 전체 맺음 쏠림 경고를 띄우지 않음', () => {
+    const drafts = [
+      '차이를 짚어 내는 눈을 지님.',
+      '규칙으로 굳히는 눈을 지님.',
+      '고칠 방법을 세우는 눈을 지님.',
+      '이유를 찾아내는 눈을 지님.',
+      '양파 표피 세포를 현미경으로 직접 관찰함.',
+    ];
+    const t: SheetTable = {
+      sheetName: 's',
+      sheetNames: ['s'],
+      headers: ['응답일시', '학번', '이름', '배운 점(*)'],
+      rows: drafts.map((_, idx) => ['2026-12-22', `T${idx + 1}`, `가상${idx + 1}`, '실험을 관찰하고 원리를 정리함']),
+    };
+    const detected = detectSurvey(t);
+    update((w) => {
+      w.survey = { fileName: 'small.xlsx', table: t, detected, useQuestions: detected.questions.map((q) => q.no), title: '통합과학', common: false, firstSemester: '' };
+      w.students = {};
+      drafts.forEach((draft, idx) => {
+        Object.assign(student(w, idx), { draft, status: '초안', review: [], reviewedDraft: draft });
+      });
+    });
+    const infos = reviewInfo('subj', work());
+    expect(infos.flatMap((i) => i.frames.filter((f) => f.reason.includes('같은 맺음')))).toEqual([]);
+  });
+});

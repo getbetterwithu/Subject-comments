@@ -154,6 +154,8 @@ export interface JudgmentEndingPair {
   noun: string;
   verb: string;
   label: string;
+  /** 화면에 그대로 보여 줄 자연스러운 맺음 구절(예: 「눈을 지님」) */
+  display: string;
 }
 
 /** 문장 끝의 「판단 명사 + 판단 서술어」 짝을 뽑음. 해당 없으면 null */
@@ -162,7 +164,8 @@ export function judgmentEndingPair(text: string): JudgmentEndingPair | null {
   if (!m) return null;
   const noun = m[1]!;
   const verb = m[2]!.replace(/\s+/g, '');
-  return { noun, verb, label: `${noun} + ${verb}` };
+  const display = m[0].replace(/^[^가-힣]+/, '').replace(/\.$/, '').trim();
+  return { noun, verb, label: `${noun} + ${verb}`, display };
 }
 
 export interface JudgmentPairRepeatMatch {
@@ -217,13 +220,22 @@ export function repeatedJudgmentNounMatches(sentences: readonly string[]): Judgm
 
 /** 반 전체(같은 과목 여러 학생)에서 같은 「명사+서술어」 맺음이 이 비율 이상이면 경고 */
 export const CLASS_PAIR_SHARE = 0.3;
-export const CLASS_PAIR_MIN_DOCS = 3;
+/** 반 전체 맺음 쏠림 경고를 시작하는 최소 초안 수(소규모 반의 경고 남발 방지) */
+export const CLASS_PAIR_MIN_DOCS = 6;
+
+/** 반 인원에 맞춘 「명사+서술어」 맺음 최소 학생 수(단일 기준) */
+export function classPairMinDocs(total: number, share = CLASS_PAIR_SHARE): number {
+  if (total < CLASS_PAIR_MIN_DOCS) return Infinity;
+  const base = total <= 10 ? 4 : 5;
+  return Math.max(base, Math.ceil(total * share));
+}
 
 export interface ClassJudgmentPairRepeat {
   level: 'warn';
   pair: string;
   noun: string;
   verb: string;
+  display: string;
   count: number;
   total: number;
   ratio: number;
@@ -232,30 +244,29 @@ export interface ClassJudgmentPairRepeat {
 }
 
 /**
- * 273b: 반 전체(같은 과목 여러 학생 초안)에서 같은 「판단 명사 + 판단 서술어」 맺음이
- * 일정 비율(기본 30%, 최소 3명) 이상 쓰이면 공통 틀 이동으로 경고함.
+ * 273b·273b2: 반 전체(같은 과목 여러 학생 초안)에서 같은 「판단 명사 + 판단 서술어」 맺음이
+ * 반 인원 기준(classPairMinDocs) 이상 쓰이면 공통 틀 쏠림으로 경고함.
  */
 export function findClassJudgmentPairRepeats(
   docs: readonly { id: string; text: string }[],
   opts?: { minDocs?: number; share?: number },
 ): ClassJudgmentPairRepeat[] {
-  const minDocs = opts?.minDocs ?? CLASS_PAIR_MIN_DOCS;
   const share = opts?.share ?? CLASS_PAIR_SHARE;
   const nonEmpty = docs.filter((d) => d.text.trim());
-  if (nonEmpty.length < minDocs) return [];
-  const need = Math.max(minDocs, Math.ceil(nonEmpty.length * share));
-  const where = new Map<string, { noun: string; verb: string; ids: Set<string> }>();
+  const total = nonEmpty.length;
+  const need = opts?.minDocs !== undefined ? Math.max(opts.minDocs, Math.ceil(total * share)) : classPairMinDocs(total, share);
+  if (!Number.isFinite(need) || total < need) return [];
+  const where = new Map<string, { noun: string; verb: string; display: string; ids: Set<string> }>();
   for (const doc of nonEmpty) {
     const sents = doc.text.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
     for (const s of sents) {
       const pair = judgmentEndingPair(s);
       if (!pair) continue;
-      const hit = where.get(pair.label) ?? { noun: pair.noun, verb: pair.verb, ids: new Set<string>() };
+      const hit = where.get(pair.label) ?? { noun: pair.noun, verb: pair.verb, display: pair.display, ids: new Set<string>() };
       hit.ids.add(doc.id);
       where.set(pair.label, hit);
     }
   }
-  const total = nonEmpty.length;
   return [...where.entries()]
     .filter(([, hit]) => hit.ids.size >= need)
     .map(([pair, hit]) => {
@@ -266,11 +277,12 @@ export function findClassJudgmentPairRepeats(
         pair,
         noun: hit.noun,
         verb: hit.verb,
+        display: hit.display,
         count,
         total,
         ratio,
         ids: [...hit.ids],
-        reason: `${total}명 중 ${count}명(${Math.round(ratio * 100)}%)이 「${pair}」 맺음 틀을 반복함. 같은 틀로 몰리지 않게 한 일에 맞는 맺음으로 다양화 권장.`,
+        reason: `반에서 여러 학생 글이 같은 맺음(「${hit.display}」)으로 끝납니다(${total}명 중 ${count}명). 이 학생 글에 맞게 바꿔 보세요.`,
       };
     })
     .sort((a, b) => b.count - a.count || a.pair.localeCompare(b.pair));

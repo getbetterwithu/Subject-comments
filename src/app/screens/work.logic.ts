@@ -3,6 +3,7 @@ import type { Work, Tab, StudentWork, ReviewIssue, DraftHistoryEntry, DraftHisto
 import type { StudentResponse } from '../../survey/types';
 import type { CheckIssue } from '../../rules/check';
 import { findOverlaps, findTemplateRepeats, type Overlap, type TemplateRepeat } from '../../rules/overlap';
+import { findClassJudgmentPairRepeats } from '../../rules/judgment';
 import {
   ruleCheck, limitBytes, noRoom, runDraft, BATCH_PARALLEL, studentActivities, toggleActivityCheck, fidelityOf, reviewSummary, isLoading, clearRestoreCursor, isUnpolished,
 } from '../workLogic';
@@ -99,7 +100,15 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
     .map((s) => ({ id: String(s.row), text: w.students[String(s.row)]?.draft ?? '' }))
     .filter((d) => d.text.trim());
   const overlaps = docs.length > 1 ? findOverlaps(docs, { minWords: overlapWords(list.length) }) : [];
-  const frames = docs.length > 1 ? findTemplateRepeats(docs) : [];
+  const pairFrames: TemplateRepeat[] = docs.length > 1
+    ? findClassJudgmentPairRepeats(docs).map((r) => ({
+        level: 'warn',
+        pattern: `「${r.display}」`,
+        ids: r.ids,
+        reason: r.reason,
+      }))
+    : [];
+  const frames = docs.length > 1 ? [...findTemplateRepeats(docs), ...pairFrames] : [];
   return list.map((s) => {
     const st = w.students[String(s.row)];
     const draft = st?.draft ?? '';

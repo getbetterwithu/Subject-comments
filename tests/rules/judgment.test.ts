@@ -155,9 +155,23 @@ describe('199: 한 번에 쓰는 초안의 빈 판단 칸, 예전 말투 결정 
   });
 
   it('273b: 「눈을 지님」 등 같은 판단 명사+서술어 짝 및 판단 명사 반복, 반 전체 쏠림을 잡음(272 과학 가상 번호)', async () => {
-    const { findClassJudgmentPairRepeats, judgmentEndingPair, repeatedEndingProblems } = await import('../../src/rules/judgment');
-    expect(judgmentEndingPair('고칠 방법을 세우는 눈을 지님.')).toEqual({ noun: '눈', verb: '지님', label: '눈 + 지님' });
-    expect(judgmentEndingPair('규칙으로 읽어 내는 감각을 드러냄.')).toEqual({ noun: '감각', verb: '드러냄', label: '감각 + 드러냄' });
+    const { classPairMinDocs, findClassJudgmentPairRepeats, judgmentEndingPair, repeatedEndingProblems } = await import('../../src/rules/judgment');
+    expect(judgmentEndingPair('고칠 방법을 세우는 눈을 지님.')).toEqual({ noun: '눈', verb: '지님', label: '눈 + 지님', display: '눈을 지님' });
+    expect(judgmentEndingPair('규칙으로 읽어 내는 감각을 드러냄.')).toEqual({ noun: '감각', verb: '드러냄', label: '감각 + 드러냄', display: '감각을 드러냄' });
+    // 273b2: 반 인원별 최소 기준(5명 이하 경고 없음, 6~10명 4명 이상, 11명 이상 max(5, 30%))
+    expect(classPairMinDocs(3)).toBe(Infinity);
+    expect(classPairMinDocs(5)).toBe(Infinity);
+    expect(classPairMinDocs(6)).toBe(4);
+    expect(classPairMinDocs(10)).toBe(4);
+    expect(classPairMinDocs(15)).toBe(5);
+    expect(classPairMinDocs(20)).toBe(6);
+    expect(findClassJudgmentPairRepeats([
+      { id: 'S1', text: '차이를 짚어 내는 눈을 지님.' },
+      { id: 'S2', text: '규칙으로 굳히는 눈을 지님.' },
+      { id: 'S3', text: '고칠 방법을 세우는 눈을 지님.' },
+      { id: 'S4', text: '이유를 찾아내는 눈을 지님.' },
+      { id: 'S5', text: '직접 관찰함.' },
+    ])).toEqual([]);
     // 272 과학 18번 유형: 같은 글 안에서 눈(지님·보여줌), 감각(드러냄·갖춤)이 각각 두 번
     const intra = repeatedEndingProblems([
       '결과의 문제를 자기 손놀림에서 찾아 고칠 방법을 세우는 눈을 지님.',
@@ -187,7 +201,8 @@ describe('199: 한 번에 쓰는 초안의 빈 판단 칸, 예전 말투 결정 
       { id: 'S10', text: '염색약을 넣어 핵을 찾음.' },
     ];
     const repeats = findClassJudgmentPairRepeats(classDocs);
-    expect(repeats.some((r) => r.pair === '눈 + 지님' && r.count === 4 && r.level === 'warn')).toBe(true);
+    expect(repeats.some((r) => r.pair === '눈 + 지님' && r.display === '눈을 지님' && r.count === 4 && r.level === 'warn')).toBe(true);
+    expect(repeats[0]!.reason).toContain('반에서 여러 학생 글이 같은 맺음(「눈을 지님」)으로 끝납니다');
     expect(repeats.some((r) => r.pair === '방식 + 택함')).toBe(false);
   });
 });
