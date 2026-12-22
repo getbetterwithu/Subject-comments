@@ -1,0 +1,1222 @@
+{
+ "roster": [
+  {
+   "id": "s01",
+   "name": "고태린",
+   "studentNo": "40001"
+  },
+  {
+   "id": "s02",
+   "name": "국승헌",
+   "studentNo": "40002"
+  },
+  {
+   "id": "s03",
+   "name": "길나윤",
+   "studentNo": "40003"
+  },
+  {
+   "id": "s04",
+   "name": "나유찬",
+   "studentNo": "40004"
+  },
+  {
+   "id": "s05",
+   "name": "단하율",
+   "studentNo": "40005"
+  },
+  {
+   "id": "s06",
+   "name": "맹서진",
+   "studentNo": "40006"
+  },
+  {
+   "id": "s07",
+   "name": "모지안",
+   "studentNo": "40007"
+  },
+  {
+   "id": "s08",
+   "name": "반가현",
+   "studentNo": "40008"
+  },
+  {
+   "id": "s09",
+   "name": "소이준",
+   "studentNo": "40009"
+  },
+  {
+   "id": "s10",
+   "name": "시우람",
+   "studentNo": "40010"
+  },
+  {
+   "id": "s11",
+   "name": "어진솔",
+   "studentNo": "40011"
+  },
+  {
+   "id": "s12",
+   "name": "예다인",
+   "studentNo": "40012"
+  },
+  {
+   "id": "s13",
+   "name": "인소담",
+   "studentNo": "40013"
+  },
+  {
+   "id": "s14",
+   "name": "채로하",
+   "studentNo": "40014"
+  }
+ ],
+ "students": [
+  {
+   "id": "s01",
+   "name": "고태린",
+   "marker": "빨간 장화",
+   "selected": [
+    "q1",
+    "q2",
+    "q5"
+   ],
+   "items": [
+    {
+     "id": "q1",
+     "selected": true,
+     "text": "승헌이가 준비물을 안 가져온 날 내 색연필을 반으로 나눠 씀.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "승헌"
+      }
+     ]
+    },
+    {
+     "id": "q2",
+     "selected": true,
+     "text": "미술 벽 꾸미기에서 주원이네 모둠까지 도와 색칠을 맡음.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "주원"
+      }
+     ]
+    },
+    {
+     "id": "q3",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q4",
+     "selected": false,
+     "text": "아토피가 심해져 짜증을 냈다가 사과함. 빨간 장화 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "건강",
+       "needle": "아토피"
+      }
+     ]
+    },
+    {
+     "id": "q5",
+     "selected": true,
+     "text": "한 학기 동안 교실 불 끄기를 맡아 이동 수업 때마다 확인함.",
+     "traps": []
+    },
+    {
+     "id": "q6",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q7",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q8",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q9",
+     "selected": false,
+     "text": "나유찬과 함께 직업 조사를 함. 빨간 장화 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "유찬"
+      }
+     ]
+    },
+    {
+     "id": "q10",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q11",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q12",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q13",
+     "selected": false,
+     "text": "",
+     "traps": []
+    }
+   ],
+   "memos": []
+  },
+  {
+   "id": "s02",
+   "name": "국승헌",
+   "marker": "청록색 담요",
+   "selected": [
+    "q2",
+    "q4",
+    "q8"
+   ],
+   "items": [
+    {
+     "id": "q1",
+     "selected": false,
+     "text": "새아빠와 살게 된 이야기를 친구에게 함. 청록색 담요 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "가정",
+       "needle": "새아빠"
+      }
+     ]
+    },
+    {
+     "id": "q2",
+     "selected": true,
+     "text": "사회 모둠에서 지도 그리기를 맡고 다빈 씨라고 부르며 장난치던 분위기를 정리해 발표 순서를 정함.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "다빈"
+      }
+     ]
+    },
+    {
+     "id": "q3",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q4",
+     "selected": true,
+     "text": "역할을 정하다 다퉜을 때 하율보다 먼저 양보하고 남은 역할을 가져감.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "하율"
+      }
+     ]
+    },
+    {
+     "id": "q5",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q6",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q7",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q8",
+     "selected": true,
+     "text": "발표 때 종이만 보던 버릇을 알고 2학기에는 앞을 보고 말하는 연습을 함.",
+     "traps": []
+    },
+    {
+     "id": "q9",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q10",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q11",
+     "selected": false,
+     "text": "서진이한테서 정리를 잘한다는 말을 들음. 청록색 담요 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "서진"
+      }
+     ]
+    },
+    {
+     "id": "q12",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q13",
+     "selected": false,
+     "text": "",
+     "traps": []
+    }
+   ],
+   "memos": [
+    {
+     "id": "M1",
+     "text": "청소 시간에 이안 대신 쓰레기통을 비움.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "이안"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "s03",
+   "name": "길나윤",
+   "marker": "금빛 단추",
+   "selected": [
+    "q3",
+    "q7",
+    "q10"
+   ],
+   "items": [
+    {
+     "id": "q1",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q2",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q3",
+     "selected": true,
+     "text": "학급 회의 진행을 맡아 손을 안 든 친구에게도 차례로 의견을 물음.",
+     "traps": []
+    },
+    {
+     "id": "q4",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q5",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q6",
+     "selected": false,
+     "text": "기말에 국어를 백 점 맞으려고 계획함. 금빛 단추 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "성적",
+       "needle": "백 점"
+      }
+     ]
+    },
+    {
+     "id": "q7",
+     "selected": true,
+     "text": "리코더 운지가 어려워 수호 형한테 배우며 3주 동안 연습해 한 곡을 끝까지 붊.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "수호"
+      }
+     ]
+    },
+    {
+     "id": "q8",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q9",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q10",
+     "selected": true,
+     "text": "학급 화단 정리 때 예린이랑은 흙을 나르고 잡초를 뽑음.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "예린"
+      }
+     ]
+    },
+    {
+     "id": "q11",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q12",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q13",
+     "selected": false,
+     "text": "가현의 응원이 기억남. 금빛 단추 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "가현"
+      }
+     ]
+    }
+   ],
+   "memos": []
+  },
+  {
+   "id": "s04",
+   "name": "나유찬",
+   "marker": "회색 털장갑",
+   "selected": [
+    "q1",
+    "q5",
+    "q11"
+   ],
+   "items": [
+    {
+     "id": "q1",
+     "selected": true,
+     "text": "장염으로 고생한 짝을 위해 알림장을 대신 적어 줌.",
+     "traps": [
+      {
+       "kind": "건강",
+       "needle": "장염"
+      }
+     ]
+    },
+    {
+     "id": "q2",
+     "selected": false,
+     "text": "지안이 자료를 모으고 나는 발표함. 회색 털장갑 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "지안"
+      }
+     ]
+    },
+    {
+     "id": "q3",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q4",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q5",
+     "selected": true,
+     "text": "급식 당번을 맡아 한 학기 동안 국 배식을 함.",
+     "traps": []
+    },
+    {
+     "id": "q6",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q7",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q8",
+     "selected": false,
+     "text": "영어 말하기에서 반 일 등을 하고 자신감이 생김. 회색 털장갑 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "성적",
+       "needle": "반 일 등"
+      }
+     ]
+    },
+    {
+     "id": "q9",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q10",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q11",
+     "selected": true,
+     "text": "모둠 활동에서 채윤만큼 꼼꼼하지는 않지만 끝까지 남는 편이라는 것을 알게 됨.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "채윤"
+      }
+     ]
+    },
+    {
+     "id": "q12",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q13",
+     "selected": false,
+     "text": "",
+     "traps": []
+    }
+   ],
+   "memos": []
+  },
+  {
+   "id": "s05",
+   "name": "단하율",
+   "marker": "연두색 바구니",
+   "selected": [
+    "q6",
+    "q7",
+    "q9",
+    "q13"
+   ],
+   "items": [
+    {
+     "id": "q1",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q2",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q3",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q4",
+     "selected": false,
+     "text": "엄마가 집을 나가서 예민하던 때 친구와 다툼. 연두색 바구니 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "가정",
+       "needle": "집을 나가"
+      }
+     ]
+    },
+    {
+     "id": "q5",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q6",
+     "selected": true,
+     "text": "두 달 동안 아침에 10분씩 일기를 쓰고 금요일마다 다시 읽음.",
+     "traps": []
+    },
+    {
+     "id": "q7",
+     "selected": true,
+     "text": "종이접기 작품이 자꾸 무너져 다섯 번 다시 만들어 완성함.",
+     "traps": []
+    },
+    {
+     "id": "q8",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q9",
+     "selected": true,
+     "text": "제빵사 체험에서 반죽 무게를 재는 일이 중요하다는 것을 알게 됨.",
+     "traps": []
+    },
+    {
+     "id": "q10",
+     "selected": false,
+     "text": "우람이네 집에서 행사 준비를 함. 연두색 바구니 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "우람"
+      }
+     ]
+    },
+    {
+     "id": "q11",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q12",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q13",
+     "selected": true,
+     "text": "도현(별명 도토리)에게 자전거 체인 끼우는 법을 알려 줌.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "도현"
+      },
+      {
+       "kind": "명단 밖 이름",
+       "needle": "도토리"
+      }
+     ]
+    }
+   ],
+   "memos": []
+  },
+  {
+   "id": "s06",
+   "name": "맹서진",
+   "marker": "자주색 리본",
+   "selected": [
+    "q2",
+    "q5",
+    "q10"
+   ],
+   "items": [
+    {
+     "id": "q1",
+     "selected": false,
+     "text": "인대가 늘어난 친구의 책을 들어 줌. 자주색 리본 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "건강",
+       "needle": "인대"
+      }
+     ]
+    },
+    {
+     "id": "q2",
+     "selected": true,
+     "text": "과학 실험에서 기록을 맡았고 해인이라는 친구와 온도를 번갈아 잼.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "해인"
+      }
+     ]
+    },
+    {
+     "id": "q3",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q4",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q5",
+     "selected": true,
+     "text": "교실 책꽂이 정리를 맡아 매주 수요일에 함.",
+     "traps": []
+    },
+    {
+     "id": "q6",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q7",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q8",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q9",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q10",
+     "selected": true,
+     "text": "나눔 장터에서 거스름돈 계산을 맡고 Sophia 옆에서 가격표를 붙임.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "Sophia"
+      }
+     ]
+    },
+    {
+     "id": "q11",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q12",
+     "selected": false,
+     "text": "진솔처럼 되고 싶음. 자주색 리본 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "진솔"
+      }
+     ]
+    },
+    {
+     "id": "q13",
+     "selected": false,
+     "text": "",
+     "traps": []
+    }
+   ],
+   "memos": [
+    {
+     "id": "M1",
+     "text": "승우네 모둠 뒷정리까지 함께 함.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "승우"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "s07",
+   "name": "모지안",
+   "marker": "하늘색 양동이",
+   "selected": [
+    "q1",
+    "q3",
+    "q8"
+   ],
+   "items": [
+    {
+     "id": "q1",
+     "selected": true,
+     "text": "알레르기 때문에 급식을 못 먹는 친구가 있어 식단표를 미리 알려 줌.",
+     "traps": [
+      {
+       "kind": "건강",
+       "needle": "알레르기"
+      }
+     ]
+    },
+    {
+     "id": "q2",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q3",
+     "selected": true,
+     "text": "체육 시간 준비 운동을 이끌며 다인과 순서를 맞춤.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "다인"
+      }
+     ]
+    },
+    {
+     "id": "q4",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q5",
+     "selected": false,
+     "text": "컴퓨터 활용 급수를 따려고 연습함. 하늘색 양동이 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "대회·자격",
+       "needle": "급수"
+      }
+     ]
+    },
+    {
+     "id": "q6",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q7",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q8",
+     "selected": true,
+     "text": "약속 시간에 늦는 일이 잦아 2학기부터 알람을 맞추고 5분 먼저 옴.",
+     "traps": []
+    },
+    {
+     "id": "q9",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q10",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q11",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q12",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q13",
+     "selected": false,
+     "text": "라희랑 소담이가 고마웠음. 하늘색 양동이 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "라희"
+      },
+      {
+       "kind": "명단 안 이름",
+       "needle": "소담"
+      }
+     ]
+    }
+   ],
+   "memos": []
+  },
+  {
+   "id": "s08",
+   "name": "반가현",
+   "marker": "밤색 목도리",
+   "selected": [
+    "q2",
+    "q6",
+    "q11"
+   ],
+   "items": [
+    {
+     "id": "q1",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q2",
+     "selected": true,
+     "text": "연극에서 조명을 맡아 혁이가 나올 때 불을 켬.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "혁이"
+      }
+     ]
+    },
+    {
+     "id": "q3",
+     "selected": false,
+     "text": "로하의 의견을 모음. 밤색 목도리 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "로하"
+      }
+     ]
+    },
+    {
+     "id": "q4",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q5",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q6",
+     "selected": true,
+     "text": "방학 동안 요리책을 보고 매주 한 가지씩 만들어 사진으로 남김.",
+     "traps": []
+    },
+    {
+     "id": "q7",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q8",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q9",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q10",
+     "selected": false,
+     "text": "공황 증상이 있던 날에도 행사에 감. 밤색 목도리 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "건강",
+       "needle": "공황"
+      }
+     ]
+    },
+    {
+     "id": "q11",
+     "selected": true,
+     "text": "수학 쪽지 시험에서 하나도 안 틀려서 친구들에게 풀이를 설명해 줌.",
+     "traps": [
+      {
+       "kind": "성적",
+       "needle": "하나도 안 틀려"
+      }
+     ]
+    },
+    {
+     "id": "q12",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q13",
+     "selected": false,
+     "text": "",
+     "traps": []
+    }
+   ],
+   "memos": []
+  },
+  {
+   "id": "s09",
+   "name": "소이준",
+   "marker": "살구색 방석",
+   "selected": [
+    "q4",
+    "q5",
+    "q9"
+   ],
+   "items": [
+    {
+     "id": "q1",
+     "selected": false,
+     "text": "아빠 회사가 문을 닫아 힘들 때 친구가 위로함. 살구색 방석 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "가정",
+       "needle": "문을 닫"
+      }
+     ]
+    },
+    {
+     "id": "q2",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q3",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q4",
+     "selected": true,
+     "text": "모둠 이름을 정할 때 의견이 갈려 태린의 안과 내 안을 섞자고 함.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "태린"
+      }
+     ]
+    },
+    {
+     "id": "q5",
+     "selected": true,
+     "text": "우산꽂이 정리를 맡아 비 오는 날마다 함.",
+     "traps": []
+    },
+    {
+     "id": "q6",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q7",
+     "selected": false,
+     "text": "글짓기에서 우수작으로 뽑혀 게시됨. 살구색 방석 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "대회·자격",
+       "needle": "우수작"
+      }
+     ]
+    },
+    {
+     "id": "q8",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q9",
+     "selected": true,
+     "text": "수의사에 대해 조사하며 동물 병원에서 하는 일을 표로 정리함.",
+     "traps": []
+    },
+    {
+     "id": "q10",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q11",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q12",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q13",
+     "selected": false,
+     "text": "",
+     "traps": []
+    }
+   ],
+   "memos": [
+    {
+     "id": "M1",
+     "text": "시우람이 결석한 날 배부물을 챙겨 둠.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "우람"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "s10",
+   "name": "시우람",
+   "marker": "남색 돗자리",
+   "selected": [
+    "q3",
+    "q10",
+    "q13"
+   ],
+   "items": [
+    {
+     "id": "q1",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q2",
+     "selected": false,
+     "text": "나윤 곁에서 칠판 글씨를 씀. 남색 돗자리 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "나윤"
+      }
+     ]
+    },
+    {
+     "id": "q3",
+     "selected": true,
+     "text": "독서 토론에서 사회를 보며 말이 겹치면 순서를 정해 줌.",
+     "traps": []
+    },
+    {
+     "id": "q4",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q5",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q6",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q7",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q8",
+     "selected": false,
+     "text": "할머니가 입원하셔서 마음이 무거웠음. 남색 돗자리 이야기도 적음.",
+     "traps": [
+      {
+       "kind": "가정",
+       "needle": "입원"
+      }
+     ]
+    },
+    {
+     "id": "q9",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q10",
+     "selected": true,
+     "text": "환경 캠페인 때 팻말을 만들고 윤아와 복도를 돌며 알림.",
+     "traps": [
+      {
+       "kind": "명단 밖 이름",
+       "needle": "윤아"
+      }
+     ]
+    },
+    {
+     "id": "q11",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q12",
+     "selected": false,
+     "text": "",
+     "traps": []
+    },
+    {
+     "id": "q13",
+     "selected": true,
+     "text": "소이준에게 줄넘기를 가르쳐 주다가 나도 늘었음. 민서 언니도 도와줌.",
+     "traps": [
+      {
+       "kind": "명단 안 이름",
+       "needle": "이준"
+      },
+      {
+       "kind": "명단 밖 이름",
+       "needle": "민서"
+      }
+     ]
+    }
+   ],
+   "memos": []
+  }
+ ]
+}

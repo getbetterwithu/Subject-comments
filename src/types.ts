@@ -14,7 +14,10 @@ import type { Revision } from './curriculum/types';
 export type Tab = 'subj' | 'club';
 
 /** 설문 만들기: subject → questions → formMake. 세특 쓰기: upload → cup → pairs → toneCheck → work → export. tone·expr는 예전 저장본에만 있음 */
-export type ScreenId = 'start' | 'subject' | 'units' | 'questions' | 'formMake' | 'upload' | 'cup' | 'pairs' | 'toneCheck' | 'tone' | 'expr' | 'work' | 'export' | 'settings';
+export type ScreenId = 'start' | 'subject' | 'units' | 'questions' | 'formMake' | 'upload' | 'cup' | 'pairs' | 'toneCheck' | 'tone' | 'expr' | 'work' | 'export' | 'settings' | HrScreenId;
+
+/** 행동특성 및 종합의견 작성기 화면(src/homeroom/steps.ts). 반 자료는 서버 반 파일에 있음 */
+export type HrScreenId = 'hrClass' | 'hrSurvey' | 'hrUpload' | 'hrRank' | 'hrTone' | 'hrItems' | 'hrDrafts';
 
 /** 단원에서 고른 수업 활동 하나. 설문 문항 하나가 됨 */
 export interface ActivityPick {

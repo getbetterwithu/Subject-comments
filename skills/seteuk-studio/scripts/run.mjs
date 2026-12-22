@@ -23,11 +23,12 @@ try {
     const { tmpdir } = await import('node:os');
     let running;
     let buildDir;
+    let hr;
     // 켜는 중(도구 확인·빌드)에 끄더라도 정리하도록 서버를 띄우기 전에 듣기 시작함
     stop = m.installStop({
       shutdown: (ms) => backends.shutdownBackends(ms),
       current: () => running,
-      cleanup: () => { if (buildDir) rmSync(buildDir, { recursive: true, force: true, maxRetries: 3 }); },
+      cleanup: () => { hr?.close(); if (buildDir) rmSync(buildDir, { recursive: true, force: true, maxRetries: 3 }); },
     });
     const buildApp = async () => {
       // 빌드 결과는 임시 폴더에 두고 읽은 뒤 바로 지움(레포의 dist는 건드리지 않음)
@@ -49,7 +50,15 @@ try {
     });
     // auto인데 준비된 도구가 없으면 멈추지 않고 화면에서 고르게 함
     const pick = (p) => (p === 'auto' ? backends.pickBackend(p).catch(() => null) : backends.pickBackend(p));
-    running = await m.serve(argv.slice(1), { build: buildApp, pick, ai });
+    // 종합의견 작성기(/api/hr/...)를 같은 서버에 붙임. 열지 못해도 세특은 켬
+    try {
+      const { module: homeroom } = await runnerImport(resolve(root, 'src/homeroom/mount.ts'), opts);
+      const port = Number(argv[argv.indexOf('--port') + 1]);
+      hr = homeroom.mountHomeroom({ choice: ai, port: argv.includes('--port') ? port : 4780, log: (l) => console.error(l) });
+    } catch {
+      console.error('종합의견 작성기를 붙이지 못했습니다. 세특만 켭니다.');
+    }
+    running = await m.serve(argv.slice(1), { build: buildApp, pick, ai, extra: hr && ((req, res, path) => hr.handle(req, res, path)) });
     console.log(`${running.url}  (연결: ${running.backend ?? '화면에서 고르세요'}, 끄기: Ctrl+C)`);
   } else {
     const { module: studio } = await runnerImport(resolve(skill, 'scripts/studio.ts'), {

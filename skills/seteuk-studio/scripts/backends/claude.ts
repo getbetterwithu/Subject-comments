@@ -2,7 +2,9 @@
  * Claude Code CLI(`claude -p`) 어댑터.
  * 구독 로그인(claude.ai OAuth)만 사용하며 API 키 환경변수는 차단한다.
  */
+import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   BackendError,
   DEFAULT_TIMEOUT_MS,
@@ -24,6 +26,7 @@ import {
 
 const CLAUDE_WRITE_MODEL = 'claude-opus-5-5';
 const CLAUDE_LIGHT_MODEL = 'claude-sonnet-5-5';
+const SYSTEM_FILE = 'system.txt';
 const CLAUDE_ALIASES = new Set(['opus', 'sonnet', 'haiku']);
 
 /** 앱 모델 이름을 Claude CLI 모델 이름으로 매핑한다(모르면 undefined → 도구 기본). */
@@ -52,8 +55,9 @@ export function createClaudeBackend(exec: ExecRunner = defaultExecRunner): Backe
     const args: string[] = ['-p'];
     if (mapped) args.push('--model', mapped);
     args.push(
-      '--system-prompt',
-      params.system,
+      // 지시문이 길어(종합의견 작성지침 등) 명령 길이 한도에 걸리지 않게 파일로 넘김
+      '--system-prompt-file',
+      SYSTEM_FILE,
       '--tools',
       '',
       '--setting-sources',
@@ -68,17 +72,19 @@ export function createClaudeBackend(exec: ExecRunner = defaultExecRunner): Backe
       args.push('--json-schema', JSON.stringify(normalizeStrictSchema(params.schema, false)));
     }
 
-    const res = await withTempWorkdir('seteuk-claude-', (cwd) =>
-      exec({
+    const res = await withTempWorkdir('seteuk-claude-', (cwd) => {
+      writeFileSync(join(cwd, SYSTEM_FILE), params.system, 'utf8');
+      return exec({
         command: 'claude',
         args,
         cwd,
         stdin: params.user,
         timeoutMs: params.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         signal: params.signal,
-        env: safeCliEnv(),
-      }),
-    );
+        // 이 컴퓨터의 다른 작업 지침이 지시문에 섞이지 않게 함
+        env: { ...safeCliEnv(), CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+      });
+    });
 
     let envelope: ClaudeEnvelope;
     try {
