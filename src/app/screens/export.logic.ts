@@ -33,14 +33,25 @@ export interface ExportSummary {
   /** 다시 검수해야 하는 글(초안을 수정·되돌린 뒤 재검수 전)이 포함된 학생 수 */
   staleReview: number;
   flagged: Flagged[];
+  /** 답이 모자라 엑셀에서 빠지는 학생(작업 표의 줄 번호와 학번·이름). 길이는 notEnough와 같음 */
+  thin: ThinStudent[];
   input: ExportInput;
 }
+
+export interface ThinStudent {
+  row: number;
+  studentId: string;
+  name: string;
+}
+
+/** 작업 표 타일과 같은 표시(이름이 없으면 학번) */
+export const thinLabelOf = (t: ThinStudent): string => t.name || t.studentId || '이름 없음';
 
 export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSummary {
   const list = w.survey?.detected.students ?? [];
   const title = w.survey?.title.trim() || copyOf(kind).defaultTitle;
   const limit = limitBytes(kind, w);
-  let notEnough = 0;
+  const thin: ThinStudent[] = [];
   let noDraft = 0;
   let none = 0;
   let staleReview = 0;
@@ -52,7 +63,7 @@ export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSu
     const text = (st?.draft ?? '').trim();
     // 다시 만들기에서 근거 부족이 나와도 앞 초안은 남으므로, 글이 있으면 받을 학생으로 셈
     if (!text && (st?.status === '근거 부족' || shouldSkipDraft(fidelityOf(w, s)))) {
-      notEnough++;
+      thin.push({ row: s.row, studentId: s.studentId, name: s.name });
       continue;
     }
     if (!text) {
@@ -73,13 +84,14 @@ export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSu
       : { subjectName: title, subject: rows, date };
   return {
     exported: rows.length,
-    notEnough,
+    notEnough: thin.length,
     noDraft,
     noRoom: none,
     noName: rows.filter((r) => !r.name).length,
     over: flagged.filter((f) => f.over).length,
     staleReview,
     flagged,
+    thin,
     input,
   };
 }

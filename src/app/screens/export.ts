@@ -5,7 +5,7 @@ import { html, on, download, flash } from '../ui';
 import { work, tab, update } from '../store';
 import { exportXlsx } from '../../export/xlsx';
 import { art, bindArchive, driveSave, fileSave, message } from './archive';
-import { summarize, type ExportSummary } from './export.logic';
+import { summarize, thinLabelOf, type ExportSummary } from './export.logic';
 import { CHECK_NOTICE } from './rank.logic';
 
 import { THIN_LABEL } from './work.logic';
@@ -45,6 +45,7 @@ registerScreen({
           <span class="sc-tag">${done ? '초안 작성 완료' : '초안 작성 현황'}</span>
           <h2>${sum.input.subjectName}</h2>
           <p>${sum.exported ? `학생 ${fmt(sum.exported)}명의 초안이 준비되었습니다.${skipped ? ` (${skipped}은 빠집니다.)` : ''}${staleNote}` : '내려받을 초안이 없습니다.'}</p>
+          ${sum.thin.length ? html`<p class="batch-why" id="thinList">${THIN_LABEL}으로 빠지는 학생: ${sum.thin.map((t, k) => html`${k ? ' ' : ''}<button type="button" class="btn sm" data-thin-row="${t.row}">${thinLabelOf(t)}</button>`)} · 누르면 작업 표에서 그 학생을 엽니다.</p>` : ''}
           <p class="batch-why" id="checkNotice">${CHECK_NOTICE}</p>
           <div class="sc-actions"><button type="button" class="btn primary" data-act="xlsx" ${sum.exported ? '' : 'disabled'}>엑셀 내려받기</button></div>
           <p class="sc-message" id="exportMsg" role="status"></p>
@@ -66,8 +67,8 @@ registerScreen({
     </div>`.s;
     bindArchive(root);
 
-    on(root, 'click', '[data-go-row]', (el) => {
-      const row = Number(el.dataset.goRow);
+    on(root, 'click', '[data-go-row], [data-thin-row]', (el) => {
+      const row = Number(el.dataset.goRow ?? el.dataset.thinRow);
       update((x) => void (x.selected = row));
       show('work');
     });

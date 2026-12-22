@@ -1641,7 +1641,8 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     }
     lines = lines.flatMap((l) => splitSentences(l.text).map((text, k) => ({ text, issues: k ? [] : l.issues })));
     // 271a #1·#2: 보기를 풀어 쓴 데서 끝난 문장, 응답 사실 없이 활동 제목만 옮긴 문장은 넣을 내용이 없으면 뺌(한 덩이로 고친 문장을 다시 나눈 뒤에 봄).
-    // 지어낸 말로 분량을 채우지 않으므로 하한 보호를 하지 않음(264 보충 D의 보호를 거둠). 글이 한 문장만 남으면 둠
+    // 지어낸 말로 분량을 채우지 않으므로 하한 보호를 하지 않음(264 보충 D의 보호를 거둠). 이 반복은 글이 한 문장만 남으면 멈추고,
+    // 남은 한 문장은 바로 아래(273a #3)에서 다시 봄: 학생 답의 말 없이 활동 제목만 옮긴 문장이면 비우고(글이 비면 done()이 보충 안내를 냄), 학생 답이 든 문장은 둠
     for (const l of [...lines]) {
       if (lines.length <= 1) break;
       const chosen = onlyChosen(l.text, input) || chosenEcho(l.text, input);

@@ -437,6 +437,12 @@ export function answeredActivities(w: Work, row: number, kind: Tab = 'subj'): st
  */
 export const DRAFT_CALL_BUDGET = maxAttempts(draftTask);
 export const REVIEW_CALL_BUDGET = maxAttempts(reviewTask);
+
+/** 273a2: 다시 만들기 결과가 「답이 모자람」이라 앞 초안을 남긴 학생에게 보이는 한 줄 */
+export const KEPT_DRAFT_NOTE = '다시 만들어 보았지만 답이 모자라 앞 초안을 그대로 두었습니다. 학생 응답과 비교하여 읽어 보고, 필요하면 직접 고쳐 주세요.';
+
+/** 다시 만들기가 「답이 모자람」으로 끝났는데 앞 초안이 남아 있음(runDraft의 enough:false는 초안을 지우지 않음) */
+export const keptAfterThin = (st: StudentWork | undefined): boolean => st?.status === '근거 부족' && !!st.draft?.trim();
 export const POLISH_CALL_BUDGET = maxAttempts(polishTask);
 /** 검수에 걸리면 자동 수정 → 재검수를 되풀이하는 최대 횟수(7-6). 넘으면 남은 것은 선생님 확인으로 남김 */
 export const MAX_FIX_ROUNDS = 2;
