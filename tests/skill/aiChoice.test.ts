@@ -410,14 +410,17 @@ describe('AI 설치 흐름(설정에서 더하기 · 데스크톱 앱 안 찾기
     expect(desktopAppDirs({ APPDATA: join(dir, 'none'), LOCALAPPDATA: join(dir, 'none') })).toEqual([]);
   });
 
-  it.skipIf(process.platform !== 'win32')('WinGet Packages\\Google.AntigravityCLI_* 안의 agy도 Links 없이 찾음', () => {
+  it.skipIf(process.platform !== 'win32')('WinGet Packages\\Google.AntigravityCLI_* 안의 agy도 Links 없이 찾고, 오래된 판보다 새 판을 고름', () => {
     const dir = tempDir();
+    const oldDir = join(dir, 'L', 'agy', 'bin');
     const pkg = join(dir, 'L', 'Microsoft', 'WinGet', 'Packages', 'Google.AntigravityCLI_test');
+    mkdirSync(oldDir, { recursive: true });
     mkdirSync(pkg, { recursive: true });
-    writeFileSync(join(pkg, 'agy.cmd'), '@echo off\r\nif "%1"=="--version" exit /b 0\r\nexit /b 1\r\n');
-    const env: NodeJS.ProcessEnv = { Path: '', USERPROFILE: dir, LOCALAPPDATA: join(dir, 'L'), APPDATA: join(dir, 'R') };
+    writeFileSync(join(oldDir, 'agy.cmd'), '@echo off\r\nif "%1"=="--version" (echo 1.6.1 & exit /b 0)\r\nexit /b 1\r\n');
+    writeFileSync(join(pkg, 'agy.cmd'), '@echo off\r\nif "%1"=="--version" (echo 1.6.2 & exit /b 0)\r\nexit /b 1\r\n');
+    const env: NodeJS.ProcessEnv = { Path: oldDir, USERPROFILE: dir, LOCALAPPDATA: join(dir, 'L'), APPDATA: join(dir, 'R') };
     expect(desktopAppDirs(env, { claude: false, agy: true })).toEqual([pkg]);
     extendCliPath(env, () => []);
-    expect(env.Path!.split(delimiter)).toContain(pkg);
+    expect(env.Path!.split(delimiter)[0]).toBe(pkg);
   });
 });

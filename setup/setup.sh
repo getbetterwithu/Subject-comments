@@ -104,25 +104,52 @@ find_ai() {
   done
   return 1
 }
-check_agy_login() {
-  "$1" login --status >/dev/null 2>&1
+# 맥에는 timeout 명령이 없을 수 있어 셸만으로 시간 제한 실행(넘으면 종료)
+run_with_timeout() {
+  secs=$1; shift
+  "$@" </dev/null >/dev/null 2>&1 &
+  pid=$!
+  end=$(( $(date +%s) + secs ))
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$(date +%s)" -ge "$end" ]; then
+      kill "$pid" 2>/dev/null || true
+      sleep 1
+      kill -9 "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      return 124
+    fi
+    sleep 1
+  done
+  wait "$pid"
 }
+check_agy_login() {
+  run_with_timeout "${2:-10}" "$1" login --status
+}
+login_state=''
 open_login() {
-  [ -t 0 ] || return 0
+  if [ ! -t 0 ]; then
+    [ "$ai" = google ] && login_state=skipped
+    return 0
+  fi
   say '로그인 창을 띄웁니다. 열린 브라우저에서 로그인하고 「허용」을 눌러 주세요.'
   if [ "$ai" = google ]; then
+    # 로그인 명령이 끝날 때까지 앞창에서 기다리지 않고 뒤에서 띄운 뒤(이메일 등 출력도 숨김) 상태 코드로 확인함
     # shellcheck disable=SC2086
-    "$1" $login || true
-    # 창을 띄우거나 명령이 끝난 것만으로 완료로 보지 않고, login --status 끝 코드로 실제 상태를 확인함
+    "$1" $login </dev/null >/dev/null 2>&1 &
     deadline=$(( $(date +%s) + ${SETEUK_LOGIN_WAIT_SEC:-180} ))
     while true; do
-      if check_agy_login "$1"; then
+      rem=$(( deadline - $(date +%s) ))
+      [ "$rem" -lt 1 ] && rem=1
+      [ "$rem" -gt 10 ] && rem=10
+      if check_agy_login "$1" "$rem"; then
+        login_state=ok
         say '로그인되었습니다. 학생부 작업실에서 바로 쓸 수 있습니다.'
         return 0
       fi
       [ "$(date +%s)" -ge "$deadline" ] && break
       sleep 2
     done
+    login_state=pending
     say '로그인 완료를 아직 확인하지 못했습니다. 로그인 창에서 「허용」을 누른 뒤 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'
     return 0
   fi
@@ -132,9 +159,11 @@ open_login() {
 if [ -n "$cmd" ]; then
   if found=$(find_ai); then
     if [ "$ai" = google ]; then
-      if check_agy_login "$found"; then
+      if check_agy_login "$found" 10; then
+        login_state=ok
         say 'AI: 이미 설치되어 있고 로그인되어 있습니다. 학생부 작업실에서 바로 쓸 수 있습니다.'
       else
+        login_state=pending
         say 'AI: 이미 설치되어 있지만 아직 로그인되지 않았습니다.'
         open_login "$found"
       fi
@@ -146,12 +175,34 @@ if [ -n "$cmd" ]; then
     get "$url" "$work/ai.sh"
     CODEX_NON_INTERACTIVE=1 "$sh" "$work/ai.sh" || true
     if found=$(find_ai); then
-      # 설치 직후 한 번 실행해 초기 업데이트가 로그인·검사 전에 끝나도록 함
-      [ "$ai" = google ] && { "$found" --version >/dev/null 2>&1 || true; }
-      say 'AI: 설치했습니다.'
-      open_login "$found"
+      if [ "$ai" = google ]; then
+        # 설치 직후 시간 제한을 두고 한 번 실행해 초기 업데이트가 로그인·검사 전에 끝나도록 함
+        run_with_timeout 15 "$found" --version || true
+        if check_agy_login "$found" 10; then
+          login_state=ok
+          say 'AI: 설치했고 이미 로그인되어 있습니다. 학생부 작업실에서 바로 쓸 수 있습니다.'
+        else
+          login_state=pending
+          say 'AI: 설치했습니다.'
+          open_login "$found"
+        fi
+      else
+        say 'AI: 설치했습니다.'
+        open_login "$found"
+      fi
     else say 'AI: 설치하지 못했습니다. 학생부 작업실 「설정」에서 다른 AI를 고르거나, 나중에 한 번 더 해 주세요.'; exit 2; fi
   fi
 fi
-if [ "$mode" = ai-only ]; then say '다 됐습니다. 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'; exit 0; fi
-say '다 됐습니다. 바탕화면의 「학생부 작업실」을 눌러 주세요.'
+if [ "$mode" = ai-only ]; then
+  if [ "$ai" = google ] && [ "$login_state" != ok ]; then
+    say '설치는 끝났지만 아직 구글 로그인이 남았습니다. 로그인 창에서 「허용」을 누른 뒤 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'
+  else
+    say '다 됐습니다. 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'
+  fi
+  exit 0
+fi
+if [ "$ai" = google ] && [ "$login_state" != ok ]; then
+  say '설치는 끝났지만 아직 구글 로그인이 남았습니다. 바탕화면의 「학생부 작업실」을 열고 「설정」에서 로그인을 마쳐 주세요.'
+else
+  say '다 됐습니다. 바탕화면의 「학생부 작업실」을 눌러 주세요.'
+fi
