@@ -13,7 +13,12 @@ import {
   spreadsheetUrl,
   rememberSpreadsheet,
   rememberedSpreadsheet,
+  readResponseSheet,
+  parseSheetAddress,
+  NOT_SHEET_ADDRESS,
+  SHEETS_READ_SCOPE,
   DriveError,
+  type ReadSheet,
   type DriveToken,
   type FetchLike,
   type SheetsClient,
@@ -46,8 +51,8 @@ export interface DriveLoaded {
   savedAt: string;
 }
 
-function client(deps: DriveFlowDeps): SheetsClient {
-  const get = deps.requestToken ?? (() => realRequestToken());
+function client(deps: DriveFlowDeps, need: readonly string[] = []): SheetsClient {
+  const get = deps.requestToken ?? (() => realRequestToken(undefined, undefined, need));
   const f: FetchLike = deps.fetch ?? ((u, i) => fetch(u, i) as unknown as ReturnType<FetchLike>);
   return { fetch: f, token: async () => (await get()).accessToken };
 }
@@ -153,5 +158,19 @@ export async function continueFromDrive(address: string, deps: DriveFlowDeps = {
     return { url: ref.url, savedAt: latest.savedAt };
   } catch (e) {
     throw plain(e, '드라이브에서 불러오지 못했습니다.');
+  }
+}
+
+/**
+ * 응답 시트 주소로 응답 읽기: 로그인(처음이면 「스프레드시트 보기」 권한을 더 청함) → 시트 표.
+ * 단추를 누른 그 자리에서 불러야 로그인 창이 막히지 않음. 작업은 바꾸지 않음(올리기 화면이 넣음)
+ */
+export async function readSheetResponses(address: string, deps: DriveFlowDeps = {}): Promise<ReadSheet> {
+  if (!parseSheetAddress(address)) throw new Error(NOT_SHEET_ADDRESS);
+  const c = client(deps, [SHEETS_READ_SCOPE]);
+  try {
+    return await withRetry(() => readResponseSheet(c, address));
+  } catch (e) {
+    throw plain(e, '응답 시트를 읽지 못했습니다.');
   }
 }

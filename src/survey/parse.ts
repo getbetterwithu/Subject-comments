@@ -122,9 +122,16 @@ export function parseSurveyFile(buf: ArrayBuffer, opts: ParseOptions = {}): Shee
   const ws = sheetName !== undefined ? wb.Sheets[sheetName] : undefined;
   if (!ws) throw new Error(`시트를 찾을 수 없습니다: ${String(opts.sheet)}`);
 
-  const all = sheetRows(ws);
+  return tableFromRows(sheetRows(ws), sheetName, wb.SheetNames.slice());
+}
+
+/**
+ * 글자 표(맨 위 제목 줄 등 포함) → 시트 표. 파일과 구글 응답 시트(Sheets API의 values)가 같이 씀.
+ * 맨 위 제목·빈 줄은 건너뛰고, 빈 줄은 버림
+ */
+export function tableFromRows(all: string[][], sheetName: string, sheetNames: string[] = [sheetName]): SheetTable {
   const headIdx = findHeaderRow(all);
-  if (headIdx < 0) return { sheetName, sheetNames: wb.SheetNames.slice(), headers: [], rows: [], headerRow: 0 };
+  if (headIdx < 0) return { sheetName, sheetNames, headers: [], rows: [], headerRow: 0 };
 
   let headers = all[headIdx].map((h) => h.replace(/\s+/g, ' ').trim());
   // 뒤쪽 빈 제목 칸 정리(그 칸에 값이 있으면 남김)
@@ -136,5 +143,5 @@ export function parseSurveyFile(buf: ArrayBuffer, opts: ParseOptions = {}): Shee
   while (width > 0 && emptyCol(width - 1)) width--;
   headers = Array.from({ length: width }, (_, i) => headers[i] ?? '');
   const rows = body.map((r) => Array.from({ length: width }, (_, i) => r[i] ?? ''));
-  return { sheetName, sheetNames: wb.SheetNames.slice(), headers, rows, headerRow: headIdx };
+  return { sheetName, sheetNames, headers, rows, headerRow: headIdx };
 }
