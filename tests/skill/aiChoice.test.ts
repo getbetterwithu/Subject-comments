@@ -38,7 +38,7 @@ describe('AI 고르기', () => {
     const s = await choiceOf(tools({ codex: 'ready', claude: 'ready', antigravity: 'install' })).status();
     expect(s.local).toBe(true);
     expect(s.chosen).toBeNull();
-    expect(s.list.map((x) => [x.id, x.label, x.state])).toEqual([['codex', 'GPT', 'ready'], ['claude', '클로드', 'ready'], ['antigravity', '구글', 'install']]);
+    expect(s.list.map((x) => [x.id, x.label, x.state])).toEqual([['codex', 'ChatGPT', 'ready'], ['claude', 'Claude', 'ready'], ['antigravity', 'Gemini(구글)', 'install']]);
   });
 
   it('로그인 방식이 맞지 않는 도구는 「로그인」 상태로 그 도구의 안내를 보이고, 고르면 같은 안내로 막는다', async () => {
@@ -77,7 +77,7 @@ describe('AI 고르기', () => {
     const t = tools({ codex: 'ready', claude: 'login', antigravity: 'install' });
     const c = choiceOf(t);
     await c.choose('codex');
-    await expect(c.choose('claude')).rejects.toThrow('클로드 로그인이 필요합니다');
+    await expect(c.choose('claude')).rejects.toThrow('Claude 로그인이 필요합니다');
     await expect(c.choose('antigravity')).rejects.toBeInstanceOf(ChoiceError);
     expect(c.chosen).toBe('codex');
     t.marks.claude = 'ready';
@@ -210,7 +210,7 @@ describe('새 주소', () => {
     const post = (path: string, id: string) => fetch(`${url}api/${path}`, { method: 'POST', headers: { ...json, origin: url.slice(0, -1) }, body: JSON.stringify({ id }) });
     const no = await post('choose', 'codex');
     expect(no.status).toBe(409);
-    expect((await no.json()).error).toContain('GPT 로그인이 필요합니다');
+    expect((await no.json()).error).toContain('ChatGPT 로그인이 필요합니다');
     const bad = await post('login', 'codex');
     expect(bad.status).toBe(409);
     expect(await bad.text()).not.toContain('비밀 경로');
@@ -243,7 +243,7 @@ describe('앱 쪽(src/app/aiChoice.ts)', () => {
     const s = await getAiStatus();
     expect(s.list.map((x) => x.state)).toEqual(['ready', 'login', 'install']);
     expect(s.chosen).toBe('codex');
-    await expect(chooseAi('claude')).rejects.toThrow('클로드 로그인이 필요합니다');
+    await expect(chooseAi('claude')).rejects.toThrow('Claude 로그인이 필요합니다');
     await openAiLogin('claude');
     expect(login).toHaveBeenCalledWith('claude');
     t.marks.claude = 'ready';
@@ -289,7 +289,7 @@ describe('도구 찾기와 로그인 창', () => {
     const fake = join(dir, 'fake.mjs');
     writeFileSync(fake, `import { writeFileSync } from 'node:fs'; writeFileSync(process.argv[2], JSON.stringify(process.argv.slice(3)));`);
     const c = loginWindowCommand('claude', 'C:\\한글 폴더\\login-window.mjs', { ComSpec: 'cmd.exe' }, 'win32');
-    expect(JSON.parse(Buffer.from(c.env.SETEUK_LOGIN_JOB!, 'base64').toString('utf8'))).toEqual({ label: '클로드', command: 'claude', args: ['auth', 'login'] });
+    expect(JSON.parse(Buffer.from(c.env.SETEUK_LOGIN_JOB!, 'base64').toString('utf8'))).toEqual({ label: 'Claude', command: 'claude', args: ['auth', 'login'] });
     expect(c.env.SETEUK_LOGIN).toBe('C:\\한글 폴더\\login-window.mjs');
     expect(c.args.join(' ')).not.toContain('한글');
     // 창 없이 가짜 도구로 끝까지

@@ -148,3 +148,26 @@ describe('고른 카드 강조 · 창 안 스크롤 없애기', () => {
     }
   });
 });
+
+describe('줄바뀜: 단추 글자는 한 줄, 한국어는 낱말 중간에서 끊지 않음', () => {
+  const read = (f: string) => readFileSync(resolve(f), 'utf8');
+  it('공통 규칙이 단추·칩·꼬리표에 nowrap, 단추 묶음에 flex-wrap, 글에 keep-all', () => {
+    const css = read('src/app/styles.studio.css');
+    const block = css.slice(css.indexOf('줄바뀜 규칙(두 앱 공통'));
+    expect(block).toMatch(/\.app :is\(\.btn, \.chip, \.tag,[^{]*\{[^}]*white-space: nowrap !important/);
+    expect(block).toMatch(/\.step-num, \.step-state/);
+    expect(block).toMatch(/\.app :is\(\.btns, \.acts, \.sc-actions,[^{]*\{\s*flex-wrap: wrap;/);
+    expect(block).toMatch(/\.app, \.qr-modal-backdrop \{\s*word-break: keep-all;\s*overflow-wrap: break-word;/);
+    expect(block).toMatch(/a\[href\], \.file-name[^{]*\{\s*overflow-wrap: anywhere;/);
+  });
+  it('두 앱의 화면 CSS에 단추·칩을 여러 줄로 푸는 규칙이나 글자 단위로 끊는 규칙이 남지 않음', () => {
+    const files = ['src/app/styles.css', 'src/app/styles.claude.css', 'src/app/styles.codex.css', 'src/app/styles.studio.css', 'src/homeroom/screens/hr.css',
+      ...['formMake', 'pairs', 'questions', 'rank', 'start', 'subject', 'toneCheck', 'units'].map((f) => `src/app/screens/${f}.css`)];
+    for (const f of files) {
+      const css = read(f);
+      // 줄바뀜 규칙의 주소용 한 줄만 anywhere를 씀
+      expect(css.replace(/\.app :is\(a\[href\][^{]*\{[^}]*\}/, ''), f).not.toMatch(/overflow-wrap:\s*anywhere|word-break:\s*break-all/);
+      expect(css, f).not.toMatch(/\.(btn|chip)[^{]*\{[^}]*white-space:\s*normal/);
+    }
+  });
+});

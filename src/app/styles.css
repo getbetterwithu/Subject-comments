@@ -473,7 +473,7 @@ mark.hot { background: var(--todo-line); }
 .dup-opt.on { border-color: var(--primary); background: var(--primary-soft); }
 .dup-meta { font-size: 13px; font-weight: 700; color: var(--muted); }
 .dup-opt.on .dup-meta { color: var(--primary); }
-.dup-ans { font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.dup-ans { font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: break-word; }
 
 /* ── 2 역량 월드컵 (확정 안 1: 좌측 대결 무대 + 우측 대진표) ── */
 .round {
@@ -879,7 +879,7 @@ mark.hot { background: var(--todo-line); }
 }
 /* 활동 이름은 30자 안팎까지 길어지므로 자르지 않고 줄을 바꿈 */
 .act-chip svg { flex: none; }
-.act-name { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.act-name { min-width: 0; word-break: keep-all; overflow-wrap: break-word; }
 .act-chip:hover { border-color: var(--primary); color: var(--primary); }
 .act-chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 700; }
 .act-guide { margin: -8px 0 18px; font-size: 13px; line-height: 1.55; color: var(--muted); }

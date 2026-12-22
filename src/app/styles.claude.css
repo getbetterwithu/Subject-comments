@@ -163,7 +163,7 @@
 .task-row{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;flex-wrap:wrap}
 .task-main{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:1 1 420px;min-width:0}
 .task-eyebrow{font-size:15px;padding:4px 12px}
-.task-headline{font-size:30px;line-height:1.35;font-weight:800;word-break:keep-all;overflow-wrap:anywhere}
+.task-headline{font-size:30px;line-height:1.35;font-weight:800;word-break:keep-all;overflow-wrap: break-word}
 .task-nav{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;flex:none}
 .task-nav .btn{min-height:48px;font-size:17px;padding:0 20px;gap:8px}
 .task-nav .nav-prev{background:var(--surface);border:1.5px solid var(--line-strong)}
@@ -192,10 +192,10 @@
 .rv-more>summary{cursor:pointer;font-size:13px;color:var(--muted);padding:4px 0}
 
 /* 설문 올리기 서식: 바이트 칩은 내용 크기 한 줄(좁으면 줄바꿈), 문항 표의 표시 칩은 글 옆 작은 인라인, 표는 가로 스크롤 없이 */
-.up2 .chip{height:auto;min-height:0;white-space:normal;align-self:center;flex:0 1 auto}
+.up2 .chip{height:auto;min-height:0;white-space:nowrap;align-self:center;flex:0 1 auto}
 #limitChip{display:inline-flex;min-width:0}
 .up2 .qtable{table-layout:auto}
-.up2 .qtable td{word-break:keep-all;overflow-wrap:anywhere}
+.up2 .qtable td{word-break:keep-all;overflow-wrap: break-word}
 .up2 .qtable td .chip{display:inline-flex;min-height:0;padding:0 6px;margin-left:4px;font-size:12px;line-height:1.5;vertical-align:baseline}
 .up2 .qtable .select{max-width:150px;min-width:0}
 .up2 .qtable th:nth-child(3),.up2 .qtable td:nth-child(3){white-space:nowrap}
@@ -212,8 +212,8 @@
   .task-nav .btn{min-height:44px;font-size:15px;padding:0 12px}
 }
 /* 다른 화면의 칩도 좁은 칸에서 넘치지 않게(글이 길면 줄바꿈, 짧으면 그대로 한 줄) */
-.app-top .chip{max-width:100%;white-space:normal;overflow-wrap:anywhere}
-.app-top .sc-tag{max-width:100%;white-space:normal}
+.app-top .chip{max-width:100%;white-space:nowrap;overflow-wrap: break-word}
+.app-top .sc-tag{max-width:100%;white-space:nowrap}
 .linkbtn{border:0;background:none;padding:0;color:var(--primary);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 .work-save{align-items:flex-start}
 .pair-warn{margin:12px 0 0;font-size:14px;font-weight:600;color:var(--warn)}
@@ -227,7 +227,7 @@
 #limitChip{flex:none}
 #limitChip .chip{white-space:nowrap}
 /* 2. 파일 이름은 어절 단위로만 줄바꿈 */
-.file-name{overflow-wrap:anywhere;word-break:keep-all}
+.file-name{overflow-wrap: break-word;word-break:keep-all}
 .tone-paste-help{margin:8px 0 0;font-size:13px;color:var(--muted)}
 @media (max-width:640px){
   /* 1. 지금 단계 이름이 아래 제목과 겹치지 않게 막대 아래에 자리 확보 */
@@ -265,7 +265,7 @@
   .up2 .qtable td:nth-child(3) .meter{width:40px}
   .up2 .qtable td:nth-child(3) .qlen{margin-left:4px}
   .up2 .qtable .select{width:100%;max-width:none}
-  .up2 .qtable [data-act=applyRole]{display:block;width:100%;margin-top:6px;white-space:normal;height:auto;min-height:var(--ctl)}
+  .up2 .qtable [data-act=applyRole]{display:block;width:100%;margin-top:6px;white-space:nowrap;height:auto;min-height:var(--ctl)}
 }
 @media (min-width:641px) and (max-width:1100px){ .up2 .qtable col.c-len{width:5em} }
 
@@ -367,11 +367,11 @@ html{overflow-y:scroll}
   .up2 .qtable colgroup,.up2 .qtable tr:first-child{display:none}
   .up2 .qtable tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;padding:12px 0;border-bottom:1px solid var(--rule)}
   .up2 .qtable td{display:block;padding:0;border:0;min-width:0}
-  .up2 .qtable td:nth-child(2){min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+  .up2 .qtable td:nth-child(2){min-width:0;word-break:keep-all;overflow-wrap: break-word}
   .up2 .qtable td:nth-child(3){display:none}
   .up2 .qtable td:nth-child(4){grid-column:1/-1}
   .up2 .qtable .select{width:100%;max-width:none;min-width:0}
-  .up2 .qtable [data-act=applyRole]{display:block;width:100%;margin-top:6px;white-space:normal;height:auto;min-height:var(--ctl)}
+  .up2 .qtable [data-act=applyRole]{display:block;width:100%;margin-top:6px;white-space:nowrap;height:auto;min-height:var(--ctl)}
 }
 
 /* ── 접수7: 작업 표 개편 (7-1 수정 창 곁에 · 7-2 학생 응답 접힘 · 7-3 수정 이력 누적) ── */
@@ -395,6 +395,6 @@ html{overflow-y:scroll}
 .hist-no{font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
 .hist-req{display:flex;align-items:baseline;gap:6px;padding:6px 10px;border-radius:6px;background:var(--primary-soft);color:var(--ink);font-size:13px;line-height:1.5}
 .hist-req-lab{font-weight:700;color:var(--primary);flex:none}
-.hist-draft{margin:0;font-size:14px;line-height:1.65;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.hist-draft{margin:0;font-size:14px;line-height:1.65;color:var(--ink);white-space:pre-wrap;overflow-wrap: break-word}
 .hist-item:not(.is-latest) .hist-draft{color:var(--text-2)}
 @media (prefers-reduced-motion:reduce){.qa-fold-chev{transition:none}}

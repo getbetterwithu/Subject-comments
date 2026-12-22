@@ -82,7 +82,7 @@ export function bindAiCardsIfNeeded(root: HTMLElement, redraw: () => void, allow
       top: html`<section class="card ai-first-card ai-required-card" id="aiRequiredCard" role="region" aria-label="AI 프로그램 연결 필요">
         <div class="ai-first-head">
           <h2>AI 프로그램이 하나 있어야 글을 쓸 수 있습니다</h2>
-          <p>이 컴퓨터의 클로드코드·코덱스·안티그래비티 가운데 하나에 로그인되어 있으면 바로 쓸 수 있습니다. 지난 작업 목록은 먼저 볼 수 있습니다.</p>
+          <p>이 컴퓨터의 ChatGPT·Claude·Gemini(구글) 가운데 하나에 로그인되어 있으면 바로 쓸 수 있습니다. 지난 작업 목록은 먼저 볼 수 있습니다.</p>
           <p class="err hide" data-ai-gate-warn role="alert"></p>
         </div>
         ${renderAiCards(st, false, true)}

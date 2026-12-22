@@ -81,7 +81,7 @@
   color: var(--ink);
   flex: 1 1 180px;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .rk-acts { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .rk-acts .btn { height: 30px; min-height: 30px; padding: 0 10px; font-size: 13px; }

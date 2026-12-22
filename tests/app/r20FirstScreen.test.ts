@@ -340,7 +340,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     await refreshAiStatus(true);
     show('start');
     expect(document.body.textContent).toContain('함께 쓸 AI를 골라 주세요');
-    expect($('.ai-picker')!.textContent).toContain('클로드는 무료 계정으로는 쓸 수 없습니다');
+    expect($('.ai-picker')!.textContent).toContain('Claude는 유료 요금제(Pro 이상)에 가입한 계정이어야 쓸 수 있습니다');
     // 14번: GPT(ready) 카드에는 칩 외에 본문에 「바로 쓸 수 있습니다」가 중복되지 않음
     expect($('[data-ai-id="codex"] .ai-hint')).toBeNull();
 

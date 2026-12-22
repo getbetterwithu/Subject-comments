@@ -2,7 +2,7 @@
   --sc-soft:var(--primary-soft,var(--accent-soft));
   --sc-danger:var(--danger,var(--neg));
   --sc-radius:var(--radius,10px);
-  font-size:15px;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere
+  font-size:15px;color:var(--ink);word-break:keep-all;overflow-wrap: break-word
 }
 .sc-page{display:grid;gap:24px}
 .sc-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px}
@@ -60,7 +60,7 @@
 .set-h4{display:flex;align-items:center;gap:8px;margin:0;font-size:16px;font-weight:700}
 .set-h4 .sc-icon{width:18px;height:18px}
 .set-note{margin:4px 0 0;font-size:14px;color:var(--muted)}
-.sc-settings .sc-actions .btn{white-space:normal;overflow-wrap:anywhere;height:auto;min-height:40px;max-width:100%}
+.sc-settings .sc-actions .btn{white-space:nowrap;overflow-wrap: break-word;height:auto;min-height:40px;max-width:100%}
 .sc-danger h3 .sc-icon{color:var(--sc-danger)}
 @media(max-width:900px){
   .sc-grid{grid-template-columns:1fr;gap:16px}

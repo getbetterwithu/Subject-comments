@@ -160,7 +160,7 @@
 .fm-status {
   margin: 12px 0 0;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .fm-warn {
   color: var(--danger);
@@ -182,7 +182,7 @@
 }
 .fm a {
   color: var(--primary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 @media (max-width: 900px) {
