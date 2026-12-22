@@ -75,7 +75,7 @@ describe('잠금 이유와 지금 할 일', () => {
     expect(lockReason(w, 'cup')).toBe('응답 파일을 먼저 올려 주세요');
     withSurvey(w);
     expect(lockReason(w, 'cup')).toBeNull();
-    expect(lockReason(w, 'expr')).toBe('역량 순서 정하기에서 순서를 먼저 확정해 주세요');
+    expect(lockReason(w, 'expr')).toBe('역량 순서를 먼저 확정해 주세요');
     w.cup = { candidates: [{ name: '가', core: '지식정보처리', example: '' }], play: null, order: [0] };
     expect(lockReason(w, 'expr')).toBeNull();
   });

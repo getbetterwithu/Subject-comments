@@ -353,6 +353,6 @@ describe('표현 월드컵 화면', () => {
     expect(state().screen).toBe('work');
     const exprBtn = $('#steps [data-go="pairs"]') as HTMLButtonElement;
     expect(exprBtn.disabled).toBe(true);
-    expect(exprBtn.getAttribute('title')).toBe('역량 순서 정하기에서 순서를 먼저 확정해 주세요');
+    expect(exprBtn.getAttribute('title')).toBe('역량 순서를 먼저 확정해 주세요');
   });
 });

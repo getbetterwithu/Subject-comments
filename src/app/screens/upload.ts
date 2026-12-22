@@ -149,7 +149,7 @@ function sheetBox(t: Tab): Safe {
       <input type="url" class="input" id="sheetUrlIn" style="flex:1;min-width:240px" value="${sheetUrl[t]}" placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="구글 응답 시트 주소" autocomplete="off">
       <button type="button" class="btn" data-act="sheet">시트에서 읽어 오기</button>
     </div>
-    <p class="up-hint">구글 설문 응답 시트를 열고 주소창의 주소를 붙여 넣으세요. 처음 한 번은 구글 로그인 창에서 「스프레드시트 보기」를 허용해야 합니다.</p>`;
+    <p class="up-hint" style="margin:8px 0 18px">구글 설문 응답 시트를 열고 주소창의 주소를 붙여 넣으세요. 처음 한 번은 구글 로그인 창에서 「스프레드시트 보기」를 허용해야 합니다.</p>`;
 }
 
 /** 초안이 있는데 다른 파일을 놓았을 때: 「초안 지우고 다른 파일」로 확인받기 전까지 기다리는 파일 */

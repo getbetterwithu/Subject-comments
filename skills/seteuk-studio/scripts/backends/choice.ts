@@ -14,8 +14,8 @@ export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[] 
 
 /** setup: 설치 프로그램(setup.ps1 -Ai · setup.sh)에 넘기는 이름 */
 const TOOLS: Record<AiId, { label: string; command: string; login: string[]; ready: string; setup: 'gpt' | 'claude' | 'google' }> = {
-  codex: { label: 'ChatGPT', command: 'codex', login: ['login'], ready: '바로 쓸 수 있습니다.', setup: 'gpt' },
-  claude: { label: 'Claude', command: 'claude', login: ['auth', 'login'], ready: '바로 쓸 수 있습니다.', setup: 'claude' },
+  codex: { label: 'ChatGPT', command: 'codex', login: ['login'], ready: '바로 쓸 수 있습니다. ChatGPT 구독 계정으로 글을 씁니다.', setup: 'gpt' },
+  claude: { label: 'Claude', command: 'claude', login: ['auth', 'login'], ready: '바로 쓸 수 있습니다. Claude 유료 요금제(Pro 이상) 계정이 필요합니다.', setup: 'claude' },
   antigravity: { label: 'Gemini(구글)', command: 'agy', login: ['login'], ready: '바로 쓸 수 있습니다. 고를 때 확인하느라 몇 분 걸릴 수 있고, 사용량이 빨리 줄어드는 편입니다.', setup: 'google' },
 };
 export const AI_IDS = Object.keys(TOOLS) as AiId[];

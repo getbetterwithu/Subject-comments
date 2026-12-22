@@ -1,7 +1,7 @@
 /* 대문(home.ts). 시안 210 대문 2안(남색 머리띠). 이 파일의 규칙은 모두 .home 안에서만 걸림 */
 .home.plan-b { --navy: #1E3A5F; --navy-soft: #E8EEF6; }
 /* #screen이 세로 flex라 margin:auto만 두면 글자 길이만큼 쪼그라듦 → 폭을 꽉 채운 뒤 넓은 화면에서만 가운데로 */
-.home { display: grid; gap: 24px; width: 100%; max-width: 1440px; margin: 0 auto; box-sizing: border-box;
+.home { display: grid; gap: 24px; width: 100%; max-width: 1240px; margin: 0 auto; padding: 24px 32px 40px; box-sizing: border-box;
   word-break: keep-all; overflow-wrap: normal; }
 .home .sec-h { display: flex; align-items: baseline; gap: 6px 12px; margin: 0 0 12px; flex-wrap: wrap; }
 .home .sec-h h2 { margin: 0; font-size: 19px; font-weight: 800; white-space: nowrap; }
@@ -59,4 +59,7 @@
 }
 @media (max-width: 900px) {
   .home-ai-list { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .home { padding: 16px 16px 32px; }
 }

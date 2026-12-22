@@ -2,7 +2,9 @@
 import type { Tab } from '../../types';
 import { copyOf } from '../copy';
 import { APP_NAME } from '../appName';
-import { openSettings, registerScreen, refresh, settingsPane, setSettingsPane, type SettingsPane } from '../router';
+import { appDef } from '../appDef';
+import { hrView } from '../../homeroom/session';
+import { appKind, openSettings, registerScreen, refresh, settingsPane, setSettingsPane, type SettingsPane } from '../router';
 import { html, on, raw, pressTwice, isBusy, setBusy, ICON, type Safe } from '../ui';
 import { settings, saveSettings } from '../settings';
 import { listKeys, addKey, removeKey, moveKey, clearKeys, setRemember, last4, needsReload, LOCAL_BRIDGE_ID, type KeyEntry } from '../keyStore';
@@ -161,19 +163,31 @@ registerScreen({
       <div class="line"><div class="grow">${wipeSummary}</div><div class="acts"><button type="button" class="btn danger" data-act="clearWork" ${clearing ? raw('disabled') : ''}>작업 모두 지우기</button></div></div>
       ${clearErr ? html`<p class="err clear-err" role="alert">${clearErr}</p>` : ''}`;
 
-    // 이 작업: 저장·불러오기·직전 초안 되돌리기(예전 위 막대 「작업 관리」 시트에 있던 것)
+    // 이 작업: 앱 정의 표(appDef)에 따라 지금 열린 앱의 작업 정보를 표시
+    const kind = appKind();
+    const def = appDef(kind);
+    const isHr = kind === 'hr';
+    const hr = isHr ? hrView() : null;
+    const hrName = isHr ? def.workTitle() : '';
+    const hrCount = hr?.summary.students.length ?? 0;
     const w = work();
     const students = w.survey?.detected.students ?? [];
     const selected = students.find((x) => x.row === w.selected) ?? students[0];
     const canRestore = !!selected && w.students[String(selected.row)]?.prevDraft !== undefined && !isLoading(w, selected.row);
     // 가림이 켜져 있으면 이름 대신 학번만 보임(학번이 없으면 괄호를 붙이지 않음)
     const who = !selected ? '' : w.mask ? selected.studentId : selected.name || selected.studentId;
-    const workSum = w.survey ? `${workTitle()} · ${copyOf(t).tabName} ${count(t)}명` : `${copyOf(t).tabName} · 설문을 올리기 전입니다`;
+    const workSum = isHr
+      ? (hrName ? `${hrName} · ${def.tagName} ${hrCount}명` : `${def.tagName} · 연 반이 없습니다`)
+      : (w.survey ? `${workTitle()} · ${copyOf(t).tabName} ${count(t)}명` : `${copyOf(t).tabName} · 설문을 올리기 전입니다`);
     const note = workNote;
     workNote = '';
     const noteKey = driveOn() ? 'saveWorkNoteSolo' : 'saveWorkNoteFileOnly';
     const saveNote = clubOnly ? copyOf('club')[noteKey] : copyOf('subj')[noteKey];
-    const thisWork = html`<div class="line col"><h4 class="set-h4">${icon('file')}작업 저장</h4><p class="set-note">${saveNote}</p>
+    const thisWork = isHr
+      ? html`<div class="line col"><h4 class="set-h4">${icon('folder')}${def.writerName}</h4>
+          <p class="set-note">${hrName ? `지금 「${hrName}」(${hrCount}명)을 열고 있습니다.` : '지금 연 반이 없습니다.'} 반 자료는 이 컴퓨터에 자동으로 저장됩니다.</p>
+          <p class="set-note">세부능력 및 특기사항 작업의 파일 저장·불러오기·되돌리기는 세부능력 및 특기사항 작성기 화면에서 사용할 수 있습니다.</p></div>`
+      : html`<div class="line col"><h4 class="set-h4">${icon('file')}작업 저장</h4><p class="set-note">${saveNote}</p>
         <div class="sc-actions">${fileSave()}${driveSave()}</div></div>
       <div class="line col"><h4 class="set-h4">${icon('cloud')}작업 불러오기</h4><p class="set-note">${driveOn() ? '저장한 작업 파일이나 드라이브 스프레드시트를 엽니다.' : '저장한 작업 파일을 엽니다.'}</p>
         ${driveLoad()}<div class="sc-actions">${fileLoad()}</div></div>

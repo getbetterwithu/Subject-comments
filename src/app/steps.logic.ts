@@ -155,11 +155,11 @@ export function lockReason(w: Work, id: ScreenId, kind: Tab = 'subj', s?: AppSta
   }
   if (!w.survey) return '응답 파일을 먼저 올려 주세요';
   if (id === 'pairs' || id === 'expr') {
-    return cupDone(w) ? null : `${copyOf(kind).cupTitle}에서 순서를 먼저 확정해 주세요`;
+    return cupDone(w) ? null : `${copyOf(kind).competency} 순서를 먼저 확정해 주세요`;
   }
   if (id === 'toneCheck') {
-    if (!cupDone(w)) return `${copyOf(kind).cupTitle}에서 순서를 먼저 확정해 주세요`;
-    if (!pairsDone(w)) return '문장 고르기에서 문장을 모두 골라 주세요';
+    if (!cupDone(w)) return `${copyOf(kind).competency} 순서를 먼저 확정해 주세요`;
+    if (!pairsDone(w)) return '문장 고르기를 먼저 마쳐 주세요';
     return null;
   }
   if (id === 'work' || id === 'export') {
