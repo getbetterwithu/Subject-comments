@@ -2,12 +2,13 @@
  * 작업 목록: 이름 붙은 작업 여러 개를 만들고, 바꿔 열고, 휴지통으로 보냄. 화면은 이 파일만 씀.
  * 저장 모양은 jobStore.ts, 자동 저장과 지금 연 작업은 store.ts.
  */
-import type { ScreenId } from '../types';
+import type { AppState, FormJob, ScreenId } from '../types';
 import { isDemoWork } from './demoLimit';
 import { fillDemo, sampleOf } from './demoJob';
-import { autoNameOf, dropBlank, patchMeta, readMetas, writeJob, type JobMeta, type JobStage, type StoredMeta } from './jobStore';
+import { autoNameOf, dropBlank, patchMeta, readJob, readMetas, writeJob, type JobMeta, type JobStage, type StoredMeta } from './jobStore';
 import { settings } from './settings';
 import { local } from './safeStorage';
+import { untouched } from './screens/subject.logic';
 import {
   currentSession, emptyState, emptyStudent, flushCurrent, hasAnyWork, hasWork, jobMetas, liveMeta, newSession, onMetas, openedSession, readSession,
   saveNow, setMetas, switchSession, type Session,
@@ -277,4 +278,55 @@ export function restoreJob(id: string): Promise<void> {
   return inLine(async () => {
     setMetas(await patchMeta(id, (m) => void delete m.removedAt));
   });
+}
+
+function stateOfMeta(id: string): Promise<AppState | null> {
+  const opened = openedSession(id);
+  if (opened) return Promise.resolve(opened.state);
+  return readJob(id).then((raw) => (raw && typeof raw === 'object' ? (raw as AppState) : null), () => null);
+}
+
+/**
+ * 다른 작업에 저장된 설문 목록을 읽기 전용으로 모음(현재 연 작업은 제외).
+ * 응답 파일을 새 작업에서 올려도 설문을 만들 때 고른 활동과 문항 종류를 찾게 함.
+ * 이미 만든(배포된) 설문을 먼저, 각 묶음 안에서는 최근 수정 순.
+ */
+export async function readSavedForms(): Promise<FormJob[]> {
+  const curId = currentSession().id;
+  const targets = listJobs().filter((m) => m.kind === 'real' && m.formId !== null && m.id !== curId);
+  const made: FormJob[] = [];
+  const draft: FormJob[] = [];
+  for (const m of targets) {
+    const s = await stateOfMeta(m.id);
+    for (const f of s?.forms ?? []) {
+      if (f.made) made.push(f);
+      else draft.push(f);
+    }
+  }
+  return [...made, ...draft];
+}
+
+/** 아직 아무것도 손대지 않은 빈 설문 작업인지 */
+function isUntouchedFormState(s: AppState): boolean {
+  if (hasWork({ ...s, forms: [] })) return false;
+  const forms = s.forms ?? [];
+  if (forms.length === 0) return true;
+  if (forms.length > 1) return false;
+  const f = forms[0]!;
+  if (f.made) return false;
+  if (f.units?.picked.length || f.units?.used?.source.length) return false;
+  return untouched(f);
+}
+
+/** 같은 과목의 아직 손대지 않은 「설문 작성 중」 작업이 있으면 그 id를 돌려줌(새 설문 작업 쌓임 방지) */
+export async function findReusableFormJob(subject: string): Promise<string | null> {
+  const want = subject.trim();
+  const candidates = listJobs().filter(
+    (m) => m.kind === 'real' && m.stage === 'form' && !m.formUrl && m.students === 0 && (!want || m.subject.trim() === want),
+  );
+  for (const m of candidates) {
+    const s = await stateOfMeta(m.id);
+    if (s && isUntouchedFormState(s)) return m.id;
+  }
+  return null;
 }

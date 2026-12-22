@@ -7,7 +7,7 @@
  */
 import './start.css';
 import {
-  createJob, demoSubjects, listJobs, listRemoved, mySubject, newVersion, openJob, removeJob, renameJob, restoreJob,
+  createJob, demoSubjects, findReusableFormJob, listJobs, listRemoved, mySubject, newVersion, openJob, removeJob, renameJob, restoreJob,
   type JobMeta,
 } from '../jobs';
 import { registerScreen, show, openSettings } from '../router';
@@ -431,7 +431,7 @@ registerScreen({
             <article class="door-bridge-card">
               ${BRIDGE_SVG}
               <span class="chip demo">응답 받기 전</span>
-              <h3>2단계 미리<br>체험해 보기</h3>
+              <h3>2단계 미리 <br>체험해 보기</h3>
               <p>지어낸 응답 3명</p>
               <button type="button" class="btn demo" data-act="startDemo" data-subj="${demoSubj}">지어낸 응답으로 먼저 체험해 보기</button>
               <p class="door-bridge-note">끝까지 해 보려면 쓸 AI를 골라야 합니다.</p>
@@ -560,11 +560,26 @@ registerScreen({
           key: 'job:switch',
           trigger: b,
           errorText: '새 설문 작업을 만들지 못했습니다. 다시 눌러 주세요.',
-          run: () => createJob(subj ? { subject: subj } : undefined),
-          onSuccess: (m) => {
+          run: async () => {
+            // 같은 과목의 손대지 않은 「설문 작성 중」 작업이 있으면 새로 쌓지 않고 다시 엶
+            if (saveBlock() !== 'newer') {
+              const reuseId = await findReusableFormJob(subj);
+              if (reuseId) {
+                const screen = await openJob(reuseId);
+                return { reused: true as const, screen };
+              }
+            }
+            const m = await createJob(subj ? { subject: subj } : undefined);
+            return { reused: false as const, screen: m.screen };
+          },
+          onSuccess: (res) => {
+            const stNow = state();
+            if (res.reused && stNow.forms?.length) {
+              return show(formScreen(stNow.forms[0]!));
+            }
             // 고른 과목의 기본 문항이 있으면 과목을 다시 묻지 않고 단원 고르기로 감
             const t = subj ? templateOf(subj) : undefined;
-            if (!t) return show(m.screen);
+            if (!t) return show(res.screen);
             const form = startJob(t);
             update((_w, st) => {
               st.forms = [form];

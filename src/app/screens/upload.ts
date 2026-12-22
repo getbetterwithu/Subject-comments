@@ -6,7 +6,7 @@ import { fitText, html, on, raw, pickFile, flash, CONFIRM_MS, isBusy, setBusy, p
 import { cleanNames, state, update, work, tab, hasDrafts } from '../store';
 import { setActivities, setActivityCommon, commonActivities, ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA, activityPresetData } from '../workLogic';
 import { parseSurveyFile, detectSurvey } from '../../survey';
-import { createJob, currentJob, isDemo } from '../jobs';
+import { createJob, currentJob, isDemo, readSavedForms } from '../jobs';
 import { byteLimit, niceBytes } from '../../rules/check';
 import { ai } from '../ai';
 import {
@@ -34,10 +34,12 @@ export async function takeFile(file: File, t: Tab): Promise<void> {
   refresh();
   try {
     const table = parseSurveyFile(await file.arrayBuffer());
-    const madeHere = (curState.forms ?? []).flatMap((f) => f.template.items.flatMap((it) => [it.choice.question, it.write.question]));
+    const otherForms = await readSavedForms();
+    const knownForms = [...(curState.forms ?? []), ...otherForms];
+    const madeHere = knownForms.flatMap((f) => f.template.items.flatMap((it) => [it.choice.question, it.write.question]));
     let detected = detectSurvey(table, undefined, madeHere);
     if (!detected.questions.length || !detected.students.length) throw new Error('empty');
-    const tplMatch = matchSurveyTemplate(detected.questions, curState.forms, curState.formId);
+    const tplMatch = matchSurveyTemplate(detected.questions, knownForms, curState.formId);
     if (tplMatch?.choiceMap.size) {
       detected = applyTemplateChoiceKinds(table, detected, tplMatch.choiceMap);
     }
