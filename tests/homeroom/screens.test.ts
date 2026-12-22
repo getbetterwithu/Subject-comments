@@ -1,6 +1,6 @@
 /** 합친 앱 화면: 대문(AI 확인 → 두 작성기) · 종합의견 1단계(학년·반 · 설문 만들기 · 응답 올리기) · 연습 반 · 단계 막대 */
 import 'fake-indexeddb/auto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,10 +11,10 @@ import { resetHomeForTest } from '../../src/app/screens/home';
 import '../../src/homeroom/screens/klass';
 import '../../src/homeroom/screens/survey';
 import '../../src/homeroom/screens/upload';
-import '../../src/homeroom/screens/rank';
-import '../../src/homeroom/screens/tone';
-import '../../src/homeroom/screens/items';
-import '../../src/homeroom/screens/drafts';
+import { registerHrRank } from '../../src/homeroom/screens/rank';
+import { registerHrTone } from '../../src/homeroom/screens/tone';
+import { registerHrItems } from '../../src/homeroom/screens/items';
+import { registerHrDrafts } from '../../src/homeroom/screens/drafts';
 import type { AiStatus } from '../../src/app/aiChoice';
 import { setMock } from '../../src/app/ai';
 import { mountShell, show } from '../../src/app/router';
@@ -59,6 +59,10 @@ const fakeLink: AiLink = {
 };
 
 beforeAll(async () => {
+  registerHrRank();
+  registerHrTone();
+  registerHrItems();
+  registerHrDrafts();
   dir = mkdtempSync(join(tmpdir(), 'hr-screens-'));
   const { server, queue } = createApp({ store: new Store(dir), ai: fakeLink, webDir: join(dir, 'web'), google: { env: {} } });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
@@ -107,6 +111,27 @@ beforeEach(() => {
 });
 
 describe('대문', () => {
+  it('대문 CSS: 2안만 남고, 폭을 넓게 쓰며 버튼·짧은 글은 줄바뀜되지 않음', () => {
+    const css = readFileSync(join(__dirname, '../../src/app/screens/home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (sel: string): string => {
+      const i = css.indexOf(sel + ' {');
+      expect(i, sel).toBeGreaterThanOrEqual(0);
+      return css.slice(i, css.indexOf('}', i));
+    };
+    expect(css).not.toMatch(/plan-a/);
+    // 모든 규칙이 대문 안에서만 걸림
+    for (const sel of css.split('}').map((b) => b.split('{')[0].trim()).filter((x) => x && !x.startsWith('@')))
+      for (const one of sel.split(',')) expect(one.trim(), one).toMatch(/^\.home/);
+    expect(rule('.home')).toMatch(/width: 100%/);
+    expect(rule('.home')).toMatch(/word-break: keep-all/);
+    expect(rule('.home')).toMatch(/overflow-wrap: normal/);
+    expect(rule('.home .btn')).toMatch(/white-space: nowrap/);
+    expect(rule('.home .btn')).toMatch(/flex: none/);
+    expect(rule('.home-app .recent')).toMatch(/white-space: nowrap/);
+    expect(rule('.home-app .flow .stage .w')).toMatch(/white-space: nowrap/);
+    expect(rule('.home-apps')).toMatch(/repeat\(2, minmax\(0, 1fr\)\)/);
+  });
+
   it('AI 확인(문구 통일) 뒤에 두 작성기 카드를 같은 자리로 보이고, 설치 안내는 설정으로 감', async () => {
     mountShell($('#app')!);
     show('home');
@@ -114,7 +139,11 @@ describe('대문', () => {
     const text = $('.home')!.textContent!;
     for (const w of ['AI 프로그램 확인', '클로드 코드', '코덱스', '안티그래비티', '사용 가능', '로그인 필요', '설치 필요', '로그인 창 열기', '설치 안내 보기', '다시 확인']) expect(text).toContain(w);
     expect(text).toContain('클로드 코드로 글을 씁니다.');
-    expect($('.home')!.classList.contains('plan-a')).toBe(true);
+    // 2안(남색 머리띠) 하나만: 1안 class는 없음
+    expect([...$('.home')!.classList].sort()).toEqual(['home', 'plan-b']);
+    expect($$('[class*="plan-a"]').length).toBe(0);
+    // 단계 칸은 「·」 마디마다 한 덩어리
+    expect([...$$('[data-home-app="hr"] .stage .w')].map((w) => w.textContent)).toEqual(['설문 만들기', '응답 받기', '생활역량 순서', '표현 정하기', '초안']);
     const apps = $$('[data-home-app]');
     expect(apps.map((a) => a.querySelector('h3')!.textContent)).toEqual(['세부능력 및 특기사항 작성기', '행동특성 및 종합의견 작성기']);
     for (const a of apps) {

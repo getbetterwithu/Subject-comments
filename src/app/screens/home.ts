@@ -1,7 +1,7 @@
 /**
  * 대문: 맨 먼저 AI 프로그램(클로드 코드·코덱스·안티그래비티)을 확인하고,
  * 「세부능력 및 특기사항 작성기」/「행동특성 및 종합의견 작성기」 가운데 하나를 고름.
- * 자리 배치는 시안 210 대문을 따름. 모양은 HOME_PLAN 한 값(plan-a 1안 / plan-b 2안)으로 바꿔 끼움.
+ * 자리 배치와 모양은 시안 210 대문 2안(남색 머리띠)을 따름.
  */
 import './home.css';
 import { isMock } from '../ai';
@@ -15,9 +15,6 @@ import { html, on, raw, type Safe } from '../ui';
 import { bindAiPicker, currentAiStatus, isAiChecking, onAiPickerChange, openAiInstallGuide, refreshAiStatus } from './aiPicker';
 import { openPractice } from '../../homeroom/practice';
 import { hrClasses, hrLoaded, hrLoadError, hrView, isPracticeView, loadHr } from '../../homeroom/session';
-
-/** 대문 모양: 'a' 1안(흰 카드) · 'b' 2안(남색 머리띠). 소유자가 고르면 이 한 줄만 바꿈 */
-export const HOME_PLAN: 'a' | 'b' = 'a';
 
 let err = '';
 let picked: 'seteuk' | 'hr' = 'seteuk';
@@ -86,15 +83,17 @@ function render(root: HTMLElement): void {
           ? '쓸 수 있는 AI 프로그램이 아직 없습니다.'
           : '준비된 AI 가운데 하나를 「이 AI로 쓰기」로 골라 주세요.';
 
+  // 단계 칸 글은 「·」 사이 마디를 한 덩어리로 묶어 마디 안에서 줄이 바뀌지 않게 함
+  const parts = (t: string): Safe => raw(t.split(' · ').map((w) => html`<span class="w">${w}</span>`.s).join(' · '));
   const appCard = (id: 'seteuk' | 'hr', o: { icon: Safe; title: string; lead: string; stage2: string; only: string; recent: string; off?: string }): Safe =>
     html`<article class="card home-app ${picked === id ? 'picked' : ''}" data-home-app="${id}">
       <div class="head"><div class="ic">${o.icon}</div><h3>${o.title}</h3></div>
       <div class="body">
         <p class="lead">${o.lead}</p>
         <div class="flow">
-          <div class="stage"><b>1단계</b><span>설문 만들기 · 응답 받기</span></div>
+          <div class="stage"><b>1단계</b><span>${parts('설문 만들기 · 응답 받기')}</span></div>
           <div class="arrow" aria-hidden="true">→</div>
-          <div class="stage"><b>2단계</b><span>${o.stage2}</span></div>
+          <div class="stage"><b>2단계</b><span>${parts(o.stage2)}</span></div>
         </div>
         <p class="only">${o.only}</p>
         ${o.off ? html`<p class="dim" role="note">${o.off}</p>` : ''}
@@ -107,7 +106,7 @@ function render(root: HTMLElement): void {
       </div>
     </article>`;
 
-  root.innerHTML = html`<div class="home plan-${HOME_PLAN}">
+  root.innerHTML = html`<div class="home plan-b">
     ${local
       ? html`<section class="home-sec">
           <div class="sec-h"><span class="num">먼저</span><h2>AI 프로그램 확인</h2><p>셋 가운데 하나만 준비되어 있으면 됩니다.</p></div>

@@ -21,10 +21,10 @@ import './screens/home';
 import '../homeroom/screens/klass';
 import '../homeroom/screens/survey';
 import '../homeroom/screens/upload';
-import '../homeroom/screens/rank';
-import '../homeroom/screens/tone';
-import '../homeroom/screens/items';
-import '../homeroom/screens/drafts';
+import { registerHrRank } from '../homeroom/screens/rank';
+import { registerHrTone } from '../homeroom/screens/tone';
+import { registerHrItems } from '../homeroom/screens/items';
+import { registerHrDrafts } from '../homeroom/screens/drafts';
 
 import { mountShell } from './router';
 import { loadSaved, saveNow, setMemoryOnly, replaceState, setInitial, isDirty, emptyState, setScreenQuiet } from './store';
@@ -32,6 +32,12 @@ import { settings } from './settings';
 import { demoState } from './demo';
 import { installRealAi } from './realAi';
 import { handleOAuthRedirect } from '../drive';
+
+// 종합의견 2단계 네 화면
+registerHrRank();
+registerHrTone();
+registerHrItems();
+registerHrDrafts();
 
 /** 접속처를 제한하는 정책이 걸려 있는지(index.html 맨 앞 스크립트가 넣음) */
 function hasConnectPolicy(): boolean {

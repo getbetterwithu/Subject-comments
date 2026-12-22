@@ -4,6 +4,7 @@
  */
 import { local } from '../app/safeStorage';
 import { hrApi, type ClassCard, type ClassView } from './api';
+import { hr, openHrClass as openForWriteScreens } from './screens/hrState';
 
 const KEY = 'haengteuk.classId';
 /** 「연습 반」 표시. 반 이름(반 번호 칸)에 이 말이 있으면 연습 반 */
@@ -21,7 +22,8 @@ export function onHr(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-export const hrView = (): ClassView | null => view;
+/** 지금 반. 2단계 화면(screens/hrState.ts)이 같은 반을 더 새로 받아 두었으면 그것 */
+export const hrView = (): ClassView | null => (view && hr.cv?.id === view.id ? hr.cv : view);
 export const hrClasses = (): ClassCard[] | null => classes;
 export const hrLoadError = (): string => loadErr;
 export const isPracticeView = (v: { settings: { classNo: string } } | null): boolean => v?.settings.classNo === PRACTICE_CLASS_NO;
@@ -39,6 +41,8 @@ function remember(id: string | null): void {
 export function setHrView(v: ClassView | null): void {
   view = v;
   remember(v?.id ?? null);
+  // 2단계 화면이 이 반을 그리도록 알림
+  openForWriteScreens(v?.id ?? null, v ?? undefined);
   notify();
 }
 
