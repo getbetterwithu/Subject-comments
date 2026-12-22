@@ -195,4 +195,27 @@ describe('276b 이름 가림·검사 오탐 제거와 실제 이름 보호 유�
     expect(leaks).toContain('김도윤');
     expect(leaks).toContain('대상');
   });
+
+  it('276b2 #3: 호칭 자리에서는 NON_NAME_HONORIFIC_EXACT만 제외해 보통명사와 같은 명단 밖 이름을 cbed35b와 같게 가림', async () => {
+    const { maskSurvey } = await import('../../src/survey/mask');
+    expect(honorificNames('우주 선배가 도와줌')).toEqual(['우주']);
+    expect(honorificNames('마음이 언니한테 물어봄')).toEqual(['마음이']);
+    expect(honorificNames('정성 선생님께 여쭘')).toEqual(['정성']);
+    expect(honorificNames('우주선배가 도와줌')).toEqual(['우주']);
+    expect(honorificNames('김준이 선생님과 이야기함')).toEqual(['김준이']);
+    expect(honorificNames('대상이 선생님이나 학교여서')).toEqual([]);
+    expect(honorificNames('이가 선생님이나 학교라서')).toEqual([]);
+
+    const survey = det(
+      ['가나람', '다라솔'],
+      [{ 1: '우주 선배가 도와주고 마음이 언니한테 물어보며 정성 선생님께 여쭘. 읽는 대상이 선생님이고 이가 선생님임. 다리 이음새랑 나사를 봄.' }, { 1: '' }],
+    );
+    const out = maskSurvey(survey, { identity: true, bodyNames: true }).students[0]!.answers[1]!;
+    expect(out).not.toContain('우주 선배');
+    expect(out).not.toContain('마음이 언니');
+    expect(out).not.toContain('정성 선생님');
+    expect(out).toContain('대상이 선생님');
+    expect(out).toContain('이가 선생님');
+    expect(texts(findNameLeaks('다리 이음새와 나사를 비교함.', survey, { selfRow: 0, sourceTexts: [survey.students[0]!.answers[1]!] }))).toEqual([]);
+  });
 });

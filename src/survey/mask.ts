@@ -110,8 +110,9 @@ const HONORIFIC_RE = /(?<![가-힣])([가-힣]{2,3})(\s?)(쌤|선생님|선배�
 /** 「○○ 선생님」「○○쌤」 꼴의 앞말이 사람 이름으로 보이는지 */
 function isHonorificName(nameTok: string, gap: string): boolean {
   if (HONORIFIC_STOP.has(nameTok) || /^(학생|인물)/.test(nameTok)) return false;
-  // 276b: 띄어 쓴 「○○ 선생님」에서 정확 일치 보통명사/의존명사+조사 꼴(「대상이」「이가」 등)만 제외 — nameGuard와 같은 표 사용
-  if (gap && (NON_NAME_HONORIFIC_EXACT.has(nameTok) || COMMON_NOUNS.has(stripTrailingI(nameTok)))) return false;
+  // 276b·276b2: 띄어 쓴 「○○ 선생님」에서는 정확 일치 보통명사/의존명사+조사 꼴(「대상이」「이가」 등)만 제외.
+  // COMMON_NOUNS 공유는 nameGuard의 짐작 후보에만 두고, 호칭 자리에서 실제 이름(「우주 선배」「정성 선생님」 등)을 놓치지 않게 함.
+  if (gap && NON_NAME_HONORIFIC_EXACT.has(nameTok)) return false;
   // 띄어 쓴 「○○ 선생님」에서 앞말이 조사·어미로 끝나면 이름이 아님(「이유는 선생님」「보고 선배」)
   if (gap && /[는을를고서에게며면의께한던할된]$/.test(nameTok)) return false;
   // 앞 글자가 과목·직함으로 끝나면(「통합과학쌤」의 앞부분 등) 두지 않음

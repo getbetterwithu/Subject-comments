@@ -1785,7 +1785,7 @@ describe('276b 쓰기·읽기·회복 지어내기 막기', () => {
     expect(outNoFact.blocked?.some((b) => b.stage === 'read')).toBeFalsy();
   });
 
-  it('3. surveyWordingFlags가 「밝히면서도」를 잡고 recoverFixedAllowed가 3조건을 모두 검사함', () => {
+  it('3. surveyWordingFlags가 「밝히면서도」를 잡고 recoverFixedAllowed가 실제 학생 답·숫자·한 글자 낱말까지 검사함', () => {
     expect(surveyWordingFlags('처음에는 어려웠다고 밝히면서도 끝까지 해냄.')).toHaveLength(1);
     expect(surveyWordingFlags('온도가 0도에서 멈춘 원인을 밝혀 냄.')).toEqual([]);
 
@@ -1793,16 +1793,36 @@ describe('276b 쓰기·읽기·회복 지어내기 막기', () => {
     const alwaysBad = () => true;
     const orig = '모둠 카드의 설명을 보고 흥미를 느끼며 확인함.';
     const used = '모둠 카드의 설명을 확인했다';
+    const studentAnswers = [used, '둘째 활동에서는 자갈을 2번 섞어 보았다'];
     const iss = [{ no: 1, kind: 'not_in_response' as const, quote: '흥미를 느끼며', reason: '응답에 없음', clause: '', fixed: '모둠 카드의 설명을 확인함.' }];
 
     // 3조건 모두 통과
-    expect(recoverFixedAllowed(orig, used, iss, neverBad)).toBe('모둠 카드의 설명을 확인함.');
+    expect(recoverFixedAllowed(orig, used, studentAnswers, iss, neverBad)).toBe('모둠 카드의 설명을 확인함.');
     // 조건 1 실패: badRecover 걸림
-    expect(recoverFixedAllowed(orig, used, iss, alwaysBad)).toBeNull();
-    // 조건 2 실패: 원래 후보+used에 없는 새 어근 추가
-    expect(recoverFixedAllowed(orig, used, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 창의적으로 확인함.' }], neverBad)).toBeNull();
+    expect(recoverFixedAllowed(orig, used, studentAnswers, iss, alwaysBad)).toBeNull();
+    // 조건 2 실패: 원래 후보+실제 학생 답에 없는 새 어근 추가
+    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 창의적으로 확인함.' }], neverBad)).toBeNull();
     // 조건 3 실패: 지적 인용이 그대로 남음
-    expect(recoverFixedAllowed(orig, used, [{ ...iss[0]!, fixed: '모둠 카드의 설명에서 흥미를 느끼며 확인함.' }], neverBad)).toBeNull();
+    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명에서 흥미를 느끼며 확인함.' }], neverBad)).toBeNull();
+
+    // 276b2 #1: AI가 써 낸 used가 실제 학생 답의 부분 문자열이 아니면 used 안의 말도 통과하지 못함
+    expect(recoverFixedAllowed(orig, '창의적으로 설명을 확인했다', studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 창의적으로 확인함.' }], neverBad)).toBeNull();
+    // verified used는 그 답으로만 범위를 좁힘(다른 문항 답의 낱말 유입 차단)
+    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명과 자갈을 확인함.' }], neverBad)).toBeNull();
+
+    // 276b2 #2: 원래 후보와 실제 학생 답에 없는 새 숫자·한 글자 내용어는 거절하고, 안전한 한 글자 기능어는 허용
+    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 3번 확인함.' }], neverBad)).toBeNull();
+    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 2배 확인함.' }], neverBad)).toBeNull();
+    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 두 배 확인함.' }], neverBad)).toBeNull();
+    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 별 확인함.' }], neverBad)).toBeNull();
+    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 확인한 수.' }], neverBad)).toBe('모둠 카드의 설명을 확인한 수.');
+
+    // 276b2 고치면 좋은 것 #1: 해석·정도 말(이유·이해·느낌·가장·아주)이 SAFE_REWRITE_STEMS에서 빠져 거절됨
+    const baseIn: StagedInput = { ...input, classActivities: [], questions: [{ no: 1, text: '활동' }], student: { label: '학생 A', answers: [{ no: 1, text: '모둠 카드의 설명을 확인했다' }] } };
+    expect(addedUnbackedStems(orig, '모둠 카드의 설명을 이해함.', baseIn)).toContain('이해');
+    expect(addedUnbackedStems(orig, '모둠 카드의 설명의 이유를 확인함.', baseIn)).toContain('이유');
+    expect(addedUnbackedStems(orig, '모둠 카드의 설명을 가장 확인함.', baseIn)).toContain('가장');
+    expect(addedUnbackedStems(orig, '모둠 카드의 설명을 아주 확인함.', baseIn)).toContain('아주');
   });
 
   it('3. 회복 문장의 「설문에 답한 말투임」 힌트는 verify에서 rule로 넘어가 not_in_response로 버려지지 않음', async () => {
