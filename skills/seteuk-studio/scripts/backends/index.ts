@@ -19,7 +19,7 @@ import {
 
 export * from './types';
 export * from './choice';
-export { extendCliPath } from './cliPath';
+export { desktopAppDirs, extendCliPath } from './cliPath';
 export {
   claudeBackend,
   codexBackend,

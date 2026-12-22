@@ -1,7 +1,7 @@
 /** 설정 화면 (메인 담당). 규칙은 docs/UI.md */
 import type { Tab } from '../../types';
 import { copyOf } from '../copy';
-import { registerScreen, refresh, settingsPane, setSettingsPane, type SettingsPane } from '../router';
+import { openSettings, registerScreen, refresh, settingsPane, setSettingsPane, type SettingsPane } from '../router';
 import { html, on, raw, pressTwice, isBusy, setBusy, ICON, type Safe } from '../ui';
 import { settings, saveSettings } from '../settings';
 import { listKeys, addKey, removeKey, moveKey, clearKeys, setRemember, last4, needsReload, LOCAL_BRIDGE_ID, type KeyEntry } from '../keyStore';
@@ -9,7 +9,7 @@ import { clearAll, setMaskAll, state, tab, work } from '../store';
 import { testKey } from '../ai';
 import { isLoading, restoreDraft } from '../workLogic';
 import { guessKey, kindName, words } from './settings.logic';
-import { bindAiPicker, currentAiStatus, onAiPickerChange, refreshAiStatus, renderAiCards } from './aiPicker';
+import { AI_INSTALL_EVENT, bindAiPicker, currentAiStatus, onAiPickerChange, refreshAiStatus, renderAiCards } from './aiPicker';
 import { bindArchive, driveLoad, driveOn, driveSave, fileLoad, fileSave, icon } from './archive';
 import { workTitle } from './manage';
 
@@ -79,6 +79,38 @@ let clearErr = '';
 let clearing = false;
 export const CLEAR_FAILED = '이 브라우저 저장소에서 작업을 지우지 못했습니다. 「작업 모두 지우기」를 다시 눌러 주세요.';
 
+/* ───── AI 설치 안내(이 앱에서 설치 안내는 여기 한 곳) ───── */
+
+/** 선생님이 받아 두 번 누르는 설치 파일 */
+export const SETUP_FILE_URL = 'https://getbetterwithu.github.io/Subject-comments/download/SeteukStudio-Setup.cmd';
+const CLAUDE_PAID = 'Claude는 유료 요금제(Pro 이상)에 가입한 계정이어야 쓸 수 있습니다.';
+
+let toInstall = false;
+
+/** 설정의 「AI 연결」 칸 안 설치 안내로 바로 감(대문 AI 확인 카드의 「설치 안내 보기」 등에서 부름) */
+export function openAiInstall(): void {
+  toInstall = true;
+  openSettings('ai');
+}
+if (typeof document !== 'undefined') document.addEventListener(AI_INSTALL_EVENT, () => openAiInstall());
+
+/** 설치 안내 한 덩이. local: 이 컴퓨터에 설치한 세특 작업실 화면인지 */
+function installGuide(local: boolean): Safe {
+  return local
+    ? html`<div class="line col ai-install" id="aiInstall" tabindex="-1"><h4 class="set-h4">AI 프로그램 설치</h4>
+        <p class="set-note">위 카드에서 「설치하기」를 누르면 설치 창이 뜹니다. 공식 설치 프로그램으로 설치한 뒤 바로 로그인 창을 띄웁니다. 선생님은 「승인」과 로그인 창의 「허용」만 누르면 됩니다.</p>
+        <p class="set-note">ChatGPT(Codex) 앱, Claude 앱, Antigravity 앱이 이미 깔려 있으면 그 안의 것을 찾아 씁니다. 다 끝나면 「다시 확인」을 눌러 주세요.</p>
+        <p class="set-note">${CLAUDE_PAID}</p></div>`
+    : html`<div class="line col ai-install" id="aiInstall" tabindex="-1"><h4 class="set-h4">이 컴퓨터에 설치하기</h4>
+        <ol class="set-steps">
+          <li><a href="${SETUP_FILE_URL}" rel="noopener noreferrer">설치 파일</a>을 받아 두 번 누릅니다.</li>
+          <li>「Windows의 PC 보호」 창이 뜨면 「추가 정보」를 누르고 「실행」을 누릅니다.</li>
+          <li>「구독 중인 AI를 선택해 주세요」에서 ChatGPT, Claude, Gemini(구글) 가운데 하나를 누릅니다.</li>
+          <li>로그인 창이 뜨면 로그인하고 「허용」을 누릅니다. 바탕화면에 「세특 작업실」이 생깁니다.</li>
+        </ol>
+        <p class="set-note">${CLAUDE_PAID}</p></div>`;
+}
+
 /** AI 상태 변화 감지 해제 함수와 재귀 재요청 방지 플래그 */
 let unsubAi: (() => void) | null = null;
 let aiFromChange = false;
@@ -105,9 +137,10 @@ registerScreen({
       <div class="line">${toggle('remember', s.remember, '이 컴퓨터에 기억')}<span class="state">${s.remember ? REMEMBER_ON : REMEMBER_OFF}</span></div>`;
 
     const ai = aiStatus?.local
-      ? html`<div class="line col"><h4 class="set-h4">사용할 AI 고르기</h4><p class="set-note">구독 중인 도구를 고르면 바로 쓸 수 있습니다.</p>${renderAiCards(aiStatus, true)}</div>
+      ? html`<div class="line col"><h4 class="set-h4">사용할 AI 고르기</h4><p class="set-note">구독 중인 도구를 고르면 바로 쓸 수 있습니다.</p>${renderAiCards(aiStatus, true, true, true)}</div>
+        ${installGuide(true)}
         <details class="set-advanced"><summary>직접 API 키 넣기 (선택)</summary>${keyBlock}</details>`
-      : keyBlock;
+      : html`${keyBlock}${installGuide(false)}`;
 
     const priv = html`<div class="line">${toggle('maskDefault', s.maskDefault, 'AI에 보낼 때 학번·이름 가리기')}</div>
       <div class="line"><dl class="well"><dt>작업 표에서</dt><dd>${shown}</dd><dt>AI가 받는 글</dt><dd>${s.maskDefault ? '학생 A' : shown}</dd></dl></div>`;
@@ -173,6 +206,15 @@ registerScreen({
       root.querySelectorAll<HTMLElement>('.set-nav [data-pane]').forEach((x) => x.setAttribute('aria-current', x === b ? 'true' : 'false'));
       root.querySelectorAll<HTMLElement>('.set-main [data-p]').forEach((x) => { x.hidden = x.dataset.p !== id; });
     });
+
+    if (toInstall) {
+      toInstall = false;
+      const box = root.querySelector<HTMLElement>('#aiInstall');
+      queueMicrotask(() => {
+        box?.scrollIntoView?.({ block: 'start' });
+        box?.focus?.({ preventScroll: true });
+      });
+    }
 
     // 작업 저장·불러오기(파일·드라이브). 불러오면 그 작업의 단계 화면으로 감
     bindArchive(root);

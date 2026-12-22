@@ -50,6 +50,8 @@ export interface Chooser {
   status(refresh?: boolean): Promise<unknown>;
   choose(id: 'codex' | 'claude' | 'antigravity'): Promise<unknown>;
   login(id: 'codex' | 'claude' | 'antigravity'): Promise<void>;
+  /** 설치 창 열기(설정 화면의 「설치하기」). 없으면 화면에서 설치할 수 없음 */
+  install?(id: 'codex' | 'claude' | 'antigravity'): Promise<void>;
 }
 
 /* ───── 빌드본 고치기 ───── */
@@ -425,7 +427,7 @@ export function startServer(html: string, bridge: LocalBridge, roster: Roster, p
       const [status, body] = await bridge.handle(raw);
       return send(res, status, 'application/json', JSON.stringify(body));
     }
-    const aiCall = ai && { '/api/status': 'GET', '/api/choose': 'POST', '/api/login': 'POST' }[path!];
+    const aiCall = ai && { '/api/status': 'GET', '/api/choose': 'POST', '/api/login': 'POST', '/api/install': 'POST' }[path!];
     if (aiCall && req.method === aiCall) {
       // 같은 화면의 GET에는 브라우저가 Origin을 붙이지 않으므로, 붙어 있으면 맞는지 보고 브라우저가 알려 주는 출처(sec-fetch-site)도 봄.
       // JSON 형식을 요구해 다른 사이트의 요청은 사전 확인(preflight)에서 막힘
@@ -446,6 +448,11 @@ export function startServer(html: string, bridge: LocalBridge, roster: Roster, p
         }
         if (id !== 'codex' && id !== 'claude' && id !== 'antigravity') return send(res, 400, 'application/json', JSON.stringify({ error: '고를 수 없는 AI입니다.' }));
         if (path === '/api/choose') return send(res, 200, 'application/json', JSON.stringify(await ai!.choose(id)));
+        if (path === '/api/install') {
+          if (!ai!.install) return send(res, 409, 'application/json', JSON.stringify({ error: '이 화면에서는 설치할 수 없습니다. 설치 파일을 한 번 더 눌러 AI를 골라 주세요.' }));
+          await ai!.install(id);
+          return send(res, 200, 'application/json', '{"ok":true}');
+        }
         await ai!.login(id);
         return send(res, 200, 'application/json', '{"ok":true}');
       } catch (e) {

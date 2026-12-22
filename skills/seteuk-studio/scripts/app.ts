@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AiChoice, BACKENDS, extendCliPath, fileStore, openLoginWindow, pickBackend, shutdownBackends } from './backends';
+import { AiChoice, BACKENDS, extendCliPath, fileStore, openInstallWindow, openLoginWindow, pickBackend, shutdownBackends } from './backends';
 import { mountHomeroom, type HomeroomMount } from '../../../src/homeroom/mount';
 import { busyMessage, installStop, serve } from './serve';
 
@@ -96,6 +96,8 @@ async function main(): Promise<void> {
     adapters: BACKENDS,
     store: fileStore(join(args.home, 'settings', 'settings.json')),
     openLogin: (id) => openLoginWindow(id, join(APP, 'login-window.mjs')),
+    // 설치본 안의 설치 프로그램을 「AI만」으로 띄움(공식 설치 → 로그인 창)
+    openInstall: (id) => openInstallWindow(id, join(APP, process.platform === 'win32' ? 'setup.ps1' : 'setup.sh')),
     rescan: () => extendCliPath(),
     log,
   });

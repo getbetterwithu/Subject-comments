@@ -12,10 +12,11 @@ export type AiState = 'ready' | 'login' | 'install' | 'checking';
 export interface AiInfo { id: AiId; label: string; state: AiState; hint: string }
 export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[] }
 
-const TOOLS: Record<AiId, { label: string; command: string; login: string[]; ready: string }> = {
-  codex: { label: 'GPT', command: 'codex', login: ['login'], ready: '바로 쓸 수 있습니다.' },
-  claude: { label: '클로드', command: 'claude', login: ['auth', 'login'], ready: '바로 쓸 수 있습니다.' },
-  antigravity: { label: '구글', command: 'agy', login: ['login'], ready: '바로 쓸 수 있습니다. 고를 때 확인하느라 몇 분 걸릴 수 있고, 사용량이 빨리 줄어드는 편입니다.' },
+/** setup: 설치 프로그램(setup.ps1 -Ai · setup.sh)에 넘기는 이름 */
+const TOOLS: Record<AiId, { label: string; command: string; login: string[]; ready: string; setup: 'gpt' | 'claude' | 'google' }> = {
+  codex: { label: 'GPT', command: 'codex', login: ['login'], ready: '바로 쓸 수 있습니다.', setup: 'gpt' },
+  claude: { label: '클로드', command: 'claude', login: ['auth', 'login'], ready: '바로 쓸 수 있습니다.', setup: 'claude' },
+  antigravity: { label: '구글', command: 'agy', login: ['login'], ready: '바로 쓸 수 있습니다. 고를 때 확인하느라 몇 분 걸릴 수 있고, 사용량이 빨리 줄어드는 편입니다.', setup: 'google' },
 };
 export const AI_IDS = Object.keys(TOOLS) as AiId[];
 export const isAiId = (v: unknown): v is AiId => typeof v === 'string' && (AI_IDS as string[]).includes(v);
@@ -56,6 +57,8 @@ export interface ChoiceOptions {
   store?: ChoiceStore;
   /** 로그인 창을 여는 방법 */
   openLogin: (id: AiId) => Promise<void>;
+  /** 설치 창(공식 설치 → 로그인 창)을 여는 방법. 없으면 화면에서 설치할 수 없음 */
+  openInstall?: (id: AiId) => Promise<void>;
   /** 새로 볼 때마다 도구 자리를 다시 찾음 */
   rescan?: () => void;
   log?: (line: string) => void;
@@ -135,7 +138,7 @@ export class AiChoice {
     const hint = {
       ready,
       login: this.seen.get(id)?.loginHint ?? '로그인 창을 열어 선생님 계정으로 한 번 로그인하면 쓸 수 있습니다.',
-      install: `이 컴퓨터에 아직 없습니다. 처음 설치할 때처럼 설치 안내에서 「${label}」을 골라 다시 설치하면 됩니다.`,
+      install: '이 컴퓨터에 아직 없습니다. 「설치하기」를 누르면 설치 창이 뜹니다. 「승인」과 로그인 창의 「허용」만 누르면 됩니다.',
       checking: '쓸 수 있는지 확인하고 있습니다.',
     }[state];
     return { id, label, state, hint };
@@ -192,6 +195,58 @@ export class AiChoice {
       throw e instanceof ChoiceError ? e : new ChoiceError('로그인 창을 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
     }
   }
+
+  private installAt = new Map<AiId, number>();
+
+  /** 설치 창을 띄운다. 설치가 끝나면 그 창이 로그인 창까지 띄운다. 화면은 뒤에 「다시 확인」으로 상태를 본다 */
+  async install(id: AiId): Promise<void> {
+    if (!this.o.openInstall) throw new ChoiceError('이 화면에서는 설치할 수 없습니다. 설치 파일을 한 번 더 눌러 AI를 골라 주세요.');
+    if (Date.now() - (this.installAt.get(id) ?? 0) < INSTALL_GAP_MS) return;
+    this.installAt.set(id, Date.now());
+    try {
+      await this.o.openInstall(id);
+      this.o.log?.(`설치 창 열기: ${id}`);
+    } catch {
+      this.installAt.delete(id);
+      throw new ChoiceError('설치 창을 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+    }
+  }
+}
+
+/** 설치 창을 잇달아 눌러도 하나만 */
+const INSTALL_GAP_MS = 20_000;
+
+/* ───── 설치 창 ───── */
+
+/** 새 창에서 설치 프로그램을 「AI만」으로 띄우는 명령. 그 창이 공식 설치 프로그램을 부르고 로그인 창을 띄운다 */
+export function installWindowCommand(id: AiId, setupScript: string, env: NodeJS.ProcessEnv = safeCliEnv(), platform = process.platform) {
+  const { setup } = TOOLS[id];
+  if (platform === 'win32') {
+    const ps = `${env.SystemRoot || 'C:\\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
+    return {
+      command: env.ComSpec || 'cmd.exe',
+      args: ['/d', '/s', '/c', `"start "세특 작업실 AI 설치" "%SETEUK_PS%" -NoProfile -ExecutionPolicy Bypass -File "%SETEUK_SETUP%" -Ai ${setup} -AiOnly"`],
+      env: { ...env, SETEUK_PS: ps, SETEUK_SETUP: setupScript } as NodeJS.ProcessEnv,
+    };
+  }
+  if (platform === 'darwin') {
+    const line = `bash ${shQuote(setupScript)} ${setup} ai-only`;
+    return {
+      command: 'osascript',
+      args: ['-e', 'on run argv', '-e', 'tell application "Terminal"', '-e', 'activate', '-e', 'do script (item 1 of argv)', '-e', 'end tell', '-e', 'end run', line],
+      env,
+    };
+  }
+  throw new ChoiceError('이 컴퓨터에서는 화면에서 설치할 수 없습니다.');
+}
+
+export function openInstallWindow(id: AiId, setupScript: string): Promise<void> {
+  const c = installWindowCommand(id, setupScript);
+  return new Promise((ok, no) => {
+    const child = spawn(c.command, c.args, { env: c.env, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true });
+    child.once('error', no);
+    child.once('exit', (code) => (code === 0 ? ok() : no(new Error('install window'))));
+  });
 }
 
 /* ───── 로그인 창 ───── */

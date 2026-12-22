@@ -83,7 +83,8 @@ function openDialog(): Promise<void> {
     bindAiPicker(wrap, draw);
     wrap.addEventListener('click', (e) => {
       const t = e.target as Element;
-      if (t === wrap || t.closest('[data-gate-close]')) cancel();
+      // 「설치 안내 보기」는 설정으로 가므로 창을 닫음
+      if (t === wrap || t.closest('[data-gate-close]') || t.closest('[data-ai-guide]')) cancel();
     });
     document.body.append(wrap);
     draw();

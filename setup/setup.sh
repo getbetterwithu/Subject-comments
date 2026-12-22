@@ -1,10 +1,12 @@
 #!/bin/bash
 # 세특 작업실 설치(맥). setup.ps1과 같은 차례이며 아직 맥에서 시험하지 않았다.
 #   bash setup.sh gpt|claude|google|none     설치하거나 새 판으로 바꾸기
+#   bash setup.sh gpt|claude|google ai-only  AI만 설치하고 로그인 창 띄우기(세특 작업실 「설정」에서 AI를 더할 때)
 #   bash setup.sh uninstall                  지우기(AI 도구와 브라우저에 있는 작업은 그대로)
 # 놓이는 자리: ~/Library/Application Support/SeteukStudio
 set -eu
 ai=${1:-}
+mode=${2:-}
 from=${SETEUK_FROM:-https://getbetterwithu.github.io/Subject-comments/download}
 root="$HOME/Library/Application Support/SeteukStudio"
 link="$HOME/Desktop/세특 작업실.command"
@@ -21,19 +23,21 @@ if [ "$ai" = uninstall ]; then
 fi
 if [ -z "$ai" ]; then
   ai=none
-  if [ -t 0 ]; then
-    say '어떤 AI로 쓰시겠어요?  1 GPT   2 클로드   3 구글   (나중에 고르려면 그냥 엔터)'
-    printf '  번호: '
-    read -r pick || pick=''
-    case "$pick" in 1) ai=gpt ;; 2) ai=claude ;; 3) ai=google ;; *) ai=none ;; esac
+  # 「구독 중인 AI를 선택해 주세요」 단추 창. 입력이 막힌 곳(자동 시험)에서는 건너뜀
+  if [ -t 0 ] && command -v osascript >/dev/null 2>&1; then
+    pick=$(osascript -e 'button returned of (display dialog "구독 중인 AI를 선택해 주세요" & return & return & "Claude는 유료 요금제(Pro 이상)에 가입한 계정이어야 쓸 수 있습니다." with title "세특 작업실 설치" buttons {"ChatGPT", "Claude", "Gemini(구글)"})' 2>/dev/null || true)
+    case "$pick" in ChatGPT) ai=gpt ;; Claude) ai=claude ;; Gemini*) ai=google ;; *) ai=none ;; esac
   fi
 fi
 case "$ai" in gpt|claude|google|none) ;; *) fail 'gpt, claude, google, none 가운데 하나를 적어 주세요.' ;; esac
+
+if [ "$mode" = ai-only ] && [ "$ai" = none ]; then fail '설치할 AI를 고르지 않았습니다.'; fi
 
 mkdir -p "$root"
 work=$(mktemp -d "$root/new-XXXXXX")
 trap 'rm -rf "${work:?}"' EXIT
 get() { curl -fsSL "$1" -o "$2" || fail '받지 못했습니다. 인터넷이 되는지 보고 한 번 더 해 주세요.'; }
+if [ "$mode" != ai-only ]; then
 sum() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
 field() { sed -n "s/^ *\"$1\": \"\([^\"]*\)\".*/\1/p" "$2"; }
 
@@ -80,21 +84,39 @@ fi
 printf '#!/bin/zsh -l\nexec "$HOME/Library/Application Support/SeteukStudio/app/start.sh"\n' > "$link"
 chmod +x "$link" "$root/app/start.sh" "$root/app/setup.sh"
 say '바탕화면: 「세특 작업실」을 두었습니다.'
+fi
 
-# 4. 고른 AI(있으면 건드리지 않음)
+# 4. 고른 AI(있으면 건드리지 않음). 앱 안에 든 것도 찾고, 없을 때만 공식 설치 프로그램으로 설치한 뒤 로그인 창을 띄움
 case "$ai" in
-  gpt) cmd=codex; url=https://chatgpt.com/codex/install.sh; sh=sh ;;
-  claude) cmd=claude; url=https://claude.ai/install.sh; sh=bash ;;
-  google) cmd=agy; url=https://antigravity.google/cli/install.sh; sh=bash ;;
+  gpt) cmd=codex; url=https://chatgpt.com/codex/install.sh; sh=sh; login='login' ;;
+  claude) cmd=claude; url=https://claude.ai/install.sh; sh=bash; login='auth login' ;;
+  google) cmd=agy; url=https://antigravity.google/cli/install.sh; sh=bash; login='login' ;;
   none) cmd='' ;;
 esac
+find_ai() {
+  if [ -x "$HOME/.local/bin/$cmd" ]; then echo "$HOME/.local/bin/$cmd"; return 0; fi
+  p=$(/bin/zsh -lc "command -v $cmd" 2>/dev/null) && [ -n "$p" ] && { echo "$p"; return 0; }
+  for p in "$HOME/Library/Application Support/Claude/claude-code/"*/claude /Applications/Antigravity.app/Contents/Resources/app/bin/agy; do
+    case "$p" in */"$cmd") [ -x "$p" ] && "$p" --version >/dev/null 2>&1 && { echo "$p"; return 0; } ;; esac
+  done
+  return 1
+}
+open_login() {
+  [ -t 0 ] || return 0
+  say '로그인 창을 띄웁니다. 열린 브라우저에서 로그인하고 「허용」을 눌러 주세요.'
+  # shellcheck disable=SC2086
+  "$1" $login || say '로그인을 마치지 못했습니다. 세특 작업실 「설정」에서 「로그인 창 열기」를 눌러 주세요.'
+}
 if [ -n "$cmd" ]; then
-  if [ -x "$HOME/.local/bin/$cmd" ] || /bin/zsh -lc "command -v $cmd" >/dev/null 2>&1; then say 'AI: 이미 있어 그대로 씁니다.'
+  if found=$(find_ai); then
+    say 'AI: 이미 있어 그대로 씁니다.'
+    [ "$mode" = ai-only ] && open_login "$found"
   else
     get "$url" "$work/ai.sh"
     CODEX_NON_INTERACTIVE=1 "$sh" "$work/ai.sh" || true
-    if [ -x "$HOME/.local/bin/$cmd" ] || /bin/zsh -lc "command -v $cmd" >/dev/null 2>&1; then say 'AI: 설치했습니다.'
-    else say 'AI: 설치하지 못했습니다. 세특 작업실은 설치됐으니 화면에서 다른 AI를 고르거나, 나중에 한 번 더 해 주세요.'; exit 2; fi
+    if found=$(find_ai); then say 'AI: 설치했습니다.'; open_login "$found"
+    else say 'AI: 설치하지 못했습니다. 세특 작업실 「설정」에서 다른 AI를 고르거나, 나중에 한 번 더 해 주세요.'; exit 2; fi
   fi
 fi
+if [ "$mode" = ai-only ]; then say '다 됐습니다. 세특 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'; exit 0; fi
 say '다 됐습니다. 바탕화면의 「세특 작업실」을 눌러 주세요.'
