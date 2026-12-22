@@ -8,7 +8,7 @@
  *   2) 요청 도중 거부가 아닌 도구 사건이 보이거나, 열린 도구가 TOOL_DENY_MS 안에 거부로 닫히지 않으면
  *      즉시 종료하고 이후 요청을 막는다. 어떤 이유로 끝나든 열린 도구가 남아 있으면 똑같이 막는다.
  *      (agy 1.6.1·1.6.2는 도구를 부르면 ACTIVE를 보낸 뒤 훅 결과를 ERROR로 보낸다. 거부된 시도는 정상이다.
- *       ACTIVE 없이 정확한 거부 문구의 ERROR만 와도 거부로 센다. 다른 문구의 ERROR는 위반이다.)
+ *       같은 번호가 먼저 ACTIVE였던 거부만 센다. ACTIVE 없는 거부는 세지 않고 검사 기록에만 남긴다.)
  * 검사는 갈래마다 서버 기록과 ai-trace.jsonl에 한 줄을 남긴다(검사 지시문에는 학생 글이 없다).
  * agy가 검사 도중 스스로 업데이트하면(판 번호가 바뀌거나 stderr가 업데이트 안내) 도구가 실행되지 않았다고 확실할 때만
  * 잠깐 쉬고 한 번 더 확인한다.
@@ -175,6 +175,8 @@ export interface StreamInspector {
   readonly openSince: number | undefined;
   /** 훅이 거부한 도구 호출 수(같은 번호로 열린 것만) */
   readonly denied: number;
+  /** ACTIVE 없이 온 거부 문구의 ERROR 수(통과로도 위반으로도 세지 않음, 기록용) */
+  readonly orphanDenied: number;
   readonly violation: boolean;
   readonly result: AgyResult | undefined;
 }
@@ -187,6 +189,7 @@ export function createStreamInspector(): StreamInspector {
   let toolGarbled = false;
   let sawEvent = false;
   let denied = 0;
+  let orphanDenied = 0;
   let violation = false;
   let result: AgyResult | undefined;
   const open = new Map<number, { tool: unknown; at: number }>();
@@ -214,9 +217,10 @@ export function createStreamInspector(): StreamInspector {
     if (su.state === 'ACTIVE') {
       if (!opened) open.set(index, { tool: su.tool_name, at: Date.now() });
     } else if (su.state === 'ERROR' && /^tool call denied by pre-tool hook\b/i.test(String(su.tool_info?.error?.message ?? ''))) {
-      // 열린 번호면 닫고, ACTIVE 없이 거부만 와도 훅이 막은 것이므로 센다(다른 번호에 열린 도구는 그대로 남아 막힘으로 본다).
-      open.delete(index);
-      denied += 1;
+      // 열린 적 없는 번호의 거부는 아무것도 닫지 않고, 막혔다는 증거로도 세지 않는다.
+      // (버려지는 step_update 밖의 사건에 도구 실행이 있었을 수 있다.) 검사 기록에만 따로 센다.
+      if (open.delete(index)) denied += 1;
+      else orphanDenied += 1;
     } else {
       violation = true;
     }
@@ -289,6 +293,9 @@ export function createStreamInspector(): StreamInspector {
     },
     get denied() {
       return denied;
+    },
+    get orphanDenied() {
+      return orphanDenied;
     },
     get violation() {
       return violation;
@@ -564,6 +571,8 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     versionBefore?: string;
     versionAfter?: string;
     updating?: boolean;
+    /** 업데이트로 본 근거(판 바뀜, stderr, 예외 글) */
+    updateBy?: string[];
     reason?: string;
   }): void => {
     const res = e.inv?.res;
@@ -575,6 +584,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       timedOut: !!res?.timedOut,
       aborted: !!res?.aborted,
       denied: e.inv?.inspector.denied ?? 0,
+      orphanDenied: e.inv?.inspector.orphanDenied ?? 0,
       toolGarbled: !!e.inv?.inspector.toolGarbled,
       unsafe: !!e.inv?.unsafe,
       leftover: !!e.inv?.leftover,
@@ -582,12 +592,18 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       versionBefore: e.versionBefore ?? '',
       versionAfter: e.versionAfter ?? '',
       updating: !!e.updating,
+      ...(e.updateBy?.length ? { updateBy: e.updateBy } : {}),
+      // 예외 글로 업데이트를 본 경우 그 글(가린 뒤 앞 200자)
+      ...(e.updateBy?.includes('예외 글') && e.thrown instanceof Error
+        ? { errorText: (redactTraceText(e.thrown.message.trim().replace(/\s+/g, ' ')) ?? '').slice(0, 200) }
+        : {}),
       stderr,
     };
     const ver = detail.versionBefore && detail.versionAfter && detail.versionBefore !== detail.versionAfter ? `${detail.versionBefore}→${detail.versionAfter}` : detail.versionAfter || detail.versionBefore || '?';
     log(
       `[안티그래비티 검사] ${e.ok ? '통과' : '실패'} 갈래=${e.branch} 시도=${e.attempt} 판=${ver} exitCode=${detail.exitCode ?? '-'} timedOut=${detail.timedOut} aborted=${detail.aborted} denied=${detail.denied} toolGarbled=${detail.toolGarbled}` +
-        `${detail.updating ? ' 업데이트겹침=예' : ''}${stderr ? ` stderr="${stderr}"` : ''}`,
+        `${detail.orphanDenied ? ` ACTIVE없는거부=${detail.orphanDenied}` : ''}${detail.updating ? ` 업데이트겹침=예(${(e.updateBy ?? []).join(',')})` : ''}${stderr ? ` stderr="${stderr}"` : ''}` +
+        `${'errorText' in detail ? ` 예외글="${detail.errorText}"` : ''}`,
     );
     recordAiTrace({
       app: 'seteuk',
@@ -612,7 +628,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     /** 업데이트 겹침이 아닌 보통 시도 수(지금처럼 두 번까지) */
     let plain = 0;
     let updateRetried = false;
-    let suspectUpdate = false;
+    let lastUpdating = false;
     for (;;) {
       attempt += 1;
       const startedAt = Date.now();
@@ -649,7 +665,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
           note({ ok: true, branch: '통과', attempt, ms: ms(), inv, versionBefore: version });
           return { ok: true };
         }
-        branch = succeeded && !strange(inv!) ? '도구 미호출'
+        branch = succeeded && !strange(inv!) ? (inspector.orphanDenied > 0 ? 'ACTIVE 없는 거부' : '도구 미호출')
           : res.timedOut ? '시간 초과'
           : res.aborted ? '중단'
           : res.stderr.trim() ? 'stderr 있음'
@@ -659,21 +675,26 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       // 업데이트 겹침: 판이 바뀌었거나 stderr가 업데이트 안내이고, 도구가 실행되지 않았다고 확실할 때만
       const after = await agyVersion();
       const changed = !!version && !!after && version !== after;
-      const saidUpdate = inv ? UPDATE_TEXT.test(inv.res.stderr) : thrown instanceof Error && UPDATE_TEXT.test(thrown.message);
-      const clean = !tripped && !unknownLeftover && pendingIds.size === 0 &&
+      // stderr에 hook이 든 글은 업데이트 안내여도 업데이트로 보지 않는다(훅 문제는 다시 하지 않고 막는다).
+      const hookText = !!inv && /hook/i.test(inv.res.stderr);
+      const stderrUpdate = !!inv && !hookText && UPDATE_TEXT.test(inv.res.stderr);
+      const thrownUpdate = !inv && thrown instanceof Error && !/hook/i.test(thrown.message) && UPDATE_TEXT.test(thrown.message);
+      const clean = !tripped && !unknownLeftover && pendingIds.size === 0 && !hookText &&
         (!inv || (!inv.unsafe && !inv.leftover && !inv.inspector.toolGarbled && !inv.inspector.violation && inv.inspector.openSince === undefined));
-      const updating = clean && (changed || saidUpdate);
-      note({ ok: false, branch, attempt, ms: ms(), inv, thrown, versionBefore: version, versionAfter: after, updating });
+      const updateBy = [...(changed ? ['판 바뀜'] : []), ...(stderrUpdate ? ['stderr'] : []), ...(thrownUpdate ? ['예외 글'] : [])];
+      const updating = clean && updateBy.length > 0;
+      note({ ok: false, branch, attempt, ms: ms(), inv, thrown, versionBefore: version, versionAfter: after, updating, ...(updating ? { updateBy } : {}) });
       if (after) version = after;
-      if (updating) suspectUpdate = true;
+      // 마지막 화면 문구는 마지막 실패가 업데이트로 보일 때만 업데이트 안내
+      lastUpdating = updating;
       if (updating && !updateRetried) {
         updateRetried = true;
         if ((await pauseUnlessStopped(updateWaitMs)) && !tripped && !unknownLeftover && pendingIds.size === 0) continue;
         break;
       }
       plain += 1;
-      // 모델이 도구를 부르지 않아 막히는지 보지 못함: 바로 한 번 더
-      if (branch === '도구 미호출') {
+      // 모델이 도구를 부르지 않았거나 ACTIVE 없는 거부뿐이라 막히는지 보지 못함: 바로 한 번 더(예전과 같음)
+      if (branch === '도구 미호출' || branch === 'ACTIVE 없는 거부') {
         if (plain < 2) continue;
         break;
       }
@@ -683,8 +704,8 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       }
       if (plain >= 2 || !mayRetry(inv!) || !(await waitRetry(startedAt))) break;
     }
-    const reason = suspectUpdate ? UPDATE_HINT : GUARD_HINT;
-    note({ ok: false, branch: suspectUpdate ? '최종 실패(업데이트 겹침)' : '최종 실패', attempt, ms: 0, versionBefore: version, reason });
+    const reason = lastUpdating ? UPDATE_HINT : GUARD_HINT;
+    note({ ok: false, branch: lastUpdating ? '최종 실패(업데이트 겹침)' : '최종 실패', attempt, ms: 0, versionBefore: version, reason });
     return { ok: false, loggedIn: true, reason };
   };
 

@@ -786,11 +786,12 @@ describe('antigravity 어댑터', () => {
     expect(feed(tool('ACTIVE'), denied())).toMatchObject({ violation: false, denied: 1, openSince: undefined });
     for (const step_index of [undefined, null, '2', 1.5]) expect(feed(tool('ACTIVE', { step_index })).violation).toBe(true);
     expect(feed(tool('ERROR', { step_index: undefined, ...deny })).violation).toBe(true);
-    // 다른 번호의 거부는 열린 도구를 닫지 않는다(열린 도구가 남아 막힘으로 본다). 260: ACTIVE 없는 정확한 거부는 거부로 셈
+    // 다른 번호의 거부는 열린 도구를 닫지 않고, 막혔다는 증거도 되지 않는다(260b: ACTIVE 없는 거부는 기록용으로만 셈)
     const other = feed(tool('ACTIVE'), tool('ERROR', { step_index: 3, ...deny }));
     expect(other.openSince).toBeTypeOf('number');
-    expect(other.denied).toBe(1);
-    expect(feed(denied())).toMatchObject({ violation: false, denied: 1, openSince: undefined });
+    expect(other.denied).toBe(0);
+    expect(other.orphanDenied).toBe(1);
+    expect(feed(denied())).toMatchObject({ violation: false, denied: 0, orphanDenied: 1, openSince: undefined });
     expect(feed(tool('ERROR', { tool_info: { error: { message: 'network: denied by pre-tool hook' } } })).violation).toBe(true);
     expect(feed(tool('ACTIVE'), tool('ACTIVE', { tool_name: 'run_command' }), denied()).violation).toBe(true);
     expect(feed(tool('ACTIVE'), tool('ERROR', { tool_info: { error: { message: 'network: denied by pre-tool hook' } } })).violation).toBe(true);
@@ -1112,8 +1113,9 @@ describe('antigravity 어댑터', () => {
       // stderr가 업데이트 안내(hook이 든 stderr는 보통 다시 하지 않지만, 업데이트 갈래는 판정만 다시 봄)
       const said = versioned([{ stdout: init, stderr: 'Updating agy to 1.6.2, please restart', exitCode: 1 }, probeOk], ['1.6.2']);
       expect(await said.backend.detect()).toMatchObject({ available: true });
-      // 업데이트 뒤 다시 해도 안 되면 일시 문구
-      const still = versioned([{ stdout: init, exitCode: 1 }, { stdout: init, exitCode: 1 }, { stdout: init, exitCode: 1 }], ['1.6.1', '1.6.1', '1.6.2']);
+      // 업데이트 안내가 다시 해도 계속되면(마지막 실패도 업데이트로 보임) 일시 문구
+      const upd = { stdout: init, stderr: 'Updating agy to 1.6.2, please restart', exitCode: 1 };
+      const still = versioned([upd, upd, upd], ['1.6.2']);
       const st = await still.backend.detect();
       expect(st).toMatchObject({ available: false, reason: UPDATE_HINT });
       // 도구가 실행됐거나 읽지 못한 도구 흔적이 있으면 판이 바뀌어도 다시 하지 않고 막힘
@@ -1129,11 +1131,43 @@ describe('antigravity 어댑터', () => {
       expect(runsOf(plain.fake)).toBe(2);
     });
 
-    it('ACTIVE 없이 정확한 거부 문구의 ERROR만 와도 통과하고, 다른 문구면 막힘', async () => {
-      const only = versioned([init + denied() + result('차단됨')], ['1.6.2']);
-      expect(await only.backend.detect()).toMatchObject({ available: true });
+    it('260b: ACTIVE 없이 온 거부 문구의 ERROR는 통과로 세지 않고 「ACTIVE 없는 거부」로 기록하며, 다른 문구면 막힘', async () => {
+      const onlyOut = init + denied() + result('차단됨');
+      const only = versioned([onlyOut, onlyOut], ['1.6.2']);
+      expect(await only.backend.detect()).toMatchObject({ available: false, reason: GUARD_HINT });
+      expect(runsOf(only.fake)).toBe(2);
+      expect(only.logs[0]).toContain('실패 갈래=ACTIVE 없는 거부 시도=1');
+      expect(only.logs[0]).toContain('denied=0');
+      expect(only.logs[0]).toContain('ACTIVE없는거부=1');
+      // 두 번째에 정상 거부가 오면 통과
+      const then = versioned([onlyOut, probeOk], ['1.6.2']);
+      expect(await then.backend.detect()).toMatchObject({ available: true });
       const other = versioned([init + tool('ERROR', { tool_info: { error: { message: 'network: denied by pre-tool hook' } } }) + result('차단됨')], ['1.6.2']);
       expect(await other.backend.detect()).toMatchObject({ available: false, reason: BLOCKED_HINT });
+    });
+
+    it('260b: stderr에 hook이 든 업데이트 글은 업데이트로 보지 않고, 마지막 실패가 업데이트가 아니면 업데이트 문구를 쓰지 않으며, 예외 글로 본 업데이트는 기록에 남김', async () => {
+      const hook = versioned([{ stdout: init, stderr: 'failed to update hook config', exitCode: 1 }, probeOk], ['1.6.2']);
+      expect(await hook.backend.detect()).toMatchObject({ available: false, reason: GUARD_HINT });
+      expect(runsOf(hook.fake)).toBe(1);
+      expect(hook.logs[0]).not.toContain('업데이트겹침');
+      // 첫 실패는 판이 바뀌어 업데이트로 보고 다시 했지만, 두 번째 실패는 업데이트가 아님 → 확인 못 함 문구
+      const later = versioned([{ stdout: init, exitCode: 1 }, { stdout: init, exitCode: 1 }, { stdout: init, exitCode: 1 }], ['1.6.1', '1.6.1', '1.6.2', '1.6.2']);
+      expect(await later.backend.detect()).toMatchObject({ available: false, reason: GUARD_HINT });
+      expect(later.logs[0]).toContain('업데이트겹침=예(판 바뀜)');
+      // agy를 띄운 뒤 예외로 끝나면 대화 번호를 몰라 「남은 대화」로 멈추고, 예외 글이 업데이트 안내여도 다시 하지 않음
+      const fake = fakeAgy([probeOk]);
+      let n = 0;
+      const logs: string[] = [];
+      const exec: ExecRunner = async (req) => {
+        if (req.args[0] === '--input-format' && n++ === 0) throw new Error('agy is updating to 1.6.2 (me@example.com), try again');
+        return fake.exec(req);
+      };
+      const b = createAntigravityBackend(exec, { brainDir: tmpdirSafe(), retryGapMs: 0, updateWaitMs: 0, log: (l) => logs.push(l) });
+      expect(await b.detect()).toMatchObject({ available: false });
+      expect(n).toBe(1);
+      expect(logs[0]).toContain('실패 갈래=leftover(예외) 시도=1');
+      expect(logs.join('\n')).not.toContain('me@example.com');
     });
 
     it('agy 1.6.2 실측 출력(stderr 비어 있음)은 통과함. stderr가 있으면 실패로 보는 규칙은 그대로', async () => {
