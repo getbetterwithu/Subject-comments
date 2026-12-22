@@ -17,9 +17,12 @@ describe('바이트', () => {
     expect(byteLimit('club')).toBe(1500);
     expect(byteLimit('commonSubject')).toBe(750);
     expect(byteLimit('commonSubject', '   ')).toBe(750);
+    expect(byteLimit('commonSubject', '가'.repeat(100))).toBe(750); // 1학기 300B → 750 상한
     expect(byteLimit('commonSubject', '가'.repeat(250))).toBe(750);
-    expect(byteLimit('commonSubject', '가'.repeat(200))).toBe(900);
+    expect(byteLimit('commonSubject', '가'.repeat(300))).toBe(600); // 1학기 900B → 600
+    expect(byteLimit('commonSubject', '가'.repeat(500))).toBe(0);   // 1학기 1,500B → 0
     expect(byteLimit('commonSubject', '가'.repeat(600))).toBe(0);
+    expect(checkText('가'.repeat(250) + '함', { kind: 'commonSubject', firstSemesterText: '가'.repeat(100) }).issues.map((i) => i.kind)).toContain('bytes');
     expect(checkText('가'.repeat(250) + '함', { kind: 'commonSubject' }).issues.map((i) => i.kind)).toContain('bytes');
     expect(checkText('가'.repeat(249) + '함', { kind: 'commonSubject' }).issues.map((i) => i.kind)).not.toContain('bytes');
     const at = '가'.repeat(499) + '함'; // 1500

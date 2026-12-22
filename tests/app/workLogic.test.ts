@@ -30,10 +30,15 @@ describe('기본 분량', () => {
     expect(ruleCheck('subj', w(true), '가'.repeat(250) + '함').issues.map((i) => i.kind)).toContain('bytes');
     expect(ruleCheck('subj', w(true), '가'.repeat(249) + '함').issues.map((i) => i.kind)).not.toContain('bytes');
   });
-  it('공통과목: 1학기 세특이 있으면 1,500에서 뺀 남은 양', () => {
-    const first = '가'.repeat(200); // 600바이트
-    expect(targetBytes('subj', w(true, first))).toBe(900);
-    expect(limitBytes('subj', w(true, first))).toBe(900);
+  it('통년·공통과목: 1학기 세특이 있어도 한 학기 750 이하(min(750, 1,500 − 1학기))', () => {
+    const short = '가'.repeat(100); // 300바이트 → 750
+    expect(targetBytes('subj', w(true, short))).toBe(750);
+    expect(limitBytes('subj', w(true, short))).toBe(750);
+    const over = '가'.repeat(300); // 900바이트 → 600
+    expect(targetBytes('subj', w(true, over))).toBe(600);
+    expect(limitBytes('subj', w(true, over))).toBe(600);
+    expect(targetBytes('subj', w(true, '가'.repeat(500)))).toBe(0); // 1,500바이트 → 0
+    expect(limitBytes('subj', w(true, '가'.repeat(500)))).toBe(0);
     expect(targetBytes('subj', w(true, '가'.repeat(600)))).toBe(0);
   });
   it('동아리 1,500(공통과목 표시가 켜져 있어도)', () => {
