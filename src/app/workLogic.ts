@@ -11,7 +11,7 @@ import { activityMissingReason, groundedActivities, isTopRich, meansProblems, pl
 import { fixResponseTypos } from '../rules/typo';
 import { polishTask, type PolishOutput } from '../ai/tasks/polish';
 import type { ToneDecision } from '../ai/tasks/tone';
-import { draftTask, maxAttempts, UNPOLISHED_NOTE, reconcileReviewIssues, reviewTask } from '../ai/tasks';
+import { draftTask, maxAttempts, UNPOLISHED_NOTE, reconcileReviewIssues, reviewTask, materialTier, type MaterialTier } from '../ai/tasks';
 import { ai, AiUnavailable, callsOf, isMock, type AiQuestion, type AiStudent, type DraftStage } from './ai';
 import { settings } from './settings';
 import { cleanNames, state, student, update } from './store';
@@ -1024,16 +1024,18 @@ export function studentMaterialBytes(w: Work, row: number): number {
   );
 }
 
-/** 학생이 직접 쓴 답(보기를 고르는 문항 제외)의 나이스 바이트. 「답이 짧아」 안내를 붙일지 정할 때 씀 */
-export function typedAnswerBytes(w: Work, row: number): number {
+/**
+ * 265b: 「답이 짧아」 안내를 붙일지 정하는 답 분량 단계. 쓰기 단계(staged.ts materialTier)와 같은 기준 하나를 씀
+ * (직접 쓴 내용 있는 답 바이트가 목표의 25% 미만이면 veryThin)
+ */
+export function answerTier(w: Work, row: number, target: number): MaterialTier {
   const src = w.survey?.detected.students.find((s) => s.row === row);
-  if (!src) return 0;
-  return niceBytes(
-    usedQuestions(w)
-      .filter((q) => !q.choice)
-      .map((q) => src.answers[q.no] ?? '')
-      .join(' '),
-  );
+  const qs = usedQuestions(w);
+  return materialTier({
+    questions: qs.map((q) => ({ no: q.no, text: q.title, ...(q.choice ? { choice: true } : {}) })),
+    student: { label: '', answers: qs.map((q) => ({ no: q.no, text: src?.answers[q.no] ?? '' })) },
+    targetBytes: target,
+  });
 }
 
 /**
@@ -1077,8 +1079,8 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   let shortNote: string | undefined;
   if (size) {
     items.push({ quote: '', reason: `분량: ${size}` });
-    // 264: 초안이 짧은 것만으로는 붙이지 않고, 학생이 직접 쓴 답이 목표의 3분의 1에 못 미칠 때만 「답이 짧아서」라고 알림
-    if (!sizeFixable(draftBytes, target, matBytes) && [...draft].length < 500 && typedAnswerBytes(w, row) < target / 3) shortNote = sentences.filter((x) => x.trim()).length <= 2 ? '답이 짧아 글도 짧습니다' : '응답이 적어 글이 짧습니다';
+    // 264·265b: 초안이 짧은 것만으로는 붙이지 않고, 직접 쓴 답이 쓰기 단계 기준으로 「매우 짧음」(materialTier veryThin)일 때만 알림
+    if (!sizeFixable(draftBytes, target, matBytes) && [...draft].length < 500 && answerTier(w, row, target) === 'veryThin') shortNote = sentences.filter((x) => x.trim()).length <= 2 ? '답이 짧아 글도 짧습니다' : '응답이 적어 글이 짧습니다';
   }
   // 264: 이름으로 보이는 말 때문에 문장을 빼고 받은 글은 선생님이 확인
   for (const x of st.draftWarnings ?? []) if (x.startsWith(LEAK_DROPPED_HEAD)) items.push({ quote: '', reason: x });

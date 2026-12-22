@@ -84,7 +84,7 @@ describe('작업 표', () => {
     ta.value = '전국 대회에서 발표했다';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     expect(work().students['0']!.draft).toBe('전국 대회에서 발표했다');
-    expect($('#drb')?.textContent).toContain('32 / 1,500');
+    expect($('#drb')?.textContent).toContain('32 / 750');
     expect($('#checks')?.textContent).toContain('쓰면 안 되는 말');
     expect($('#checks')?.textContent).toContain('명사형 어미 아님');
     expect(($('[data-act="review"]') as HTMLButtonElement).disabled).toBe(false);

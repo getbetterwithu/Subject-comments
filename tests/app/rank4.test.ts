@@ -168,7 +168,7 @@ describe('작업 표 흐름(workLogic)', () => {
     const sum = reviewSummary('subj', w, 0, false);
     expect(sum.items.some((x) => x.reason.includes('분량: 분량 부족'))).toBe(true);
     expect(sum.state).toBe('check');
-    // 264: 직접 쓴 답이 목표의 3분의 1(250바이트) 이상이면 「답이 짧아서」라고 하지 않음(분량 확인만)
+    // 264·265b: 직접 쓴 답이 목표의 25%(materialTier veryThin 경계) 이상이면 「답이 짧아서」라고 하지 않음(분량 확인만)
     expect(sum.shortNote).toBeUndefined();
     // 직접 쓴 답이 정말 짧을 때만 붙음: 두 문장까지는 「답이 짧아」, 세 문장부터는 「응답이 적어」
     w.survey!.detected.students[0]!.answers = { 1: '철못 녹 실험', 2: '코일 자석', 3: '엘니뇨', 4: '먹이 사슬', 5: '플러그 뽑기' };
