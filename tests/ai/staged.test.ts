@@ -1420,8 +1420,10 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
     // 사이를 두고 같은 평가 맺음을 다시 쓰면 짚고, 잇달아 쓴 것은 한 번만 짚음
     expect(repeatedEndingProblems(['원인을 좁혀 가는 끈기가 돋보임.', '값을 다시 잼.', '흐름을 읽어 내는 눈이 돋보임.']).join()).toContain('「돋보임」으로 맺음');
     expect(repeatedEndingProblems(['원인을 좁혀 가는 태도가 돋보임.', '흐름을 읽어 내는 태도가 돋보임.'])).toHaveLength(1);
-    // 대안으로 권하는 「~하는 눈을 지님」은 평가 맺음으로 다시 잡지 않음
-    expect(repeatedEndingProblems(['근거를 짚어 내는 눈을 지님.', '값을 다시 잼.', '자료를 맞대어 보는 눈을 지님.'])).toEqual([]);
+    // 273b: 「~하는 눈을 지님」처럼 같은 판단 명사+서술어 짝을 두 번 써도 새 공통 틀 이동으로 잡음
+    const eyeRepeat = repeatedEndingProblems(['근거를 짚어 내는 눈을 지님.', '값을 다시 잼.', '자료를 맞대어 보는 눈을 지님.']);
+    expect(eyeRepeat).toHaveLength(1);
+    expect(eyeRepeat[0]).toContain('눈 + 지님');
     expect(MAX_JEOM_COUNT).toBe(1);
   });
 

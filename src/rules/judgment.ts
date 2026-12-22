@@ -141,6 +141,153 @@ export const JEOM_FRAME_RE = /(?:점|강점)(?:이|을|에|도)?\s*(?:뚜렷함|
 /** 265g(271a #6): 평가만 하는 맺음말. 한 글 어디서든 두 번 쓰면 돌려 쓰기(「지님」, 「보임」처럼 한 일과 잇는 말은 넣지 않음) */
 const EVAL_WORD_RE = /(뚜렷함|돋보임|엿보임|분명함|두드러짐|눈에\s?띔|인상적임)\.?$/;
 
+/**
+ * 273b: 한 글·반 전체에서 특정 「판단 명사 + 판단 서술어」 짝이나 같은 판단 명사가 되풀이되며
+ * 공통 틀이 옮겨 가는 현상(269 「점이 뚜렷함」 → 272 「눈을 지님」)을 잡는 단일 패턴.
+ * 「점·강점」은 JEOM_FRAME_RE, 「모습」은 MAX_MOSEUP_COUNT(2)가 따로 다루고 허용 상한은 MAX_JEOM_COUNT(1)를 공유함.
+ */
+const JUDGMENT_PAIR_NOUN = '(?:눈|감각|힘|태도|방식|자세|끈기|면모|역량|강점|점|모습|꼼꼼함|유연함|세심함|신중함|성실함|[가-힣]{1,6}력)';
+const JUDGMENT_PAIR_VERB = '(?:지님|갖춤|드러냄|드러남|보임|보여\\s*줌|나타남|돋보임|뚜렷함|엿보임|분명함|두드러짐|눈에\\s*띔|인상적임|있음|택함|익힘|기름|키움|이어\\s*감)';
+const JUDGMENT_PAIR_RE = new RegExp(`(?:^|[^가-힣])(${JUDGMENT_PAIR_NOUN})(?:이|가|을|를|에|의|로|으로|도|만)?\\s*(${JUDGMENT_PAIR_VERB})\\.?$`);
+
+export interface JudgmentEndingPair {
+  noun: string;
+  verb: string;
+  label: string;
+  /** 화면에 그대로 보여 줄 자연스러운 맺음 구절(예: 「눈을 지님」) */
+  display: string;
+}
+
+/** 문장 끝의 「판단 명사 + 판단 서술어」 짝을 뽑음. 해당 없으면 null */
+export function judgmentEndingPair(text: string): JudgmentEndingPair | null {
+  const m = JUDGMENT_PAIR_RE.exec(text.trim());
+  if (!m) return null;
+  const noun = m[1]!;
+  const verb = m[2]!.replace(/\s+/g, '');
+  const display = m[0].replace(/^[^가-힣]+/, '').replace(/\.$/, '').trim();
+  return { noun, verb, label: `${noun} + ${verb}`, display };
+}
+
+export interface JudgmentPairRepeatMatch {
+  sentenceNo: number;
+  kind: 'pair' | 'noun';
+  key: string;
+  nos: number[];
+  reason: string;
+}
+
+/**
+ * 273b: 한 글 안에서 같은 「판단 명사 + 판단 서술어」 짝 또는 같은 판단 명사가 MAX_JEOM_COUNT(1)를 넘어
+ * 되풀이되는지 검사함(「점·강점」은 JEOM_FRAME_RE, 「모습」은 MAX_MOSEUP_COUNT에 맡겨 중복 지적을 피함).
+ */
+export function repeatedJudgmentNounMatches(sentences: readonly string[]): JudgmentPairRepeatMatch[] {
+  const byPair = new Map<string, number[]>();
+  const byNoun = new Map<string, number[]>();
+  sentences.forEach((t, i) => {
+    const s = t.trim();
+    if (JEOM_FRAME_RE.test(s) || MOSEUP_FRAME_RE.test(s)) return;
+    const pair = judgmentEndingPair(s);
+    if (!pair || pair.noun === '모습' || pair.noun === '점' || pair.noun === '강점') return;
+    byPair.set(pair.label, [...(byPair.get(pair.label) ?? []), i + 1]);
+    byNoun.set(pair.noun, [...(byNoun.get(pair.noun) ?? []), i + 1]);
+  });
+  const out: JudgmentPairRepeatMatch[] = [];
+  const reportedNouns = new Set<string>();
+  for (const [label, nos] of byPair) {
+    if (nos.length <= MAX_JEOM_COUNT) continue;
+    const noun = label.split(' + ')[0]!;
+    reportedNouns.add(noun);
+    out.push({
+      sentenceNo: nos[nos.length - 1]!,
+      kind: 'pair',
+      key: label,
+      nos,
+      reason: `${nos.join(', ')}번 문장이 모두 「${label}」 맺음 틀을 반복함(${MAX_JEOM_COUNT}번까지). 한 일에서 나온 다른 말로 맺거나 문장 짜임을 바꿀 것`,
+    });
+  }
+  for (const [noun, nos] of byNoun) {
+    if (nos.length <= MAX_JEOM_COUNT || reportedNouns.has(noun)) continue;
+    out.push({
+      sentenceNo: nos[nos.length - 1]!,
+      kind: 'noun',
+      key: noun,
+      nos,
+      reason: `${nos.join(', ')}번 문장이 모두 판단 명사 「${noun}」으로 맺음(${MAX_JEOM_COUNT}번까지). 서술어만 바꾸지 말고 그 문장의 한 일에 맞는 말로 맺을 것`,
+    });
+  }
+  return out;
+}
+
+/** 반 전체(같은 과목 여러 학생)에서 같은 「명사+서술어」 맺음이 이 비율 이상이면 경고 */
+export const CLASS_PAIR_SHARE = 0.3;
+/** 반 전체 맺음 쏠림 경고를 시작하는 최소 초안 수(소규모 반의 경고 남발 방지) */
+export const CLASS_PAIR_MIN_DOCS = 6;
+
+/** 반 인원에 맞춘 「명사+서술어」 맺음 최소 학생 수(단일 기준) */
+export function classPairMinDocs(total: number, share = CLASS_PAIR_SHARE): number {
+  if (total < CLASS_PAIR_MIN_DOCS) return Infinity;
+  const base = total <= 10 ? 4 : 5;
+  return Math.max(base, Math.ceil(total * share));
+}
+
+export interface ClassJudgmentPairRepeat {
+  level: 'warn';
+  pair: string;
+  noun: string;
+  verb: string;
+  display: string;
+  count: number;
+  total: number;
+  ratio: number;
+  ids: string[];
+  reason: string;
+}
+
+/**
+ * 273b·273b2: 반 전체(같은 과목 여러 학생 초안)에서 같은 「판단 명사 + 판단 서술어」 맺음이
+ * 반 인원 기준(classPairMinDocs) 이상 쓰이면 공통 틀 쏠림으로 경고함.
+ */
+export function findClassJudgmentPairRepeats(
+  docs: readonly { id: string; text: string }[],
+  opts?: { minDocs?: number; share?: number },
+): ClassJudgmentPairRepeat[] {
+  const share = opts?.share ?? CLASS_PAIR_SHARE;
+  const nonEmpty = docs.filter((d) => d.text.trim());
+  const total = nonEmpty.length;
+  const need = opts?.minDocs !== undefined ? Math.max(opts.minDocs, Math.ceil(total * share)) : classPairMinDocs(total, share);
+  if (!Number.isFinite(need) || total < need) return [];
+  const where = new Map<string, { noun: string; verb: string; display: string; ids: Set<string> }>();
+  for (const doc of nonEmpty) {
+    const sents = doc.text.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
+    for (const s of sents) {
+      const pair = judgmentEndingPair(s);
+      if (!pair) continue;
+      const hit = where.get(pair.label) ?? { noun: pair.noun, verb: pair.verb, display: pair.display, ids: new Set<string>() };
+      hit.ids.add(doc.id);
+      where.set(pair.label, hit);
+    }
+  }
+  return [...where.entries()]
+    .filter(([, hit]) => hit.ids.size >= need)
+    .map(([pair, hit]) => {
+      const count = hit.ids.size;
+      const ratio = count / total;
+      return {
+        level: 'warn' as const,
+        pair,
+        noun: hit.noun,
+        verb: hit.verb,
+        display: hit.display,
+        count,
+        total,
+        ratio,
+        ids: [...hit.ids],
+        reason: `반에서 여러 학생 글이 같은 맺음(「${hit.display}」)으로 끝납니다(${total}명 중 ${count}명). 이 학생 글에 맞게 바꿔 보세요.`,
+      };
+    })
+    .sort((a, b) => b.count - a.count || a.pair.localeCompare(b.pair));
+}
+
 /** 판단을 맺는 끝말(「~하는 모습을 보임」의 「보임」). 판단이 없는 문장은 빈 문자열 */
 const JUDGMENT_END_RE = /(?:모습|태도|자세|면모|역량|[가-힣]+력)(?:을|를|이|가)?\s*([가-힣]+(?:\s[가-힣]+)?)\.?$/;
 export function judgmentEnding(text: string): string {
@@ -151,7 +298,9 @@ export function judgmentEnding(text: string): string {
 /**
  * 판단을 맺은 문장이 잇달아 같은 끝말로 끝나거나, 한 글에 「모습」이 3번 이상 나오거나,
  * 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀이 두 문장 이상 되풀이되거나,
- * 「~점/강점 + 판단어」 틀이 2번 이상 되풀이되거나, 그 밖의 문장이 같은 평가 맺음말(뚜렷함·돋보임 등)을 두 번 씀. 문제 없으면 빈 목록
+ * 「~점/강점 + 판단어」 틀이 2번 이상 되풀이되거나,
+ * 같은 「판단 명사 + 서술어」 짝이나 판단 명사가 2번 이상 나오거나(「눈」, 「감각」 등),
+ * 그 밖의 문장이 같은 평가 맺음말(뚜렷함·돋보임 등)을 두 번 씀. 문제 없으면 빈 목록
  */
 export function repeatedEndingProblems(texts: readonly string[]): string[] {
   const p: string[] = [];
@@ -173,11 +322,19 @@ export function repeatedEndingProblems(texts: readonly string[]): string[] {
   if (jeomFramed.length > MAX_JEOM_COUNT) {
     p.push(`${jeomFramed.join(', ')}번 문장이 모두 「~점/강점 + 판단어」 틀을 씀(${MAX_JEOM_COUNT}번까지). 끝말만 바꾸지 말고 한 일로 맺거나 문장 짜임을 다르게 쓸 것`);
   }
+  const nounRepeats = repeatedJudgmentNounMatches(texts);
+  const nounCovered = new Set<number>();
+  for (const r of nounRepeats) {
+    for (const no of r.nos) nounCovered.add(no - 1);
+    // 잇달아 같은 끝말로 이미 짚은 같은 짝은 두 번 짚지 않음
+    if (r.kind === 'pair' && r.nos.length === 2 && r.nos[1] === r.nos[0]! + 1 && consecutive.has(r.nos[1]! - 1)) continue;
+    p.push(r.reason);
+  }
   // 위 틀로 이미 센 문장과, 잇달아 같은 끝말로 이미 짚은 짝은 다시 짚지 않음(한 문장을 두 번 짚지 않게)
   const byWord = new Map<string, number[]>();
   texts.forEach((t, i) => {
     const s = t.trim();
-    if (JEOM_FRAME_RE.test(s) || MOSEUP_FRAME_RE.test(s)) return;
+    if (JEOM_FRAME_RE.test(s) || MOSEUP_FRAME_RE.test(s) || nounCovered.has(i)) return;
     const w = EVAL_WORD_RE.exec(s)?.[1]?.replace(/\s/g, '');
     if (w) byWord.set(w, [...(byWord.get(w) ?? []), i]);
   });

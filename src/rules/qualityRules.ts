@@ -15,7 +15,20 @@ import {
   type SpacingInconsistency,
   type TemplateRepeat,
 } from './overlap';
-import { JEOM_FRAME_RE, MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, MOSEUP_FRAME_RE } from './judgment';
+import {
+  CLASS_PAIR_MIN_DOCS,
+  CLASS_PAIR_SHARE,
+  classPairMinDocs,
+  findClassJudgmentPairRepeats,
+  JEOM_FRAME_RE,
+  judgmentEndingPair,
+  MAX_JEOM_COUNT,
+  MAX_MOSEUP_COUNT,
+  MOSEUP_FRAME_RE,
+  repeatedJudgmentNounMatches,
+  type ClassJudgmentPairRepeat,
+  type JudgmentEndingPair,
+} from './judgment';
 import {
   findIntraDraftTermInconsistencies,
   fixResponseTypos,
@@ -28,11 +41,18 @@ export {
   findConceptConflicts,
   findSpacingInconsistencies,
   findTemplateRepeats,
+  findClassJudgmentPairRepeats,
+  classPairMinDocs,
+  judgmentEndingPair,
+  CLASS_PAIR_MIN_DOCS,
+  CLASS_PAIR_SHARE,
   findIntraDraftTermInconsistencies,
   fixResponseTypos,
   fixTextTypos,
   STANDARD_COMPOUND_SPACING,
+  type ClassJudgmentPairRepeat,
   type ConceptConflict,
+  type JudgmentEndingPair,
   type SpacingInconsistency,
   type TemplateRepeat,
   type TermInconsistency,
@@ -1291,6 +1311,24 @@ export const QUALITY_RULES: readonly QualityRule[] = [
         },
       ];
     },
+  },
+  {
+    id: 'judgment-noun-repeat',
+    category: 'AI 티·상투 틀 반복',
+    method: 'compare',
+    level: 'warn',
+    basis: '273b: 「점이 뚜렷함」에서 「눈을 지님」처럼 다른 틀로 옮겨 가는 현상을 잡는다. 한 글 안에서 같은 판단 명사나 「판단 명사 + 판단 서술어」 짝이 MAX_JEOM_COUNT(1)를 넘으면 경고한다.',
+    badExample: '고칠 방법을 세우는 눈을 지님. 이유를 따져 보는 눈을 보여 줌. 규칙으로 읽어 내는 감각을 드러냄.',
+    goodExamples: [
+      '고칠 방법을 세워 다음 그림의 연필 힘을 줄임. 그래프의 평평한 구간을 규칙으로 읽어 냄.',
+      '두 세포의 차이를 배율 조건에 맞추어 비교함. 예상과 다른 측정값을 다시 재어 오차를 줄임.',
+      '기준 하나로 잘못 나눈 카드를 바로잡는 태도를 보임. 옆 모둠의 자료와 대조해 결론을 확인함.',
+    ],
+    detect: (sentences) =>
+      repeatedJudgmentNounMatches(sentences).map((m) => ({
+        sentenceNo: m.sentenceNo,
+        reason: m.reason,
+      })),
   },
   {
     id: 'adjacent-fact-repeat',

@@ -170,3 +170,51 @@ describe('271b: 판단 틀 반복·이웃 문장 되풀이(269 실패 문장)', 
     expect(checkQuality(clean).some((i) => i.id === 'adjacent-fact-repeat')).toBe(false);
   });
 });
+
+describe('273b: 판단 틀 이동(눈·감각 등 명사/짝 반복 및 반 전체 경고)', () => {
+  it('272 과학 가상 번호 문장으로 한 글 안 판단 명사·짝 반복을 judgment-noun-repeat로 잡음', () => {
+    // 가상 학생 S18 (272 과학 18번 실제 문장 발췌)
+    const s18 = [
+      '결과의 문제를 자기 손놀림에서 찾아 고칠 방법을 세우는 눈을 지님.',
+      '튀어 보이는 부분을 버리지 않고 그 자체를 규칙으로 읽어 내는 감각을 드러냄.',
+      '예상 밖의 작은 변화를 지나치지 않고 이유를 따져 보는 눈을 보여 줌.',
+      '모형이 실제와 다르며 보여 주는 범위가 정해져 있음을 구분하는 감각을 갖춤.',
+    ].join(' ');
+    const issues18 = checkQuality(s18).filter((i) => i.id === 'judgment-noun-repeat' && i.level === 'warn');
+    expect(issues18.some((i) => i.reason.includes('「눈」'))).toBe(true);
+    expect(issues18.some((i) => i.reason.includes('「감각」'))).toBe(true);
+    // 가상 학생 S08 (272 과학 8번 실제 문장 발췌)
+    const s08 = [
+      '이상한 값을 그냥 두지 않고 읽는 방법에서 이유를 찾아내는 눈을 지님.',
+      '숫자 나열로는 안 보이는 차이를 그래프로 드러내 읽어 내는 감각을 보임.',
+      '경계의 또렷함 차이를 구조 차이와 이어서 보는 눈을 갖춤.',
+    ].join(' ');
+    expect(checkQuality(s08).some((i) => i.id === 'judgment-noun-repeat' && i.reason.includes('「눈」'))).toBe(true);
+    // 서로 다른 명사가 1번씩만 쓰이면 통과
+    const clean = [
+      '틀린 분류를 기준부터 다시 세워 바로잡는 태도를 보임.',
+      '어림한 예상을 자료의 모양으로 바로잡는 열린 자세를 갖춤.',
+      '두 세포의 생김새 차이를 나란히 놓고 짚어 냄.',
+    ].join(' ');
+    expect(checkQuality(clean).filter((i) => i.id === 'judgment-noun-repeat')).toEqual([]);
+  });
+
+  it('qualityRules에서도 반 전체 「명사+서술어」 맺음 쏠림을 탐지함(272 과학 20편 가상 번호)', async () => {
+    const { findClassJudgmentPairRepeats } = await import('../../src/rules/qualityRules');
+    const docs = [
+      { id: 'S01', text: '의심을 다른 모둠 자료와 비교하여 규칙으로 굳히는 눈을 지님.' },
+      { id: 'S02', text: '나란히 놓고 차이를 짚어 내는 눈을 지님.' },
+      { id: 'S03', text: '기준 하나로 가려지지 않는 결과를 보고 기준을 더하려는 눈을 지님.' },
+      { id: 'S04', text: '이상한 값을 읽는 방법에서 이유를 찾아내는 눈을 지님.' },
+      { id: 'S05', text: '숫자 나열로 안 보이는 차이를 읽어 내는 감각을 드러냄.' },
+      { id: 'S06', text: '튀어 보이는 부분을 규칙으로 읽어 내는 감각을 드러냄.' },
+      { id: 'S07', text: '한 그래프에서 비교하는 방식을 택함.' },
+      { id: 'S08', text: '양파 표피와 입안 상피세포를 현미경으로 직접 관찰함.' },
+      { id: 'S09', text: '렌즈를 닦고 김이 나는 것을 알아냄.' },
+      { id: 'S10', text: '세포의 핵이 없는 생물이라는 설명을 확인함.' },
+    ];
+    const res = findClassJudgmentPairRepeats(docs);
+    expect(res.some((r) => r.pair === '눈 + 지님' && r.count === 4 && r.total === 10)).toBe(true);
+    expect(res.some((r) => r.pair === '방식 + 택함')).toBe(false);
+  });
+});
