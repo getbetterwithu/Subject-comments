@@ -431,20 +431,42 @@ function skippedMeans(input: WriteInput): string {
   return skip.length ? `## 이번 글에서 쓰지 않을 활동 말\n${skip.join(', ')}(글감에 나와도 다른 한 일로 씀)` : '';
 }
 
-/** 276b: 활동 이름 누락으로 다시 받은 쓰기가 앞 글과 학생 답에 없는 새 말을 보탰는지 비교하기 위해 직전 시도를 기억 */
+/**
+ * 276b·276b2: 활동 이름 누락으로 다시 받은 쓰기가 앞 글과 학생 답에 없는 새 말을 보탰는지 비교하기 위해 직전 시도를 기억.
+ * runTask(src/ai/tasks/index.ts:72-73)의 호출 순서(check → softCheck)에 기대어 softCheck에서 적고 다음 시도의 check에서 읽어 지움.
+ */
 const writeRetryPrev = new WeakMap<WriteInput, { text: string; missingActivity: boolean }>();
 
 const SAFE_REWRITE_STEMS = new Set([
   '하는', '하며', '하여', '하고', '통해', '따라', '위해', '대한', '대해', '바탕',
   '과정', '활동', '수업', '내용', '부분', '결과', '있는', '없는', '되는', '같은',
   '다른', '함께', '다시', '먼저', '이후', '처음', '직접', '확인', '정리', '파악',
-  '이해', '설명', '표현', '보임', '드러', '돋보', '나타', '이어', '알아', '살펴',
+  '설명', '표현', '보임', '드러', '돋보', '나타', '이어', '알아', '살펴',
   '짚어', '적음', '적어', '남김', '남기', '보여', '있었', '없었', '겪음', '겪었',
   '밝힘', '표시', '기록', '구분', '익힘', '가지', '가진', '때문', '것이', '것을',
-  '점을', '점이', '만에', '뒤에', '안에', '밖에', '사이', '가운', '이유', '느낌',
-  '것임', '한데', '하나', '모두', '따로', '바로', '가장', '아주', '조금',
+  '점을', '점이', '만에', '뒤에', '안에', '밖에', '사이', '가운',
+  '것임', '한데', '하나', '모두', '따로', '바로', '조금',
   '하자', '해서', '해도', '한다', '했다',
 ]);
+
+/** 276b2: 회복 fixed 검사에서 문법·기능어 역할만 하는 한 글자 낱말(내용 명사는 넣지 않음) */
+const SAFE_SINGLE_CHARS = new Set([
+  '수', '것', '점', '때', '등', '중', '내', '외', '전', '후', '위', '및', '또',
+  '더', '덜', '곧', '약', '총', '각', '이', '그', '함', '됨', '봄', '씀', '잼',
+  '둠', '줌', '냄', '본', '쓴', '잰', '알', '해', '잘', '못', '안', '다', '한',
+]);
+
+const singleCharsOfText = (t: string): string[] =>
+  t.match(/(?<![가-힣])[가-힣](?![가-힣])/g) ?? [];
+
+/** 한 글자 단독 낱말과 「한 글자 + 조사 1자」 앞 글자(실제 학생 답에 있던 것만 인정) */
+const allowedSingleCharsOf = (t: string): Set<string> => {
+  const out = new Set<string>(singleCharsOfText(t));
+  for (const m of t.matchAll(/(?<![가-힣])([가-힣])(?:이|가|은|는|을|를|에|로|와|과|도|만|의)(?![가-힣])/g)) {
+    out.add(m[1]!);
+  }
+  return out;
+};
 
 const stemsOfText = (t: string): string[] =>
   (t.match(/[가-힣]{2,}/g) ?? []).map((w) => w.slice(0, 2));
@@ -486,10 +508,15 @@ export function addedUnbackedStems(
   return missing;
 }
 
-/** 276b #3: 회복 후보의 fixed를 받아도 되는지 3조건 검사(badRecover 통과 · 원래 후보+used 부분집합 · 지적 인용 제거) */
+/**
+ * 276b #3·276b2: 회복 후보의 fixed를 받아도 되는지 검사
+ * 1) badRecover 통과, 2) 지적 인용 제거, 3) fixed의 내용어 어근·숫자·한 글자 낱말이 원래 후보 + 실제 학생 답 안에 있음.
+ * AI가 써 낸 used는 어떤 실제 학생 답의 부분 문자열일 때만 그 답을 골라 쓰는 데 쓰며, 그렇지 않으면 무시함.
+ */
 export function recoverFixedAllowed(
   origText: string,
   used: string,
+  studentAnswers: readonly string[],
   issues: readonly VerifyIssue[],
   badRecover: (text: string) => boolean,
 ): string | null {
@@ -503,10 +530,21 @@ export function recoverFixedAllowed(
     const q = flat(iss.quote);
     if (!q || flat(fixed).includes(q)) return null;
   }
-  // fixed 내용어가 원래 후보 + 그 후보의 학생 답(used) 안에 있는지 코드 부분집합 검사
-  const subsetAllowed = new Set<string>([...stemsOfText(origText), ...stemsOfText(used)]);
+  // used가 실제 학생 답의 부분 문자열일 때만 그 답을 근거로 좁혀 씀(아니면 실제 학생 답 전체만 쓰고 AI의 used는 버림)
+  const u = used.trim();
+  const matchedAnswers = u ? studentAnswers.filter((a) => a.includes(u)) : [];
+  const realAnswers = matchedAnswers.length ? matchedAnswers : studentAnswers;
+  const allowedText = [origText, ...realAnswers].join(' ');
+  // 2글자 이상 한글 어근 부분집합 검사
+  const subsetAllowed = new Set<string>(stemsOfText(allowedText));
   const extra = stemsOfText(fixed).filter((w) => !SAFE_REWRITE_STEMS.has(w) && !subsetAllowed.has(w));
   if (extra.length > 0) return null;
+  // 숫자 부분집합 검사
+  const allowedNums = new Set<string>(numbersOf(allowedText));
+  if (numbersOf(fixed).some((n) => !allowedNums.has(n))) return null;
+  // 한 글자 단독 낱말 부분집합 검사
+  const allowedSingles = allowedSingleCharsOf(allowedText);
+  if (singleCharsOfText(fixed).some((ch) => !SAFE_SINGLE_CHARS.has(ch) && !allowedSingles.has(ch))) return null;
   return fixed;
 }
 
@@ -1864,8 +1902,11 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
         }, 'write').catch((err: unknown) => { if (!canRescue(err)) throw err; return { additions: [] }; });
         let droppedCount = 0;
         const candidates: { text: string; used: string }[] = [];
+        const realOwnAnswers = ownAnswers(input);
+        const knownNums = new Set<string>(numbersOf([...input.student.answers.map((a) => a.text), ...input.questions.map((q) => q.text), ...cleanList(input.instructions)].join(' ')));
         const badRecoverOf = (text: string): boolean =>
           hardHits(text, input).length > 0 ||
+          numbersOf(text).some((n) => !knownNums.has(n)) ||
           unsupportedEmotionFlags(text, input).length > 0 ||
           unsupportedDegreeFlags(text, input).length > 0 ||
           surveyWordingFlags(text).length > 0 ||
@@ -1907,7 +1948,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
           for (const [idx, issues] of byCand) {
             const cand = candidates[idx];
             if (!cand) continue;
-            const fixed = recoverFixedAllowed(cand.text, cand.used, issues, badRecoverOf);
+            const fixed = recoverFixedAllowed(cand.text, cand.used, realOwnAnswers, issues, badRecoverOf);
             if (fixed) cand.text = fixed;
             else rejectedIdx.add(idx);
           }
