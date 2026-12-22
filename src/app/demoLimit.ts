@@ -1,12 +1,12 @@
 /** 체험 작업에서는 초안을 세 명까지만 씀(AI를 부르는 양을 줄이려고). workLogic과 jobs가 함께 씀 */
 import type { StudentWork, Work } from '../types';
-import { DEMO_SHEET } from './jobId';
+import { isDemoSheet } from './jobId';
 
 export const DEMO_DRAFT_LIMIT = 3;
 export const DEMO_LIMIT_MESSAGE = `체험에서는 ${DEMO_DRAFT_LIMIT}명까지만 써 볼 수 있습니다.`;
 
 /** 체험 응답이 올라온 작업인지. 뒤에서 도는 쓰기도 알 수 있게 지금 연 작업이 아니라 자료를 봄 */
-export const isDemoWork = (w: Work): boolean => w.survey?.table?.sheetName === DEMO_SHEET;
+export const isDemoWork = (w: Work): boolean => isDemoSheet(w.survey?.table?.sheetName);
 
 const hasWritten = (st: StudentWork | undefined): boolean => !!st && (!!st.draft.trim() || (st.history?.length ?? 0) > 0);
 

@@ -249,7 +249,7 @@ describe('앱 쪽(src/app/aiChoice.ts)', () => {
     t.marks.claude = 'ready';
     expect((await chooseAi('claude')).chosen).toBe('claude');
     f.mockRejectedValue(new TypeError('fetch failed'));
-    await expect(getAiStatus()).rejects.toThrow('세특 작업실이 꺼져 있습니다');
+    await expect(getAiStatus()).rejects.toThrow('학생부 작업실이 꺼져 있습니다');
   });
 });
 

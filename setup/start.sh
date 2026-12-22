@@ -1,5 +1,5 @@
 #!/bin/sh
-# 세특 작업실 켜기(맥)
+# 학생부 작업실 켜기(맥)
 app=$(cd "$(dirname "$0")" && pwd -P)
 node="$app/../node/bin/node"
 [ -x "$node" ] || node=node

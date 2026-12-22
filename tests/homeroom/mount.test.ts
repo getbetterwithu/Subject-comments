@@ -37,7 +37,7 @@ async function up(root: string, more: Partial<MountOptions> = {}) {
   const hr = mountHomeroom({ choice, env: { HAENGTEUK_DATA: root }, probe: async () => null, ...more });
   const roster = new Roster();
   const bridge = new LocalBridge({ adapter: { name: 'claude', run: async () => '{}' }, roster, rosterWaitMs: 10 });
-  const s = await startServer('<!doctype html><title>세특 작업실</title>', bridge, roster, 0, undefined, undefined, (req, res, path) => hr.handle(req, res, path));
+  const s = await startServer('<!doctype html><title>학생부 작업실</title>', bridge, roster, 0, undefined, undefined, (req, res, path) => hr.handle(req, res, path));
   undo.push(() => {
     hr.close();
     (s.server as Server).close();
@@ -71,7 +71,7 @@ describe('종합의견을 세특 서버에 붙임', () => {
   it('세특 길은 그대로이고, 앞머리가 다른 길은 종합의견이 맡지 않음', async () => {
     const d = oldData();
     const { url } = await up(d.root);
-    expect(await (await fetch(`${url}/`)).text()).toContain('<title>세특 작업실</title>');
+    expect(await (await fetch(`${url}/`)).text()).toContain('<title>학생부 작업실</title>');
     expect((await fetch(`${url}/api/hrx`)).status).toBe(404);
     expect((await fetch(`${url}/api/hr/nothing`)).status).toBe(404);
   });

@@ -1,5 +1,5 @@
 /**
- * 설치한 「세특 작업실」의 시작점(scripts/pack.mjs가 server.mjs 한 파일로 묶음). Node만 있으면 돈다.
+ * 설치한 「학생부 작업실」의 시작점(scripts/pack.mjs가 server.mjs 한 파일로 묶음). Node만 있으면 돈다.
  * 이미 켜져 있으면 그 화면만 다시 열고, 아니면 켠 뒤 평소 쓰는 브라우저로 연다.
  * 창에는 안내만 보이고 기록은 logs/studio.log에 남긴다(학생 글과 이름은 기록하지 않음).
  */
@@ -32,11 +32,14 @@ function parseArgs(argv: string[]): Args {
 
 const say = (text: string): void => console.log(text.split('\n').map((l) => `  ${l}`).join('\n'));
 
-/** 이 번호에 이미 세특 작업실이 켜져 있는지 */
+/** 이 번호에 이미 학생부 작업실이 켜져 있는지 */
 async function studioAt(url: string): Promise<boolean> {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(3000) });
-    return r.ok && (await r.text()).includes('<title>세특 작업실</title>');
+    if (!r.ok) return false;
+    const page = await r.text();
+    // 앞 판(옛 이름 「세특 작업실」)이 켜져 있어도 같은 앱으로 알아봄
+    return page.includes('<title>학생부 작업실</title>') || page.includes('<title>세특 작업실</title>');
   } catch {
     return false;
   }
@@ -66,12 +69,12 @@ async function newerVersion(url: string): Promise<string | null> {
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
-  process.title = '세특 작업실';
+  process.title = '학생부 작업실';
   // 학교 보안 프로그램이 바꾼 인증서도 믿도록, 부르는 도구에도 넘긴다.
   process.env.NODE_USE_SYSTEM_CA = '1';
   const url = `http://127.0.0.1:${args.port}/`;
   const already = (): void => {
-    say('세특 작업실이 이미 켜져 있어 그 화면을 다시 엽니다.');
+    say('학생부 작업실이 이미 켜져 있어 그 화면을 다시 엽니다.');
     if (args.open) openBrowser(url);
   };
   if (args.port && await studioAt(url)) return already();
@@ -135,7 +138,7 @@ async function main(): Promise<void> {
   }
   // 화면이 물을 때 바로 답하도록 어떤 AI를 쓸 수 있는지 미리 본다.
   void ai.status();
-  say(`세특 작업실이 켜져 있습니다.\n작업 중에는 이 창을 닫지 마세요.\n\n화면을 닫았다면 바탕화면의 「세특 작업실」을 다시 누르세요.`);
+  say(`학생부 작업실이 켜져 있습니다.\n작업 중에는 이 창을 닫지 마세요.\n\n화면을 닫았다면 바탕화면의 「학생부 작업실」을 다시 누르세요.`);
   log(`켜짐: ${running.url} (Node ${process.versions.node})`);
   if (args.open) openBrowser(running.url);
   const latest = await newerVersion(args.versionUrl);
@@ -147,6 +150,6 @@ async function main(): Promise<void> {
 
 main().catch((e: unknown) => {
   // 오류 원문에는 학생 글이 섞일 수 있어 보이지 않는다.
-  say(e instanceof Error && e.message.startsWith('알 수 없는 옵션') ? e.message : '세특 작업실을 켜지 못했습니다. 설치를 한 번 더 해 주세요.');
+  say(e instanceof Error && e.message.startsWith('알 수 없는 옵션') ? e.message : '학생부 작업실을 켜지 못했습니다. 설치를 한 번 더 해 주세요.');
   process.exitCode = 1;
 });

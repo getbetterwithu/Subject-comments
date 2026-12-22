@@ -1,4 +1,4 @@
-// 세특 작업실 스킬(skills/seteuk-studio) 시험: 합성 설문으로 한 학생 처음부터 끝까지.
+// 학생부 작업실 스킬(skills/seteuk-studio) 시험: 합성 설문으로 한 학생 처음부터 끝까지.
 // AI 답은 모의(claude -p를 부르지 않음). 학생 이름·학번이 요청·결과 어디에도 나가지 않는지 확인.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -83,7 +83,7 @@ function mockAgent() {
 
 const leaks = (text: string): number => [...NAMES, ...IDS].filter((x) => text.includes(x)).length;
 
-describe('세특 작업실 스킬', () => {
+describe('학생부 작업실 스킬', () => {
   let dir: string;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'seteuk-skill-'));

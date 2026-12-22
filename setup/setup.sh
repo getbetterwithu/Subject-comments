@@ -1,7 +1,7 @@
 #!/bin/bash
-# 세특 작업실 설치(맥). setup.ps1과 같은 차례이며 아직 맥에서 시험하지 않았다.
+# 학생부 작업실 설치(맥). setup.ps1과 같은 차례이며 아직 맥에서 시험하지 않았다.
 #   bash setup.sh gpt|claude|google|none     설치하거나 새 판으로 바꾸기
-#   bash setup.sh gpt|claude|google ai-only  AI만 설치하고 로그인 창 띄우기(세특 작업실 「설정」에서 AI를 더할 때)
+#   bash setup.sh gpt|claude|google ai-only  AI만 설치하고 로그인 창 띄우기(학생부 작업실 「설정」에서 AI를 더할 때)
 #   bash setup.sh uninstall                  지우기(AI 도구와 브라우저에 있는 작업은 그대로)
 # 놓이는 자리: ~/Library/Application Support/SeteukStudio
 set -eu
@@ -9,23 +9,25 @@ ai=${1:-}
 mode=${2:-}
 from=${SETEUK_FROM:-https://getbetterwithu.github.io/Subject-comments/download}
 root="$HOME/Library/Application Support/SeteukStudio"
-link="$HOME/Desktop/세특 작업실.command"
+link="$HOME/Desktop/학생부 작업실.command"
+# 앞 판의 바로가기 이름. 다시 설치하면 새 이름으로 옮겨 두 개가 생기지 않게 함
+old_link="$HOME/Desktop/세특 작업실.command"
 say() { printf '  %s\n' "$1"; }
 fail() { say "$1"; exit 1; }
 
 if [ "$ai" = uninstall ]; then
-  if pgrep -f "$root/app/server.mjs" >/dev/null 2>&1; then fail '세특 작업실이 켜져 있습니다. 그 창을 닫은 뒤 다시 해 주세요.'; fi
-  rm -f "$link"
+  if pgrep -f "$root/app/server.mjs" >/dev/null 2>&1; then fail '학생부 작업실이 켜져 있습니다. 그 창을 닫은 뒤 다시 해 주세요.'; fi
+  rm -f "$link" "$old_link"
   for d in app app.old node settings logs; do rm -rf "${root:?}/$d"; done
   rmdir "$root" 2>/dev/null || true
-  say '세특 작업실을 지웠습니다. AI 도구와 브라우저에 저장된 작업은 그대로 있습니다.'
+  say '학생부 작업실을 지웠습니다. AI 도구와 브라우저에 저장된 작업은 그대로 있습니다.'
   exit 0
 fi
 if [ -z "$ai" ]; then
   ai=none
   # 「구독 중인 AI를 선택해 주세요」 단추 창. 입력이 막힌 곳(자동 시험)에서는 건너뜀
   if [ -t 0 ] && command -v osascript >/dev/null 2>&1; then
-    pick=$(osascript -e 'button returned of (display dialog "구독 중인 AI를 선택해 주세요" & return & return & "Claude는 유료 요금제(Pro 이상)에 가입한 계정이어야 쓸 수 있습니다." with title "세특 작업실 설치" buttons {"ChatGPT", "Claude", "Gemini(구글)"})' 2>/dev/null || true)
+    pick=$(osascript -e 'button returned of (display dialog "구독 중인 AI를 선택해 주세요" & return & return & "Claude는 유료 요금제(Pro 이상)에 가입한 계정이어야 쓸 수 있습니다." with title "학생부 작업실 설치" buttons {"ChatGPT", "Claude", "Gemini(구글)"})' 2>/dev/null || true)
     case "$pick" in ChatGPT) ai=gpt ;; Claude) ai=claude ;; Gemini*) ai=google ;; *) ai=none ;; esac
   fi
 fi
@@ -41,14 +43,14 @@ if [ "$mode" != ai-only ]; then
 sum() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
 field() { sed -n "s/^ *\"$1\": \"\([^\"]*\)\".*/\1/p" "$2"; }
 
-# 1. 세특 작업실
+# 1. 학생부 작업실
 get "$from/version.json" "$work/version.json"
 version=$(field version "$work/version.json"); file=$(field file "$work/version.json"); sha=$(field sha256 "$work/version.json")
 [ -n "$version" ] || fail '판 정보의 모양이 다릅니다.'
 echo "$file" | grep -Eq '^seteuk-studio-[A-Za-z0-9._-]+\.zip$' || fail '판 정보의 모양이 다릅니다.'
 echo "$sha" | grep -Eq '^[0-9a-f]{64}$' || fail '판 정보의 모양이 다릅니다.'
 have=''; [ -f "$root/app/version.json" ] && have=$(field version "$root/app/version.json")
-if [ "$have" = "$version" ] && [ -f "$root/app/server.mjs" ]; then say "세특 작업실: 이미 새 판입니다($have)."
+if [ "$have" = "$version" ] && [ -f "$root/app/server.mjs" ]; then say "학생부 작업실: 이미 새 판입니다($have)."
 else
   get "$from/$file" "$work/$file"
   [ "$(sum "$work/$file")" = "$sha" ] || fail '받은 파일이 원본과 다릅니다.'
@@ -58,7 +60,7 @@ else
   [ -d "$root/app" ] && mv "$root/app" "$root/app.old"
   mv "$work/app" "$root/app"
   rm -rf "${root:?}/app.old"
-  say "세특 작업실: 설치했습니다($version)."
+  say "학생부 작업실: 설치했습니다($version)."
 fi
 
 # 2. Node(없거나 오래됐을 때만, 이 폴더 안에만). 바탕화면에서 열 때의 PATH를 보려고 로그인 셸로 묻는다
@@ -77,13 +79,14 @@ else
   mkdir "$work/node"; tar -xzf "$work/$name" -C "$work/node" --strip-components 1
   ok_node "$work/node/bin/node" || fail '받은 Node.js가 이 컴퓨터에서 열리지 않습니다.'
   rm -rf "${root:?}/node"; mv "$work/node" "$root/node"
-  say '실행 도구: 세특 작업실 폴더 안에 두었습니다.'
+  say '실행 도구: 학생부 작업실 폴더 안에 두었습니다.'
 fi
 
 # 3. 바탕화면
+if [ -e "$old_link" ]; then mv -f "$old_link" "$link"; fi
 printf '#!/bin/zsh -l\nexec "$HOME/Library/Application Support/SeteukStudio/app/start.sh"\n' > "$link"
 chmod +x "$link" "$root/app/start.sh" "$root/app/setup.sh"
-say '바탕화면: 「세특 작업실」을 두었습니다.'
+say '바탕화면: 「학생부 작업실」을 두었습니다.'
 fi
 
 # 4. 고른 AI(있으면 건드리지 않음). 앱 안에 든 것도 찾고, 없을 때만 공식 설치 프로그램으로 설치한 뒤 로그인 창을 띄움
@@ -105,7 +108,7 @@ open_login() {
   [ -t 0 ] || return 0
   say '로그인 창을 띄웁니다. 열린 브라우저에서 로그인하고 「허용」을 눌러 주세요.'
   # shellcheck disable=SC2086
-  "$1" $login || say '로그인을 마치지 못했습니다. 세특 작업실 「설정」에서 「로그인 창 열기」를 눌러 주세요.'
+  "$1" $login || say '로그인을 마치지 못했습니다. 학생부 작업실 「설정」에서 「로그인 창 열기」를 눌러 주세요.'
 }
 if [ -n "$cmd" ]; then
   if found=$(find_ai); then
@@ -115,8 +118,8 @@ if [ -n "$cmd" ]; then
     get "$url" "$work/ai.sh"
     CODEX_NON_INTERACTIVE=1 "$sh" "$work/ai.sh" || true
     if found=$(find_ai); then say 'AI: 설치했습니다.'; open_login "$found"
-    else say 'AI: 설치하지 못했습니다. 세특 작업실 「설정」에서 다른 AI를 고르거나, 나중에 한 번 더 해 주세요.'; exit 2; fi
+    else say 'AI: 설치하지 못했습니다. 학생부 작업실 「설정」에서 다른 AI를 고르거나, 나중에 한 번 더 해 주세요.'; exit 2; fi
   fi
 fi
-if [ "$mode" = ai-only ]; then say '다 됐습니다. 세특 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'; exit 0; fi
-say '다 됐습니다. 바탕화면의 「세특 작업실」을 눌러 주세요.'
+if [ "$mode" = ai-only ]; then say '다 됐습니다. 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'; exit 0; fi
+say '다 됐습니다. 바탕화면의 「학생부 작업실」을 눌러 주세요.'

@@ -8,7 +8,7 @@ import {
   JOB, META, MOVED_KEY, NewerError, OLD_KEY, isStep, makeMeta, moveOld, readJob, readMetas, writeJob, dropBlank, OLD_MAIN,
   type JobMeta, type StoredMeta,
 } from './jobStore';
-import { DEMO_SHEET, newId } from './jobId';
+import { isDemoSheet, newId } from './jobId';
 import { settings, saveSettings } from './settings';
 import { ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA } from './activityPresets';
 
@@ -502,7 +502,7 @@ export function importJson(text: string, maskDefault = true): void {
     throw new FormatError('JSON 아님');
   }
   const next = normalize(v, maskDefault);
-  const kind = next.works.subj.survey?.table?.sheetName === DEMO_SHEET ? 'demo' : 'real';
+  const kind = isDemoSheet(next.works.subj.survey?.table?.sheetName) ? 'demo' : 'real';
   if (hasAnyWork() || cur.kind !== kind || !!cur.blocked) {
     if (cur.dirty) void saveNow();
     switchSession(newSession(next, { kind }));
@@ -565,7 +565,7 @@ function fixForms(v: unknown): FormJob[] {
 
 function normalize(v: unknown, maskDefault: boolean): AppState {
   const o = v as Partial<AppState> | null;
-  if (!o || typeof o !== 'object' || o.app !== FORMAT) throw new FormatError('세특 작업실 파일 아님');
+  if (!o || typeof o !== 'object' || o.app !== FORMAT) throw new FormatError('학생부 작업실 파일 아님');
   if (o.version !== FORMAT_VERSION) throw new FormatError('형식 버전 다름');
   const base = emptyState(maskDefault);
   const fix = (w: unknown): Work => {

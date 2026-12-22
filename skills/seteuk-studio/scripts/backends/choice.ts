@@ -225,7 +225,7 @@ export function installWindowCommand(id: AiId, setupScript: string, env: NodeJS.
     const ps = `${env.SystemRoot || 'C:\\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
     return {
       command: env.ComSpec || 'cmd.exe',
-      args: ['/d', '/s', '/c', `"start "세특 작업실 AI 설치" "%SETEUK_PS%" -NoProfile -ExecutionPolicy Bypass -File "%SETEUK_SETUP%" -Ai ${setup} -AiOnly"`],
+      args: ['/d', '/s', '/c', `"start "학생부 작업실 AI 설치" "%SETEUK_PS%" -NoProfile -ExecutionPolicy Bypass -File "%SETEUK_SETUP%" -Ai ${setup} -AiOnly"`],
       env: { ...env, SETEUK_PS: ps, SETEUK_SETUP: setupScript } as NodeJS.ProcessEnv,
     };
   }
@@ -262,7 +262,7 @@ export function loginWindowCommand(id: AiId, script: string, env: NodeJS.Process
     // 경로에 셸 글자가 있어도 다시 풀리지 않도록 환경변수로 넘긴다. 첫 따옴표는 창 제목이다.
     return {
       command: env.ComSpec || 'cmd.exe',
-      args: ['/d', '/s', '/c', '"start "세특 작업실 로그인" "%SETEUK_NODE%" "%SETEUK_LOGIN%""'],
+      args: ['/d', '/s', '/c', '"start "학생부 작업실 로그인" "%SETEUK_NODE%" "%SETEUK_LOGIN%""'],
       env: { ...env, SETEUK_NODE: process.execPath, SETEUK_LOGIN: script, SETEUK_LOGIN_JOB: job } as NodeJS.ProcessEnv,
     };
   }

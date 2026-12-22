@@ -95,7 +95,7 @@ export function openAiInstall(): void {
 }
 if (typeof document !== 'undefined') document.addEventListener(AI_INSTALL_EVENT, () => openAiInstall());
 
-/** 설치 안내 한 덩이. local: 이 컴퓨터에 설치한 세특 작업실 화면인지 */
+/** 설치 안내 한 덩이. local: 이 컴퓨터에 설치한 학생부 작업실 화면인지 */
 function installGuide(local: boolean): Safe {
   return local
     ? html`<div class="line col ai-install" id="aiInstall" tabindex="-1"><h4 class="set-h4">AI 프로그램 설치</h4>

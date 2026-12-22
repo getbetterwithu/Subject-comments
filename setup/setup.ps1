@@ -1,10 +1,10 @@
 ﻿<#
-세특 작업실 설치(윈도우). 관리자 권한이 필요 없고, 다시 돌리면 새 판으로 바꾸기만 합니다.
+학생부 작업실 설치(윈도우). 관리자 권한이 필요 없고, 다시 돌리면 새 판으로 바꾸기만 합니다.
   -Ai gpt|claude|google|none   함께 준비할 AI. 이미 있으면 건드리지 않습니다. 없으면 단추 창에서 고릅니다.
-  -AiOnly                      AI만 설치하고 로그인 창을 띄웁니다(세특 작업실 「설정」에서 AI를 더할 때).
-  -Uninstall                   세특 작업실을 지웁니다(AI 도구와 브라우저에 있는 작업은 그대로).
+  -AiOnly                      AI만 설치하고 로그인 창을 띄웁니다(학생부 작업실 「설정」에서 AI를 더할 때).
+  -Uninstall                   학생부 작업실을 지웁니다(AI 도구와 브라우저에 있는 작업은 그대로).
 놓이는 자리: %LOCALAPPDATA%\SeteukStudio (app 프로그램, settings 설정, logs 기록, node 필요할 때만)
-끝난 번호: 0 다 됨, 1 설치 못 함, 2 세특 작업실은 됐지만 AI 준비가 안 됨, 3 이 창에서는 설치할 수 없음
+끝난 번호: 0 다 됨, 1 설치 못 함, 2 학생부 작업실은 됐지만 AI 준비가 안 됨, 3 이 창에서는 설치할 수 없음
 #>
 param(
   [ValidateSet('', 'gpt', 'claude', 'google', 'none')][string]$Ai = '',
@@ -33,7 +33,9 @@ $Root = Join-Path $env:LOCALAPPDATA 'SeteukStudio'
 $App = Join-Path $Root 'app'
 $OwnNodeExe = Join-Path $Root 'node\node.exe'
 if (-not $Desktop) { $Desktop = [Environment]::GetFolderPath('Desktop') }
-$Link = Join-Path $Desktop '세특 작업실.lnk'
+$Link = Join-Path $Desktop '학생부 작업실.lnk'
+# 앞 판의 바로가기 이름. 다시 설치하면 새 이름으로 바꿔 두 개가 생기지 않게 함
+$OldLink = Join-Path $Desktop '세특 작업실.lnk'
 
 function Say([string]$Text) { Write-Host "  $Text" }
 function Stop-Setup([string]$Text, [int]$Code = 1) { Say $Text; exit $Code }
@@ -85,7 +87,7 @@ function Remove-Own([string]$Path) {
 # 방금 받은 파일은 백신이 살펴보느라 잠깐 옮겨지지 않을 수 있어 몇 번 다시 합니다.
 function Move-Own([string]$FromDir, [string]$ToDir) {
   for ($i = 1; ; $i++) {
-    try { [IO.Directory]::Move($FromDir, $ToDir); return } catch { if ($i -ge 20) { throw '파일을 제자리에 옮기지 못했습니다. 세특 작업실 창이 켜져 있으면 닫아 주세요.' }; Start-Sleep -Milliseconds 500 }
+    try { [IO.Directory]::Move($FromDir, $ToDir); return } catch { if ($i -ge 20) { throw '파일을 제자리에 옮기지 못했습니다. 학생부 작업실 창이 켜져 있으면 닫아 주세요.' }; Start-Sleep -Milliseconds 500 }
   }
 }
 
@@ -96,7 +98,7 @@ function Select-Ai {
     [Windows.Forms.Application]::EnableVisualStyles()
     $font = New-Object Drawing.Font('Malgun Gothic', 11)
     $form = New-Object Windows.Forms.Form
-    $form.Text = '세특 작업실 설치'
+    $form.Text = '학생부 작업실 설치'
     $form.StartPosition = 'CenterScreen'
     $form.FormBorderStyle = 'FixedDialog'
     $form.MaximizeBox = $false
@@ -171,16 +173,16 @@ function Open-Login([string]$Exe, [string[]]$LoginArgs) {
   try {
     Say '로그인 창을 띄웁니다. 열린 브라우저에서 로그인하고 「허용」을 눌러 주세요.'
     Start-Process -FilePath $Exe -ArgumentList $LoginArgs | Out-Null
-  } catch { Say '로그인 창을 띄우지 못했습니다. 세특 작업실 「설정」에서 「로그인 창 열기」를 눌러 주세요.' }
+  } catch { Say '로그인 창을 띄우지 못했습니다. 학생부 작업실 「설정」에서 「로그인 창 열기」를 눌러 주세요.' }
 }
 
 # ───── 지우기 ─────
 if ($Uninstall) {
-  if (Test-Running) { Stop-Setup '세특 작업실이 켜져 있습니다. 그 창을 닫은 뒤 다시 해 주세요.' }
-  if (Test-Path -LiteralPath $Link) { Remove-Item -LiteralPath $Link -Force }
+  if (Test-Running) { Stop-Setup '학생부 작업실이 켜져 있습니다. 그 창을 닫은 뒤 다시 해 주세요.' }
+  foreach ($l in $Link, $OldLink) { if (Test-Path -LiteralPath $l) { Remove-Item -LiteralPath $l -Force } }
   foreach ($name in 'app', 'app.old', 'node', 'settings', 'logs') { Remove-Own (Join-Path $Root $name) }
   if ((Test-Path -LiteralPath $Root) -and -not (Get-ChildItem -LiteralPath $Root -Force)) { Remove-Item -LiteralPath $Root -Force }
-  Say '세특 작업실을 지웠습니다. AI 도구와 브라우저에 저장된 작업은 그대로 있습니다.'
+  Say '학생부 작업실을 지웠습니다. AI 도구와 브라우저에 저장된 작업은 그대로 있습니다.'
   exit 0
 }
 
@@ -206,16 +208,16 @@ try {
     Stop-Setup '이 앱 안에서는 설치할 수 없습니다. 시작 단추에서 「PowerShell」을 열고 설치 안내 맨 아래의 한 줄을 붙여 넣어 주세요.' 3
   }
 
-  # 1. 세특 작업실
+  # 1. 학생부 작업실
   Save-File $From 'version.json' (Join-Path $Work 'version.json')
   $new = [IO.File]::ReadAllText((Join-Path $Work 'version.json')) | ConvertFrom-Json
   if ($new.file -notmatch '^seteuk-studio-[\w.-]+\.zip$' -or $new.sha256 -notmatch '^[0-9a-f]{64}$') { throw '판 정보의 모양이 다릅니다.' }
   $have = ''
   try { $have = ([IO.File]::ReadAllText((Join-Path $App 'version.json')) | ConvertFrom-Json).version } catch { }
   $whole = @('server.mjs', 'index.html', 'start.cmd', 'login-window.mjs', 'studio.ico' | Where-Object { -not [IO.File]::Exists((Join-Path $App $_)) }).Count -eq 0
-  if ($have -eq $new.version -and $whole) { Say "세특 작업실: 이미 새 판입니다($have)." }
+  if ($have -eq $new.version -and $whole) { Say "학생부 작업실: 이미 새 판입니다($have)." }
   else {
-    Say '세특 작업실: 받는 중입니다.'
+    Say '학생부 작업실: 받는 중입니다.'
     $zip = Join-Path $Work $new.file
     Save-File $From $new.file $zip
     if ((Get-Sha256 $zip) -ne $new.sha256) { throw '받은 파일이 원본과 다릅니다.' }
@@ -226,8 +228,8 @@ try {
     if (Test-Path -LiteralPath $App) { Move-Own $App $old }
     try { Move-Own $fresh $App } catch { if (Test-Path -LiteralPath $old) { Move-Own $old $App }; throw }
     try { Remove-Own $old } catch { }
-    Say "세특 작업실: 설치했습니다($($new.version))."
-    if ($have -and (Test-Running)) { Say '켜져 있던 세특 작업실 창은 닫고 다시 눌러야 새 판으로 바뀝니다.' }
+    Say "학생부 작업실: 설치했습니다($($new.version))."
+    if ($have -and (Test-Running)) { Say '켜져 있던 학생부 작업실 창은 닫고 다시 눌러야 새 판으로 바뀝니다.' }
   }
 
   # 2. Node(없거나 오래됐을 때만, 이 폴더 안에만)
@@ -255,7 +257,7 @@ try {
     if (-not (Test-Node (Join-Path $dir 'node.exe'))) { throw '받은 Node.js가 이 컴퓨터에서 열리지 않습니다.' }
     Remove-Own (Join-Path $Root 'node')
     Move-Own $dir (Join-Path $Root 'node')
-    Say '실행 도구: 세특 작업실 폴더 안에 두었습니다.'
+    Say '실행 도구: 학생부 작업실 폴더 안에 두었습니다.'
   }
 
   # 3. 바탕화면 아이콘. conhost는 따옴표를 바꿔 넘기므로 시작 폴더를 기준으로 적습니다. 주소는 %LOCALAPPDATA%로 적어 한글 사용자 이름에서도 깨지지 않게 하고, 영문 이름으로 만든 뒤 바꿉니다.
@@ -266,11 +268,13 @@ try {
   $s.Arguments = 'cmd.exe /d /c app\start.cmd'
   $s.WorkingDirectory = '%LOCALAPPDATA%\SeteukStudio'
   $s.IconLocation = '%LOCALAPPDATA%\SeteukStudio\app\studio.ico,0'
-  $s.Description = 'Seteuk Studio'
+  $s.Description = '학생부 작업실'
   $s.Save()
   if (-not [IO.Directory]::Exists($Desktop)) { throw '바탕화면을 찾지 못했습니다.' }
+  # 앞 판 바로가기가 있으면 지우지 않고 새 이름으로 옮긴 뒤 새 내용으로 덮어씀
+  if (Test-Path -LiteralPath $OldLink) { Move-Item -LiteralPath $OldLink -Destination $Link -Force }
   [IO.File]::Copy($made, $Link, $true)
-  Say '바탕화면: 「세특 작업실」 아이콘을 두었습니다.'
+  Say '바탕화면: 「학생부 작업실」 아이콘을 두었습니다.'
 } catch {
   Say "설치하지 못했습니다. $($_.Exception.GetBaseException().Message)"
   Say '인터넷이 되는지 보고 한 번 더 해 주세요. 전에 하던 작업은 그대로 있습니다.'
@@ -305,15 +309,15 @@ if ($Ai -ne 'none') {
       Open-Login $got $tool.Login
     }
     else {
-      Say "$($tool.Label): 설치하지 못했습니다. 세특 작업실 「설정」에서 다른 AI를 고르거나, 나중에 한 번 더 해 주세요."
+      Say "$($tool.Label): 설치하지 못했습니다. 학생부 작업실 「설정」에서 다른 AI를 고르거나, 나중에 한 번 더 해 주세요."
       exit 2
     }
   }
 }
 if ($AiOnly) {
-  Say '다 됐습니다. 로그인을 마친 뒤 세특 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'
+  Say '다 됐습니다. 로그인을 마친 뒤 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'
   if (-not [Console]::IsInputRedirected) { Start-Sleep -Seconds 6 }
   exit 0
 }
-Say '다 됐습니다. 바탕화면의 「세특 작업실」을 눌러 주세요.'
+Say '다 됐습니다. 바탕화면의 「학생부 작업실」을 눌러 주세요.'
 exit 0

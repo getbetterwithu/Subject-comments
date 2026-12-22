@@ -103,7 +103,7 @@ beforeEach(async () => {
 
 describe('접수10: 동아리 특기사항 탭 전 화면 문구 검증(세특·세부능력·과목·수업 0건)', () => {
   it('빈 상태(start · upload · settings 6개 칸)에서 과목 세특 문구가 0건임', async () => {
- for(const id of ['start','upload','settings'] as const){show(id);expect(state().tab).toBe('subj');expect($('.brand')?.textContent).toContain('세특 작업실');expect(document.querySelector('[data-tab="club"]')).toBeNull()}
+ for(const id of ['start','upload','settings'] as const){show(id);expect(state().tab).toBe('subj');expect($('.brand')?.textContent).toContain('학생부 작업실');expect(document.querySelector('[data-tab="club"]')).toBeNull()}
 });
 
   it('1~6단계 전체 흐름(설문 올리기 → 역량 월드컵 → 말투 → 표현 월드컵 → 작업 표 → 내보내기)에서 과목 세특 문구가 0건임', async () => {

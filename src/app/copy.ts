@@ -34,7 +34,7 @@ export interface ModeCopy {
 
 export const MODE_COPY: Record<Tab, ModeCopy> = {
   subj: {
-    appName: '세특 작업실',
+    appName: '학생부 작업실',
     tabName: '과목 세특',
     recordShort: '세특',
     competency: '역량',

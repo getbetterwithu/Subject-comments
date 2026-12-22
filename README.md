@@ -1,4 +1,4 @@
-# 세특 작업실
+# 학생부 작업실
 
 선생님이 학생 설문 응답을 바탕으로 과목별 세부능력 및 특기사항(세특) 초안을 만들고, 검수해 엑셀로 내보내는 도구입니다. 따로 서버가 없으며, 작업 내용은 사용하는 브라우저 안에 보관합니다.
 
@@ -25,8 +25,8 @@
 ## 설치와 실행
 
 - 내 컴퓨터에 설치해서 쓰려면 [설치 안내(설치.md)](./설치.md)를 따라 주세요.
-  - **윈도우**: 받은 `SeteukStudio-Setup.cmd` 하나를 두 번 누름(`setup/SeteukStudio-Setup.cmd`가 `setup/setup.ps1`을 받아 실행. 바탕화면 `세특 작업실.lnk`, `%LOCALAPPDATA%\SeteukStudio`에 설치)
-  - **맥**: `setup/setup.sh` (바탕화면 `세특 작업실.command`, `~/Library/Application Support/SeteukStudio`에 설치 — 아직 맥에서 끝까지 시험하지 못했습니다)
+  - **윈도우**: 받은 `SeteukStudio-Setup.cmd` 하나를 두 번 누름(`setup/SeteukStudio-Setup.cmd`가 `setup/setup.ps1`을 받아 실행. 바탕화면 `학생부 작업실.lnk`, `%LOCALAPPDATA%\SeteukStudio`에 설치)
+  - **맥**: `setup/setup.sh` (바탕화면 `학생부 작업실.command`, `~/Library/Application Support/SeteukStudio`에 설치 — 아직 맥에서 끝까지 시험하지 못했습니다)
 - 설치 프로그램은 「구독 중인 AI를 선택해 주세요」 단추 창에서 고른 AI(ChatGPT·Claude·Gemini)를 함께 준비하고 로그인 창을 띄웁니다. 이미 설치되어 있거나 데스크톱 앱 안에 있으면 그대로 씁니다. 다른 AI는 앱의 「설정 → AI 연결」에서 더합니다.
 - AI로 보낼 때 학번과 이름을 가리는 설정이 기본으로 켜져 있습니다.
 - 작업 파일로 저장하거나 원하면 구글 드라이브의 스프레드시트에 저장·불러오기 할 수 있습니다.

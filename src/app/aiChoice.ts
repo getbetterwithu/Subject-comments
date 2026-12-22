@@ -1,6 +1,6 @@
 import { APP_NAME } from './appName';
 /**
- * 어떤 AI로 쓸지 고르기(GPT · 클로드 · 구글). 이 컴퓨터에 설치한 세특 작업실에서만 쓰인다.
+ * 어떤 AI로 쓸지 고르기(GPT · 클로드 · 구글). 이 컴퓨터에 설치한 학생부 작업실에서만 쓰인다.
  * 서버: skills/seteuk-studio/scripts/serve.ts의 GET /api/status, POST /api/choose, POST /api/login, POST /api/install
  */
 export type AiId = 'codex' | 'claude' | 'antigravity';
@@ -14,7 +14,7 @@ const OFF_MESSAGE = `${APP_NAME}이 꺼져 있습니다. 바탕화면의 「${AP
 const CHECK_LIMIT_MS = 70_000;
 const POLL_MS = 700;
 
-/** 설치한 세특 작업실의 화면인지: 그 서버만 자기 자신('self')으로의 접속을 여는 정책을 넣는다 */
+/** 설치한 학생부 작업실의 화면인지: 그 서버만 자기 자신('self')으로의 접속을 여는 정책을 넣는다 */
 export function isLocalApp(): boolean {
   return typeof location !== 'undefined' && location.protocol === 'http:' && [...document.querySelectorAll<HTMLMetaElement>('meta[http-equiv="Content-Security-Policy"]')]
     .some((m) => /(^|;)\s*connect-src [^;]*'self'/.test(m.content));
