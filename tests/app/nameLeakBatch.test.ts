@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { setMock, setRealAi, type AiTasks } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { clearAll, emptyState, emptyWork, replaceState, student } from '../../src/app/store';
-import { runBatch, runDraft, setPolishRunner, NAME_LEAK_MESSAGE, nameLeaksOf } from '../../src/app/workLogic';
+import { runBatch, runDraft, setPolishRunner, NAME_LEAK_MESSAGE, nameLeaksOf, reviewSummary, leakDroppedNote } from '../../src/app/workLogic';
 import type { Work } from '../../src/types';
 
 const ANSWER = '철이 녹스는 산화 반응을 실험으로 관찰하고 원리를 표로 정리했다';
@@ -62,6 +62,18 @@ describe('다른 사람 이름이 남은 초안은 받지 않음', () => {
     expect(student(w, 0).error).toBe(NAME_LEAK_MESSAGE);
     // 받기 전에 한 번 이상 고쳐 쓰게 함
     expect(calls).toBeGreaterThan(1);
+  });
+
+  it('264: 이름이 든 문장만 빼도 이름이 남지 않으면 그 문장만 빼고 받고, 선생님 확인에 알림(잡힌 말은 적지 않음)', async () => {
+    const w = makeWork(2, false);
+    stub(async () => ({ enough: true, comps: [], picked: [], draft: `다라솔과 함께 실험 순서를 정함. ${CLEAN}` }));
+    await runDraft('subj', w, 0);
+    expect(student(w, 0).draft).toBe(CLEAN);
+    expect(student(w, 0).error).toBe('');
+    expect(student(w, 0).draftWarnings).toEqual([leakDroppedNote(1)]);
+    const sum = reviewSummary('subj', w, 0, false);
+    expect(sum.items.map((x) => x.reason)).toContain(leakDroppedNote(1));
+    expect(JSON.stringify(student(w, 0))).not.toContain('다라솔');
   });
 
   it('이름이 없는 초안은 그대로 받음', async () => {

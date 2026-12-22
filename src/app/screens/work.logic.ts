@@ -20,6 +20,22 @@ export const ISSUE_NAME: Record<CheckIssue['kind'], string> = {
   custom: '쓰면 안 되는 말',
 };
 export const STAGE_NAME: Record<2 | 3, string> = { 2: '기재요령', 3: '응답에 없는 말' };
+/** 2단계 가운데 기재요령 조항이 아닌 작성 기준(문장 길이·보기 문구·되풀이·끝맺음 등, 근거 칸이 「선생님 기준」이거나 빈 것) */
+export const STANDARD_NAME = '작성 기준';
+/** 기재요령 조항 근거가 아닌 표시(코드·AI가 「선생님 기준」으로 적은 것) */
+const OWN_BASIS = '선생님 기준';
+
+/** 2단계 지적이 실제 기재요령 조항에 근거한 것인지(근거 칸에 조항이 적힌 것) */
+export function isClauseIssue(r: Pick<ReviewIssue, 'stage' | 'basis'>): boolean {
+  const b = (r.basis ?? '').trim();
+  return r.stage === 2 && b !== '' && b !== OWN_BASIS;
+}
+
+/** 검수 지적의 표시 이름. 264: 2단계를 모두 「기재요령」으로 보이던 것을 조항 근거가 있는 것과 작성 기준으로 나눔 */
+export function reviewName(r: Pick<ReviewIssue, 'stage' | 'basis'>): string {
+  if (r.stage === 3) return STAGE_NAME[3];
+  return isClauseIssue(r) ? STAGE_NAME[2] : STANDARD_NAME;
+}
 export const OVERLAP_NAME = '겹치는 문장';
 export const FRAME_NAME = '비슷한 문장 꼴';
 
@@ -31,6 +47,7 @@ export const FIX_INSTRUCTION: Record<string, string> = {
   '문단 번호': '문단 번호를 붙이지 말 것',
   '쓰면 안 되는 말': '쓰면 안 되는 말을 빼고 쓸 것',
   기재요령: '기재요령에 어긋난 표현을 고칠 것',
+  '작성 기준': '문장 길이·보기 문구·되풀이·끝맺음처럼 작성 기준에 걸린 문장을 고칠 것',
   '응답에 없는 말': '응답에 없는 내용은 쓰지 말 것',
   '겹치는 문장': '다른 학생과 같은 문장을 쓰지 말고 이 학생의 응답에 맞게 달리 쓸 것',
   '비슷한 문장 꼴': '다른 학생의 글과 문장의 짜임이 같으니, 내용은 그대로 두고 이 학생의 장면에 맞는 다른 짜임으로 쓸 것. 없는 내용을 더하지 말 것',
@@ -96,7 +113,7 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
     const kinds: string[] = [];
     const add = (k: string): void => void (kinds.includes(k) || kinds.push(k));
     issues.forEach((i) => add(ISSUE_NAME[i.kind]));
-    openReview.forEach((r) => add(STAGE_NAME[r.stage]));
+    openReview.forEach((r) => add(reviewName(r)));
     if (mine.length) add(OVERLAP_NAME);
     if (myFrames.length) add(FRAME_NAME);
     const unpolished = isUnpolished(st);
