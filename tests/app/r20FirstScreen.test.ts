@@ -594,7 +594,9 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     vi.mocked(startDemo).mockRejectedValueOnce(new Error('fail'));
     $('[data-act="startDemo"]')!.click();
     await flush();
-    expect($('[data-job-err]')?.textContent).toContain('체험을 시작하지 못했습니다');
+    // 241: 체험 실패는 누른 단추 바로 뒤에 뜨고, 「다시 눌러 주세요」를 되풀이하지 않음
+    expect($('[data-act="startDemo"]')!.nextElementSibling?.textContent).toContain('체험을 시작하지 못했습니다');
+    expect($('[data-act="startDemo"]')!.nextElementSibling?.textContent).not.toContain('다시 눌러');
 
     vi.mocked(removeJob).mockRejectedValueOnce(new Error('fail'));
     $(`[data-job-remove="${j.id}"]`)!.click();

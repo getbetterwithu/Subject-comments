@@ -5,7 +5,12 @@
  * - 체험에 들어가기 전의 실제 작업을 기억해 「내 작업으로 돌아가기」가 그 작업으로 돌아가게 한다.
  */
 import type { ScreenId } from '../types';
-import { currentJob, listJobs, openJob, restartDemo, startDemo } from './jobs';
+import { currentJob, demoSubjects, listJobs, openJob, restartDemo, startDemo } from './jobs';
+
+/** 체험 자료가 없는 과목(예: 철학)은 과목 소재가 적은 이 과목의 샘플 응답으로 체험함(241) */
+export const COMMON_DEMO_SUBJECT = '진로';
+/** 체험할 과목: 체험 자료가 있으면 그 과목, 없으면 공통 샘플 */
+export const demoSubjectFor = (subject: string): string => (demoSubjects().includes(subject) ? subject : COMMON_DEMO_SUBJECT);
 
 const activeLocks = new Set<string>();
 let preDemoJobId: string | null = null;
@@ -19,8 +24,19 @@ function actionControls(trigger: HTMLElement | null | undefined): HTMLButtonElem
   return [];
 }
 
-function findOrCreateErrorBox(trigger: HTMLElement | null | undefined, slot: HTMLElement | null | undefined): HTMLElement | null {
+function findOrCreateErrorBox(trigger: HTMLElement | null | undefined, slot: HTMLElement | null | undefined, near = false): HTMLElement | null {
   if (slot?.isConnected) return slot;
+  // 누른 단추 바로 뒤에 띄움(화면 맨 위가 아니라)
+  if (near && trigger?.isConnected) {
+    const next = trigger.nextElementSibling;
+    if (next instanceof HTMLElement && next.hasAttribute('data-job-err')) return next;
+    const el = document.createElement('p');
+    el.className = 'err job-action-err';
+    el.setAttribute('data-job-err', '');
+    el.setAttribute('role', 'alert');
+    trigger.after(el);
+    return el;
+  }
   const screen = trigger?.closest<HTMLElement>('.screen') ?? document.querySelector<HTMLElement>('#screen .screen');
   const existing = screen?.querySelector<HTMLElement>('[data-job-err]') ?? document.querySelector<HTMLElement>('[data-job-err]');
   if (existing) return existing;
@@ -51,6 +67,10 @@ export interface JobActionOptions<T> {
   trigger?: HTMLElement | null;
   errorText: string;
   errorSlot?: HTMLElement | null;
+  /** 실패를 누른 단추 바로 뒤에 띄움 */
+  errorNear?: boolean;
+  /** 실패 이유로 보일 말을 고름(없으면 errorText) */
+  errorTextOf?: (e: unknown) => string;
   run: () => Promise<T>;
   onSuccess?: (result: T) => void;
 }
@@ -69,10 +89,10 @@ export async function runJobAction<T>(opts: JobActionOptions<T>): Promise<boolea
     const res = await opts.run();
     opts.onSuccess?.(res);
     return true;
-  } catch {
-    const box = findOrCreateErrorBox(opts.trigger, opts.errorSlot);
+  } catch (e) {
+    const box = findOrCreateErrorBox(opts.trigger, opts.errorSlot, opts.errorNear);
     if (box) {
-      box.textContent = opts.errorText;
+      box.textContent = opts.errorTextOf?.(e) ?? opts.errorText;
       box.classList.remove('hide');
     }
     return false;
@@ -92,6 +112,8 @@ export function rememberPreDemoJob(): void {
   else if (cur.kind === 'real') preDemoJobId = cur.id;
 }
 
+const DEMO_FAIL = '체험을 시작하지 못했습니다. 창을 새로 고친 뒤 한 번 더 해 보세요.';
+
 export function runStartDemo(
   subject: string,
   trigger: HTMLElement | null | undefined,
@@ -101,8 +123,11 @@ export function runStartDemo(
   return runJobAction({
     key: 'job:switch',
     trigger,
-    errorText: '체험을 시작하지 못했습니다. 다시 눌러 주세요.',
-    run: () => startDemo(subject),
+    errorNear: true,
+    errorText: DEMO_FAIL,
+    // 우리가 정한 이유(한국어 문장)가 있으면 함께 보임. 같은 말을 되풀이해 누르라고 하지 않음
+    errorTextOf: (e) => (e instanceof Error && /[가-힣]/.test(e.message) ? `체험을 시작하지 못했습니다. ${e.message}` : DEMO_FAIL),
+    run: () => startDemo(demoSubjectFor(subject)),
     onSuccess: (m) => onShow(m.screen),
   });
 }

@@ -59,6 +59,8 @@ export function openHrClass(id: string | null, cv?: ClassView): void {
     hr.itemsStudent = null;
     hr.draftsStudent = null;
     hr.cv = null;
+    // 241: 앞 반의 안내 줄(예: 초안을 만들기 시작했습니다)이 다른 반 화면에 따라오지 않게 비움
+    hr.notice = '';
     failed.clear();
   }
   hr.classId = id;

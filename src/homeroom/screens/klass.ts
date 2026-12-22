@@ -5,7 +5,7 @@
 import '../../app/screens/subject.css';
 import { refresh, registerScreen, show } from '../../app/router';
 import { html, on, raw, ICON } from '../../app/ui';
-import { hrApi } from '../api';
+import { hrApi, type ClassView } from '../api';
 import { openPractice } from '../practice';
 import { hrClasses, hrView, isPracticeView, openHrClass, PRACTICE_CLASS_NO, refreshHrClasses, setHrView } from '../session';
 import { busy, ensureHr, errLine, failText } from './common';
@@ -14,9 +14,29 @@ type Grade = 1 | 2 | 3;
 
 const GRADES: Grade[] = [1, 2, 3];
 
-/** 아직 반을 만들기 전에 고른 값 */
+/** 칸에 고른 학년·반. 단추를 누르기 전에는 열린 반을 바꾸지 않음(241) */
 const draft: { grade: Grade; classNo: string } = { grade: 1, classNo: '1' };
+/** draft를 어느 반 값으로 채웠는지(열린 반이 바뀌면 그 반 값으로 다시 채움) */
+let draftFor: string | null = null;
 let err = '';
+
+/** 시험용 */
+export function resetHrClassForTest(): void {
+  draft.grade = 1;
+  draft.classNo = '1';
+  draftFor = null;
+  err = '';
+}
+
+type Card = { id: string; settings: { grade: number; classNo: string } };
+/** 같은 학년·반의 저장된 반(연습 반 제외) */
+const sameClass = (list: readonly Card[], d: { grade: Grade; classNo: string }): Card | undefined =>
+  list.find((c) => c.settings.classNo !== PRACTICE_CLASS_NO && c.settings.grade === d.grade && c.settings.classNo === d.classNo);
+/** 열린 반(연습 반 제외)이 칸에 고른 학년·반과 같은지 */
+const isOpenOne = (d: { grade: Grade; classNo: string }): boolean => {
+  const now = hrView();
+  return !!now && !isPracticeView(now) && now.settings.grade === d.grade && now.settings.classNo === d.classNo;
+};
 
 const timeOf = (iso: string): string => {
   const d = new Date(iso);
@@ -27,9 +47,16 @@ function render(root: HTMLElement): void {
   root.classList.add('body');
   if (!ensureHr(root, '학년·반')) return;
   const v = hrView();
-  // 열린 반이 연습 반이면 새 반을 정하는 칸은 비워 둔 값으로 보임
-  const cur = v && !isPracticeView(v) ? v.settings : draft;
+  // 열린 반이 바뀌면 칸을 그 반 값으로 채움. 연습 반이면 앞서 고른 값을 그대로 둠
+  const openId = v && !isPracticeView(v) ? v.id : null;
+  if (v && openId && draftFor !== openId) {
+    draft.grade = v.settings.grade;
+    draft.classNo = v.settings.classNo;
+  }
+  draftFor = openId;
+  const cur = draft;
   const list = hrClasses() ?? [];
+  const goLabel = (): string => (isOpenOne(draft) ? '이 반 문항 고치기' : sameClass(list, draft) ? '저장된 이 반 열기' : '이 반으로 설문 시작');
   const seg = <T extends string | number>(name: string, items: readonly T[], on: T, label: (x: T) => string) =>
     html`<div class="qe-seg" role="group" aria-label="${name}">${items.map((x) => html`<button type="button" class="${x === on ? 'on' : ''}" data-hr-set="${name}" data-val="${String(x)}" aria-pressed="${x === on ? 'true' : 'false'}">${label(x)}</button>`)}</div>`;
 
@@ -54,7 +81,7 @@ function render(root: HTMLElement): void {
       <div class="sj-custom-row">
         <div class="sj-field"><span>학년</span>${seg('grade', GRADES, cur.grade, (g) => `${g}학년`)}</div>
         <label class="sj-field"><span>반</span><input class="input" id="hrClassNo" type="text" maxlength="10" value="${cur.classNo === PRACTICE_CLASS_NO ? '1' : cur.classNo}" aria-label="반 번호"></label>
-        <div class="sj-go"><button type="button" class="btn primary" data-hr-act="start">${v && !isPracticeView(v) ? '이 반 설정 저장하고 문항 고치기' : '이 반으로 설문 시작'}${raw(ICON.right)}</button></div>
+        <div class="sj-go"><button type="button" class="btn primary" data-hr-act="start"><span class="hr-go-t">${goLabel()}</span>${raw(ICON.right)}</button></div>
       </div>
       <p class="sj-lead sj-custom">학생 이름과 학번은 이 컴퓨터에서 먼저 가린 뒤 선생님이 고른 AI로 보냅니다.</p>
     </section>
@@ -69,45 +96,49 @@ function render(root: HTMLElement): void {
     </aside>
   </div></div>`.s;
 
-  const opened = (): boolean => !!hrView() && !isPracticeView(hrView());
-  const save = async (partial: Record<string, unknown>): Promise<void> => {
-    const now = hrView();
-    if (opened() && now) setHrView(await hrApi.patchClass(now.id, partial));
+  const relabel = (): void => {
+    const t = root.querySelector<HTMLElement>('.hr-go-t');
+    if (t) t.textContent = goLabel();
   };
+  const goTo = (cv: ClassView): void => show(cv.summary.students.length ? 'hrUpload' : cv.form ? 'hrSurvey' : 'hrQuestions');
 
+  // 학년·반 칸은 고르기만 함. 열린 반에 저장하지 않음(단추를 눌러야 새 반을 만들거나 저장된 반을 엶)
   on(root, 'click', '[data-hr-set]', (b) => {
-    const name = b.dataset.hrSet!;
-    const raw0 = b.dataset.val!;
-    const val = name === 'grade' ? (Number(raw0) as Grade) : raw0;
+    if (b.dataset.hrSet !== 'grade') return;
+    draft.grade = Number(b.dataset.val) as Grade;
     err = '';
-    if (!opened()) {
-      (draft as Record<string, unknown>)[name] = val;
-      refresh();
-      return;
-    }
-    void save({ [name]: val }).then(refresh, (e: unknown) => {
-      err = failText(e, '반 설정을 저장하지 못했습니다.');
-      refresh();
-    });
+    refresh();
   });
-  root.querySelector<HTMLInputElement>('#hrClassNo')?.addEventListener('change', (e) => {
-    const val = (e.target as HTMLInputElement).value.trim() || '1';
-    if (!opened()) draft.classNo = val;
-    else void save({ classNo: val }).then(refresh, (x: unknown) => ((err = failText(x, '반 설정을 저장하지 못했습니다.')), refresh()));
+  root.querySelector<HTMLInputElement>('#hrClassNo')?.addEventListener('input', (e) => {
+    draft.classNo = (e.target as HTMLInputElement).value.trim() || '1';
+    relabel();
   });
 
   on(root, 'click', '[data-hr-act="start"]', (b) => {
     err = '';
-    const classNo = root.querySelector<HTMLInputElement>('#hrClassNo')?.value.trim() || '1';
-    void busy(b, '저장하는 중', async () => {
-      if (opened()) await save({ classNo });
-      else {
-        draft.classNo = classNo;
-        setHrView(await hrApi.createClass({ ...draft }));
+    draft.classNo = root.querySelector<HTMLInputElement>('#hrClassNo')?.value.trim() || '1';
+    if (draft.classNo === PRACTICE_CLASS_NO) {
+      err = '「연습」은 연습 반 이름이라 쓸 수 없습니다. 반 번호를 적어 주세요.';
+      refresh();
+      return;
+    }
+    if (isOpenOne(draft)) {
+      show('hrQuestions');
+      return;
+    }
+    let made = true;
+    void busy(b, '여는 중', async () => {
+      const have = sameClass(await refreshHrClasses(), draft);
+      if (have) {
+        made = false;
+        return openHrClass(have.id);
       }
+      const cv = await hrApi.createClass({ ...draft });
+      setHrView(cv);
       await refreshHrClasses();
+      return cv;
     }).then(
-      () => show('hrQuestions'),
+      (cv) => (made ? show('hrQuestions') : goTo(cv)),
       (e: unknown) => {
         err = failText(e, '반을 만들지 못했습니다.');
         refresh();
@@ -118,7 +149,7 @@ function render(root: HTMLElement): void {
   on(root, 'click', '[data-hr-open]', (b) => {
     err = '';
     void busy(b, '여는 중', () => openHrClass(b.dataset.hrOpen!)).then(
-      (cv) => show(cv.summary.students.length ? 'hrUpload' : cv.form ? 'hrSurvey' : 'hrQuestions'),
+      (cv) => goTo(cv),
       (e: unknown) => {
         err = failText(e, '반을 열지 못했습니다.');
         refresh();

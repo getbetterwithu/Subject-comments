@@ -8,7 +8,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import '../../src/app/screens/start';
 import '../../src/app/screens/settings';
 import { resetHomeForTest } from '../../src/app/screens/home';
-import '../../src/homeroom/screens/klass';
+import { resetHrClassForTest } from '../../src/homeroom/screens/klass';
+import { hr, openHrClass as openForWriteScreens } from '../../src/homeroom/screens/hrState';
 import { resetHrQuestionsForTest, SAVE_AFTER_MS } from '../../src/homeroom/screens/questions';
 import { resetHrSurveyForTest, setHrCopyForTest } from '../../src/homeroom/screens/survey';
 import '../../src/homeroom/screens/upload';
@@ -23,6 +24,7 @@ import { resetAiPickerForTest } from '../../src/app/screens/aiPicker';
 import { state } from '../../src/app/store';
 import type { AiLink } from '../../src/homeroom/ai/link';
 import { createApp } from '../../src/homeroom/server/app';
+import { hrApi } from '../../src/homeroom/api';
 import { Store } from '../../src/homeroom/server/store';
 import { hrView, resetHrForTest } from '../../src/homeroom/session';
 
@@ -109,6 +111,7 @@ beforeEach(() => {
   setMock(false);
   resetAiPickerForTest();
   resetHrForTest();
+  resetHrClassForTest();
   resetHrQuestionsForTest();
   resetHrSurveyForTest();
   resetHomeForTest();
@@ -307,5 +310,69 @@ describe('종합의견 1단계', () => {
     await flush(2);
     const list = (await (await fetch('/api/hr/classes')).json()) as { classes: { settings: { classNo: string } }[] };
     expect(list.classes.filter((c) => c.settings.classNo === '연습')).toHaveLength(1);
+  });
+});
+
+describe('241 학년·반 바꾸기', () => {
+  it('반 칸에 쓰기만 해서는 열린 반·위쪽 줄이 바뀌지 않고, 다른 번호로 저장하면 새 반이 생기며 앞 반은 그대로', async () => {
+    mountShell($('#app')!);
+    show('hrClass');
+    await until(() => !!$('[data-hr-act="start"]'));
+    $('[data-hr-set="grade"][data-val="3"]')!.click();
+    await until(() => $('[data-hr-set="grade"][data-val="3"]')!.classList.contains('on'));
+    ($('#hrClassNo') as HTMLInputElement).value = '9';
+    $('#hrClassNo')!.dispatchEvent(new Event('input', { bubbles: true }));
+    $('[data-hr-act="start"]')!.click();
+    await until(() => state().screen === 'hrQuestions' && hrView()?.settings.classNo === '9');
+    const nine = hrView()!.id;
+    // 앞 반에 응답을 넣어 둠
+    const csv = '학번,이름,"올해 맡은 1인 1역은 무엇이었고, 그 일을 어떻게 해 왔나요?"\n90001,가나다,"1년 동안 우유 당번을 맡음."\n';
+    await hrApi.uploadResponses(nine, new File([csv], '응답.csv', { type: 'text/csv' }), false);
+    show('hrClass');
+    await until(() => state().screen === 'hrClass' && !!$('#hrClassNo'));
+    expect($('[data-hr-act="start"]')!.textContent).toContain('이 반 문항 고치기');
+    const top = $('#app')!.textContent!;
+    calls.length = 0;
+    const input = $('#hrClassNo') as HTMLInputElement;
+    input.value = '8';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    $('[data-hr-set="grade"][data-val="3"]')!.click();
+    await flush(4);
+    // 저장 전: 서버에 바꾸라고 보내지 않고, 열린 반·위쪽 줄·단계 막대는 그대로
+    expect(calls.filter((c) => c.startsWith('PATCH'))).toEqual([]);
+    expect(hrView()!.id).toBe(nine);
+    expect(hrView()!.settings.classNo).toBe('9');
+    expect($('#app')!.textContent).not.toContain('3학년 8반');
+    expect(top).toContain('3학년 9반');
+    expect($('[data-hr-act="start"]')!.textContent).toContain('이 반으로 설문 시작');
+    // 저장: 새 반이 생기고 앞 반은 이름·학생이 그대로
+    ($('#hrClassNo') as HTMLInputElement).value = '8';
+    $('[data-hr-act="start"]')!.click();
+    await until(() => state().screen === 'hrQuestions' && hrView()?.settings.classNo === '8');
+    expect(hrView()!.id).not.toBe(nine);
+    expect(hrView()!.summary.students.length).toBe(0);
+    expect(store.classes.get(nine)!.settings).toMatchObject({ grade: 3, classNo: '9' });
+    expect(store.classes.get(nine)!.students.length).toBe(1);
+    expect(calls).toContain('POST /api/hr/classes');
+    // 이미 있는 학년·반을 적으면 새로 만들지 않고 그 반을 엶
+    show('hrClass');
+    await until(() => state().screen === 'hrClass' && !!$('#hrClassNo'));
+    const count = store.classes.size;
+    ($('#hrClassNo') as HTMLInputElement).value = '9';
+    $('#hrClassNo')!.dispatchEvent(new Event('input', { bubbles: true }));
+    expect($('[data-hr-act="start"]')!.textContent).toContain('저장된 이 반 열기');
+    $('[data-hr-act="start"]')!.click();
+    await until(() => hrView()?.id === nine && state().screen === 'hrUpload');
+    expect(store.classes.size).toBe(count);
+  });
+
+  it('반을 바꾸면 앞 반의 안내 줄(초안을 만들기 시작했습니다 등)을 비움', () => {
+    openForWriteScreens('a');
+    hr.notice = '1명의 초안을 만들기 시작했습니다. 한 번에 3명씩 씁니다.';
+    openForWriteScreens('a');
+    expect(hr.notice).not.toBe('');
+    openForWriteScreens('b');
+    expect(hr.notice).toBe('');
   });
 });

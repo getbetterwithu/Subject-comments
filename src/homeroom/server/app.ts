@@ -165,14 +165,24 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
 
     /* 1단계 */
     ['GET', '/api/classes', () => ({ classes: [...store.classes.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((c) => classCard(c, stateOf(c))) })],
-    ['POST', '/api/classes', (x) => wholeReply(newClass(randomUUID(), settingsIn(x.body, FIRST)))],
+    ['POST', '/api/classes', (x) => {
+      const s = settingsIn(x.body, FIRST);
+      // 241: 같은 학년·반이 이미 있으면 새로 만들지 않음(화면은 그 반을 엶)
+      if ([...store.classes.values()].some((c) => c.settings.grade === s.grade && c.settings.classNo === s.classNo))
+        throw conflict('class-exists', `${className(s)}은 이미 있습니다. 「저장된 반 이어 열기」에서 열어 주세요.`);
+      return wholeReply(newClass(randomUUID(), s));
+    }],
     ['GET', '/api/classes/:c', (x) => {
       const c = classOf(x);
       return { ...classView(c, stateOf(c)), formItems: formItems(c.survey) };
     }],
     ['PATCH', '/api/classes/:c', (x) => {
       const c = classOf(x);
-      c.settings = settingsIn(x.body, c.settings);
+      const s = settingsIn(x.body, c.settings);
+      // 241: 만든 반의 학년·반은 바꾸지 않음. 바꾸면 이 반의 응답·초안이 다른 반 이름으로 넘어가 그 반처럼 보임
+      if (s.grade !== c.settings.grade || s.classNo !== c.settings.classNo)
+        throw conflict('class-fixed', '만든 반의 학년·반은 바꿀 수 없습니다. 다른 반은 새로 만들어 주세요.');
+      c.settings = s;
       return wholeReply(c);
     }],
 

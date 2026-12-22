@@ -579,6 +579,7 @@ describe('들어오는 요청', () => {
   it('바깥 사이트와 다른 주소 이름으로 온 요청을 막음', async () => {
     const a = await open();
     const port = new URL(a.base).port;
+    let made = 0;
     const raw = (headers: Record<string, string>, method = 'POST', path = '/api/classes'): Promise<number> =>
       new Promise((ok, no) => {
         const r = request({ host: '127.0.0.1', port, path, method, headers: { 'Content-Type': 'application/json', ...headers } }, (res) => {
@@ -586,7 +587,8 @@ describe('들어오는 요청', () => {
           ok(res.statusCode!);
         });
         r.on('error', no);
-        r.end(method === 'GET' ? undefined : '{}');
+        // 241: 같은 학년·반은 두 번 만들지 않으므로 반 번호를 매번 바꿈
+        r.end(method === 'GET' ? undefined : JSON.stringify({ classNo: String(++made) }));
       });
     expect(await raw({})).toBe(200);
     expect(await raw({ Origin: a.base })).toBe(200);
@@ -608,6 +610,29 @@ describe('들어오는 요청', () => {
     expect(page.text).toBe('<p>화면</p>');
     expect(page.headers.get('content-security-policy')).toContain("default-src 'self'");
     for (const p of ['/..%2fout.json', '/%2e%2e/out.json', '/..%5cout.json', '/.env', '/data/classes', '/C:%5cWindows%5cwin.ini', '/no.html']) expect((await a.send('GET', p)).status, p).toBe(404);
+  });
+
+  it('241: 만든 반의 학년·반은 바꾸지 않고, 같은 학년·반은 두 번 만들지 않음', async () => {
+    const a = await open();
+    const { at } = await upload(a);
+    const before = (await a.send('GET', at)).json;
+    for (const b of [{ classNo: '8' }, { grade: 3 }, { grade: before.settings.grade === 1 ? 2 : 1, classNo: '8' }]) {
+      const r = await a.send('PATCH', at, b);
+      expect(r.status, JSON.stringify(b)).toBe(409);
+      expect(r.json.error.code).toBe('class-fixed');
+    }
+    // 같은 값을 보내는 것은 됨
+    expect((await a.send('PATCH', at, { grade: before.settings.grade, classNo: before.settings.classNo })).status).toBe(200);
+    const after = (await a.send('GET', at)).json;
+    expect(after.settings).toMatchObject({ grade: before.settings.grade, classNo: before.settings.classNo });
+    expect(after.summary.students.length).toBe(before.summary.students.length);
+    // 같은 학년·반을 새로 만들면 막고, 다른 반은 새로 생김
+    const dup = await a.send('POST', '/api/classes', { grade: before.settings.grade, classNo: before.settings.classNo });
+    expect(dup.status).toBe(409);
+    const made = await a.send('POST', '/api/classes', { grade: before.settings.grade, classNo: '8' });
+    expect(made.status).toBe(200);
+    expect(made.json.id).not.toBe(before.id);
+    expect((await a.send('GET', '/api/classes')).json.classes).toHaveLength(2);
   });
 
   it('맞지 않는 값은 저장하지 않음', async () => {
