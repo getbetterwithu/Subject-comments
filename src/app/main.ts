@@ -28,6 +28,7 @@ import { registerHrItems } from '../homeroom/screens/items';
 import { registerHrDrafts } from '../homeroom/screens/drafts';
 
 import { mountShell } from './router';
+import { mountBootSplash } from './screens/bootSplash';
 import { loadSaved, saveNow, setMemoryOnly, replaceState, setInitial, isDirty, emptyState, setScreenQuiet } from './store';
 import { settings } from './settings';
 import { demoState } from './demo';
@@ -47,14 +48,14 @@ function hasConnectPolicy(): boolean {
   );
 }
 
-async function boot(): Promise<void> {
-  // 구글 로그인 팝업으로 돌아온 창이면 토큰만 넘기고 닫음(앱을 그리지 않음)
-  if (handleOAuthRedirect()) return;
+async function startApp(): Promise<void> {
+  const host = document.getElementById('app')!;
   // 접속 제한이 없으면 키가 새는 길을 막지 못하므로 시작하지 않음(개발 서버는 예외)
   if (!import.meta.env.DEV && !hasConnectPolicy()) {
-    document.getElementById('app')!.textContent = '접속 제한을 걸지 못해 시작하지 않습니다';
+    host.textContent = '접속 제한을 걸지 못해 시작하지 않습니다';
     return;
   }
+  mountBootSplash(host);
   const demo = /(^#|[#&])demo\b/.test(location.hash);
   if (demo) {
     setMemoryOnly(true);
@@ -67,11 +68,18 @@ async function boot(): Promise<void> {
   installRealAi();
   // 켤 때마다 대문(AI 확인 → 작성기 고르기)부터. 체험 주소(#demo)는 바로 체험으로
   if (!demo) setScreenQuiet('home');
-  mountShell(document.getElementById('app')!);
+  mountShell(host);
   // 고친 것이 있을 때만 저장(다른 창의 더 새 작업을 덮지 않게)
   window.addEventListener('pagehide', () => {
     if (isDirty()) void saveNow();
   });
+}
+
+async function boot(): Promise<void> {
+  // 토큰이 돌아오면 window.name이 비어도 항상 채널로 넘김.
+  // ack를 받은 창만 닫고, ack가 없고 팝업 이름이 없는 창(앱 본 창)이면 startApp()으로 계속 그림.
+  if (handleOAuthRedirect(undefined, () => void startApp())) return;
+  await startApp();
 }
 
 void boot();

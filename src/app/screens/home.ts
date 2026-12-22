@@ -13,6 +13,7 @@ import { registerScreen, refresh, show } from '../router';
 import { state } from '../store';
 import { html, on, raw, type Safe } from '../ui';
 import { bindAiPicker, currentAiStatus, isAiChecking, onAiPickerChange, refreshAiStatus } from './aiPicker';
+import { pickAiNotice, renderAiNoticeCard } from './aiNotice';
 import { openPractice } from '../../homeroom/practice';
 import { hrClasses, hrLoaded, hrLoadError, hrView, isPracticeView, loadHr } from '../../homeroom/session';
 
@@ -106,6 +107,7 @@ function render(root: HTMLElement): void {
       </div>
     </article>`;
 
+  const noAiNotice = local && st ? pickAiNotice(st.list) : null;
   root.innerHTML = html`<div class="home plan-b">
     ${local
       ? html`<section class="home-sec">
@@ -115,7 +117,7 @@ function render(root: HTMLElement): void {
             : html`<div class="card home-ai checking"><div class="nm">${AI_TEXT.checkingTitle}</div><div class="st">${AI_TEXT.checking}</div></div>`}
           <div class="home-ai-foot"><p>${chosenNote}</p><span class="grow"></span><button type="button" class="btn" data-ai-refresh ${isAiChecking() ? raw('disabled') : ''}>${AI_TEXT.recheck}</button></div>
         </section>
-        ${noAi ? html`<div class="home-notice" role="note">${AI_TEXT.blocked} 위에서 「${AI_TEXT.installGuide}」나 「${AI_TEXT.loginBtn}」을 누른 뒤 「${AI_TEXT.recheck}」을 눌러 주세요.</div>` : ''}`
+        ${noAiNotice ? renderAiNoticeCard({ ...noAiNotice, checking: isAiChecking() }) : noAi ? html`<div class="home-notice" role="note">${AI_TEXT.blocked} 위에서 「${AI_TEXT.installGuide}」나 「${AI_TEXT.loginBtn}」을 누른 뒤 「${AI_TEXT.recheck}」을 눌러 주세요.</div>` : ''}`
       : html`<p class="dim">${chosenNote}</p>`}
     ${err ? html`<p class="err" role="alert">${err}</p>` : ''}
     <section class="home-sec">
@@ -143,6 +145,9 @@ function render(root: HTMLElement): void {
   </div>`.s;
 
   bindAiPicker(root, refresh);
+  on(root, 'click', '[data-ai-pick-other]', () => {
+    root.querySelector<HTMLElement>('.home-ai-list')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  });
   // 「설치 안내 보기」(data-ai-guide)는 bindAiPicker가 설정 화면의 openAiInstall()로 보냄
   on(root, 'click', '[data-home-app]', (card, ev) => {
     if ((ev.target as Element).closest('button')) return;

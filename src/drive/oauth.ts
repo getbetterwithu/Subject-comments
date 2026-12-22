@@ -11,6 +11,8 @@ import { DriveError } from './errors';
 import { APP_NAME } from '../app/appName';
 
 export const OAUTH_CHANNEL = 'seteuk.drive.oauth';
+/** 구글 로그인 작은 창 이름(창 격리로 window.opener가 끊겨도 window.name으로 팝업 여부를 구분함) */
+export const OAUTH_POPUP_NAME = 'seteuk-drive-login';
 /** 로그인 창을 기다리는 시간(15분) */
 export const OAUTH_TIMEOUT_MS = 15 * 60 * 1000;
 /** 원래 창의 응답 신호를 기다리는 시간(2초) */
@@ -69,6 +71,8 @@ export interface OAuthEnv {
   clearInterval(id: unknown): void;
   /** 원래 창이 지금 앞에 있는지(로그인 창에서 돌아왔는지) */
   hasFocus(): boolean;
+  /** 지금 창이 구글 로그인 팝업 작은 창인지(앱 창이면 false → 닫지 않고 계속 그림) */
+  isPopup?(): boolean;
   location: { protocol: string; hostname: string; origin: string; pathname: string; hash: string };
   replaceUrl(url: string): void;
   closeWindow(): void;
@@ -94,7 +98,7 @@ function showDomNotice(text: string): void {
 
 export function browserEnv(): OAuthEnv {
   return {
-    open: (url) => window.open(url, 'seteuk-drive-login', 'width=500,height=650'),
+    open: (url) => window.open(url, OAUTH_POPUP_NAME, 'width=500,height=650'),
     channel: (name) => new BroadcastChannel(name) as unknown as ChannelLike,
     random: randomState,
     now: () => Date.now(),
@@ -103,6 +107,7 @@ export function browserEnv(): OAuthEnv {
     setInterval: (fn, ms) => window.setInterval(fn, ms),
     clearInterval: (id) => window.clearInterval(id as number),
     hasFocus: () => document.hasFocus(),
+    isPopup: () => window.name === OAUTH_POPUP_NAME,
     location: window.location,
     replaceUrl: (url) => history.replaceState(null, '', url),
     closeWindow: () => window.close(),
@@ -148,14 +153,20 @@ export function parseRedirectHash(hash: string): OAuthMessage | null {
 }
 
 /**
- * 앱이 시작할 때 맨 먼저 부름. 이 창이 로그인 팝업으로 돌아온 창이면 주소에서 토큰을 먼저 지운 뒤
- * 원래 창에 넘기고, 2초 안에 수신 신호가 오면 창을 닫음. 신호가 없으면 닫지 않고 안내를 보임.
+ * 앱이 시작할 때 맨 먼저 부름. 주소 뒤에 #access_token 또는 #error가 있으면:
+ * 1. 주소창·방문 기록에서 토큰을 먼저 지움.
+ * 2. window.name이 비었더라도(타 출처 이동 중 브라우저가 비우는 경우 대비) 항상 같은 출처 BroadcastChannel로 넘김.
+ * 3. 2초 안에 수신 신호(ack)가 오면(기다리던 원래 창이 있음) 창을 닫음.
+ * 4. 수신 신호가 없으면 창을 닫지 않고:
+ *    - 팝업 이름(OAUTH_POPUP_NAME)이 없는 창이고 onContinue가 주어졌으면 앱 화면을 계속 그림(앱 본 창 보호).
+ *    - 그 외(원래 창이 닫힌 팝업 등)에는 안내 문구만 보임.
  */
-export function handleOAuthRedirect(env: OAuthEnv = browserEnv()): boolean {
+export function handleOAuthRedirect(env: OAuthEnv = browserEnv(), onContinue?: () => void): boolean {
   const msg = parseRedirectHash(env.location.hash);
   if (!msg) return false;
   // 토큰이 주소창·방문 기록에 남지 않게 먼저 지움
   env.replaceUrl(`${env.location.origin}${env.location.pathname}`);
+  const popup = env.isPopup ? env.isPopup() : true;
   const ch = env.channel(OAUTH_CHANNEL);
   let settled = false;
   let timer: unknown = null;
@@ -179,6 +190,10 @@ export function handleOAuthRedirect(env: OAuthEnv = browserEnv()): boolean {
     if (settled) return;
     settled = true;
     finish();
+    if (!popup && onContinue) {
+      onContinue();
+      return;
+    }
     (env.showNotice ?? showDomNotice)(msg.error ? OAUTH_ERROR_ORPHAN_MESSAGE : OAUTH_ORPHAN_MESSAGE);
   }, OAUTH_ACK_TIMEOUT_MS);
   ch.postMessage(msg);

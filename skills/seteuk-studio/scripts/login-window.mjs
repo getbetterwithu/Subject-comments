@@ -11,7 +11,7 @@ process.on('SIGINT', () => {});
 const child = spawn(command, args, { stdio: 'inherit' });
 const end = (ok) => {
   console.log(ok
-    ? '\n 로그인을 마쳤습니다. 이 창을 닫고 학생부 작업실에서 「상태 다시 확인」을 눌러 주세요.\n'
+    ? '\n 로그인을 마쳤습니다. 이 창을 닫고 학생부 작업실에서 「다시 확인」을 눌러 주세요.\n'
     : '\n 로그인을 마치지 못했습니다. 이 창을 닫고 다시 해 주세요.\n');
   process.exitCode = ok ? 0 : 1;
   // 글을 읽을 수 있게 창을 열어 둔다.

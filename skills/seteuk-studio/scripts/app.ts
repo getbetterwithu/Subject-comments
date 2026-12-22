@@ -1,15 +1,18 @@
 /**
  * 설치한 「학생부 작업실」의 시작점(scripts/pack.mjs가 server.mjs 한 파일로 묶음). Node만 있으면 돈다.
- * 이미 켜져 있으면 그 화면만 다시 열고, 아니면 켠 뒤 평소 쓰는 브라우저로 연다.
- * 창에는 안내만 보이고 기록은 logs/studio.log에 남긴다(학생 글과 이름은 기록하지 않음).
+ * - 검은 명령 창 없이 실행되며(setup/launch.vbs), 앱 창은 크롬 「앱 창」(--app=) 우선 → Edge → 기본 브라우저 순으로 연다.
+ * - 기존 기본 브라우저 프로필에 저장된 선생님 작업을 그대로 지키기 위해 --incognito나 임시 --user-data-dir을 쓰지 않는다.
+ * - 이미 켜져 있으면 기존 창을 앞으로 가져오고(없을 때만 한 창 새로 열기), 알림 영역 아이콘(열기/끄기)을 둔다.
+ * - 기록은 logs/studio.log에 남긴다(학생 글과 이름은 기록하지 않음).
  */
 import { spawn } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AiChoice, BACKENDS, extendCliPath, fileStore, openInstallWindow, openLoginWindow, pickBackend, shutdownBackends } from './backends';
 import { mountHomeroom, type HomeroomMount } from '../../../src/homeroom/mount';
 import { busyMessage, installStop, serve } from './serve';
+import { focusAppWindow, resolveTrayIcon, startTray, type TrayHandle } from './tray';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 const VERSION_URL = 'https://getbetterwithu.github.io/Subject-comments/download/version.json';
@@ -45,13 +48,86 @@ async function studioAt(url: string): Promise<boolean> {
   }
 }
 
-function openBrowser(url: string): void {
-  const [cmd, args] = process.platform === 'win32'
-    ? [join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe'), ['url.dll,FileProtocolHandler', url]]
-    : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
-  const child = spawn(cmd as string, args as string[], { stdio: 'ignore', detached: true });
-  child.once('error', () => say(`브라우저를 열지 못했습니다. 주소창에 ${url} 을 넣어 주세요.`));
+export type AppBrowserKind = 'chrome' | 'edge' | 'default';
+
+export interface AppBrowserSpec {
+  kind: AppBrowserKind;
+  command: string;
+  args: string[];
+  /** 로그에 남길 짧은 설명(개인정보·토큰 없음) */
+  label: string;
+}
+
+/**
+ * 앱 창을 열 명령을 고른다: 크롬 앱 창(--app=) → Edge 앱 창(--app=) → 기본 브라우저.
+ * 기존 브라우저 프로필(localStorage·IndexedDB·구글 로그인)의 작업을 지키기 위해
+ * --incognito나 임시 --user-data-dir을 절대 붙이지 않는다.
+ */
+export function findAppBrowser(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+  exists: (p: string) => boolean = existsSync,
+  env: NodeJS.ProcessEnv = process.env,
+): AppBrowserSpec {
+  if (platform === 'win32') {
+    const pf = env.PROGRAMFILES || env.ProgramFiles || 'C:\\Program Files';
+    const pf86 = env['PROGRAMFILES(X86)'] || env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+    const local = env.LOCALAPPDATA || '';
+    const chromeCandidates = [
+      join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      ...(local ? [join(local, 'Google', 'Chrome', 'Application', 'chrome.exe')] : []),
+    ];
+    for (const exe of chromeCandidates) {
+      if (exists(exe)) return { kind: 'chrome', command: exe, args: [`--app=${url}`], label: 'chrome (앱 창)' };
+    }
+    const edgeCandidates = [
+      join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      ...(local ? [join(local, 'Microsoft', 'Edge', 'Application', 'msedge.exe')] : []),
+    ];
+    for (const exe of edgeCandidates) {
+      if (exists(exe)) return { kind: 'edge', command: exe, args: [`--app=${url}`], label: 'edge (앱 창)' };
+    }
+    return {
+      kind: 'default',
+      command: join(env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe'),
+      args: ['url.dll,FileProtocolHandler', url],
+      label: 'default (기본 브라우저)',
+    };
+  }
+  if (platform === 'darwin') {
+    const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    if (exists(chrome)) return { kind: 'chrome', command: chrome, args: [`--app=${url}`], label: 'chrome (앱 창)' };
+    const edge = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge';
+    if (exists(edge)) return { kind: 'edge', command: edge, args: [`--app=${url}`], label: 'edge (앱 창)' };
+    return { kind: 'default', command: 'open', args: [url], label: 'default (기본 브라우저)' };
+  }
+  return { kind: 'default', command: 'xdg-open', args: [url], label: 'default (기본 브라우저)' };
+}
+
+function defaultBrowserSpec(url: string): AppBrowserSpec {
+  return findAppBrowser(url, process.platform, () => false, process.env);
+}
+
+/** 부모(서버)와 떼어 앱 창을 띄운다. 서버를 끌 때 이 창을 종료하지 않는다. */
+function openBrowser(url: string, log?: (line: string) => void): AppBrowserSpec {
+  const spec = findAppBrowser(url);
+  log?.(`창 열기: ${spec.label}`);
+  const child = spawn(spec.command, spec.args, { stdio: 'ignore', detached: true });
+  child.once('error', () => {
+    if (spec.kind !== 'default') {
+      const fb = defaultBrowserSpec(url);
+      log?.(`창 열기 실패(${spec.kind}) → ${fb.label}`);
+      const fbChild = spawn(fb.command, fb.args, { stdio: 'ignore', detached: true });
+      fbChild.once('error', () => say(`브라우저를 열지 못했습니다. 주소창에 ${url} 을 넣어 주세요.`));
+      fbChild.unref();
+      return;
+    }
+    say(`브라우저를 열지 못했습니다. 주소창에 ${url} 을 넣어 주세요.`);
+  });
   child.unref();
+  return spec;
 }
 
 /** 새 판이 나왔는지 판 번호만 본다. 저절로 바꾸지 않고, 확인하지 못하면 조용히 넘어간다 */
@@ -67,20 +143,9 @@ async function newerVersion(url: string): Promise<string | null> {
   }
 }
 
-async function main(): Promise<void> {
-  const args = parseArgs(process.argv.slice(2));
-  process.title = '학생부 작업실';
-  // 학교 보안 프로그램이 바꾼 인증서도 믿도록, 부르는 도구에도 넘긴다.
-  process.env.NODE_USE_SYSTEM_CA = '1';
-  const url = `http://127.0.0.1:${args.port}/`;
-  const already = (): void => {
-    say('학생부 작업실이 이미 켜져 있어 그 화면을 다시 엽니다.');
-    if (args.open) openBrowser(url);
-  };
-  if (args.port && await studioAt(url)) return already();
-
-  const logFile = join(args.home, 'logs', 'studio.log');
-  const log = (line: string): void => {
+function createLogger(home: string): (line: string) => void {
+  const logFile = join(home, 'logs', 'studio.log');
+  return (line: string): void => {
     try {
       mkdirSync(dirname(logFile), { recursive: true });
       try {
@@ -93,6 +158,31 @@ async function main(): Promise<void> {
       // 기록하지 못해도 작업은 이어 간다.
     }
   };
+}
+
+async function main(): Promise<void> {
+  const args = parseArgs(process.argv.slice(2));
+  process.title = '학생부 작업실';
+  // 학교 보안 프로그램이 바꾼 인증서도 믿도록, 부르는 도구에도 넘긴다.
+  process.env.NODE_USE_SYSTEM_CA = '1';
+  const url = `http://127.0.0.1:${args.port}/`;
+  const log = createLogger(args.home);
+
+  const bringForwardOrOpen = async (): Promise<void> => {
+    if (!args.open) return;
+    const focused = await focusAppWindow();
+    if (focused) {
+      log('창 앞으로: 기존 창 재사용');
+      return;
+    }
+    openBrowser(url, log);
+  };
+
+  const already = async (): Promise<void> => {
+    say('학생부 작업실이 이미 켜져 있어 그 화면을 다시 엽니다.');
+    await bringForwardOrOpen();
+  };
+  if (args.port && await studioAt(url)) return await already();
 
   extendCliPath();
   const ai = new AiChoice({
@@ -112,10 +202,14 @@ async function main(): Promise<void> {
     log('종합의견 작성기를 붙이지 못함(자료 폴더 설정 확인)');
   }
   let running: Awaited<ReturnType<typeof serve>> | undefined;
-  installStop({
+  let tray: TrayHandle | undefined;
+  const stopper = installStop({
     shutdown: shutdownBackends,
     current: () => running,
-    cleanup: () => hr?.close(),
+    cleanup: () => {
+      tray?.stop();
+      hr?.close();
+    },
     // 끄는 안내는 창에도 보인다.
     log: (line) => { say(line); log(line); },
   });
@@ -130,7 +224,7 @@ async function main(): Promise<void> {
   } catch (e) {
     if ((e as { name?: unknown } | null)?.name !== 'StudioError') throw e;
     // 아이콘을 잇달아 눌러 먼저 켜진 쪽이 있으면 그 화면을 연다.
-    if (await studioAt(url)) return already();
+    if (await studioAt(url)) return await already();
     say(busyMessage(args.port, APP, process.platform));
     log(`켜지 못함: ${args.port}번 자리를 다른 프로그램이 씀`);
     process.exitCode = 1;
@@ -138,9 +232,20 @@ async function main(): Promise<void> {
   }
   // 화면이 물을 때 바로 답하도록 어떤 AI를 쓸 수 있는지 미리 본다.
   void ai.status();
-  say(`학생부 작업실이 켜져 있습니다.\n작업 중에는 이 창을 닫지 마세요.\n\n화면을 닫았다면 바탕화면의 「학생부 작업실」을 다시 누르세요.`);
+  say(`학생부 작업실이 켜져 있습니다.\n작업 중에는 알림 영역의 아이콘을 끄지 마세요.\n\n화면을 닫았다면 바탕화면의 「학생부 작업실」을 다시 누르세요.`);
   log(`켜짐: ${running.url} (Node ${process.versions.node})`);
-  if (args.open) openBrowser(running.url);
+  if (args.open) {
+    openBrowser(running.url, log);
+    tray = startTray({
+      iconPath: resolveTrayIcon(APP),
+      onOpen: () => void bringForwardOrOpen(),
+      onQuit: () => {
+        log('알림 영역 메뉴에서 끄기 요청');
+        void stopper.requestStop('SIGTERM');
+      },
+      log,
+    });
+  }
   const latest = await newerVersion(args.versionUrl);
   if (latest) {
     say(`\n새 판이 있습니다(${latest}). 설치할 때 했던 것을 한 번 더 하면 바뀝니다.\n지금 하던 작업은 그대로 남습니다.`);
@@ -148,8 +253,12 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((e: unknown) => {
-  // 오류 원문에는 학생 글이 섞일 수 있어 보이지 않는다.
-  say(e instanceof Error && e.message.startsWith('알 수 없는 옵션') ? e.message : '학생부 작업실을 켜지 못했습니다. 설치를 한 번 더 해 주세요.');
-  process.exitCode = 1;
-});
+// 직접 실행될 때만 main() 호출(단위 시험에서 findAppBrowser 등을 불러올 때는 실행하지 않음)
+const isDirectRun = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  main().catch((e: unknown) => {
+    // 오류 원문에는 학생 글이 섞일 수 있어 보이지 않는다.
+    say(e instanceof Error && e.message.startsWith('알 수 없는 옵션') ? e.message : '학생부 작업실을 켜지 못했습니다. 설치를 한 번 더 해 주세요.');
+    process.exitCode = 1;
+  });
+}

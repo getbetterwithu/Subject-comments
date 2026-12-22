@@ -1177,6 +1177,68 @@ body,
   margin-top: auto;
 }
 
+/* ── 켜지는 화면(시안 1안 모양) ── */
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(520px 340px at 50% 42%, #1E6A72 0%, #134E55 45%, #0B2E33 100%);
+  color: #FFFFFF;
+}
+.boot-splash::before {
+  content: '';
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 0 0 60px rgba(255, 255, 255, 0.02), 0 0 0 120px rgba(255, 255, 255, 0.015);
+  pointer-events: none;
+}
+.boot-splash-mid { position: relative; text-align: center; padding: 24px; }
+.boot-splash-mid svg { filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.35)); }
+.boot-splash-mid h1 { margin: 20px 0 4px; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF; }
+.boot-splash-sub { margin: 0; color: rgba(255, 255, 255, 0.68); font-size: 14px; }
+.boot-splash-bar { margin: 28px auto 0; width: 180px; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.boot-splash-bar i { display: block; width: 42%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, transparent, #C9A66B, transparent); animation: boot-slide 1.5s ease-in-out infinite; }
+.boot-splash-state { margin-top: 12px; font-size: 13px; color: rgba(255, 255, 255, 0.78); letter-spacing: 0.02em; }
+@keyframes boot-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+
+/* ── 앱 창 안의 AI 안내 두 가지(시안 1안 모양) ── */
+.ai-notice-dlg {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 18px 40px rgba(8, 30, 34, 0.12);
+  overflow: hidden;
+}
+.ai-notice-head { display: flex; gap: 14px; padding: 24px 24px 0; align-items: flex-start; }
+.ai-notice-ic { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+.ai-notice-ic svg { width: 24px; height: 24px; }
+.ai-notice-ic.warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--todo-line); }
+.ai-notice-ic.bad { background: var(--danger-soft); color: var(--danger); border: 1px solid #F3C9C4; }
+.ai-notice-pill { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 99px; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+.ai-notice-pill.warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--todo-line); }
+.ai-notice-pill.bad { background: var(--danger-soft); color: var(--danger); border: 1px solid #F3C9C4; }
+.ai-notice-head h3 { margin: 0 0 4px; font-size: 18px; letter-spacing: -0.01em; color: var(--ink); }
+.ai-notice-head p { margin: 0; font-size: 14px; color: var(--ink-2); }
+.ai-notice-box { margin: 16px 24px 0; padding: 12px 14px; border-radius: 10px; background: var(--surface-soft); border: 1px solid var(--rule); font-size: 13px; color: var(--muted); display: grid; gap: 6px; }
+.ai-notice-box div { display: flex; gap: 8px; align-items: flex-start; }
+.ai-notice-box em { font-style: normal; width: 18px; height: 18px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 700; display: grid; place-items: center; flex: none; margin-top: 1px; }
+.ai-notice-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 18px 24px 22px; flex-wrap: wrap; }
+.ai-notice-foot .sp { flex: 1; }
+.ai-notice-foot .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 0 10px; }
+.ai-notice-foot .btn.ghost:hover { background: var(--surface-soft); color: var(--ink); }
+
 .app .ai-card-acts {
   display: flex;
   flex-wrap: wrap;

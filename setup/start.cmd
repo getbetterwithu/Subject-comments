@@ -1,5 +1,6 @@
 @echo off
-rem Starts Student Record Studio. Keep this file ASCII only: cmd reads it in the system code page.
+rem Troubleshooting launcher for Student Record Studio (shows console output).
+rem Normal hidden launch uses launch.vbs via wscript.exe. Keep this file ASCII only.
 setlocal
 mode con cols=66 lines=14 >nul 2>nul
 set "NODE_USE_SYSTEM_CA=1"
