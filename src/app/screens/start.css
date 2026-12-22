@@ -592,7 +592,7 @@ section[data-screen="start"].body {
 }
 
 /* ── 좁은 데스크톱 보정 ── */
-@media (max-width: 1380px) {
+@media (max-width: 1520px) {
   .door-step-track.col3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 1220px) {

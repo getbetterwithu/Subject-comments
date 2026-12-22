@@ -9,7 +9,7 @@ import '../../src/app/screens/subject';
 import '../../src/app/screens/units';
 import '../../src/app/screens/questions';
 import '../../src/app/screens/formMake';
-import '../../src/app/screens/upload';
+import { takeFile } from '../../src/app/screens/upload';
 import '../../src/app/screens/cup';
 import '../../src/app/screens/pairs';
 import '../../src/app/screens/toneCheck';
@@ -935,5 +935,82 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect(css).toMatch(/\.door-bridge-card\s+\.btn\.demo\s*\{[^}]*white-space:\s*nowrap/);
     expect(css).toMatch(/\.door-page\s+\.quiet-links\s+\.sc-drive\s*\{[^}]*flex-wrap:\s*nowrap/);
     expect(css).toMatch(/\.door-stage-foot\s+\.btn\[data-job-qr\]\s*\{[^}]*width:\s*auto/);
+  });
+
+  it('171: 다른 설문 작업에서 고른 활동이 응답 올리기 수업 활동에 꺼진 채로 넘어오고, 빈 설문 작업이 쌓이지 않음', async () => {
+    // 1) 수학 설문 작업 A: 활동 3개를 고른 상태로 설문 저장
+    const formJob = await createJob({ subject: '수학' });
+    update((_w, s) => {
+      s.forms = [{
+        id: 'form-math-171',
+        createdAt: '2026-12-22T00:00:00.000Z',
+        template: {
+          subject: '수학',
+          title: '수학 수업 돌아보기',
+          intro: '솔직하게 적어 주세요',
+          items: [
+            { id: 'm1', competency: '문제 해결', activity: '체로 거르기', choice: { question: '에라토스테네스의 체 활동에서 무엇이 도움이 됐나요?', options: ['표시 순서', '배수 지우기'], multiple: false }, write: { question: '체로 거르기 활동에서 발견한 점을 적어 주세요.' } },
+            { id: 'm2', competency: '추론', activity: '소인수분해 나무', choice: { question: '소인수분해 나무를 그릴 때 먼저 본 것은 무엇인가요?', options: ['작은 수', '짝수 여부'], multiple: false }, write: { question: '소인수분해 나무로 풀며 알게 된 점을 적어 주세요.' } },
+            { id: 'm3', competency: '의사소통', activity: '소인수 카드', choice: { question: '소인수 카드 놀이에서 어떤 점을 확인했나요?', options: ['카드 짝', '거듭제곱'], multiple: false }, write: { question: '소인수 카드 활동 소감을 적어 주세요.' } },
+          ],
+        },
+        made: { formId: 'gf-math', editUrl: 'https://docs.google.com/forms/d/gf-math/edit', shareUrl: 'https://docs.google.com/forms/d/e/gf-math/viewform', at: '2026-12-22T00:00:00.000Z' },
+      }];
+      s.formId = 'form-math-171';
+    });
+    await saveNow();
+
+    // 2) 대문의 「받은 응답 파일로 바로 시작」처럼 새 작업 B를 열어 응답 CSV 업로드
+    const uploadJob = await createJob({ subject: '수학' });
+    expect(uploadJob.id).not.toBe(formJob.id);
+    const csv = [
+      '학번,이름,에라토스테네스의 체 활동에서 무엇이 도움이 됐나요?,체로 거르기 활동에서 발견한 점을 적어 주세요.,소인수분해 나무를 그릴 때 먼저 본 것은 무엇인가요?,소인수분해 나무로 풀며 알게 된 점을 적어 주세요.,소인수 카드 놀이에서 어떤 점을 확인했나요?,소인수 카드 활동 소감을 적어 주세요.',
+      '10101,학생가,배수 지우기,소수만 남는 규칙을 찾았어요.,작은 수,나누는 순서가 달라도 결과가 같았어요.,카드 짝,지수로 묶으니 보기 편했어요.',
+    ].join('\n');
+    const file = new File([csv], 'math_resp.csv', { type: 'text/csv' });
+    await takeFile(file, 'subj');
+
+    expect(work().activities).toEqual(expect.arrayContaining(['체로 거르기', '소인수분해 나무', '소인수 카드']));
+    expect(work().commonActivities ?? []).not.toContain('체로 거르기');
+    expect(work().commonActivities ?? []).not.toContain('소인수분해 나무');
+    expect(work().commonActivities ?? []).not.toContain('소인수 카드');
+    expect(listJobs().some((j) => j.id === formJob.id)).toBe(true);
+
+    // 3) 빈 설문 작업 쌓임 방지: 같은 과목으로 「새 설문 만들기」를 3번 눌러도 작성 중 1건만 유지
+    await setMySubject('수학');
+    show('start');
+    $('[data-door-view="seteuk"]')!.click();
+    $('[data-act="newForm"]')!.click();
+    await flush();
+    const firstFormId = currentJob()!.id;
+    show('start');
+    $('[data-door-view="seteuk"]')!.click();
+    $('[data-act="newForm"]')!.click();
+    await flush();
+    expect(currentJob()!.id).toBe(firstFormId);
+    show('start');
+    $('[data-door-view="seteuk"]')!.click();
+    $('[data-act="newForm"]')!.click();
+    await flush();
+    expect(currentJob()!.id).toBe(firstFormId);
+    expect(listJobs().filter((j) => j.stage === 'form')).toHaveLength(1);
+
+    // 이미 단원을 고른 작업은 지워지지 않고, 다시 「새 설문 만들기」를 누르면 새 작업이 열림
+    update((_w, s) => {
+      s.forms![0]!.units = { picked: [{ id: 'u1', acts: [{ id: 'a1', name: '체로 거르기' }] }] };
+    });
+    await saveNow();
+    show('start');
+    $('[data-door-view="seteuk"]')!.click();
+    $('[data-act="newForm"]')!.click();
+    await flush();
+    expect(currentJob()!.id).not.toBe(firstFormId);
+    expect(listJobs().filter((j) => j.stage === 'form')).toHaveLength(2);
+
+    // 4) 대문 작은 고침: 390px 체험 카드 제목 띄어쓰기, 1440px 2단계 2열 기준 폭
+    const startTs = fs.readFileSync('src/app/screens/start.ts', 'utf8');
+    expect(startTs).toContain('<h3>2단계 미리 <br>체험해 보기</h3>');
+    const startCss = fs.readFileSync('src/app/screens/start.css', 'utf8');
+    expect(startCss).toMatch(/@media\s*\(max-width:\s*1520px\)\s*\{\s*\.door-step-track\.col3/);
   });
 });
