@@ -7,7 +7,11 @@ import { migrateLegacyClass, type ClassRec } from './model';
 // 학생 글은 저장소 밖, 이 컴퓨터의 사용자 폴더에만 둠. 클라우드로 맞춰지는 「문서」 폴더는 쓰지 않음.
 
 /** 저장소 맨 위(개발할 때). 설치본(server.mjs 한 파일)에서는 쓰지 않음 */
-export const REPO = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+export const REPO = (() => {
+  const url = new URL('../../../', import.meta.url);
+  // 화면 시험(jsdom)에서는 file: 주소가 아닐 수 있어 지금 폴더로 둠
+  return url.protocol === 'file:' ? resolve(fileURLToPath(url)) : resolve('.');
+})();
 /** 합치기 전 종합의견 화면(옮기는 동안만 시험이 읽음. 배포본에는 넣지 않음) */
 export const WEB_OLD = join(REPO, 'src', 'homeroom', 'web-old');
 

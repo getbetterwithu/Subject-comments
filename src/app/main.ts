@@ -15,9 +15,19 @@ import './screens/toneCheck';
 import './screens/work';
 import './screens/export';
 import './screens/settings';
+// 대문(AI 확인 → 두 작성기 고르기)
+import './screens/home';
+// 행동특성 및 종합의견 작성기 화면(1단계: 학년·반 · 설문 만들기 · 응답 올리기 / 2단계: 생활역량 순서 · 표현 정하기 · 항목·메모 · 초안·내보내기)
+import '../homeroom/screens/klass';
+import '../homeroom/screens/survey';
+import '../homeroom/screens/upload';
+import '../homeroom/screens/rank';
+import '../homeroom/screens/tone';
+import '../homeroom/screens/items';
+import '../homeroom/screens/drafts';
 
 import { mountShell } from './router';
-import { loadSaved, saveNow, setMemoryOnly, replaceState, setInitial, isDirty, emptyState } from './store';
+import { loadSaved, saveNow, setMemoryOnly, replaceState, setInitial, isDirty, emptyState, setScreenQuiet } from './store';
 import { settings } from './settings';
 import { demoState } from './demo';
 import { installRealAi } from './realAi';
@@ -48,6 +58,8 @@ async function boot(): Promise<void> {
     if (got !== 'loaded') setInitial(emptyState(settings().maskDefault));
   }
   installRealAi();
+  // 켤 때마다 대문(AI 확인 → 작성기 고르기)부터. 체험 주소(#demo)는 바로 체험으로
+  if (!demo) setScreenQuiet('home');
   mountShell(document.getElementById('app')!);
   // 고친 것이 있을 때만 저장(다른 창의 더 새 작업을 덮지 않게)
   window.addEventListener('pagehide', () => {

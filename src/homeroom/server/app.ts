@@ -32,7 +32,7 @@ const CHAR_LIMIT = 300;
 const FIRST: Settings = { level: 'hs', grade: 1, semester: '2학기', classNo: '1', charLimit: CHAR_LIMIT, hasPrevTerm: 'none' };
 function settingsIn(b: Json, old: Settings): Settings {
   const s = { ...old };
-  if ('level' in b) s.level = oneOf(b.level, ['hs', 'ms'], '학교급');
+  // 학교급은 고르지 않음(중·고 모두 300자). 옛 반 파일에 남은 값은 읽기만 하고 보낸 값은 받지 않음
   if ('grade' in b) s.grade = oneOf(Number(b.grade), [1, 2, 3], '학년');
   if ('semester' in b) s.semester = oneOf(b.semester, ['1학기', '2학기', '학년 전체'], '학기');
   if ('classNo' in b) s.classNo = textIn(String(b.classNo), '반', 10).trim() || old.classNo;
@@ -68,14 +68,14 @@ export interface AppOptions {
   store: Store;
   ai: AiLink;
   webDir: string;
-  /** 구글 연결. 시험에서 가짜로 바꿔 끼움 */
-  google?: { fetch?: FetchLike; env?: NodeJS.ProcessEnv };
+  /** 구글 연결. 시험에서 가짜로 바꿔 끼움. clientId: 합친 앱은 세특의 구글 클라이언트를 씀(자료 폴더의 google.json보다 먼저) */
+  google?: { fetch?: FetchLike; env?: NodeJS.ProcessEnv; clientId?: string };
 }
 
 export function createApp({ store, ai, webDir, google = {} }: AppOptions): { server: Server; listener: Listener; queue: DraftQueue } {
   const queue = new DraftQueue(ai, (c) => store.save(c));
   const googleFetch: FetchLike = google.fetch ?? ((url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(30_000) }));
-  const clientId = (): string => readClientId(store.root, google.env);
+  const clientId = (): string => google.clientId?.trim() || readClientId(store.root, google.env);
   const needClientId = (): void => {
     if (!clientId()) throw conflict('no-google', '구글 연결 설정이 없습니다. 클라이언트 ID를 먼저 넣어 주세요.');
   };

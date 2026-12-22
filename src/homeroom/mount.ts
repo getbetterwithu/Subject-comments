@@ -12,6 +12,7 @@ import { createAiLink, type SharedChoice } from './ai/link';
 import { createApp, type AppOptions } from './server/app';
 import type { DraftQueue } from './server/drafts';
 import type { Listener } from './server/http';
+import { DRIVE_CONFIG } from '../drive/config';
 import { HR_PREFIX } from './paths';
 import { dataDir, REPO, Store, WEB_OLD } from './server/store';
 
@@ -80,7 +81,7 @@ export function mountHomeroom(o: MountOptions): HomeroomMount {
       const store = new Store(root);
       if (store.unreadable.length) o.log?.(`종합의견: 읽지 못한 반 파일 ${store.unreadable.length}개는 그대로 두었습니다.`);
       if (port) writeFileSync(lock, JSON.stringify({ port }));
-      const app = createApp({ store, ai: createAiLink(o.choice), webDir: WEB_OLD, google: o.google });
+      const app = createApp({ store, ai: createAiLink(o.choice), webDir: WEB_OLD, google: { clientId: DRIVE_CONFIG.clientId, ...o.google } });
       ready = { listener: app.listener, queue: app.queue };
       return ready;
     })().finally(() => {

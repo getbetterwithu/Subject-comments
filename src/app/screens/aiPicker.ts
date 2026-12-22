@@ -1,5 +1,7 @@
 /** AI 고르기 공통 부품(첫 화면 · 설정 화면 · 위 막대 AI 표시). */
 import { chooseAi, getAiStatus, openAiLogin, type AiId, type AiInfo, type AiStatus } from '../aiChoice';
+import { AI_TEXT } from '../aiText';
+import { openSettings } from '../router';
 import { html, on, type Safe } from '../ui';
 
 let cached: AiStatus | null = null;
@@ -57,17 +59,21 @@ export function resetAiPickerForTest(): void {
   listeners.clear();
 }
 
-const INSTALL_URL: Record<AiId, string> = {
-  claude: 'https://claude.ai/download',
-  codex: 'https://chatgpt.com/codex',
-  antigravity: 'https://antigravity.google/download',
-};
+/**
+ * 「설치 안내 보기」: 바깥 주소로 바로 가지 않고 설정 화면의 설치 안내 한 곳으로 감.
+ * 설정 화면이 설치 안내 부분을 여는 함수를 내보내면 setAiInstallOpener로 바꿔 끼움(없으면 설정의 AI 칸)
+ */
+let openInstall: (id: AiId) => void = () => openSettings('ai');
+export function setAiInstallOpener(fn: (id: AiId) => void): void {
+  openInstall = fn;
+}
+export const openAiInstallGuide = (id: AiId): void => openInstall(id);
 
 const STATE_CHIP: Record<AiInfo['state'], { text: string; cls: string }> = {
-  ready: { text: '바로 쓸 수 있음', cls: 'ok' },
-  login: { text: '로그인 필요', cls: 'warn' },
-  install: { text: '설치 필요', cls: 'bad' },
-  checking: { text: '확인 중', cls: '' },
+  ready: { text: AI_TEXT.ready, cls: 'ok' },
+  login: { text: AI_TEXT.login, cls: 'warn' },
+  install: { text: AI_TEXT.install, cls: 'bad' },
+  checking: { text: AI_TEXT.checking, cls: '' },
 };
 
 function aiCard(info: AiInfo, chosen: AiId | null): Safe {
@@ -78,13 +84,13 @@ function aiCard(info: AiInfo, chosen: AiId | null): Safe {
     action = html`<button type="button" class="btn ${isChosen ? '' : 'primary'}" data-ai-choose="${info.id}" ${loading ? 'disabled' : ''}>${isChosen ? '선택됨' : '이 AI로 쓰기'}</button>`;
   } else if (info.state === 'login') {
     action = html`<div class="ai-card-acts">
-      <button type="button" class="btn primary" data-ai-login="${info.id}" ${loading ? 'disabled' : ''}>로그인 창 열기</button>
-      <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>다시 확인</button>
+      <button type="button" class="btn primary" data-ai-login="${info.id}" ${loading ? 'disabled' : ''}>${AI_TEXT.loginBtn}</button>
+      <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>${AI_TEXT.recheck}</button>
     </div>`;
   } else if (info.state === 'install') {
     action = html`<div class="ai-card-acts">
-      <a class="btn sm" href="${INSTALL_URL[info.id]}" target="_blank" rel="noopener noreferrer">공식 설치 안내</a>
-      <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>다시 확인</button>
+      <button type="button" class="btn sm" data-ai-install="${info.id}">${AI_TEXT.installGuide}</button>
+      <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>${AI_TEXT.recheck}</button>
     </div>`;
   } else {
     action = html`<button type="button" class="btn" disabled>확인 중</button>`;
@@ -106,12 +112,19 @@ export function renderAiCards(status: AiStatus, compact = false, showGlobalRefre
   return html`<div class="ai-picker ${compact ? 'compact' : ''}">
     <div class="ai-grid">${status.list.map((x) => aiCard(x, status.chosen))}</div>
     <p class="ai-hint">클로드는 무료 계정으로는 쓸 수 없습니다. 유료 계정으로 로그인해 주세요.</p>
-    ${showGlobalRefresh ? html`<div class="ai-required-foot"><button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>다시 확인</button></div>` : ''}
+    ${showGlobalRefresh ? html`<div class="ai-required-foot"><button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>${AI_TEXT.recheck}</button></div>` : ''}
     ${aiErr ? html`<p class="err ai-err" role="alert">${aiErr}</p>` : ''}
   </div>`;
 }
 
 export function bindAiPicker(root: HTMLElement, onChanged: () => void): void {
+  on(root, 'click', '[data-ai-install]', (b) => {
+    const id = b.dataset.aiInstall as AiId | undefined;
+    if (!id) return;
+    // 「AI를 골라 주세요」 창 안에서 눌렀으면 창을 닫고 설정으로 감
+    root.closest('#aiGate')?.querySelector<HTMLElement>('[data-gate-close]')?.click();
+    openAiInstallGuide(id);
+  });
   on(root, 'click', '[data-ai-choose]', async (b) => {
     const id = b.dataset.aiChoose as AiId | undefined;
     if (!id || loading) return;

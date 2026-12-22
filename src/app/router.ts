@@ -15,6 +15,25 @@ import {
 import { mountManage } from './screens/manage';
 import schoolMarkUrl from './assets/school-mark.png';
 import { fitText, html, on, pressTwice, raw, ICON, type Safe } from './ui';
+import { HR_GROUP_LABEL, hrGroupSteps, hrHeadline, hrLockReason, hrStepState } from '../homeroom/nav';
+import { hrView } from '../homeroom/session';
+import { HR_STEPS, hrGroupOf, isHrScreen } from '../homeroom/steps';
+
+/**
+ * 앱 종류: 세특(seteuk) / 종합의견(hr). 지금 화면이 종합의견 화면이면 hr.
+ * 대문·설정처럼 두 앱이 같이 쓰는 화면에서는 마지막으로 연 앱을 따름. 단계 목록·잠금·할 일을 이것으로 고름
+ */
+export type AppKind = 'seteuk' | 'hr';
+let lastKind: AppKind = 'seteuk';
+export function appKind(id: ScreenId = state().screen): AppKind {
+  if (isHrScreen(id)) return 'hr';
+  if (stepGroupOf(id)) return 'seteuk';
+  return lastKind;
+}
+/** 두 앱 모두에서 묶음 찾기 */
+const groupOf = (id: ScreenId): StepGroup | null => stepGroupOf(id) ?? hrGroupOf(id);
+/** 대문·작업 목록처럼 단계 막대를 숨기는 화면 */
+const noStage = (id: ScreenId): boolean => id === 'start' || id === 'home';
 
 export interface Screen {
   id: ScreenId;
@@ -37,6 +56,8 @@ let lastStep: ScreenId | null = null;
 let lastGroup: StepGroup = 'write';
 let lastFormStep: ScreenId = 'subject';
 let lastWriteStep: ScreenId = 'upload';
+let lastHrFormStep: ScreenId = 'hrClass';
+let lastHrWriteStep: ScreenId = 'hrRank';
 let beforeSettings: ScreenId = 'upload';
 
 export type SettingsPane = 'work' | 'ai' | 'priv' | 'ban' | 'wipe';
@@ -55,6 +76,7 @@ let histReady = false;
 
 /** 지금 화면 또는 지정한 묶음의 단계 목록 */
 export function stepsFor(target?: Tab | StepGroup): { id: ScreenId; label: string }[] {
+  if (appKind() === 'hr') return hrGroupSteps(target === 'form' || target === 'write' ? target : (groupOf(state().screen) ?? lastGroup));
   if (target === 'form') return formSteps(state());
   if (target === 'write') return groupSteps('write');
   const curGroup = stepGroupOf(state().screen) ?? lastGroup;
@@ -70,11 +92,13 @@ function groupSteps(g: StepGroup): { id: ScreenId; label: string }[] {
 }
 
 function activeGroup(): StepGroup {
-  return stepGroupOf(state().screen) ?? lastGroup;
+  return groupOf(state().screen) ?? lastGroup;
 }
 
 /** 열 수 있는 화면인지 */
 export function canOpen(id: ScreenId): boolean {
+  if (isHrScreen(id)) return hrLockReason(id, hrView()) === null;
+  if (id === 'home') return true;
   if (id === 'start' || id === 'settings' || id === 'subject' || id === 'upload') return true;
   if (id === 'units' || id === 'questions' || id === 'formMake') return lockReason(work(), id, tab(), state()) === null;
   if (!hasSurvey()) return false;
@@ -83,7 +107,7 @@ export function canOpen(id: ScreenId): boolean {
 
 /** 지금 화면 다음 단계(같은 묶음 안, 없으면 null) */
 export function nextStep(from: ScreenId = state().screen): ScreenId | null {
-  const g = stepGroupOf(from);
+  const g = groupOf(from);
   if (!g) return null;
   const list = stepsFor(g);
   const i = list.findIndex((s) => s.id === from);
@@ -92,7 +116,7 @@ export function nextStep(from: ScreenId = state().screen): ScreenId | null {
 
 /** 이전 단계 id(같은 묶음 안에서 닫힌 단계는 건너뛰고 가장 가까운 열린 단계, 없으면 null) */
 export function prevStep(from: ScreenId = state().screen): ScreenId | null {
-  const g = stepGroupOf(from);
+  const g = groupOf(from);
   if (!g) return null;
   const list = stepsFor(g);
   const i = list.findIndex((s) => s.id === from);
@@ -108,7 +132,7 @@ export function mountShell(el: HTMLElement): void {
   setAiChooser(askAiChoice);
   el.innerHTML = html`<div class="app app-top">
     <header class="topbar">
-      <button type="button" class="brand" data-go="start" aria-label="${copyOf('subj').appName}: 작업 목록으로">${raw(ICON.mark)}<span class="brand-name">${copyOf('subj').appName}</span></button>
+      <button type="button" class="brand" data-go="home" aria-label="${copyOf('subj').appName}: 처음 화면으로">${raw(ICON.mark)}<span class="brand-name">${copyOf('subj').appName}</span></button>
       <button type="button" class="btn sm nav-jobs-btn" id="jobsBtn" data-go="start">작업 목록</button>
       <button type="button" class="subj-pill hide" id="mySubjectBtn" data-act="pick-my-subject" title="내 과목 바꾸기"></button>
       <div class="tabs group-tabs" id="tabs" role="group" aria-label="작업 묶음"></div>
@@ -156,6 +180,12 @@ export function mountShell(el: HTMLElement): void {
 
   on(el, 'click', '[data-group]', (b) => {
     const g = b.dataset.group as StepGroup;
+    if (appKind() === 'hr') {
+      const last = g === 'form' ? lastHrFormStep : lastHrWriteStep;
+      lastGroup = g;
+      show(canOpen(last) ? last : hrGroupSteps(g)[0]!.id);
+      return;
+    }
     if (g === 'form') {
       const target = canOpen(lastFormStep) ? lastFormStep : 'subject';
       lastGroup = 'form';
@@ -242,25 +272,32 @@ function drawChrome(): void {
   if (typeof document !== 'undefined') document.title = appName;
 
   const grp = activeGroup();
-  host.querySelector('#tabs')!.innerHTML = STEP_GROUPS
-    .map(({ id: g, label }) => html`<button type="button" data-group="${g}" class="${grp === g && s.screen !== 'start' ? 'on' : ''}">${label}</button>`.s)
-    .join('');
+  const hr = appKind() === 'hr';
+  const groups = hr ? (['form', 'write'] as const).map((id) => ({ id, label: HR_GROUP_LABEL[id] })) : STEP_GROUPS;
+  host.querySelector('#tabs')!.innerHTML = noStage(s.screen)
+    ? ''
+    : groups.map(({ id: g, label }) => html`<button type="button" data-group="${g}" class="${grp === g ? 'on' : ''}">${label}</button>`.s).join('');
 
   const stageEl = host.querySelector('#stage') as HTMLElement | null;
-  const hideStage = s.screen === 'start';
+  const hideStage = noStage(s.screen);
   if (stageEl) stageEl.classList.toggle('hide', hideStage);
 
   const list = stepsFor(grp);
   const here = list.findIndex((x) => x.id === s.screen);
   if (here >= 0) {
     lastStep = s.screen;
-    if (grp === 'form') lastFormStep = s.screen;
+    if (hr) {
+      if (grp === 'form') lastHrFormStep = s.screen;
+      else lastHrWriteStep = s.screen;
+    } else if (grp === 'form') lastFormStep = s.screen;
     else lastWriteStep = s.screen;
   }
 
   const idx = here >= 0 ? here : list.findIndex((x) => x.id === lastStep && canOpen(x.id));
   const w = work();
-  const states = list.map((x) => stepState(w, x.id, s));
+  const stateOfStep = (id: ScreenId) => (isHrScreen(id) ? hrStepState(id, hrView()) : stepState(w, id, s));
+  const whyLocked = (id: ScreenId): string | null => (isHrScreen(id) ? hrLockReason(id, hrView()) : lockReason(w, id, s.tab, s));
+  const states = list.map((x) => stateOfStep(x.id));
   const steps = host.querySelector('#steps') as HTMLElement;
   const bars = barStates(states, idx);
   steps.innerHTML = hideStage
@@ -269,7 +306,7 @@ function drawChrome(): void {
       .map((x, i): Safe => {
         const open = canOpen(x.id);
         const st = bars[i]!;
-        const why = open ? null : (lockReason(w, x.id, s.tab, s) ?? '이전 단계를 먼저 마쳐 주세요');
+        const why = open ? null : (whyLocked(x.id) ?? '이전 단계를 먼저 마쳐 주세요');
         const finished = st === 'cur' && states[i] === 'done';
         const cls = ['step', 'step-btn', st, i === here ? 'on' : '', open ? '' : 'lock', finished ? 'cur-done' : ''].filter(Boolean).join(' ');
         const word = finished ? `${BAR_WORD.cur} · ${BAR_WORD.done}` : BAR_WORD[st];
@@ -281,16 +318,16 @@ function drawChrome(): void {
       .join('');
 
   const todo = host.querySelector('#todo') as HTMLElement;
-  const line = !hideStage && here >= 0 ? todoLine(w, s.screen, s.tab) : '';
+  const line = !hideStage && here >= 0 ? (isHrScreen(s.screen) ? hrHeadline(s.screen) : todoLine(w, s.screen, s.tab)) : '';
   const navLocked = here >= 0 && [prevStep(s.screen), nextStep(s.screen)].some((x) => !!x && !!stepLock(x));
-  const notes = !hideStage && (here >= 0 || idx >= 0) && !navLocked ? lockNotes(w, hasSurvey(), s.tab, grp, s) : [];
+  const notes = !hr && !hideStage && (here >= 0 || idx >= 0) && !navLocked ? lockNotes(w, hasSurvey(), s.tab, grp, s) : [];
   const flashNote = notice && notice.screen === s.screen && notice.tab === s.tab && Date.now() < notice.until ? notice.text : '';
-  const quickUpload = grp === 'form' && here >= 0
+  const quickUpload = !hr && grp === 'form' && here >= 0
     ? html`<button type="button" class="btn sm quick-upload-btn" data-go="upload">이미 받은 응답 올리기${raw(ICON.right)}</button>`
     : '';
   todo.innerHTML = line
     ? html`${flashNote ? html`<p class="stage-note" role="status">${raw(ICON.check)}${flashNote}</p>` : ''}<div class="task-row"><div class="task-main"><div class="task-top"><span class="task-eyebrow">지금 할 일 · ${here + 1} / ${list.length}</span>${
-        isDemo() ? html`<button type="button" class="demo-restart" data-act="demo-restart">체험 처음부터</button>` : ''
+        !hr && isDemo() ? html`<button type="button" class="demo-restart" data-act="demo-restart">체험 처음부터</button>` : ''
       }</div><h1 class="task-headline">${line}</h1></div>${navHtml(s.screen, quickUpload)}</div>${
         notes.length ? html`<p class="lock-note">${notes.join(' · ')}</p>` : ''
       }`.s
@@ -306,13 +343,16 @@ function drawChrome(): void {
   if (slot) mountManage(slot);
 
   const jobsBtn = host.querySelector('#jobsBtn') as HTMLElement | null;
-  if (jobsBtn) jobsBtn.classList.toggle('on', s.screen === 'start');
+  if (jobsBtn) {
+    jobsBtn.classList.toggle('on', s.screen === 'start');
+    jobsBtn.classList.toggle('hide', hr || s.screen === 'home');
+  }
 
-  const inJob = s.screen !== 'start' && !(s.screen === 'settings' && beforeSettings === 'start');
+  const inJob = !hr && !noStage(s.screen) && !(s.screen === 'settings' && noStage(beforeSettings));
   const jobSubj = inJob
     ? (grp === 'form' ? activeFormJob(s)?.template.subject.trim() : '') || currentJob()?.subject || subjectOf(s)
     : '';
-  const subj = jobSubj || mySubject();
+  const subj = hr ? '' : jobSubj || mySubject();
   const subjBtn = host.querySelector('#mySubjectBtn') as HTMLElement | null;
   if (subjBtn) {
     subjBtn.classList.toggle('hide', !subj);
@@ -320,7 +360,7 @@ function drawChrome(): void {
     subjBtn.title = jobSubj ? '이 작업의 과목 · 누르면 내 과목을 바꿉니다' : '내 과목 바꾸기';
   }
 
-  const demo = isDemo() && s.screen !== 'start';
+  const demo = !hr && isDemo() && !noStage(s.screen);
   host.querySelector('#demoTopBadge')?.classList.toggle('hide', !demo);
   host.querySelector('#exitDemoBtn')?.classList.toggle('hide', !demo);
 
@@ -376,7 +416,7 @@ function navHtml(id: ScreenId, extra: Safe | '' = ''): Safe {
 
 export const stepLabel = (id: ScreenId | null): string => {
   if (!id) return '';
-  return allSteps().find((x) => x.id === id)?.label ?? '';
+  return [...allSteps(), ...HR_STEPS].find((x) => x.id === id)?.label ?? '';
 };
 
 let notice: { text: string; screen: ScreenId; tab: Tab; until: number } | null = null;
@@ -406,6 +446,7 @@ export function showWithNote(to: ScreenId, text: string): void {
 
 export function stepLock(target: ScreenId): string | null {
   if (canOpen(target)) return null;
+  if (isHrScreen(target)) return hrLockReason(target, hrView()) ?? '아직 열 수 없습니다';
   return lockReason(work(), target, tab(), state()) ?? '아직 열 수 없습니다';
 }
 
@@ -421,16 +462,19 @@ export function prevStepButton(id: ScreenId): Safe {
 /** 화면 이동 */
 export function show(id: ScreenId): void {
   if (id === 'tone' || id === 'expr') id = 'pairs';
-  if (!canOpen(id) || !screens.has(id)) {
+  if (isHrScreen(id) && (!canOpen(id) || !screens.has(id))) id = screens.has('hrClass') ? 'hrClass' : 'home';
+  if (!isHrScreen(id) && (!canOpen(id) || !screens.has(id))) {
     const g = stepGroupOf(id);
     // 단원을 담다 만 설문은 단원 고르기로 돌아감
     if (g === 'form' && screens.has('units') && !canOpen('questions') && canOpen('units')) id = 'units';
     else if (g === 'form') id = screens.has('subject') ? 'subject' : 'start';
     else id = !hasSurvey() ? 'upload' : screens.has('work') ? 'work' : 'upload';
   }
-  const g = stepGroupOf(id);
+  const g = groupOf(id);
   if (g) lastGroup = g;
   else if (id === 'start' && activeFormJob(state()) && !hasSurvey()) lastGroup = 'form';
+  if (isHrScreen(id)) lastKind = 'hr';
+  else if (stepGroupOf(id) || id === 'start') lastKind = 'seteuk';
 
   const from = state().screen;
   if (id === 'settings' && from !== 'settings') beforeSettings = from;
