@@ -2,10 +2,12 @@
 import type { ColumnInfo, DetectedSurvey, Question, SheetTable, StudentResponse } from '../../survey/types';
 import type { FormJob, SurveySlice } from '../../types';
 import type { SurveyTemplate } from '../../forms/types';
+import { NONE_OPTION } from '../../ai/tasks/unitQuestions';
 import { TEMPLATES } from '../../forms/templates';
 import { plainWords } from '../../rules/bannedWords';
 import { buildSurvey } from '../../survey/detect';
 import { applyColumnRoles, type RoleChange } from '../../survey/roles';
+import { FOLDED_ID, MEMORABLE_PICK } from './units.logic';
 
 /**
  * 화면에 보여 줄 설문 파일 이름: 끝에 확장자가 겹쳐 붙어 있으면(「….xlsx.xlsx」, 받은 파일 이름 자체가 그런 경우) 마지막 하나만 남김.
@@ -30,6 +32,22 @@ export function guessTitle(fileName: string): string {
 const normQTitle = (s: string): string =>
   // 이미 나눠 준 설문에는 바꾸기 전 말이 남아 있을 수 있어 같은 말로 맞춘 뒤 비교
   plainWords(s, true).replace(/^\s*\d{1,2}\s*[.)]\s*/, '').replace(/\s+/g, '').replace(/[?？.!()[\]「」'"*]/g, '');
+
+/** 설문 문항이 드러내는 수업 활동. 활동마다 문항이 있으면 그 활동 이름, 접은 문항이면 보기(해당 없음 제외) */
+export function surveyActivityNames(items: readonly { id: string; activity?: string; choice: { question: string; options: readonly string[] } }[]): string[] {
+  const out: string[] = [];
+  const add = (s: string | undefined): void => {
+    const t = (s ?? '').trim();
+    if (!t || t === NONE_OPTION || out.includes(t)) return;
+    out.push(t);
+  };
+  for (const it of items) {
+    const folded = it.id === FOLDED_ID || normQTitle(it.choice.question) === normQTitle(MEMORABLE_PICK);
+    if (folded) for (const o of it.choice.options) add(o);
+    else add(it.activity);
+  }
+  return out;
+}
 
 export interface TemplateMatchResult {
   subject: string;
@@ -86,10 +104,9 @@ export function matchSurveyTemplate(
     const k = normQTitle(q.title);
     if (kindByKey.has(k)) choiceMap.set(q.no, kindByKey.get(k)!);
   }
-  const activities = best.tpl.items
-    .filter((it) => [it.choice.question, it.write.question].some((q) => upSet.has(normQTitle(q))))
-    .flatMap((it) => it.activity?.trim() || []);
-  return { subject: best.tpl.subject.trim(), choiceMap, activities: [...new Set(activities)] };
+  const activities = surveyActivityNames(best.tpl.items.filter((it) =>
+    [it.choice.question, it.write.question].some((q) => upSet.has(normQTitle(q)))));
+  return { subject: best.tpl.subject.trim(), choiceMap, activities };
 }
 
 /** 우리 틀에서 온 문항의 고르기/쓰기 구분을 그대로 적용 */

@@ -1,7 +1,7 @@
 // activity-build.mjs의 본체. 이름 파일이 역량, 부호, 묻는 일을 정하고 문항 파일은 내용만 가짐.
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type CompetencyItem, type Focus, NONE_OPTION, type UnitQuestionDraft, type UnitSlot, itemOf, unitQuestionProblems } from '../src/ai/tasks/unitQuestions';
+import { type CompetencyItem, type Focus, NONE_OPTION, type UnitQuestionDraft, type UnitSlot, activityFrame, itemOf, unitQuestionProblems } from '../src/ai/tasks/unitQuestions';
 import { unitsOf } from '../src/curriculum';
 import { type ActivityItem, type StoredActivity, type StoredBank, activityId } from '../src/curriculum/activities';
 import type { Revision, SubjectUnits } from '../src/curriculum/types';
@@ -59,11 +59,11 @@ export function buildActivities(names: ActivityNames, drafts: ActivityDrafts, da
     activities.forEach((a, i) => {
       const own = byKey.get(keyOf(unitId, a.activity));
       const d = own ?? (a.from ? fromKey.get(keyOf(a.from, a.activity)) : undefined);
+      // 문항 파일은 활동을 썼다는 표시만 한다. 학생에게 나가는 글은 활동 이름의 공통 틀이다.
       if (!d) return told(unitId, a.activity, '문항이 없음');
       const slot = slotOf(data, competencies, unitId, a, i + 1);
       if (typeof slot === 'string') return told(unitId, a.activity, slot);
-      const { pick, options, write, example } = d;
-      const draft: UnitQuestionDraft = { no: i + 1, pick, options, write, example };
+      const draft: UnitQuestionDraft = { no: i + 1, ...activityFrame(a.activity) };
       told(unitId, a.activity, ...unitQuestionProblems(draft, slot, done));
       done.push(draft);
       items.push({ ...itemOf(slot, activityId(unitId, i + 1), draft), unitId, codes: a.codes, activity: a.activity, focus: a.focus });

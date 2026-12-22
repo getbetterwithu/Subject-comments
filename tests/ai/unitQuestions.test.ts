@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NONE_OPTION, type UnitQuestionDraft, type UnitQuestionsTaskInput, type UnitSlot, makeUnitQuestions, pairScore, planUnitSlots, reviewProblems, unitQuestionProblems,
+  NONE_OPTION, type UnitQuestionDraft, type UnitQuestionsTaskInput, type UnitSlot, activityFrame, isActivityFrame, makeUnitQuestions, pairScore, planUnitSlots, reviewProblems, unitQuestionProblems,
   unitQuestionReviewTask, unitQuestionsTask, writeUnitQuestions,
 } from '../../src/ai/tasks';
 import type { SubjectUnits, Unit } from '../../src/curriculum/types';
@@ -92,6 +92,20 @@ describe('문항 검사', () => {
     expect(only({ write: '기울기가 음수인 일차함수의 그래프를 처음에는 어떤 모양으로 생각했나요? 무엇을 보고 생각이 달라졌고 지금은 어떻게 설명하는지 써 주세요.' }, slot({ focus: 'change' }))).toBe('');
   });
   it('다른 문항과 질문이 같으면 걸린다', () => expect(unitQuestionProblems(good({ no: 2 }), slot({ no: 2 }), [good()]).join()).toMatch(/1번 문항과/));
+  it('활동 이름의 공통 틀은 느낀 점을 물어도 걸리지 않고, 같은 뼈대여도 활동이 다르면 겹침이 아님', () => {
+    const name = '일차함수 그래프로 두 요금제 비교하기';
+    const other = '수직선 위를 걸으며 정수의 덧셈과 뺄셈 해 보기';
+    const frame = activityFrame(name);
+    expect(frame.pick.length).toBeLessThanOrEqual(85);
+    expect(frame.write.length).toBeGreaterThanOrEqual(40);
+    expect(frame.write.length).toBeLessThanOrEqual(150);
+    expect(isActivityFrame(frame, name)).toBe(true);
+    expect(unitQuestionProblems({ no: 1, ...frame }, slot({ activity: name, focus: 'choice' }))).toEqual([]);
+    expect(unitQuestionProblems({ no: 2, ...activityFrame(other) }, slot({ no: 2, activity: other }), [{ no: 1, ...frame }])).toEqual([]);
+    expect(unitQuestionProblems({ no: 1, ...activityFrame('3·1 운동을 같은 시기 세계의 사건과 잇기') }, slot({ activity: '3·1 운동을 같은 시기 세계의 사건과 잇기' }))).toEqual([]);
+    expect(frame.options).toEqual(['새로 배운 점', '그때 느낀 점', '새로 발견한 것', '중요하다고 생각한 것']);
+    expect(`${frame.pick} ${frame.write}`).not.toMatch(/한 일/);
+  });
 });
 
 describe('만들기', () => {
@@ -129,6 +143,16 @@ describe('만들기', () => {
     expect((await makeUnitQuestions(run, input, { canRescue: () => true })).replaced).toHaveLength(1);
     n = 0;
     await expect(makeUnitQuestions(run, input)).rejects.toThrow('한도');
+  });
+  it('활동 이름이 있으면 모델을 부르지 않고 공통 틀을 넣는다', async () => {
+    const name = '일차함수 그래프로 두 요금제 비교하기';
+    let calls = 0;
+    const res = await writeUnitQuestions(async () => { calls += 1; return { items: [] }; }, { subject: '수학', slots: [slot({ activity: name, focus: 'choice' })] });
+    expect(calls).toBe(0);
+    expect(res.replaced).toEqual([]);
+    expect(res.items[0]!.choice).toMatchObject({ question: activityFrame(name).pick, multiple: false });
+    expect(res.items[0]!.write.question).toBe(activityFrame(name).write);
+    expect(res.items[0]!.choice.options.at(-1)).toBe(NONE_OPTION);
   });
   it('사실 확인은 마지막 회차에 틀린 사실만 막는다', async () => {
     const out = { items: [{ no: 1, facts: '', problems: [{ kind: 'fit' as const, text: '어색함' }] }] };

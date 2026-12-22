@@ -3,9 +3,12 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { type ActivityDrafts, type ActivityNames, buildActivities, draftOf, main, pickSubjects } from '../../scripts/activity-runner';
+import { activityFrame } from '../../src/ai/tasks/unitQuestions';
 import { unitsOf } from '../../src/curriculum';
 import { type StoredBank, fillBank, loadActivityBank } from '../../src/curriculum/activities';
 import { templateOf } from '../../src/forms/templates';
+import { FOLDED_ID, MEMORABLE_PICK, MEMORABLE_WRITE } from '../../src/app/screens/units.logic';
+import { NONE_OPTION } from '../../src/ai/tasks/unitQuestions';
 import { SAMPLES } from '../../src/samples';
 
 const DIR = resolve('src/curriculum/activities');
@@ -40,13 +43,26 @@ describe('활동 문항', () => {
 });
 
 describe('체험 표본', () => {
-  // 활동 문항을 고치고 표본을 다시 맞추지 않은 일이 없게 함(node scripts/make-samples.mjs)
-  it.each(SAMPLES)('$subject 문항은 활동 문항과 글이 같음', async ({ subject, items, students }) => {
+  // 접은 설문으로 다시 맞추지 않은 일이 없게 함(node scripts/make-samples.mjs)
+  it.each(SAMPLES)('$subject 체험은 활동 이름 하나를 고르고 그 활동을 쓰게 함', async ({ subject, items, students }) => {
     const bank = (await loadActivityBank(subject, '2022'))!;
-    for (const x of items) expect(bank.items.find((b) => b.id === x.id), x.id).toMatchObject(x);
-    for (const s of students) s.forEach((v, k) => {
-      if (typeof v !== 'string') for (const n of v) expect(items[k / 2]!.choice.options[n]).toBeTruthy();
-    });
+    expect(items, subject).toHaveLength(1);
+    const it = items[0]!;
+    expect(it.id).toBe(FOLDED_ID);
+    expect(it.choice.question).toBe(MEMORABLE_PICK);
+    expect(it.choice.multiple).toBe(false);
+    expect(it.write.question).toBe(MEMORABLE_WRITE);
+    expect(it.choice.options.at(-1)).toBe(NONE_OPTION);
+    const names = it.choice.options.slice(0, -1);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(bank.items.some((b) => b.activity === name), name).toBe(true);
+    for (const s of students) {
+      expect(s).toHaveLength(2);
+      const picked = s[0];
+      expect(Array.isArray(picked)).toBe(true);
+      expect(it.choice.options[(picked as number[])[0]!] ).toBeTruthy();
+      expect(typeof s[1]).toBe('string');
+    }
   });
 });
 
@@ -70,7 +86,12 @@ describe('활동 문항 검사기', () => {
     const { items, problems } = build([good]);
     expect(problems).toEqual([]);
     expect(items[0]).toMatchObject({ id: `${unitId}-a1`, unitId, activity: good.activity, codes: ['9국01-07'], focus: 'change', competency: '경청과 의견 조정' });
-    expect(items[0]!.choice.options).toHaveLength(5);
+    const frame = activityFrame(good.activity);
+    expect(items[0]!.choice.question).toBe(frame.pick);
+    expect(items[0]!.choice.question).not.toBe(good.pick);
+    expect(items[0]!.choice.multiple).toBe(false);
+    expect(items[0]!.choice.options).toEqual([...frame.options, '해당 없음']);
+    expect(items[0]!.write.question).toBe(frame.write);
     expect(items[0]!.teacherHint).toContain('실제로 한 활동');
   });
 
@@ -80,21 +101,21 @@ describe('활동 문항 검사기', () => {
     expect(build([good, good]).problems[0]!.problems).toEqual(['같은 활동의 문항이 두 개']);
   });
 
-  it('묻는 일이 다르거나 부호가 틀리면 알림', () => {
+  it('공통 틀은 초점이 달라도 지나고, 부호가 틀리면 알림', () => {
     const with1 = (x: object): ActivityNames => ({ ...names, units: [{ unitId, activities: [{ ...names.units[0]!.activities[0]!, ...x }] }] });
-    expect(build([good], with1({ focus: 'stuck' })).problems).toHaveLength(1);
+    expect(build([good], with1({ focus: 'stuck' })).problems).toEqual([]);
     expect(build([good], with1({ codes: ['9국02-01'] })).problems[0]!.problems[0]).toContain('부호');
   });
 
-  it('활동 이름에 있는 낱말은 학교 밖의 일로 보지 않음', () => {
+  it('활동 이름이 물음에 들어가고, 이름에 있는 낱말은 학교 밖의 일로 보지 않음', () => {
     const named = (activity: string): ActivityNames => ({ ...names, units: [{ unitId, activities: [{ ...names.units[0]!.activities[0]!, activity }] }] });
-    const ask = (activity: string, pick: string) => build([{ ...good, activity, pick }], named(activity)).problems.flatMap((p) => p.problems);
-    expect(ask('뉴스에 나온 학급 문제로 토의하기', '뉴스에 나온 학급 문제로 토의할 때 내가 한 일은 무엇인가요?')).toEqual([]);
-    expect(ask('뉴스에 나온 학급 문제로 토의하기', '뉴스를 본 가족과 토의할 때 내가 한 일은 무엇인가요?').join()).toContain('「가족」');
-    expect(ask(good.activity, '뉴스를 보고 모둠 토의를 할 때 내가 한 일은 무엇인가요?').join()).toContain('「뉴스」');
-    expect(ask(good.activity, '학급 누리집에서 모둠 토의를 할 때 내가 한 일은 무엇인가요?')).toEqual([]);
-    expect(ask('별의 등급표로 학급 토의하기', '별의 등급표로 토의할 때 내가 한 일은 무엇인가요?').join()).not.toContain('개인 정보');
-    expect(ask(good.activity, '내 등급을 두고 모둠 토의를 할 때 내가 한 일은 무엇인가요?').join()).toContain('개인 정보');
+    const ask = (activity: string) => build([{ ...good, activity, pick: '이 초안 글은 쓰지 않음' }], named(activity));
+    const news = ask('뉴스에 나온 학급 문제로 토의하기');
+    expect(news.problems).toEqual([]);
+    expect(news.items[0]!.choice.question).toContain('뉴스에 나온 학급 문제');
+    expect(ask('별의 등급표로 학급 토의하기').problems).toEqual([]);
+    expect(ask('3·1 운동을 같은 시기 세계의 사건과 잇기').problems).toEqual([]);
+    expect(ask(good.activity).items[0]!.choice.question).toBe(activityFrame(good.activity).pick);
   });
 
   it('이름에 from이 있으면 2022 문항을 가져오고, 2015 초안이 있으면 먼저 씀', () => {
@@ -111,25 +132,27 @@ describe('활동 문항 검사기', () => {
       ...data, revision: '2015' as const,
       units: [data.units[0]!, { ...data.units[1]!, standards: data.units[0]!.standards }],
     };
-    // 가져옴
+    // 가져옴. 초안의 질문 글은 쓰지 않고 활동 이름의 공통 틀을 넣음
     const res1 = buildActivities(fromNames, { subject: '국어', revision: '2015', items: [] }, data2015, templateOf('국어')!.items, fromDrafts);
     expect(res1.problems).toEqual([]);
-    expect(res1.items[0]!.choice.question).toBe(good.pick);
+    expect(res1.items[0]!.choice.question).toBe(activityFrame(good.activity).pick);
     // 없을 때 걸림
     const res2 = buildActivities(fromNames, { subject: '국어', revision: '2015', items: [] }, data2015, templateOf('국어')!.items, { subject: '국어', revision: '2022', items: [] });
     expect(res2.problems[0]!.problems).toEqual(['문항이 없음']);
-    // 2015 초안이 먼저
+    // 2015 초안이 있어도 질문 글은 활동 이름의 공통 틀
     const res3 = buildActivities(fromNames, { subject: '국어', revision: '2015', items: [own] }, data2015, templateOf('국어')!.items, fromDrafts);
     expect(res3.problems).toEqual([]);
-    expect(res3.items[0]!.choice.question).toBe(own.pick);
+    expect(res3.items[0]!.choice.question).toBe(activityFrame(good.activity).pick);
   });
 
-  it('같은 단원의 문항끼리 질문이 겹치면 알림', () => {
+  it('같은 단원이어도 활동 이름이 다르면 공통 틀을 각각 넣음', () => {
     const second = { ...names.units[0]!.activities[0]!, activity: '교실에서 지킬 약속을 모둠 토의로 정하기' };
     const two: ActivityNames = { ...names, units: [{ unitId, activities: [...names.units[0]!.activities, second] }] };
-    const { problems } = build([good, { ...good, activity: second.activity }], two);
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatchObject({ activity: second.activity });
+    const { problems, items } = build([good, { ...good, activity: second.activity }], two);
+    expect(problems).toEqual([]);
+    expect(items[0]!.choice.question).toBe(activityFrame(good.activity).pick);
+    expect(items[1]!.choice.question).toBe(activityFrame(second.activity).pick);
+    expect(items[0]!.write.question).not.toBe(items[1]!.write.question);
   });
 });
 

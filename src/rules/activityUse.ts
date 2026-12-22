@@ -133,8 +133,27 @@ function groundTest(activity: string): (text: string) => boolean {
   return (t) => res.length > 0 && res.every((re) => re.test(t) || (!re.source.startsWith('(?<!') && re.test(t.replace(/\s+/g, ''))));
 }
 
+/** 접은 설문(활동 이름 하나를 고르고 그 활동을 씀)의 고르기 제목. 이 문항의 답은 활동 이름 자체다 */
+const MEMORABLE_CHOICE_RE = /가장 기억에 남는 활동은 무엇인가요/;
+
+/** 고르기 답이 이 활동 이름이면, 바로 뒤의 쓴 글이 그 활동의 근거. 없으면 null */
+function chosenGround(activity: string, answered: readonly AnsweredQuestion[]): ActivityGround | null {
+  const name = activity.trim();
+  if (!name) return null;
+  for (let i = 0; i < answered.length; i++) {
+    const q = answered[i]!;
+    if (!q.choice || q.answer.trim() !== name) continue;
+    const next = answered[i + 1];
+    const write = next && !next.choice ? next : undefined;
+    return { nos: write ? [q.no, write.no] : [q.no], quote: write?.answer.trim() ?? '' };
+  }
+  return null;
+}
+
 /** 학생 답(과 그 문항)이 이 활동에서 한 일임을 보여 주는가. 보기 문항과 바로 뒤의 쓰는 문항은 한 묶음으로 봄. 아니면 null */
 export function activityGround(activity: string, answered: readonly AnsweredQuestion[]): ActivityGround | null {
+  const chosen = chosenGround(activity, answered);
+  if (chosen) return chosen;
   const test = groundTest(activity);
   const nos: number[] = [];
   let quote = '';
@@ -142,6 +161,11 @@ export function activityGround(activity: string, answered: readonly AnsweredQues
     const q = answered[i]!;
     const next = answered[i + 1];
     const unit = q.choice && next && !next.choice ? [q, next] : [q];
+    // 활동 이름을 고르는 문항은 고른 활동에만 붙임. 다른 활동이 그 이름·쓴 글에 스쳐 붙지 않게 함
+    if (q.choice && MEMORABLE_CHOICE_RE.test(q.title)) {
+      i += unit.length - 1;
+      continue;
+    }
     const done = unit.map((u) => u.answer.replace(NOT_DONE_RE, ' '));
     const titles = unit.map((u) => u.title).filter((t) => !LISTED_RE.test(t));
     if (done.some((a) => a.trim()) && test([...titles, ...done].join('\n'))) {
