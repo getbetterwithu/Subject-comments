@@ -1,5 +1,5 @@
 /**
- * 종합의견 2단계 「항목·메모」(시안 15 1안). 왼쪽 학생 목록, 가운데 그 학생의 답 카드(누르면 고르고 다시 누르면 뺌), 오른쪽 관찰 메모.
+ * 종합의견 2단계 「항목·메모」(시안 15 1안). 왼쪽 학생 목록, 가운데 그 학생의 답 카드(처음엔 모두 고른 상태, 누르면 빼고 다시 누르면 고름), 오른쪽 관찰 메모.
  * 고를 때마다, 메모 칸을 떠날 때마다 서버(patchStudent)에 저장한다. 모양은 세특 작업 표(work-layout·roster·tile)와 고르는 카드(pr-opt)를 쓴다.
  */
 import '../../app/screens/pairs.css';
@@ -28,15 +28,19 @@ function tile(s: Row, active: boolean): Safe {
   }</button>`;
 }
 
+/** 답 카드 아래 줄: 역량 이름 · 짧은 답 · 뺀 답 */
+const footOf = (it: StudentView['items'][number]): string =>
+  [it.competency || (it.selected ? '고름' : ''), it.lowEffort ? '짧은 답' : '', it.selected ? '' : '뺀 답'].filter(Boolean).join(' · ');
+
 function itemCards(s: StudentView): Safe {
   if (!s.items.length) {
     return html`<div class="card soft"><strong>설문 응답이 비어 있습니다.</strong><p class="rk-note">보신 모습이 있으면 관찰 메모에 적어 주세요. 비워 두면 「근거 부족」으로 표시합니다.</p></div>`;
   }
   return html`<div class="hr-picks">${s.items.map(
-    (it) => html`<button type="button" class="pr-opt${it.selected ? ' on' : ''}${it.lowEffort ? ' hr-low' : ''}" data-item="${it.id}" aria-pressed="${it.selected ? 'true' : 'false'}" ${it.blocked ? 'disabled' : ''}>
+    (it) => html`<button type="button" class="pr-opt${it.selected ? ' on' : it.blocked ? '' : ' off'}${it.lowEffort ? ' hr-low' : ''}" data-item="${it.id}" aria-pressed="${it.selected ? 'true' : 'false'}" ${it.blocked ? 'disabled' : ''}>
         <span class="pick-mark" aria-hidden="true">✓</span>
         <span class="pr-text">${it.text}</span>
-        <span class="pr-foot">${it.blocked ? '개인 사정이 적혀 AI로 보내지 않음' : it.competency || (it.selected ? '고름' : '고르기')}</span>
+        <span class="pr-foot">${it.blocked ? '개인 사정이 적혀 AI로 보내지 않음' : footOf(it)}</span>
       </button>`,
   )}</div>`;
 }
@@ -55,7 +59,7 @@ function detail(s: StudentView, idx: number, total: number, showPrev: boolean): 
           <button type="button" class="btn sm" data-act="all" ${allOn || !pickable.length ? 'disabled' : ''}>일괄 선택</button>
           <button type="button" class="btn sm" data-act="none" ${noneOn ? 'disabled' : ''}>일괄 선택 해제</button>
         </div>
-        <p class="rk-note">누르면 고르고, 다시 누르면 뺍니다.</p>
+        <p class="rk-note">학생의 응답은 모두 선택된 상태입니다. 선생님이 판단하실 때 해당하지 않는 내용은 제외시켜 주세요.</p>
         ${s.problem ? html`<p class="err">${s.problem}</p>` : ''}
         ${itemCards(s)}
       </section>
@@ -127,6 +131,8 @@ function render(root: HTMLElement): void {
   const open = (sid: string): void => {
     hr.itemsStudent = sid;
     forgetFailed();
+    // 열 때마다 새로 받음(다른 화면에서 바뀐 것이 남지 않게)
+    hr.students.delete(sid);
     view.redraw();
   };
   on(root, 'click', '[data-filter]', (b) => {

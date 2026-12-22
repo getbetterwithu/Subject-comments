@@ -1,16 +1,16 @@
 /**
  * 지금 연 종합의견 반. 화면들이 같이 씀(반 자료는 서버 반 파일에 있고 여기에는 받은 값만 둠).
+ * 반 값은 한 벌뿐: screens/hrState.ts의 hr.cv가 진실이고, 여기 hrView()·setHrView()는 그것을 읽고 씀.
  * 연 반의 번호만 이 브라우저에 기억함(학생 글은 기억하지 않음).
  */
 import { local } from '../app/safeStorage';
 import { hrApi, type ClassCard, type ClassView } from './api';
-import { hr, openHrClass as openForWriteScreens } from './screens/hrState';
+import { hr, openHrClass as openForWriteScreens, take } from './screens/hrState';
 
 const KEY = 'haengteuk.classId';
 /** 「연습 반」 표시. 반 이름(반 번호 칸)에 이 말이 있으면 연습 반 */
 export const PRACTICE_CLASS_NO = '연습';
 
-let view: ClassView | null = null;
 let classes: ClassCard[] | null = null;
 let loading: Promise<void> | null = null;
 let loadErr = '';
@@ -22,8 +22,8 @@ export function onHr(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-/** 지금 반. 2단계 화면(screens/hrState.ts)이 같은 반을 더 새로 받아 두었으면 그것 */
-export const hrView = (): ClassView | null => (view && hr.cv?.id === view.id ? hr.cv : view);
+/** 지금 반(hr.cv 한 벌). 반을 바꾸는 중이라 아직 받지 못했으면 null */
+export const hrView = (): ClassView | null => (hr.cv && hr.cv.id === hr.classId ? hr.cv : null);
 export const hrClasses = (): ClassCard[] | null => classes;
 export const hrLoadError = (): string => loadErr;
 export const isPracticeView = (v: { settings: { classNo: string } } | null): boolean => v?.settings.classNo === PRACTICE_CLASS_NO;
@@ -39,17 +39,17 @@ function remember(id: string | null): void {
 
 /** 서버가 돌려준 반 전체를 지금 반으로 둠 */
 export function setHrView(v: ClassView | null): void {
-  view = v;
   remember(v?.id ?? null);
-  // 2단계 화면이 이 반을 그리도록 알림
-  openForWriteScreens(v?.id ?? null, v ?? undefined);
+  // 같은 반이면 학생 값은 요약과 대어 보고 낡은 것만 버림, 다른 반이면 모두 버림
+  if (v && v.id === hr.classId) take(v);
+  else openForWriteScreens(v?.id ?? null, v ?? undefined);
   notify();
 }
 
 /** 학생 하나를 바꾼 뒤 받은 요약만 지금 반에 반영 */
 export function setHrSummary(summary: ClassView['summary']): void {
-  if (!view) return;
-  view = { ...view, summary };
+  if (!hrView()) return;
+  take({ summary });
   notify();
 }
 
@@ -78,7 +78,7 @@ export function loadHr(): Promise<void> {
           return null;
         }
       })();
-      if (id && !view && classes?.some((c) => c.id === id)) await openHrClass(id);
+      if (id && !hrView() && classes?.some((c) => c.id === id)) await openHrClass(id);
     } catch (e) {
       loadErr = e instanceof Error ? e.message : '종합의견 자료를 불러오지 못했습니다.';
       notify();
@@ -93,7 +93,7 @@ export const hrLoaded = (): boolean => classes !== null;
 
 /** 시험용 */
 export function resetHrForTest(): void {
-  view = null;
+  openForWriteScreens(null);
   classes = null;
   loading = null;
   loadErr = '';

@@ -99,6 +99,10 @@ export interface ClassRec {
   cutoff: number;
   tone: { picks: Picks; sample: string; confirmed: boolean };
   students: StudentRec[];
+  /** 역량 순서를 한 번이라도 저장함(되돌리기 포함). 옛 파일엔 없음 → ranksTouched로 읽음 */
+  ranksSaved?: boolean;
+  /** 초안에 쓸 답 고르기·메모를 한 번이라도 저장함. 옛 파일엔 없음 → 학생 자료로 읽음 */
+  itemsSaved?: boolean;
 }
 
 const FREE = 'q13';
@@ -226,6 +230,8 @@ export interface Prepared {
   result: PrepareResult;
   recommended: string[];
   selected: string[];
+  /** 선생님이 고르기 전 처음 선택. 막히지 않은 답 모두(옛 추천 기준으로 이미 초안을 쓴 학생은 그 추천) */
+  initial: string[];
   /** 6단계에 보일 차례: 4단계 순서에서 앞선 역량에 맞는 답부터, 짧은 빈말은 그 아래, 막힌 칸은 맨 아래 */
   order: string[];
   /** 칸마다 붙일 역량 이름 하나(4단계 순서에서 가장 앞선 것) */
@@ -280,9 +286,17 @@ export function prepare(c: ClassRec, s: StudentRec): Prepared {
   }));
   const open = ids.filter((id) => !items.get(id)?.locked);
   const few = !s.memo.text.trim() && thinStudent(open.map((id) => ({ question: titleOf(id), text: textOf(id) })));
-  const more = { order, top, low, few };
+  // 처음 선택: 막히지 않은 답 모두. 선생님이 빼고 싶은 답을 뺌(28-⑦)
+  const all = first.items.filter((x) => x.id !== MEMO && !x.locked).map((x) => x.id);
+  const keyOf = (r: PrepareResult, sel: readonly string[]): string => JSON.stringify([r.readKey, sel.includes(FREE) ? s.freeCompetency : '']);
+  const allRun = all.length ? run(all) : first;
+  // 옛 규칙(추천 최대 5개)으로 이미 초안을 쓴 학생은 그 선택을 그대로 읽음(초안이 「고른 답이 바뀜」으로 숨지 않게)
+  const legacy =
+    !s.selected && !!s.draft && recommended.length > 0 && s.draft.basis !== keyOf(allRun, all) && s.draft.basis === keyOf(run(recommended), recommended);
+  const initial = legacy ? recommended : all;
+  const more = { order, top, low, few, initial };
   if (s.selected) return { result: first, recommended, selected: s.selected.filter((id) => ids.includes(id)), ...more };
-  return { result: recommended.length ? run(recommended) : first, recommended, selected: recommended, ...more };
+  return { result: legacy ? run(recommended) : allRun, recommended, selected: initial, ...more };
 }
 
 /** 2026 기재요령: 중·고 모두 학년 300자(900바이트). 반 설정값과 관계없이 늘 이 값 */
@@ -455,6 +469,19 @@ const namesOf = (x: PreparedText): { text: string; replacement: string }[] =>
 
 const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
 
+/**
+ * 단계 막대의 완료 판단에 쓰는 반 파일 사실(화면 nav.ts가 읽음). 옛 파일에 없는 칸은 남은 자료로 미루어 읽음.
+ * surveyMade: 설문을 만든 기록(반 파일 칸 이름 `form`, 설문 만들기 길이 적음)
+ */
+export function stepFacts(c: ClassRec): { surveyMade: boolean; ranksSaved: boolean; itemsSaved: boolean } {
+  const form = (c as ClassRec & { form?: unknown }).form;
+  return {
+    surveyMade: !!form,
+    ranksSaved: c.ranksSaved === true || c.ranksTouched,
+    itemsSaved: c.itemsSaved === true || c.students.some((s) => s.selected !== null || !!s.memo.text.trim() || !!s.draft),
+  };
+}
+
 export function summaryView(c: ClassRec, st: ClassState) {
   const students = c.students.map((s) => {
     const p = st.prepared.get(s.id)!;
@@ -469,7 +496,7 @@ export function summaryView(c: ClassRec, st: ClassState) {
       answered: cells.length > 0,
       blocked,
       attention: !cells.length || blocked || !p.recommended.length || p.result.items.some((x) => x.findings.length > 0),
-      modified: s.selected !== null && !sameSet(p.selected, p.recommended),
+      modified: s.selected !== null && !sameSet(p.selected, p.initial),
       hasMemo: !!memo,
       picked: p.selected.length,
       fewAnswers: fewAnswers(p),
@@ -488,7 +515,10 @@ export function summaryView(c: ClassRec, st: ClassState) {
   const n = (f: (s: (typeof students)[number]) => boolean): number => students.filter(f).length;
   const total = students.length;
   return {
-    steps: { namesLeft: nameChecks(c).filter((x) => !x.decision).length, toneLeft: TONE_COUNT - Object.keys(c.tone.picks).length },
+    steps: {
+      namesLeft: nameChecks(c).filter((x) => !x.decision).length, toneLeft: TONE_COUNT - Object.keys(c.tone.picks).length,
+      ...stepFacts(c),
+    },
     busy: n((s) => s.draft === 'writing'),
     students,
     counts6: { total, few: n((s) => s.fewAnswers), modified: n((s) => s.modified), memo: n((s) => s.hasMemo), none: n((s) => !s.picked && !s.hasMemo) },
@@ -640,7 +670,7 @@ export function studentView(c: ClassRec, s: StudentRec, st: ClassState) {
       };
     }),
     fewAnswers: fewAnswers(p),
-    modified: s.selected !== null && !sameSet(p.selected, p.recommended),
+    modified: s.selected !== null && !sameSet(p.selected, p.initial),
     freeCompetency: s.freeCompetency,
     memo: { text: s.memo.text, blocked: !!memo && hasBlock(memo.findings), messages: memo ? messagesOf(memo) : [], names: memo ? namesOf(memo) : [] },
     existing: { text: s.existing, bytes, limitBytes, remainBytes, remainChars: Math.floor(remainBytes / 3), problem: b.ok ? null : '이미 적은 다른 학기 글이 길어 새로 쓸 자리가 모자랍니다.' },

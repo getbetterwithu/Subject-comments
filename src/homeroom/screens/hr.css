@@ -1,7 +1,9 @@
 /* 종합의견 2단계 화면에만 필요한 배치(나머지 모양은 세특 class를 그대로 씀) */
 .hr-split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 .hr-picks { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-.hr-low { opacity: 0.55; }
+/* 짧은 답(hr-low)은 흐리게 하지 않음: 흐림은 「뺀 답」(.off) 뜻. 짧은 답은 카드 아래 줄 글로 알림 */
+.hr-weak { margin-bottom: 12px; }
+.hr-weak .input { width: 100%; margin-top: 6px; }
 .hr-drafts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .hr-draft { display: flex; flex-direction: column; gap: 10px; }
 .hr-draft p { margin: 0; overflow-wrap: break-word; }

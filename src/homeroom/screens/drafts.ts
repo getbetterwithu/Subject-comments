@@ -8,7 +8,7 @@ import './hr.css';
 import { registerScreen, setStepNext, show, type Screen } from '../../app/router';
 import { download, fitText, html, on, type Safe } from '../../app/ui';
 import { HrError, type ExportView, type StudentView, type Summary } from '../api';
-import { act, banner, forgetFailed, hr, hrCall, loadStudent, messageOf, notReady, redrawer, take } from './hrState';
+import { act, banner, dropIfStale, errAt, forgetFailed, hr, hrCall, loadStudent, messageOf, notReady, redrawer, take } from './hrState';
 
 type Row = Summary['students'][number];
 type Filter = 'all' | 'issue' | 'unchecked' | 'checked' | 'pending';
@@ -33,6 +33,10 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
 const FAIL: Record<string, string> = { rejected: '검사 미통과', 'fix-source': '원문 수정 필요', error: '작성 오류' };
+/** 근거가 얇은 학생(서버 fewAnswers)에게 붙이는 표시. 초안은 그대로 보임 */
+const WEAK = '근거 약함';
+/** 근거가 얇을 때 선생님께 묻는 한 줄(학생 말을 옮기지 않음) */
+const WEAK_ASK = '이 학생에 대해 기억나는 장면이 있으면 한 줄';
 
 const matches = (s: Row): boolean => {
   if (filter === 'checked' && !(s.draft === 'ok' && s.checked)) return false;
@@ -70,11 +74,8 @@ function poll(): void {
     const id = hr.classId;
     if (!root || !id) return;
     try {
-      const before = hr.cv?.summary.students.find((x) => x.id === hr.draftsStudent)?.draft;
+      // 요약 줄이 바뀐 학생은 모두 자세히를 버림(take가 함) → 한 명 보기도 새 글을 읽음
       take(await hrCall().getSummary(id));
-      const after = hr.cv?.summary.students.find((x) => x.id === hr.draftsStudent)?.draft;
-      // 크게 연 학생의 글이 다 써졌으면 자세히도 다시 받음
-      if (hr.draftsStudent && before !== after) hr.students.delete(hr.draftsStudent);
     } catch {
       /* 다음에 다시 받음 */
     }
@@ -104,7 +105,7 @@ function card(st: Row, limit: number): Safe {
   if (st.draft === 'ok') {
     const can = st.canCheck || st.checked;
     return html`<article class="card hr-draft" data-card="${st.id}">
-        <div class="title-row">${who}<label class="${can ? '' : 'dim'}"><input type="checkbox" class="check" data-check="${st.id}" ${st.checked ? 'checked' : ''} ${can ? '' : 'disabled'}> 읽고 확인함</label></div>
+        <div class="title-row">${who}${st.fewAnswers ? html`<span class="chip warn">${WEAK}</span>` : ''}<label class="${can ? '' : 'dim'}"><input type="checkbox" class="check" data-check="${st.id}" ${st.checked ? 'checked' : ''} ${can ? '' : 'disabled'}> 읽고 확인함</label></div>
         <p>${st.text}</p>
         ${st.problem ? html`<p class="err">${st.problem}</p>` : ''}
         <footer><span class="num${st.chars > limit ? ' over-txt' : ''}">${st.chars} / ${limit}자</span><button type="button" class="btn sm" data-open="${st.id}">글 고치기</button></footer>
@@ -113,12 +114,12 @@ function card(st: Row, limit: number): Safe {
   if (st.draft === 'writing') return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}<span class="dim">쓰는 중…</span></div><p class="dim">초안을 쓰는 중입니다.</p></article>`;
   if (st.draft === 'none') {
     return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}<span class="chip">아직 없음</span></div><p class="dim">아직 초안이 없습니다.</p>
-      <footer><span></span><button type="button" class="btn sm" data-make="${st.id}">이 학생 초안 만들기</button></footer></article>`;
+      <footer><span></span><button type="button" class="btn sm" data-make="${st.id}">이 학생 초안 만들기</button></footer>${errAt(`make:${st.id}`)}</article>`;
   }
   if (st.draft === 'insufficient') {
-    return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}<span class="chip warn">근거 부족</span></div>
-      <p>쓸 만한 답이 거의 없어 초안을 쓰지 않았습니다. 보신 일을 메모로 적으면 그 메모로 만듭니다.</p>
-      <footer><span></span><button type="button" class="btn sm" data-open="${st.id}">메모 적기</button></footer></article>`;
+    return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}<span class="chip warn">${WEAK}</span></div>
+      <p>쓸 만한 답이 거의 없어 초안을 쓰지 않았습니다. 기억나는 장면을 한 줄 적으면 그것으로 만듭니다.</p>
+      <footer><span></span><button type="button" class="btn sm" data-open="${st.id}">장면 적기</button></footer></article>`;
   }
   return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}<span class="chip warn">${FAIL[st.draft] ?? '확인 필요'}</span></div>
     <p>초안을 보이지 않습니다. 무엇이 걸렸는지 보고 다시 만들 수 있습니다.</p>
@@ -133,18 +134,23 @@ function listView(sum: Summary, shown: Row[]): Safe {
     ${shown.length ? html`<div class="hr-drafts">${shown.map((s) => card(s, c7.charLimit || 300))}</div>` : html`<p class="dim">해당 학생 없음</p>`}`;
 }
 
+/** 근거가 얇을 때 선생님께 묻는 칸 하나(선택). 학생 말을 옮기지 않음 */
+function weakAsk(s: StudentView, button: string, act: string): Safe {
+  // 칸은 비워 두고 저장할 때 원래 메모 뒤에 붙임(적어 둔 메모를 지우지 않게)
+  const memo = memoDraft?.sid === s.id ? memoDraft.text : '';
+  return html`<label class="label" for="hrAddMemo" style="display:block;margin-top:12px">${WEAK_ASK} <span class="opt-tag">선택</span></label>
+    <input type="text" class="input" id="hrAddMemo" value="${memo}" placeholder="예: 아침마다 교실 창문을 열었음.">
+    ${s.memo.messages.filter((m) => m.level === 'block').map((m) => html`<p class="err">${m.text}</p>`)}
+    <div class="btns" style="margin-top:8px"><button type="button" class="btn sm" data-act="go-items">「항목·메모」에서 답 고르기</button><button type="button" class="btn sm primary" data-act="${act}">${button}</button></div>${errAt('memo')}`;
+}
+
 function stateCard(s: StudentView): Safe {
   const d = s.draft;
-  const questions = d.questions.length ? html`<ol class="rk-how">${d.questions.map((q) => html`<li>${q}</li>`)}</ol>` : '';
   if (d.status === 'writing') return html`<section class="card soft"><h3 class="h3">초안을 쓰는 중입니다</h3><p class="lead">${d.message || '한 학생에 1~4분쯤 걸릴 수 있습니다. 다 써지면 저절로 바뀝니다.'}</p></section>`;
   if (d.status === 'insufficient') {
-    const memo = memoDraft?.sid === s.id ? memoDraft.text : s.memo.text;
-    return html`<section class="card"><div class="title-row"><h3 class="h3">근거가 모자라 초안을 쓰지 않았습니다</h3><span class="chip warn">근거 부족</span></div>
-      ${d.message ? html`<p class="lead">${d.message}</p>` : ''}${questions}
-      <label class="label" for="hrAddMemo" style="display:block;margin-top:12px">보신 일을 적으면 그 메모로 초안을 만듭니다</label>
-      <textarea class="big" id="hrAddMemo" rows="3" placeholder="예: 2학기 동안 아침마다 교실 창문을 열었음.">${memo}</textarea>
-      ${s.memo.messages.filter((m) => m.level === 'block').map((m) => html`<p class="err">${m.text}</p>`)}
-      <div class="btns" style="margin-top:8px"><button type="button" class="btn sm" data-act="go-items">「항목·메모」에서 답 고르기</button><button type="button" class="btn sm primary" data-act="memo-make">메모로 초안 만들기</button></div></section>`;
+    return html`<section class="card"><div class="title-row"><h3 class="h3">근거가 모자라 초안을 쓰지 않았습니다</h3><span class="chip warn">${WEAK}</span></div>
+      ${d.message ? html`<p class="lead">${d.message}</p>` : ''}
+      ${weakAsk(s, '적은 장면으로 초안 만들기', 'memo-make')}</section>`;
   }
   if (d.status === 'fix-source') {
     return html`<section class="card"><div class="title-row"><h3 class="h3">고른 칸에 쓸 수 없는 말이 남아 있습니다</h3><span class="chip warn">원문 수정 필요</span></div>
@@ -155,8 +161,8 @@ function stateCard(s: StudentView): Safe {
   const head = d.status === 'rejected' ? '검사를 통과하지 못해 초안을 보이지 않습니다' : d.status === 'error' ? '초안을 완성하지 못했습니다' : '아직 초안이 없습니다';
   const chip = d.status === 'rejected' ? '검사 미통과' : d.status === 'error' ? '작성 오류' : '아직 없음';
   return html`<section class="card"><div class="title-row"><h3 class="h3">${head}</h3><span class="chip${d.status === 'none' ? '' : ' warn'}">${chip}</span></div>
-    ${d.message ? html`<p class="lead">${d.message}</p>` : ''}${questions}
-    <div class="btns"><button type="button" class="btn sm primary" data-act="retry">${d.status === 'none' ? '이 학생 초안 만들기' : '다시 만들기'}</button><button type="button" class="btn sm" data-act="go-items">「항목·메모」에서 다시 보기</button></div></section>`;
+    ${d.message ? html`<p class="lead">${d.message}</p>` : ''}
+    <div class="btns"><button type="button" class="btn sm primary" data-act="retry">${d.status === 'none' ? '이 학생 초안 만들기' : '다시 만들기'}</button><button type="button" class="btn sm" data-act="go-items">「항목·메모」에서 다시 보기</button></div>${errAt('detail')}</section>`;
 }
 
 function okCard(s: StudentView): Safe {
@@ -170,7 +176,11 @@ function okCard(s: StudentView): Safe {
       seen.add(k);
       return true;
     });
-  return html`${d.overlaps.map(
+  const weak = s.fewAnswers
+    ? html`<section class="card soft hr-weak"><div class="title-row"><strong>응답에 구체적인 장면이 적어 근거가 약한 초안입니다.</strong><span class="chip warn">${WEAK}</span></div>
+        ${weakAsk(s, '적은 장면으로 다시 만들기', 'memo-make')}</section>`
+    : '';
+  return html`${weak}${d.overlaps.map(
       (o, i) => html`<div class="card soft" style="margin-bottom:10px"><div class="title-row"><span><strong>같은 반에서 판단 문구가 겹칩니다.</strong> ${o.otherNo} ${o.otherName} 학생의 글과 「${o.phrase}」 문구가 같습니다.</span><span style="flex:1"></span>${
         o.canReplace ? html`<button type="button" class="btn sm primary" data-overlap="${i}">다른 표현으로 바꾸기</button>` : html`<span class="chip warn">직접 표현을 고쳐 주세요</span>`
       }</div></div>`,
@@ -249,13 +259,16 @@ function render(root: HTMLElement): void {
   if (!hr.draftsStudent || !list.some((s) => s.id === hr.draftsStudent)) hr.draftsStudent = list[0]!.id;
   const activeId = hr.draftsStudent;
   const shown = list.filter(matches);
+  // 요약(진실)과 자세히가 어긋나면 자세히를 새로 받음
+  if (detailOpen) dropIfStale(activeId);
   const s = detailOpen ? hr.students.get(activeId) : undefined;
   if (detailOpen && !s) void loadStudent(activeId, view.redraw);
   const idx = list.findIndex((x) => x.id === activeId);
   const pct = c7.ok ? Math.round((c7.checked / c7.ok) * 100) : 0;
   const seg = (id: Filter, label: string, n: number): Safe =>
     html`<button type="button" class="${filter === id ? 'on' : ''}" data-filter="${id}" aria-pressed="${filter === id ? 'true' : 'false'}">${label} ${n}</button>`;
-  const dotOf = (x: Row): string => (x.draft === 'ok' && x.checked ? 'ok' : x.issue || FAIL[x.draft] || x.draft === 'insufficient' ? 'warn' : 'none');
+  // 점 색은 세특 작업 표와 같은 뜻: 초록 통과(초안 있음), 주황 확인할 곳, 회색 초안 없음
+  const dotOf = (x: Row): string => (x.issue || FAIL[x.draft] || x.draft === 'insufficient' || (x.draft === 'ok' && (x.fewAnswers || !!x.problem)) ? 'warn' : x.draft === 'ok' ? 'ok' : 'none');
 
   let main: Safe;
   if (!detailOpen) main = listView(sum, shown);
@@ -264,11 +277,11 @@ function render(root: HTMLElement): void {
     const head = s
       ? html`<div class="title-row" style="margin-bottom:10px"><h3 class="h3">${s.no} ${s.name}</h3>${
           d?.status === 'ok' ? html`<span class="chip ${d.checked ? 'acc' : 'warn'}">${d.checked ? '읽고 확인함' : '읽고 확인 전'}</span>` : ''
-        }<span style="flex:1"></span><button type="button" class="btn sm" data-act="prev" ${idx <= 0 ? 'disabled' : ''}>← 이전</button><button type="button" class="btn sm" data-act="next" ${idx < 0 || idx >= list.length - 1 ? 'disabled' : ''}>다음 →</button></div>`
+        }${d?.status === 'ok' && s.fewAnswers ? html`<span class="chip warn">${WEAK}</span>` : ''}<span style="flex:1"></span><button type="button" class="btn sm" data-act="prev" ${idx <= 0 ? 'disabled' : ''}>← 이전</button><button type="button" class="btn sm" data-act="next" ${idx < 0 || idx >= list.length - 1 ? 'disabled' : ''}>다음 →</button></div>`
       : '';
     main = html`<div class="work-layout">
-        <aside class="work-roster-panel"><div class="roster" role="group" aria-label="학생">${shown.map(
-          (x) => html`<button type="button" class="tile${x.id === activeId ? ' sel' : ''}" data-stu="${x.id}"><i class="dot ${dotOf(x)}"></i><span class="stu-nm">${x.no} ${x.name}</span></button>`,
+        <aside class="work-roster-panel"><span class="roster-legend" aria-hidden="true"><span><i class="dot ok"></i>통과</span><span><i class="dot warn"></i>확인할 곳</span><span><i class="dot none"></i>초안 없음</span></span><div class="roster" role="group" aria-label="학생">${shown.map(
+          (x) => html`<button type="button" class="tile${x.id === activeId ? ' sel' : ''}" data-stu="${x.id}"><i class="dot ${dotOf(x)}" aria-hidden="true"></i><span class="stu-nm">${x.no} ${x.name}</span>${x.draft === 'ok' && x.checked ? html`<span class="chip acc stu-st">확인</span>` : ''}</button>`,
         )}</div></aside>
         <div class="detail-col">${s ? html`${head}${d!.status === 'ok' ? okCard(s) : stateCard(s)}` : html`<div class="card"><p class="lead" role="status">학생 초안을 불러오는 중입니다…</p></div>`}</div>
       </div>`;
@@ -288,12 +301,24 @@ function render(root: HTMLElement): void {
   poll();
 
   const id = cv.id;
+  /**
+   * 한 학생 초안 만들기. 실패는 누른 단추 옆(place)에 보임.
+   * 서버가 「이미 초안이 있거나 쓰는 중」이라 거절하면 화면이 옛 값을 들고 있던 것이므로 그 학생을 새로 받아 그림
+   */
+  const makeOne = (sid: string, place: string, label: string) =>
+    act(label, () => hrCall().postDrafts(id, [sid]).catch(async (e: unknown) => {
+      if (e instanceof HrError && e.code === 'nothing') return hrCall().getStudent(id, sid);
+      throw e;
+    }), view.redraw, [], place);
   const openStudent = async (sid: string): Promise<void> => {
     if (!(await flushDraft())) return view.redraw();
     hr.draftsStudent = sid;
     detailOpen = true;
     memoDraft = null;
     forgetFailed();
+    // 열 때마다 그 학생을 새로 받음(앞 단계에서 받아 둔 옛 값을 쓰지 않게)
+    hr.students.delete(sid);
+    hr.errorAt = null;
     view.redraw();
     window.scrollTo?.(0, 0);
   };
@@ -355,7 +380,7 @@ function render(root: HTMLElement): void {
   on(root, 'click', '[data-open]', (b) => void openStudent(b.dataset.open!));
   on(root, 'click', '[data-stu]', (b) => void openStudent(b.dataset.stu!));
   on(root, 'click', '[data-make]', (b) => {
-    if (!hr.busy) void act('초안을 만들기 시작하는 중입니다…', () => hrCall().postDrafts(id, [b.dataset.make!]), view.redraw);
+    if (!hr.busy) void makeOne(b.dataset.make!, `make:${b.dataset.make!}`, '초안을 만들기 시작하는 중입니다…');
   });
   on(root, 'change', '[data-check]', (b) => {
     const st = list.find((x) => x.id === b.dataset.check);
@@ -379,24 +404,27 @@ function render(root: HTMLElement): void {
     show('hrItems');
   });
   on(root, 'click', '[data-act=retry]', () => {
-    if (!hr.busy) void act('초안을 다시 만드는 중입니다…', () => hrCall().postDrafts(id, [s.id]), view.redraw);
+    if (!hr.busy) void makeOne(s.id, 'detail', s.draft.status === 'none' ? '초안을 만들기 시작하는 중입니다…' : '초안을 다시 만드는 중입니다…');
   });
-  const addMemo = root.querySelector<HTMLTextAreaElement>('#hrAddMemo');
+  const addMemo = root.querySelector<HTMLInputElement>('#hrAddMemo');
   addMemo?.addEventListener('input', () => void (memoDraft = { sid: s.id, text: addMemo.value }));
   on(root, 'click', '[data-act=memo-make]', async () => {
     const text = addMemo?.value.trim() ?? '';
     if (!text) {
-      hr.error = '관찰 메모를 먼저 적어 주세요.';
+      hr.errorAt = { place: 'memo', text: '기억나는 장면을 한 줄 적어 주세요.' };
       return view.redraw();
     }
-    const reply = await act('메모를 저장하는 중입니다…', () => hrCall().patchStudent(id, s.id, { memo: text }), view.redraw);
+    // 이미 메모가 있으면 이어 붙임(지우지 않음)
+    const old = s.memo.text.trim();
+    const memo = !old ? text : old.includes(text) ? old : `${old}\n${text}`;
+    const reply = await act('메모를 저장하는 중입니다…', () => hrCall().patchStudent(id, s.id, { memo }), view.redraw, [], 'memo');
     if (!reply) return;
     memoDraft = null;
     if (reply.student.problem) {
-      hr.error = reply.student.problem;
+      hr.errorAt = { place: 'memo', text: reply.student.problem };
       return view.redraw();
     }
-    const r2 = await act('메모로 초안을 쓰기 시작합니다…', () => hrCall().postDrafts(id, [s.id]), view.redraw);
+    const r2 = await act('메모로 초안을 쓰기 시작합니다…', () => hrCall().postDrafts(id, [s.id]), view.redraw, [], 'memo');
     if (r2) {
       hr.notice = '초안을 쓰기 시작했습니다. 다 써지면 이 자리에 나타납니다.';
       view.redraw();

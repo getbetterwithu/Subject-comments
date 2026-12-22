@@ -8,7 +8,8 @@ import { fitText, html, on, type Safe } from '../../app/ui';
 import type { TonePair } from '../ai/knowledge';
 import { act, banner, hr, hrCall, notReady, redrawer } from './hrState';
 
-let showDiff = false;
+/** 다른 부분 표시: 세특 문장 고르기(pairs.ts)와 같은 기본값(켜짐) */
+let showDiff = true;
 /** 말로 다듬기 요청 칸(다시 그려도 남게) */
 let note = '';
 /** 확정 전에 고쳐 쓴 본보기(다시 그려도 남게). 반이 바뀌면 버림 */
@@ -153,7 +154,7 @@ export function registerHrTone(): void {
 }
 /** 시험용 */
 export function resetHrTone(): void {
-  showDiff = false;
+  showDiff = true;
   note = '';
   sampleEdit = null;
 }
