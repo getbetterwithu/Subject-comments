@@ -7,6 +7,8 @@ import { activityFrame } from '../../src/ai/tasks/unitQuestions';
 import { unitsOf } from '../../src/curriculum';
 import { type StoredBank, fillBank, loadActivityBank } from '../../src/curriculum/activities';
 import { templateOf } from '../../src/forms/templates';
+import { FOLDED_ID, MEMORABLE_PICK, MEMORABLE_WRITE } from '../../src/app/screens/units.logic';
+import { NONE_OPTION } from '../../src/ai/tasks/unitQuestions';
 import { SAMPLES } from '../../src/samples';
 
 const DIR = resolve('src/curriculum/activities');
@@ -41,13 +43,26 @@ describe('활동 문항', () => {
 });
 
 describe('체험 표본', () => {
-  // 활동 문항을 고치고 표본을 다시 맞추지 않은 일이 없게 함(node scripts/make-samples.mjs)
-  it.each(SAMPLES)('$subject 문항은 활동 문항과 글이 같음', async ({ subject, items, students }) => {
+  // 접은 설문으로 다시 맞추지 않은 일이 없게 함(node scripts/make-samples.mjs)
+  it.each(SAMPLES)('$subject 체험은 활동 이름 하나를 고르고 그 활동을 쓰게 함', async ({ subject, items, students }) => {
     const bank = (await loadActivityBank(subject, '2022'))!;
-    for (const x of items) expect(bank.items.find((b) => b.id === x.id), x.id).toMatchObject(x);
-    for (const s of students) s.forEach((v, k) => {
-      if (typeof v !== 'string') for (const n of v) expect(items[k / 2]!.choice.options[n]).toBeTruthy();
-    });
+    expect(items, subject).toHaveLength(1);
+    const it = items[0]!;
+    expect(it.id).toBe(FOLDED_ID);
+    expect(it.choice.question).toBe(MEMORABLE_PICK);
+    expect(it.choice.multiple).toBe(false);
+    expect(it.write.question).toBe(MEMORABLE_WRITE);
+    expect(it.choice.options.at(-1)).toBe(NONE_OPTION);
+    const names = it.choice.options.slice(0, -1);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(bank.items.some((b) => b.activity === name), name).toBe(true);
+    for (const s of students) {
+      expect(s).toHaveLength(2);
+      const picked = s[0];
+      expect(Array.isArray(picked)).toBe(true);
+      expect(it.choice.options[(picked as number[])[0]!] ).toBeTruthy();
+      expect(typeof s[1]).toBe('string');
+    }
   });
 });
 

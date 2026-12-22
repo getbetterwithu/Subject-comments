@@ -1,4 +1,4 @@
-/** 과목마다 하나씩 있는 체험용 응답(모두 지어낸 것). 문항 글은 활동 문항과 같음(scripts/make-samples.mjs로 맞춤) */
+/** 과목마다 하나씩 있는 체험용 응답(모두 지어낸 것). 고른 활동 이름이 보기이고 문항은 하나(scripts/make-samples.mjs로 맞춤) */
 import type { SurveyItem } from '../forms/types';
 import korean from './국어.json';
 import english from './영어.json';
@@ -17,8 +17,8 @@ import career from './진로.json';
 
 export interface Sample {
   subject: string;
-  /** 설문을 만들 때 고른 활동의 문항(src/curriculum/activities의 2022 문항 그대로) */
-  items: (SurveyItem & { activity: string })[];
+  /** 체험 설문 문항. 접은 문항은 보기가 활동 이름 */
+  items: (SurveyItem & { activity?: string })[];
   /** 학생마다 문항 순서대로 [고른 보기 번호들, 쓴 글] 되풀이 */
   students: (number[] | string)[][];
 }

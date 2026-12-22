@@ -43,6 +43,18 @@ describe('활동이 글에 쓰였는가', () => {
     expect(g('팀 프로젝트', '로그인 기능을 맡았어요', '팀 프로젝트에서 내가 맡은 일은?')).toBe(true);
     expect(g('팀 프로젝트', ' ', '팀 프로젝트에서 내가 맡은 일은?')).toBe(false);
     expect(g('토론', '의견을 냈어요', '발표나 토론에서 한 일')).toBe(false);
+    const picked = '종이 회전 날개가 천천히 떨어지는 조건 찾기';
+    const write = '날개 길이를 바꾸니 긴 쪽이 늦게 떨어졌어요.';
+    const pair = [
+      { no: 1, title: '이번 수업에서 한 활동 가운데 가장 기억에 남는 활동은 무엇인가요?', answer: picked, choice: true },
+      { no: 2, title: '고른 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', answer: write },
+    ];
+    expect(activityGround(picked, pair)).toEqual({ nos: [1, 2], quote: write });
+    expect(activityGround('양파 표피와 입안 상피세포를 현미경으로 관찰하기', pair)).toBeNull();
+    expect(activityGround(picked, [
+      { no: 1, title: `${picked} 활동에서 가장 기억에 남는 것은 무엇인가요?`, answer: '새로 배운 점', choice: true },
+      { no: 2, title: `${picked} 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.`, answer: write },
+    ])).toMatchObject({ nos: [1, 2] });
   });
   it('학생이 답에 스스로 적은 활동은 목록에 없어도 묻지 않음', () => {
     const ask = (answers: string[]): boolean => checkQuality('물 절약 토론에서 의견을 냄.', { activities: ['발표'], answers }).some((q) => q.reason.includes('목록에 없는 활동'));

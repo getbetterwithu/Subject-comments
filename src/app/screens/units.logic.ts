@@ -109,52 +109,89 @@ export function addOwn(list: UnitPick[], unitId: string, text: string, order: re
 
 /* ───── 나올 문항 ───── */
 
-/** 기본 문항에만 붙는 안내. 활동으로 만든 다른 문항은 고칠 곳이 없음 */
-export const PLAIN_HINT = '활동 이름만 넣은 기본 문항입니다. 보기를 실제 활동 내용에 맞게 고쳐 주세요.';
+/** 고른 활동이 몇 개여도 설문에 들어가는 고르기·쓰기. 보기는 활동 이름이고, 쓰기는 그 활동에 대한 것이다 */
+export const MEMORABLE_PICK = '이번 수업에서 한 활동 가운데 가장 기억에 남는 활동은 무엇인가요?';
+export const MEMORABLE_WRITE = '고른 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.';
+/** 접은 문항의 id. 활동 id와 같으면 문항이 하나일 때 나머지 활동이 빠진 것으로 세어짐 */
+export const FOLDED_ID = 'memorable-activity';
 
-/** 직접 적은 활동의 기본 문항. AI를 쓰지 못할 때 활동 이름을 넣어 그대로 물음 */
+/** 접은 문항에 붙는 안내. 보기가 곧 활동 이름이라 내용을 다시 적을 곳이 없음 */
+export const PLAIN_HINT = '보기는 고른 활동 이름입니다. 학생은 그중 가장 기억에 남는 활동 하나를 고릅니다.';
+
+const memorableChoice = (names: readonly string[]): BankItem['choice'] => ({
+  question: MEMORABLE_PICK,
+  multiple: false,
+  options: [...names, NONE_OPTION],
+});
+
+/** 활동 하나의 기본 문항. 고르기는 그 활동 이름, 쓰기는 배운 점·느낀 점·발견한 것·중요하다고 생각한 것 */
 export function plainItem(unit: Unit, act: ActivityPick, competency: string): BankItem {
-  const at = `「${unit.name}」 단원의 「${act.name}」 활동에서`;
+  const name = tidy(act.name);
   return {
     id: act.id,
     competency,
     unitId: unit.id,
     codes: unit.standards.map((s) => s.code),
-    activity: act.name,
-    choice: {
-      question: `${at} 내가 한 일은 무엇인가요?`,
-      multiple: true,
-      options: ['맡은 부분을 끝까지 해 봄', '잘되지 않은 부분을 다른 방법으로 다시 해 봄', '친구나 선생님의 말을 듣고 고침', '활동한 내용을 내 말로 정리함', NONE_OPTION],
-    },
-    write: { question: `${at} 내가 무엇을 어떻게 했는지 쓰고, 잘되지 않았던 점이나 새로 알게 된 점도 하나 써 주세요.` },
+    activity: name,
+    choice: memorableChoice(name ? [name] : []),
+    write: { question: MEMORABLE_WRITE },
     teacherHint: PLAIN_HINT,
   };
 }
 
-/** 고른 활동 하나와 그 문항. act가 없으면 예전 방식으로 넣어 둔 문항 */
-export interface Entry { unit: Unit; item: BankItem; act?: ActivityPick; needsAi: boolean }
+/** 고른 활동 전체를 고르기 하나·쓰기 하나로 접음. 단원이 여럿이면 한 단원 이름표를 붙이지 않음 */
+function memorableItem(subject: string, named: readonly { unit: Unit; act: ActivityPick }[]): SurveyItem {
+  const competency = basicItems(subject)[0]?.competency ?? '수업에서 새로 시도한 점';
+  const names: string[] = [];
+  for (const { act } of named) {
+    const name = tidy(act.name);
+    if (name && !names.some((x) => flat(x) === flat(name))) names.push(name);
+  }
+  const only = new Set(named.map((n) => n.unit.id)).size === 1 ? named[0] : undefined;
+  return {
+    id: FOLDED_ID,
+    competency,
+    ...(only ? { unitId: only.unit.id, codes: only.unit.standards.map((s) => s.code) } : {}),
+    choice: memorableChoice(names),
+    write: { question: MEMORABLE_WRITE },
+    teacherHint: PLAIN_HINT,
+  };
+}
 
-/** 설문에 들어갈 문항 전부(활동마다 하나). 이미 넣은 활동은 넣은 때의 문항을 그대로 씀 */
+/** 고른 활동 하나와 그 문항. act가 없으면 예전 방식으로 넣어 둔 문항이거나, 활동을 한 문항으로 접은 것 */
+export interface Entry { unit: Unit; item: SurveyItem; act?: ActivityPick; needsAi: boolean }
+
+/**
+ * 설문에 들어갈 문항. 활동을 고른 단원은 몇 개여도 고르기 하나·쓰기 하나로 접음.
+ * 활동을 고르지 않은 예전 단원은 넣어 둔 문항을 그대로 둠. 이미 설문에 넣은 것과 고른 활동이 같으면 넣은 문항을 다시 만들지 않음.
+ * bank는 화면이 활동 목록을 넘기므로 받아 두되, 접은 문항은 활동 이름으로 만들므로 목록의 문항 글은 쓰지 않음.
+ */
 export function entriesOf(subject: string, plan: FormUnits, picks: readonly Picked[], bank: ActivityBank | null | undefined): Entry[] {
+  void bank;
   const used = plan.used;
-  const before = (id: string): BankItem | undefined => {
+  const before = (id: string): SurveyItem | undefined => {
     const src = used?.source.find((x) => x.id === id);
     const put = used?.items.find((x) => x.id === id);
-    return src && { ...src, ...put, unitId: src.unitId, codes: src.codes };
+    return src && { ...src, ...put };
   };
-  const first = basicItems(subject)[0]?.competency ?? '수업에서 새로 시도한 점';
-  return picks.flatMap(({ unit, acts }): Entry[] => {
-    if (!acts) return (used?.source ?? []).filter((x) => x.unitId === unit.id).map((x) => ({ unit, item: before(x.id)!, needsAi: false }));
-    return acts.map((act): Entry => {
-      const old = before(act.id);
-      const kept = old?.activity === act.name ? old : undefined;
-      const mine = activitiesOf(bank, unit.id);
-      const listed = act.own ? undefined : (mine.find((x) => x.id === act.id && x.activity === act.name) ?? mine.find((x) => x.activity === act.name));
-      if (kept && (!act.own || used!.made[act.id] === act.name)) return { unit, act, item: kept, needsAi: false };
-      if (listed) return { unit, act, item: { ...listed, id: act.id }, needsAi: false };
-      return { unit, act, item: kept ?? plainItem(unit, act, first), needsAi: true };
+  const legacy: Entry[] = [];
+  const named: { unit: Unit; act: ActivityPick }[] = [];
+  for (const { unit, acts } of picks) {
+    if (!acts) {
+      legacy.push(...(used?.source ?? []).filter((x) => x.unitId === unit.id).map((x) => ({ unit, item: before(x.id)!, needsAi: false })));
+    } else {
+      for (const act of acts) named.push({ unit, act });
+    }
+  }
+  if (!named.length) return legacy;
+  if (used && used.key === planKey(picks) && used.items.length) {
+    return used.items.map((item): Entry => {
+      const unit = picks.find((p) => p.unit.id === item.unitId)?.unit ?? named[0]!.unit;
+      const act = named.find((n) => n.act.id === item.id)?.act;
+      return { unit, item, ...(act ? { act } : {}), needsAi: false };
     });
-  });
+  }
+  return [...legacy, { unit: named[0]!.unit, item: memorableItem(subject, named), needsAi: false }];
 }
 
 /** AI가 문항을 만들어야 하는 활동의 짝. 역량과 묻는 일은 활동에 맞게 코드가 정함 */
@@ -189,9 +226,11 @@ export const fromUnits = (job: FormJob): boolean => !!job.units?.used?.source.le
 
 /* ───── 설문틀에 넣고 빼기 ───── */
 
-/** 고른 활동의 문항을 설문틀에 넣음. 넣을 문항이 없으면 과목의 기본 문항으로 시작. fresh는 이번에 AI가 만든 문항(id는 활동의 id) */
+/** 고른 활동의 문항을 설문틀에 넣음. 활동을 고른 것은 고르기 하나·쓰기 하나. 넣을 문항이 없으면 과목의 기본 문항으로 시작. fresh는 예전에 AI가 만든 문항(id는 활동의 id) */
 export function putUnits(job: FormJob, plan: FormUnits, picks: readonly Picked[], entries: readonly Entry[], fresh: readonly SurveyItem[] = []): void {
   const made: Record<string, string> = {};
+  // 접은 문항은 활동마다 만들지 않으므로, 직접 적은 활동도 기본 문항으로 남긴 것이 아님
+  for (const p of picks) for (const a of p.acts ?? []) if (a.own) made[a.id] = a.name;
   const items = entries.map(({ item, act }): SurveyItem => {
     const own = fresh.find((f) => f.id === item.id);
     const before = plan.used?.made[item.id];
@@ -225,8 +264,10 @@ function takeUsed(job: FormJob, keep: (act: ActivityPick) => boolean): void {
   used.key = planKey(picksOfJob(job));
 }
 
-/** 설문에 들어 있는 문항에 고른 활동을 맞춤: 문항을 뺐거나, 바꾸던 활동을 그만두었을 때. 고친 문항은 그대로 */
-export const matchPicks = (job: FormJob): void => takeUsed(job, (a) => job.template.items.some((x) => x.id === a.id));
+/** 설문에 들어 있는 문항에 고른 활동을 맞춤: 문항을 뺐거나, 바꾸던 활동을 그만두었을 때. 접은 문항은 보기에 남은 활동 이름만 고른 것으로 둠 */
+export const matchPicks = (job: FormJob): void => takeUsed(job, (a) => job.template.items.some((x) =>
+  x.id === a.id || (x.id === FOLDED_ID && x.choice.options.some((o) => tidy(o) === tidy(a.name))),
+));
 
 /** 문항을 넣은 때로 되돌리면 뺐던 활동도 다시 고른 것이 됨 */
 export const restorePicks = (job: FormJob): void => takeUsed(job, () => true);
