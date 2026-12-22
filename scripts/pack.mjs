@@ -3,7 +3,7 @@
 //   dist-pack/download/   공개 사이트의 download/에 올릴 것: 묶음 zip, sha256, version.json, 설치 파일, 설치 안내
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +75,11 @@ const ps1 = '\uFEFF' + text(join(setup, 'setup.ps1')).replace(/\n/g, '\r\n');
 const guide = text(join(root, '설치.md'));
 copyFileSync(join(scripts, 'login-window.mjs'), join(app, 'login-window.mjs'));
 copyFileSync(join(setup, 'studio.ico'), join(app, 'studio.ico'));
+// 알림 영역 아이콘(작은 크기만)
+copyFileSync(join(setup, 'tray.ico'), join(app, 'tray.ico'));
+// 바탕화면 아이콘이 wscript로 여는 시작 파일(서버를 창 없이 켜고 앱 창을 엶). 없는 판이면 설치가 예전처럼 start.cmd를 엶
+// 바이트 그대로 옮김(wscript는 UTF-8을 읽지 못하므로, 글자 방식은 만든 쪽이 정한 대로 둠)
+if (existsSync(join(setup, 'launch.vbs'))) copyFileSync(join(setup, 'launch.vbs'), join(app, 'launch.vbs'));
 writeFileSync(join(app, 'start.cmd'), text(join(setup, 'start.cmd')).replace(/\n/g, '\r\n'));
 writeFileSync(join(app, 'start.sh'), text(join(setup, 'start.sh')), { mode: 0o755 });
 for (const dir of [app, download]) {
