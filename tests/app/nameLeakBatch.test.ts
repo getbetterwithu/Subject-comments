@@ -78,16 +78,16 @@ describe('다른 사람 이름이 남은 초안은 받지 않음', () => {
     expect(JSON.stringify(student(w, 0))).not.toContain('다라솔');
   });
 
-  it('264f: 반의 두 학생이 함께 쓴 「이음새하고」도 이름처럼 잡히고, 그 문장만 빠진 채 나머지 글은 저장됨', async () => {
+  it('276b: 반의 두 학생이 함께 쓴 「이음새하고」는 COMMON_NOUNS 표에 있어 이름처럼 잡히지 않고 문장도 그대로 저장됨', async () => {
     const w = makeWork(2, true);
     for (const s of w.survey!.detected.students) s.answers = { 1: `${ANSWER}. 다리 이음새하고 온도계 사진을 비교했다` };
-    expect(nameLeaksOf(w, 0, '다리 이음새와 온도계 사진을 비교함.').map((x) => x.text)).toEqual(['이음새']);
-    stub(async () => ({ enough: true, comps: [], picked: [], draft: `다리 이음새와 온도계 사진을 비교하여 열팽창을 설명함. ${CLEAN}` }));
+    expect(nameLeaksOf(w, 0, '다리 이음새와 온도계 사진을 비교함.')).toEqual([]);
+    const draft = `다리 이음새와 온도계 사진을 비교하여 열팽창을 설명함. ${CLEAN}`;
+    stub(async () => ({ enough: true, comps: [], picked: [], draft }));
     await runDraft('subj', w, 0);
-    expect(student(w, 0).draft).toBe(CLEAN);
+    expect(student(w, 0).draft).toBe(draft);
     expect(student(w, 0).error).toBe('');
-    expect(student(w, 0).draftWarnings).toEqual([leakDroppedNote(1)]);
-    expect(reviewSummary('subj', w, 0, false).items.map((x) => x.reason)).toContain(leakDroppedNote(1));
+    expect(student(w, 0).draftWarnings ?? []).toEqual([]);
   });
 
   it('264g #3: 명단 밖 김지민과 성 뗀 「지민이가」 문장을 모두 빼고 재검사에서도 잡음', () => {

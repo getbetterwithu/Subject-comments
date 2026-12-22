@@ -7,6 +7,7 @@ import {
   inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf, recoverActivityActionFlags,
   chosenEcho, hasOwnFact, titleOnly, dropChosenEchoes, judgmentEchoesAction, neighborEcho, RECOVER_REASON, ownAnswers,
   echoWithin, EMPTY_DRAFT_NOTE,
+  addedUnbackedStems, recoverFixedAllowed,
 } from '../../src/ai/tasks';
 import { MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { checkQuality } from '../../src/rules/qualityRules';
@@ -73,7 +74,7 @@ describe('단계를 나누어 쓰기', () => {
   });
 
   it('걸린 문장만 새로 쓰고, 새로 쓴 문장도 응답과 맞대어 봄', async () => {
-    const again = '자갈을 섞어 같은 실험을 다시 해 봄.';
+    const again = '자갈을 섞어 같은 과정을 다시 해 봄.';
     const fixed = '알갱이가 크면 물이 빨리 빠진다고 정리함.';
     const { run, calls } = runner({
       read: { whole: '', parts: [keep(1), { nos: [2], snag: '실시함', verdict: 'rewrite', rewrite: again }, keep(3)] },
@@ -113,9 +114,9 @@ describe('단계를 나누어 쓰기', () => {
 
   it('글을 쓴 뒤 한도에 걸리면 그때까지의 글을 내고, 쓰기 전이면 그대로 던짐', async () => {
     const limit = new AiError('rate_limit', '한도');
-    const rescued = await runStaged(runner({ verify: limit, read: { whole: '', parts: [keep(1), { nos: [2], snag: '실시함', verdict: 'rewrite', rewrite: '자갈을 섞어 같은 실험을 다시 해 봄.' }, keep(3)] } }).run, input, canRescue);
+    const rescued = await runStaged(runner({ verify: limit, read: { whole: '', parts: [keep(1), { nos: [2], snag: '실시함', verdict: 'rewrite', rewrite: '자갈을 섞어 같은 과정을 다시 해 봄.' }, keep(3)] } }).run, input, canRescue);
     expect(rescued.rescued).toBe(limit);
-    expect(rescued.sentences[1]).toBe('자갈을 섞어 같은 실험을 다시 해 봄.');
+    expect(rescued.sentences[1]).toBe('자갈을 섞어 같은 과정을 다시 해 봄.');
     await expect(runStaged(runner({ write: limit }).run, input, canRescue)).rejects.toBe(limit);
     const refused = new AiError('refusal', '거절');
     await expect(runStaged(runner({ read: refused }).run, input, canRescue)).rejects.toBe(refused);
@@ -1634,15 +1635,15 @@ describe('273a: 되풀이 합침·매우 짧은 글의 삭제는 하한 보호 �
       [[14, '얼음 온도가 그대로인 것을 발견함'], [6, '카드를 다섯 묶음으로 나눔']]],
   ];
   for (const [no, own, ws, whats] of thin) {
-    it(`2. 매우 짧은 글에서 읽기가 뺀 문장은 하한 없이 받고 빈자리를 채우지 않음(가상 번호 ${no})`, async () => {
+    it(`2. 매우 짧은 글에서도 학생 답 말이 있고 지어내기 깃발이 없는 문장은 읽기가 빼도 하한 보호함(276b, 가상 번호 ${no})`, async () => {
       const st = sci(own);
       expect(materialTier(st)).toBe('veryThin');
+      expect(hasOwnFact(ws[1]!, st)).toBe(true);
       const { run, calls } = runner({ material: mat(whats), write: W(ws), read: { whole: '', parts: [keep(1), drop(2)] } });
       const out = await runStaged(run, st);
-      expect(out.sentences).toEqual([ws[0]]);
-      expect(out.blocked?.some((b) => b.stage === 'read')).toBeFalsy();
+      expect(out.sentences).toEqual(ws);
+      expect(out.blocked?.some((b) => b.stage === 'read')).toBe(true);
       expect(calls.some((c) => c.name === 'recover')).toBe(false);
-      expect(out.recovery).toBeUndefined();
     });
   }
 
@@ -1680,5 +1681,168 @@ describe('273a: 되풀이 합침·매우 짧은 글의 삭제는 하한 보호 �
     const out = await runStaged(runner({ material: mat6, write: W([own]), read: { whole: '', parts: [keep(1)] } }).run, m6);
     expect(out.enough).toBe(true);
     expect(out.sentences).toEqual([own]);
+  });
+});
+
+describe('276b 쓰기·읽기·회복 지어내기 막기', () => {
+  const mkProvider = (responses: unknown[]): Provider => {
+    let idx = 0;
+    return {
+      id: 'fake',
+      model: 'fake',
+      generateJSON: async () => ({
+        data: responses[Math.min(idx++, responses.length - 1)] as never,
+        usage: emptyUsage(),
+        model: 'fake',
+      }),
+    } as unknown as Provider;
+  };
+  const rwPart = (nos: number[], rewrite: string, snag = '고침') => ({ nos, snag, verdict: 'rewrite' as const, rewrite });
+  const dropPart = (n: number, snag = '뺌') => ({ nos: [n], snag, verdict: 'drop' as const, rewrite: '' });
+
+  it('1. writeTask가 활동 이름 누락으로 다시 받을 때 앞 글·학생 답에 없는 새 말을 보태면 거절하고 첫 글을 유지함', async () => {
+    const base: StagedInput = {
+      ...input,
+      classActivities: ['발표'],
+      questions: [{ no: 1, text: '실험' }],
+      student: { label: '학생 A', answers: [{ no: 1, text: '종이 다리의 접는 모양을 바꾸어 버팀을 쟀다' }] },
+    };
+    const wi: WriteInput = {
+      base,
+      scenes: [{
+        topic: '종이 다리',
+        steps: [{ kind: '한 일', what: '접는 모양을 바꾸어 버팀을 잼' }],
+        questionNos: [1],
+        competency: '탐구',
+        judgment: '',
+        activity: '발표',
+      }],
+    };
+    const first: WriteOutput = {
+      parts: [{ scene: 1, text: '종이 다리의 접는 모양을 바꾸어 버팀을 잼.', judgment: '' }],
+    };
+    const badRetry: WriteOutput = {
+      parts: [{ scene: 1, text: '스스로 세운 기준에 따라 종이 다리의 접는 모양을 바꾸어 버팀을 발표함.', judgment: '' }],
+    };
+    const goodRetry: WriteOutput = {
+      parts: [{ scene: 1, text: '종이 다리의 접는 모양을 바꾸어 버팀을 발표함.', judgment: '' }],
+    };
+
+    const keptFirst = await runTask(mkProvider([first, badRetry]), writeTask, wi);
+    expect(keptFirst.data.parts[0]!.text).toBe(first.parts[0]!.text);
+
+    const acceptedRetry = await runTask(mkProvider([first, goodRetry]), writeTask, wi);
+    expect(acceptedRetry.data.parts[0]!.text).toBe(goodRetry.parts[0]!.text);
+  });
+
+  it('2. 읽기 rewrite가 앞 문장·학생 답에 없는 새 어근을 보태면 바이트가 늘어도 거절함', async () => {
+    const st: StagedInput = {
+      ...input,
+      classActivities: [],
+      questions: [{ no: 1, text: '실험' }],
+      student: { label: '학생 A', answers: [{ no: 1, text: '0도에서 멈춤' }] },
+    };
+    const w0 = '물이 어는 동안 0도에서 멈춤.';
+    const inflated = '물이 어는 동안 0도에서 멈춤을 분석하여 일정하게 유지되는 구간을 정리함.';
+    expect(addedUnbackedStems(w0, inflated, st)).toEqual(expect.arrayContaining(['분석', '일정', '유지', '구간']));
+
+    const mat0: MaterialOutput = {
+      status: 'ok',
+      insufficientReason: '',
+      scenes: [{ topic: '어는점', steps: [{ kind: '한 일', what: '0도에서 멈춤' }], questionNos: [1], competency: '탐구', judgment: '', activity: '' }],
+      competencies: [{ name: '탐구', reason: '관찰', questionNos: [1] }],
+    };
+    const out = await runStaged(
+      runner({ material: mat0, write: W([w0]), read: { whole: '', parts: [rwPart([1], inflated)] } }).run,
+      st,
+    );
+    expect(out.sentences).toEqual([w0]);
+    expect(out.sentences.join(' ')).not.toContain('분석');
+  });
+
+  it('2. 매우 짧은 글에서 답의 말이 없거나 지어내기 깃발이 있는 문장은 읽기가 빼도 하한 없이 통과함', async () => {
+    const st: StagedInput = {
+      ...input,
+      classActivities: [],
+      questions: [{ no: 1, text: '관찰' }],
+      student: { label: '학생 A', answers: [{ no: 1, text: '0도에서 멈춤' }] },
+    };
+    expect(materialTier(st)).toBe('veryThin');
+    const keepLine = '0도에서 멈춤을 기록함.';
+    const noFactLine = '수업 내용을 성실하게 정리함.';
+    expect(hasOwnFact(noFactLine, st)).toBe(false);
+    const mat0: MaterialOutput = {
+      status: 'ok',
+      insufficientReason: '',
+      scenes: [{ topic: '어는점', steps: [{ kind: '한 일', what: '0도에서 멈춤' }], questionNos: [1], competency: '탐구', judgment: '', activity: '' }],
+      competencies: [{ name: '탐구', reason: '관찰', questionNos: [1] }],
+    };
+    const outNoFact = await runStaged(
+      runner({ material: mat0, write: W([keepLine, noFactLine]), read: { whole: '', parts: [keep(1), dropPart(2)] } }).run,
+      st,
+    );
+    expect(outNoFact.sentences).toEqual([keepLine]);
+    expect(outNoFact.blocked?.some((b) => b.stage === 'read')).toBeFalsy();
+  });
+
+  it('3. surveyWordingFlags가 「밝히면서도」를 잡고 recoverFixedAllowed가 3조건을 모두 검사함', () => {
+    expect(surveyWordingFlags('처음에는 어려웠다고 밝히면서도 끝까지 해냄.')).toHaveLength(1);
+    expect(surveyWordingFlags('온도가 0도에서 멈춘 원인을 밝혀 냄.')).toEqual([]);
+
+    const neverBad = () => false;
+    const alwaysBad = () => true;
+    const orig = '모둠 카드의 설명을 보고 흥미를 느끼며 확인함.';
+    const used = '모둠 카드의 설명을 확인했다';
+    const iss = [{ no: 1, kind: 'not_in_response' as const, quote: '흥미를 느끼며', reason: '응답에 없음', clause: '', fixed: '모둠 카드의 설명을 확인함.' }];
+
+    // 3조건 모두 통과
+    expect(recoverFixedAllowed(orig, used, iss, neverBad)).toBe('모둠 카드의 설명을 확인함.');
+    // 조건 1 실패: badRecover 걸림
+    expect(recoverFixedAllowed(orig, used, iss, alwaysBad)).toBeNull();
+    // 조건 2 실패: 원래 후보+used에 없는 새 어근 추가
+    expect(recoverFixedAllowed(orig, used, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 창의적으로 확인함.' }], neverBad)).toBeNull();
+    // 조건 3 실패: 지적 인용이 그대로 남음
+    expect(recoverFixedAllowed(orig, used, [{ ...iss[0]!, fixed: '모둠 카드의 설명에서 흥미를 느끼며 확인함.' }], neverBad)).toBeNull();
+  });
+
+  it('3. 회복 문장의 「설문에 답한 말투임」 힌트는 verify에서 rule로 넘어가 not_in_response로 버려지지 않음', async () => {
+    const hintsSeen: string[] = [];
+    const st: StagedInput = {
+      ...input,
+      classActivities: [],
+      questions: [
+        { no: 1, text: '실험 1' },
+        { no: 2, text: '실험 2' },
+      ],
+      student: {
+        label: '학생 A',
+        answers: [
+          { no: 1, text: '모래와 진흙에 물을 부어 빠지는 시간을 쟀고 알갱이 크기가 다르면 물 빠지는 속도도 달라짐을 반복 측정해 정리했다. '.repeat(3).trim() },
+          { no: 2, text: '자갈을 섞어 다시 재니 처음보다 더 빨라졌다고 했다.' },
+        ],
+      },
+    };
+    const mat0: MaterialOutput = {
+      status: 'ok',
+      insufficientReason: '',
+      scenes: [{ topic: '물 빠짐', steps: [{ kind: '한 일', what: '모래와 진흙에 물을 부어 시간을 잼' }], questionNos: [1], competency: '탐구', judgment: '', activity: '' }],
+      competencies: [{ name: '탐구', reason: '관찰', questionNos: [1] }],
+    };
+    const run: StageRunner = async (task, inp) => {
+      if (task.name === 'material') return mat0 as never;
+      if (task.name === 'write') return W(['모래와 진흙에 물을 부어 빠지는 시간을 측정하고 알갱이 크기에 따른 차이를 정리함.']) as never;
+      if (task.name === 'read') return { whole: '', parts: [keep(1)] } as never;
+      if (task.name === 'recover') return { additions: [{ text: '자갈을 섞어 다시 재니 처음보다 더 빨라졌다고 밝히며 기록함.', used: '자갈을 섞어 다시 재니 처음보다 더 빨라졌다고 했다.' }] } as never;
+      if (task.name === 'verify') {
+        hintsSeen.push(...(inp as { hints: string[] }).hints);
+        return { issues: [] } as never;
+      }
+      throw new Error(`unexpected task ${task.name}`);
+    };
+    await runStaged(run, st);
+    const ruleHint = hintsSeen.find((h) => h.includes('설문에 답한 말투임'));
+    expect(ruleHint).toBeDefined();
+    expect(ruleHint).toContain('(rule)');
+    expect(ruleHint).not.toContain('(not_in_response)');
   });
 });

@@ -10,7 +10,9 @@
  *   명단 안 이름과 성+이름 세 글자는 그대로 엄하게 봄
  */
 import type { DetectedSurvey } from './types';
-import { escapeRe, hasBatchim, honorificNames } from './mask';
+import { COMMON_NOUNS, escapeRe, hasBatchim, honorificNames, stripTrailingI } from './mask';
+
+export { COMMON_NOUNS };
 
 export type LeakKind = 'label' | 'roster' | 'outside';
 
@@ -29,20 +31,6 @@ const COMMON_WORD_NAMES = new Set(
   ).split(/\s+/),
 );
 
-/**
- * 268a: 짐작 후보에서 거를 흔한 보통명사(성처럼 읽히는 첫 글자 + 받침 + 「이」로 「김준이」 꼴과 헷갈리는 말 등).
- * 명단에 있는 이름은 이 목록과 상관없이 잡음
- */
-export const COMMON_NOUNS = new Set(
-  (
-    '문장 주장 원문 대상 마음 모둠 사람 배율 주방 자료 근거 내용 생각 의견 질문 결과 과정 문단 주제 요약 표현 단어 낱말 독자 ' +
-    '상대 활동 실험 관찰 수업 발표 장면 인물 갈등 시점 서술 원인 이유 방법 기준 개념 문제 정답 답변 설명 비교 분석 탐구 모형 ' +
-    '구조 세포 입자 온도 변화 차이 규칙 조건 조사 정리 기록 수정 초안 본문 제목 문항 공식 계산 도형 함수 변수 단원 교과 과목 ' +
-    '선생 학생 학급 학교 교실 운동 공간 시간 순서 목적 목표 성장 진로 동아리 반장 부장 모양 색깔 소설 시조 논설 건의 정보 사실 ' +
-    '신문 방송 전문 원리 법칙 현상 물질 에너지 생물 식물 동물 지구 우주 역사 문화 사회 경제 정치 지리 환경 기술 정성 장점 단점 손잡이'
-  ).split(/\s+/),
-);
-
 /** 흔한 성(한 글자) */
 const SURNAMES = new Set(
   (
@@ -55,20 +43,6 @@ const SURNAMES = new Set(
 const FRIEND_TAIL = '이랑|랑|한테|에게|이가|이는|이와|이하고|하고|이네|이도|이를|이의|선배|후배|쌤|친구|이 ?형|이 ?누나|이 ?언니|이 ?오빠';
 /** 사람에게만 붙는 꼬리(호칭). 이것이 붙으면 아래 꼴 예외를 타지 않고 사람 이름으로 봄 */
 const PERSON_TAIL = new RegExp('^(?:선배|후배|쌤|친구|씨|이 ?형|이 ?누나|이 ?언니|이 ?오빠|형|누나|언니|오빠)');
-
-/** 한글 한 글자의 받침 번호(0 = 받침 없음) */
-const finalOf = (ch: string): number => {
-  const c = ch.charCodeAt(0) - 0xac00;
-  return c >= 0 && c < 11172 ? c % 28 : -1;
-};
-
-/**
- * 264g: 세 글자이고 둘째에 받침이 있으며 셋째가 「이」인 말(「김준이」「유건이」「문장이」)은
- * 건너뛰지 않고 「이」를 뗀 두 글자(「김준」「유건」「문장」)를 후보로 바꿔 계속 검사한다.
- * 이름에 쓰는 받침 제한(예전 NAME_FINALS)은 ㅊ·ㅅ 등 실제 이름을 놓치므로 두지 않는다.
- */
-const stripTrailingI = (tok: string): string =>
-  tok.length === 3 && tok[2] === '이' && finalOf(tok[1]!) > 0 ? tok.slice(0, 2) : tok;
 
 /**
  * 268a: 글에서 두 글자 후보 뒤에 오면 사람 자리로 보는 표지(받침 있음/없음).
@@ -160,7 +134,7 @@ export function findNameLeaks(text: string, survey: DetectedSurvey | null | unde
     const re = new RegExp(`(?<![가-힣])([가-힣]{3})(?=${FRIEND_TAIL})`, 'g');
     for (const m of src.matchAll(re)) {
       const tok = m[1]!;
-      if (!SURNAMES.has(tok[0]!) || tok === selfName || rosterNames.has(tok)) continue;
+      if (!SURNAMES.has(tok[0]!) || tok === selfName || rosterNames.has(tok) || COMMON_NOUNS.has(tok)) continue;
       const tail = src.slice(m.index! + 3, m.index! + 6);
       // 264g #1: 사람 호칭(선배·친구·형 등)이 없으면 「이」를 뗀 두 글자 후보로 바꿔 계속 검사
       const base = PERSON_TAIL.test(tail) ? tok : stripTrailingI(tok);

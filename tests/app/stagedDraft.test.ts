@@ -65,6 +65,10 @@ describe('다시 다듬지 못한 초안', () => {
 
   it('반 학생 이름이나 학번, 전화번호, 쓰면 안 되는 말이 든 글은 살리지 않음', async () => {
     expect(unsafeToKeep('subj', work(), TEXT)).toBe(false);
+    // 276b: 보통명사/의존명사+조사 「대상이 선생님」「이가 선생님」은 살리고 실제 이름 꼴 「김준이 선생님」은 막음
+    expect(unsafeToKeep('subj', work(), '읽는 대상이 선생님이나 학교여서 높임말을 씀.')).toBe(false);
+    expect(unsafeToKeep('subj', work(), '읽는 이가 선생님이나 학교라서 고려함.')).toBe(false);
+    expect(unsafeToKeep('subj', work(), '김준이 선생님께 여쭈어 정리함.')).toBe(true);
     for (const bad of ['라마바에게 발표함.', '90102에게 발표함.', '010-1234-5678로 알림.', '토익 자료로 발표함.']) expect(unsafeToKeep('subj', work(), bad), bad).toBe(true);
     use(async () => ({ ...base, draft: '라마바에게 물 빠짐을 발표함.', rescued: '한도에 걸림', warnings: [UNPOLISHED_NOTE] }));
     await runDraft('subj', work(), 0);

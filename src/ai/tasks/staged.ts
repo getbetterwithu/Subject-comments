@@ -403,6 +403,95 @@ function skippedMeans(input: WriteInput): string {
   return skip.length ? `## 이번 글에서 쓰지 않을 활동 말\n${skip.join(', ')}(글감에 나와도 다른 한 일로 씀)` : '';
 }
 
+/** 276b: 활동 이름 누락으로 다시 받은 쓰기가 앞 글과 학생 답에 없는 새 말을 보탰는지 비교하기 위해 직전 시도를 기억 */
+const writeRetryPrev = new WeakMap<WriteInput, { text: string; missingActivity: boolean }>();
+
+const SAFE_REWRITE_STEMS = new Set([
+  '하는', '하며', '하여', '하고', '통해', '따라', '위해', '대한', '대해', '바탕',
+  '과정', '활동', '수업', '내용', '부분', '결과', '있는', '없는', '되는', '같은',
+  '다른', '함께', '다시', '먼저', '이후', '처음', '직접', '확인', '정리', '파악',
+  '이해', '설명', '표현', '보임', '드러', '돋보', '나타', '이어', '알아', '살펴',
+  '짚어', '적음', '적어', '남김', '남기', '보여', '있었', '없었', '겪음', '겪었',
+  '밝힘', '표시', '기록', '구분', '익힘', '가지', '가진', '때문', '것이', '것을',
+  '점을', '점이', '만에', '뒤에', '안에', '밖에', '사이', '가운', '이유', '느낌',
+  '것임', '한데', '하나', '모두', '따로', '바로', '가장', '아주', '조금',
+  '하자', '해서', '해도', '한다', '했다',
+]);
+
+const stemsOfText = (t: string): string[] =>
+  (t.match(/[가-힣]{2,}/g) ?? []).map((w) => w.slice(0, 2));
+
+/** 한 글자 용언 어간 + 흔한 활용 어미(「섞어↔섞음을」, 「붙이고↔붙여」, 「빼고↔빼며」) */
+const VERB_END_RE = /^([가-힣])(?:어|아|여|고|며|면서|면|음|음을|으면|기|기도|이|이고|이며|자|게)$/;
+const verbRootOf = (w: string): string | null => {
+  const m = VERB_END_RE.exec(w);
+  return m ? m[1]! : null;
+};
+const verbRootsOfText = (t: string): string[] =>
+  (t.match(/[가-힣]{2,}/g) ?? []).map(verbRootOf).filter((r): r is string => r !== null);
+
+/** 276b #1·#2: 앞 글·학생 답·활동 목록·허용 구절에 없는 새 한글 어근을 돌려줌 */
+export function addedUnbackedStems(
+  before: string,
+  after: string,
+  input: Pick<StagedInput, 'questions' | 'student' | 'classActivities'>,
+  extraAllowed: readonly string[] = [],
+): string[] {
+  const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
+  const title = (no: number): string => input.questions.find((q) => q.no === no)?.text ?? '';
+  const allowedSources = [
+    before,
+    input.student.answers.filter((a) => !choice.has(a.no) && usefulAnswer(a.text, title(a.no))).map((a) => a.text).join(' '),
+    cleanList(input.classActivities).join(' '),
+    extraAllowed.join(' '),
+  ].join(' ');
+  const allowed = new Set<string>(stemsOfText(allowedSources));
+  const allowedVerbRoots = new Set<string>(verbRootsOfText(allowedSources));
+  const missing: string[] = [];
+  for (const w of after.match(/[가-힣]{2,}/g) ?? []) {
+    const stem = w.slice(0, 2);
+    if (SAFE_REWRITE_STEMS.has(stem) || allowed.has(stem)) continue;
+    const vr = verbRootOf(w);
+    if (vr && allowedVerbRoots.has(vr)) continue;
+    if (!missing.includes(stem)) missing.push(stem);
+  }
+  return missing;
+}
+
+/** 276b #3: 회복 후보의 fixed를 받아도 되는지 3조건 검사(badRecover 통과 · 원래 후보+used 부분집합 · 지적 인용 제거) */
+export function recoverFixedAllowed(
+  origText: string,
+  used: string,
+  issues: readonly VerifyIssue[],
+  badRecover: (text: string) => boolean,
+): string | null {
+  if (!issues.length) return null;
+  const fixes = [...new Set(issues.map((x) => tidy(x.fixed)).filter(Boolean))];
+  if (fixes.length !== 1) return null;
+  const fixed = fixes[0]!;
+  if (!fixed || fixed === origText || badRecover(fixed)) return null;
+  // 모든 지적의 인용이 fixed에서 사라졌는지 확인
+  for (const iss of issues) {
+    const q = flat(iss.quote);
+    if (!q || flat(fixed).includes(q)) return null;
+  }
+  // fixed 내용어가 원래 후보 + 그 후보의 학생 답(used) 안에 있는지 코드 부분집합 검사
+  const subsetAllowed = new Set<string>([...stemsOfText(origText), ...stemsOfText(used)]);
+  const extra = stemsOfText(fixed).filter((w) => !SAFE_REWRITE_STEMS.has(w) && !subsetAllowed.has(w));
+  if (extra.length > 0) return null;
+  return fixed;
+}
+
+/** 276b #1: writeTask 기본 필수 검사 */
+function writeBaseCheck(out: WriteOutput, input: WriteInput): string[] {
+  const text = bodyOf(textsOf(out));
+  if (!text) return ['문장이 없음'];
+  const p = input.base.mode === 'club' ? clubBodyProblems(text, input.base.subjectName) : [];
+  const bytes = niceBytes(text);
+  if (bytes > input.base.maxBytes) p.push(`너무 김(${bytes}바이트, 한도 ${input.base.maxBytes}바이트). 뒤 장면부터 덜어 낼 것`);
+  return p;
+}
+
 export const writeTask: TaskDef<WriteInput, WriteOutput> = {
   name: 'write',
   retryOnCheck: 1,
@@ -453,17 +542,27 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
     };
   },
   check: (out, input) => {
-    const text = bodyOf(textsOf(out));
-    if (!text) return ['문장이 없음'];
-    const p = input.base.mode === 'club' ? clubBodyProblems(text, input.base.subjectName) : [];
-    const bytes = niceBytes(text);
-    if (bytes > input.base.maxBytes) p.push(`너무 김(${bytes}바이트, 한도 ${input.base.maxBytes}바이트). 뒤 장면부터 덜어 낼 것`);
+    const p = writeBaseCheck(out, input);
+    const prev = writeRetryPrev.get(input);
+    writeRetryPrev.delete(input);
+    if (prev?.missingActivity) {
+      const added = addedUnbackedStems(
+        prev.text,
+        bodyOf(textsOf(out)),
+        input.base,
+        input.scenes.flatMap((s) => [...factsOf(s), s.judgment]),
+      );
+      if (added.length > 0) p.push(`활동 이름을 넣으라는 다시 받기에서 앞 글과 학생 답에 없는 말(${added.slice(0, 4).join(', ')})이 늘어 받지 않음`);
+    }
     return p;
   },
   softCheck: (out, input) => {
     const acts = cleanList(input.base.classActivities);
     const text = bodyOf(textsOf(out));
     const miss = activityMissingReason(text, cleanList(input.scenes.map((s) => s.activity)));
+    if (miss && !writeBaseCheck(out, input).length) {
+      writeRetryPrev.set(input, { text, missingActivity: true });
+    }
     const units = unitsOf(out);
     const deferredNounNotes: string[] = [];
     const endingFix = repeatedEndingProblems(
@@ -969,7 +1068,7 @@ export function unsupportedDegreeFlags(text: string, input: Pick<StagedInput, 'q
 }
 
 /** 264 #3: 설문 응답 행위가 드러나는 말투(「~라고 답함」, 「~라고 적음」 등) */
-const SURVEY_WORDING_RE = /(?:[다라]고\s*(?:답함|답했|응답함|응답했)|(?:귀찮았|번거로웠|재미있었|흥미로웠|신기했|좋았|싫었|즐거웠|뿌듯했|아쉬웠|힘들었|어려웠|쉬웠|부담스러웠|유익했|인상적이었|기억에 남았)다고\s*(?:적음|적었|밝힘|밝혔)|설문에(?:서)?\s*(?:답함|적음|응답함))(?=[.,\s]|$)/;
+const SURVEY_WORDING_RE = /(?:[다라]고\s*(?:답함|답했|답하며|답하면서(?:도)?|응답함|응답했)|(?:귀찮았|번거로웠|재미있었|흥미로웠|신기했|좋았|싫었|즐거웠|뿌듯했|아쉬웠|힘들었|어려웠|쉬웠|부담스러웠|유익했|인상적이었|기억에 남았)다고\s*(?:적음|적었|적으며|적으면서(?:도)?|밝힘|밝혔|밝히며|밝히면서(?:도)?)|설문에(?:서)?\s*(?:답함|적음|응답함))(?=[.,\s]|$)/;
 
 export function surveyWordingFlags(text: string): string[] {
   const m = SURVEY_WORDING_RE.exec(text);
@@ -1430,10 +1529,11 @@ export function dropsJudgment(before: string, after: string, judgments: readonly
   return judgments.some((j) => judgmentKept(before, j) && !judgmentKept(after, j) && !(loose && (judgmentKept(loose, j) || flat(j).includes(flat(loose)))));
 }
 
-/** 새 문장을 받아도 되는가: 꼭 고칠 것이 늘지 않고, 판단을 잃지 않고, 너무 길어지지 않음 */
-function acceptable(before: string, after: string, input: StagedInput, judgments: readonly string[] = [], loose = ''): boolean {
+/** 새 문장을 받아도 되는가: 꼭 고칠 것이 늘지 않고, 판단을 잃지 않고, 너무 길어지지 않음(rejectNewStems면 앞 문장·학생 답에 없는 어근 추가도 거절) */
+function acceptable(before: string, after: string, input: StagedInput, judgments: readonly string[] = [], loose = '', rejectNewStems = false): boolean {
   if (!after.trim() || hardHits(after, input).length > hardHits(before, input).length) return false;
   if (dropsJudgment(before, after, judgments, loose)) return false;
+  if (rejectNewStems && addedUnbackedStems(before, after, input, judgments).length > 0) return false;
   // 합치다가 너무 길어진 것
   const longest = (t: string): number => Math.max(...splitSentences(t).map((x) => [...x.trim()].length));
   return longest(after) <= LONG_SENTENCE_CHARS || longest(before) > LONG_SENTENCE_CHARS;
@@ -1492,8 +1592,9 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   const tier = materialTier(input);
   const softFlags = (s: string): string[] => [...sentenceFlags(s, input), ...misplacedActivity(s, scenes, grounds, checked)];
   const flagsOf = (s: string): string[] => [...hardHits(s, input), ...softFlags(s)];
-  /** 264e #1·268b #2: 사실 확인 힌트에 종류를 붙여 지어내기 제거가 rule로 뭉개지지 않게 함 */
+  /** 264e #1·268b #2·276b #3: 사실 확인 힌트에 종류를 붙여 지어내기 제거는 not_in_response로, 설문 말투 힌트는 rule로 구분 */
   const verifyHintOf = (m: string): string => {
+    if (m.includes('설문에 답한 말투임')) return `${m} (rule)`;
     if (/^학생 답에 없는 정도 /.test(m)) return `${m} (exaggerated)`;
     if (/^(?:응답에 없는 감정어 |설문 말투 |학생 답에 없는 숫자 |교사가 고르지 않은 활동 이름 )/.test(m) || m.includes('이 내용에 붙은 활동이 아님')) {
       return `${m} (not_in_response)`;
@@ -1593,8 +1694,9 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
         if (r.nos.length === seen.length || judgments.some((j) => judgmentKept(s, j) && !judgmentKept(rest, j))) return keep;
         // 264 #1·보충 C·264e #1: 지어내기 깃발이 있는 문장 삭제는 하한 보호보다 먼저 받고, 아니면 보호
         // 271a #7: 이웃 문장과 같은 장면을 되풀이한 문장 삭제도 분량 보호 없이 받음(되풀이로 분량을 채우지 않음. 모자라면 회복이 학생 답으로 채움)
-        // 273a #2: 매우 짧은 글은 회복이 없어 하한을 지켜도 채울 길이 없음. 읽기가 빼라 한 문장은(지어내기 깃발 0이어도) 하한 없이 받음. 빈자리는 채우지 않음
-        if (fabCount(s) === 0 && tier !== 'veryThin' && !neighborEcho(s, seen, r.nos, dropping) && cuts(s, '', readTotal, true)) {
+        // 273a #2·276b #2: 매우 짧은 글의 drop은 답의 말이 없는 문장이거나 지어내기 깃발이 있는 문장만 하한 없이 받음
+        const veryThinDroppable = tier === 'veryThin' && (!hasOwnFact(s, input) || fabCount(s) > 0);
+        if (fabCount(s) === 0 && !veryThinDroppable && !neighborEcho(s, seen, r.nos, dropping) && cuts(s, '', readTotal, true)) {
           blocked.push({ stage: 'read', reason: `문장 삭제로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만이어서 원문 유지`, before: s, after: '', beforeBytes: niceBytes(s), afterBytes: 0 });
           return keep;
         }
@@ -1613,8 +1715,8 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
         blocked.push({ stage: 'read', reason: `문체 고침으로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만에서 크게 줄어 원문 유지`, before: s, after: joined, beforeBytes: niceBytes(s), afterBytes: niceBytes(joined) });
         return keep;
       }
-      // 합치려다 못 한 것은 한 덩이로 두었다가 ④ 뒤에 함께 고침
-      if (!acceptable(s, joined, input, judgments)) return [{ text: s, issues: [], stuck: r.snag.trim() }];
+      // 합치려다 못 한 것은 한 덩이로 두었다가 ④ 뒤에 함께 고침(276b #2: 읽기 rewrite는 앞 문장·학생 답에 없는 어근 추가 거절)
+      if (!acceptable(s, joined, input, judgments, '', true)) return [{ text: s, issues: [], stuck: r.snag.trim() }];
       readTotal = nextTotalAfter(readTotal, s, joined, false);
       changes.push({ before: s, after: joined, reason: r.snag.trim() });
       return neat.map((text) => ({ text, issues: [] }));
@@ -1699,30 +1801,31 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
         }, 'write').catch((err: unknown) => { if (!canRescue(err)) throw err; return { additions: [] }; });
         let droppedCount = 0;
         const candidates: { text: string; used: string }[] = [];
+        const badRecoverOf = (text: string): boolean =>
+          hardHits(text, input).length > 0 ||
+          unsupportedEmotionFlags(text, input).length > 0 ||
+          unsupportedDegreeFlags(text, input).length > 0 ||
+          surveyWordingFlags(text).length > 0 ||
+          inventedActivityFlags(text, input).length > 0 ||
+          recoverActivityActionFlags(text, checked).length > 0 ||
+          // 271a #3: 학생 답의 말이 없는 문장(활동 이름만 잇는 문장, 보기 풀어쓰기)은 버림
+          titleOnly(text, input) || chosenEcho(text, input) || !hasOwnFact(text, input);
         for (const add of rec.additions) {
           const text = tidy(add.text);
           if (!text) continue;
           // 268d #3: 체크 활동 이름 뒤에 바로 학생 행동 서술어를 붙인 문장은 버림
-          const badRecover =
-            hardHits(text, input).length > 0 ||
-            unsupportedEmotionFlags(text, input).length > 0 ||
-            unsupportedDegreeFlags(text, input).length > 0 ||
-            surveyWordingFlags(text).length > 0 ||
-            inventedActivityFlags(text, input).length > 0 ||
-            recoverActivityActionFlags(text, checked).length > 0 ||
-            // 271a #3: 학생 답의 말이 없는 문장(활동 이름만 잇는 문장, 보기 풀어쓰기)은 버림
-            titleOnly(text, input) || chosenEcho(text, input) || !hasOwnFact(text, input);
           const dup = [...texts(), ...candidates.map((c) => c.text)].some((t) => {
             const ws = [...stems(text)];
             return ws.length > 0 && ws.filter((x) => stems(t).has(x)).length / ws.length >= 0.7;
           });
-          if (badRecover || dup) {
+          if (badRecoverOf(text) || dup) {
             droppedCount++;
             continue;
           }
           candidates.push({ text, used: add.used });
         }
-        // 268d #2: 후보 문장도 사실 확인(verify)을 거치고, not_in_response·exaggerated가 하나라도 나오면 고치지 않고 버림(실패 시에도 버림)
+        // 268d #2·276b #3: 후보 문장도 사실 확인(verify)을 거치고, not_in_response·exaggerated가 나오면
+        // fixed가 3조건(badRecover 통과 · 원래 후보+used 부분집합 · 지적 인용 제거)을 모두 맞출 때만 받고 아니면 버림
         const rejectedIdx = new Set<number>();
         if (candidates.length) {
           const candTexts = candidates.map((c) => c.text);
@@ -1732,8 +1835,18 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
               if (!canRescue(err)) throw err;
               return { issues: candTexts.map((_, i) => ({ no: i + 1, kind: 'not_in_response' as const, quote: '', reason: '회복 문장 사실 확인 실패', clause: '', fixed: '' })) };
             });
+          const byCand = new Map<number, VerifyIssue[]>();
           for (const iss of recVer.issues.map((x) => placed(x, candTexts))) {
-            if (iss.kind === 'not_in_response' || iss.kind === 'exaggerated') rejectedIdx.add(iss.no - 1);
+            if (iss.kind === 'not_in_response' || iss.kind === 'exaggerated') {
+              byCand.set(iss.no - 1, [...(byCand.get(iss.no - 1) ?? []), iss]);
+            }
+          }
+          for (const [idx, issues] of byCand) {
+            const cand = candidates[idx];
+            if (!cand) continue;
+            const fixed = recoverFixedAllowed(cand.text, cand.used, issues, badRecoverOf);
+            if (fixed) cand.text = fixed;
+            else rejectedIdx.add(idx);
           }
         }
         let running = curBytes;

@@ -72,10 +72,10 @@ describe('findNameLeaks', () => {
       expect(texts(findNameLeaks('김지민 선생님과 이야기했다. 지민이가 표를 만들었다.', ROSTER, { selfRow: 0 }))).toEqual(['김지민', '지민']);
     });
 
-    it('264f: 「이음새하고」는 꼴만으로 가릴 수 없어 성명처럼 잡음(초안에서는 그 문장만 뺌)', () => {
-      const mine = ['다리 이음새하고 온도계 사진을 비교했다'];
+    it('276b: 보통명사 「이음새하고/이음새랑」은 shared COMMON_NOUNS 표에 들어 있어 성명으로 잡지 않음', () => {
+      const mine = ['다리 이음새하고 온도계 사진을 비교했다', '다리 이음새랑 나사를 확인했다'];
       const draft = '다리 이음새와 온도계 사진을 비교하여 열팽창을 설명함.';
-      expect(texts(findNameLeaks(draft, ROSTER, { selfRow: 0, sourceTexts: mine }))).toEqual(['이음새']);
+      expect(texts(findNameLeaks(draft, ROSTER, { selfRow: 0, sourceTexts: mine }))).toEqual([]);
     });
 
     it('실제 성명 + 하고·랑·이랑은 계속 잡음', () => {
@@ -138,5 +138,61 @@ describe('268e 사람 표지 빈틈(그록 268a 검토 실패 입력 1·2)', () 
     expect(texts(findNameLeaks('주장을 찾고 주장의 근거를 따짐.', ROSTER, { selfRow: 0, sourceTexts: ['주장이랑 근거를 나눴다'] }))).toEqual([]);
     expect(texts(findNameLeaks('원문을 다시 읽고 원문의 뜻을 요약함.', ROSTER, { selfRow: 0, sourceTexts: ['원문이랑 요약을 비교했다'] }))).toEqual([]);
     expect(texts(findNameLeaks('읽는 대상을 고려하고 대상의 처지를 생각함.', ROSTER, { selfRow: 0, sourceTexts: ['읽는 대상이 선생님이나 학교라서 높임말을 썼다'] }))).toEqual([]);
+  });
+});
+
+describe('276b 이름 가림·검사 오탐 제거와 실제 이름 보호 유지', () => {
+  it('「대상이 선생님」「이가 선생님」「다리 이음새랑」은 가리지 않고 이름 유출로도 잡지 않음', async () => {
+    const { maskSurvey, COMMON_NOUNS } = await import('../../src/survey/mask');
+    const { COMMON_NOUNS: GUARD_COMMON } = await import('../../src/survey/nameGuard');
+    // 단일 원본 공유 확인
+    expect(GUARD_COMMON).toBe(COMMON_NOUNS);
+    expect(COMMON_NOUNS.has('이음새')).toBe(true);
+
+    const survey = det(
+      ['가나람', '다라솔'],
+      [
+        { 1: '읽는 대상이 선생님이나 학교여서 높임말을 썼고 읽는 이가 선생님이나 학교라고 생각함. 다리 이음새랑 나사를 봄.' },
+        { 1: '보통 답' },
+      ],
+    );
+    const masked = maskSurvey(survey, { identity: true, bodyNames: true });
+    expect(masked.students[0]!.answers[1]).toBe(survey.students[0]!.answers[1]);
+    expect(masked.table.some((e) => e.kind === 'person')).toBe(false);
+    expect(
+      texts(
+        findNameLeaks(
+          '읽는 대상이 선생님이나 학교여서 높임말을 쓰고 읽는 이가 선생님이나 학교임을 고려하며 다리 이음새와 나사를 살핌.',
+          survey,
+          { selfRow: 0, sourceTexts: [survey.students[0]!.answers[1]!] },
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('실제 이름 꼴(「김준이 선생님」, 「박서연 선생님」, 「김도윤이랑」, 명단 이름)은 그대로 가리고 잡음', async () => {
+    const { maskSurvey } = await import('../../src/survey/mask');
+    const survey = det(
+      ['가나람', '다라솔', '대상'],
+      [{ 1: '김준이 선생님과 박서연 선생님께 여쭈고 김도윤이랑 정리했고 대상과 다라솔이 도왔다.' }, { 1: '' }, { 1: '' }],
+    );
+    const masked = maskSurvey(survey, { identity: true, bodyNames: true });
+    const out = masked.students[0]!.answers[1]!;
+    expect(out).not.toContain('김준이');
+    expect(out).not.toContain('박서연');
+    expect(out).not.toContain('다라솔');
+    expect(out).not.toContain('대상과');
+
+    const leaks = texts(
+      findNameLeaks(
+        '김준이 선생님과 박서연 선생님의 설명을 듣고 김도윤과 자료를 정리하며 대상이에게 질문함.',
+        survey,
+        { selfRow: 0, sourceTexts: ['김도윤이랑 정리했다'] },
+      ),
+    );
+    expect(leaks).toContain('김준');
+    expect(leaks).toContain('박서연');
+    expect(leaks).toContain('김도윤');
+    expect(leaks).toContain('대상');
   });
 });
