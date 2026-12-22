@@ -84,9 +84,21 @@ describe('7-2: 왼쪽 드러난 역량과 판단(위) + 학생 응답 기본 접
     expect(cards[0]!.textContent).toContain('세균을 분해자로 구분해 설명함');
     expect(cards[0]!.textContent).toContain('3번');
     expect(cards[1]!.textContent).toContain('6, 7번');
+    // 둘 다 글에 넣은 역량이면 「글에 넣지 않음」 표시가 없음
+    expect(cards.some((c) => c.textContent!.includes('글에 넣지 않음'))).toBe(false);
     // 학생 응답 summary와 본문
     expect(fold.querySelector('summary')?.textContent).toContain('학생 응답');
     expect(fold.querySelectorAll('.qa > div').length).toBeGreaterThan(0);
+  });
+
+  it('199: 글에 쓴 역량(판단)과 쓰지 않은 역량(근거 한 줄)을 나누어, 쓰지 않은 쪽에 「글에 넣지 않음」을 붙이고 뒤에 둠', () => {
+    update((w) => void (student(w, w.selected!).picked = ['표현력']));
+    show('work');
+    const cards = $$('.ev .why p');
+    expect(cards[0]!.textContent).toContain('표현력');
+    expect(cards[0]!.textContent).not.toContain('글에 넣지 않음');
+    expect(cards[1]!.textContent).toContain('개념의 정확성');
+    expect(cards[1]!.textContent).toContain('글에 넣지 않음');
   });
 
   it('학생 응답 펼침 상태는 같은 학생 재그리기에서는 유지되고, 다른 학생은 기본 접힘', () => {

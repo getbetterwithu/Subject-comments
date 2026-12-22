@@ -116,3 +116,32 @@ export function repeatsAction(judgment: string, facts: readonly string[]): boole
   const same = own.filter((w) => seen.has(w)).length;
   return same >= REPEAT_MIN && same / Math.max(1, own.length) > REPEAT_SHARE;
 }
+
+/**
+ * 분량이 모자란데 글감에 쓰지 않은 뒤 장면이 남았는가. 뒤 장면은 분량이 남을 때만 쓰지만,
+ * 모자란 채로 남겨 두면 짧은 글이 됨(170 비교 575바이트). 문제 없으면 빈 목록
+ */
+export function spareSceneProblems(units: readonly JudgedUnit[], sceneCount: number, bytes: number, minBytes: number): string[] {
+  if (!minBytes || bytes >= minBytes) return [];
+  const used = new Set(units.map((u) => u.scene));
+  const spare = Array.from({ length: sceneCount }, (_, i) => i + 1).filter((n) => !used.has(n));
+  if (!spare.length) return [];
+  return [`분량이 모자람(${bytes}바이트, 적어도 ${minBytes}바이트). 글감의 장면 ${spare.join(', ')}도 같은 짜임(한 일 → 판단)으로 넣어 쓸 것`];
+}
+
+/** 판단을 맺는 끝말(「~하는 모습을 보임」의 「보임」). 판단이 없는 문장은 빈 문자열 */
+const JUDGMENT_END_RE = /(?:모습|태도|자세|면모|역량|[가-힣]+력)(?:을|를|이|가)?\s*([가-힣]+(?:\s[가-힣]+)?)\.?$/;
+export function judgmentEnding(text: string): string {
+  const m = JUDGMENT_END_RE.exec(text.trim());
+  return m ? m[1]!.replace(/\s+/g, ' ') : '';
+}
+
+/** 판단을 맺은 문장이 잇달아 같은 끝말(보임, 보임)로 끝남. 문제 없으면 빈 목록 */
+export function repeatedEndingProblems(texts: readonly string[]): string[] {
+  const p: string[] = [];
+  const ends = texts.map(judgmentEnding);
+  for (let i = 1; i < ends.length; i++) {
+    if (ends[i] && ends[i] === ends[i - 1]) p.push(`${i}번과 ${i + 1}번 문장이 모두 「${ends[i]}」으로 끝남. 뒤 문장의 판단 맺음을 다른 말(돋보임, 드러남 등)로 바꾸거나 판단을 앞에 둘 것`);
+  }
+  return p;
+}

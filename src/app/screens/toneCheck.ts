@@ -1,6 +1,6 @@
 /** 말투 확인: 정한 말투로 쓴 짧은 글, 규칙과 그 근거가 된 문제, 「이대로 쓰기」와 「말로 고치기」 */
 import './toneCheck.css';
-import { currentRule, type ToneDecision, type ToneRule } from '../../ai/tasks/tone';
+import { ruleView, toneRulesChanged, type ToneDecision, type ToneRule } from '../../ai/tasks/tone';
 import type { Work } from '../../types';
 import { registerScreen, refresh, setStepNext, show, nextStep, type StepNext } from '../router';
 import { hasDrafts, state, tab, work } from '../store';
@@ -40,9 +40,10 @@ function basis(r: ToneRule): string {
 
 function ruleItem(d: ToneDecision, given: ToneRule): Safe {
   // 예전에 저장한 규칙도 지금 뜻으로 보임(초안에 주는 지시와 같게)
-  const r = currentRule(given);
+  const r = given;
+  const v = ruleView(given);
   const pick = (list: { no: number; text: string }[], n: number): string => list.find((x) => x.no === n)?.text ?? '';
-  return html`<li><div class="tc-rule-h">${r.axisName ? html`<strong>${r.axisName}: ${r.sideName}</strong>` : ''}<span class="tc-basis">${basis(r)}</span></div><p>${r.rule}</p>${
+  return html`<li><div class="tc-rule-h">${v.axisName ? html`<strong>${v.axisName}: ${v.sideName}</strong>` : ''}<span class="tc-basis">${basis(r)}</span></div><p>${v.how}</p>${v.own ? html`<p class="tc-own">직접 말씀하신 것: ${v.own}</p>` : ''}${
     r.evidenceNos.length
       ? html`<details><summary>고르신 문장 보기</summary>${r.evidenceNos.map(
           (n) => html`<dl class="tc-ev"><dt>${n}번에서 고른 문장</dt><dd>${pick(d.samples, n)}</dd><dt>고르지 않은 문장</dt><dd>${pick(d.rejected, n)}</dd></dl>`,
@@ -60,6 +61,7 @@ function result(w: Work): Safe {
       ? html`<div class="tc-sample"><div class="label">이 말투로 써 본 글</div><p>${tw.preview}</p></div><p class="tc-help">말투를 보여 드리려고 지어낸 글입니다. 어느 학생의 세특에도 들어가지 않습니다.</p>`
       : isBusy(TONE_BUSY) ? '' : html`<button type="button" class="btn" data-act="preview">이 말투로 써 본 글 보기</button>`}
     <h3 class="h3">정한 것</h3>
+    ${toneRulesChanged(d) ? html`<p class="tc-help tc-changed" role="note">말투 기준이 바뀌었습니다. 「문장 끝맺음」과 「역량을 쓰는 말」은 이제 교사의 판단을 어디에 어떻게 쓸지를 정합니다. 고르신 쪽은 그대로입니다.</p>` : ''}
     ${d.rules.length ? html`<ul class="tc-rules">${d.rules.map((r) => ruleItem(d, r))}</ul>` : html`<p class="tc-help">고르신 것이 모두 엇갈려 정한 것이 없습니다.</p>`}
     ${d.undecided.length
       ? html`<h3 class="h3">정하지 않은 것</h3><ul class="tc-rules open">${d.undecided.map(

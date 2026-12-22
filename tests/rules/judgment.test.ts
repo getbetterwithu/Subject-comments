@@ -105,3 +105,26 @@ describe('판단이 한 일을 되풀이하는가', () => {
     expect(repeatsAction('반례 하나로 자기 규칙을 되짚어 고치는 모습', facts)).toBe(false);
   });
 });
+
+describe('199: 한 번에 쓰는 초안의 빈 판단 칸, 예전 말투 결정 안내', () => {
+  const out = (sentences: DraftOutput['sentences']): DraftOutput => ({
+    status: 'ok', evidencedCompetencies: [], selected: ['탐구력'], sentences, insufficientReason: '', compliance: [],
+  });
+  it('역량 칸은 있는데 판단 칸이 모두 빠진 새 모양 답은 다시 쓰게 하고, 두 칸이 모두 없는 예전 모양은 그대로 받음', () => {
+    expect(draftLinkProblems(out([{ text: '종이 다리의 접는 모양을 바꾸어 비교함.', questionNos: [1], competency: '탐구력' }])).join()).toContain('교사의 판단이 없음');
+    expect(draftLinkProblems(out([{ text: '종이 다리의 접는 모양을 바꾸어 비교함.', questionNos: [1] }]))).toEqual([]);
+  });
+  it('예전에 저장한 결정은 바뀐 것을 알리고, 선생님이 말로 고친 글은 새 풀이와 따로 보임', async () => {
+    const { ruleView, toneRulesChanged, sideHow, sideName, axisName } = await import('../../src/ai/tasks/tone');
+    const old = { axis: 'focus', axisName: '한 일과 역량', side: 'act', sideName: '한 일만 쓰기', rule: '무엇을 어떻게 했는지만 쓴다.', evidenceNos: [], requestNos: [], confidence: 'high' as const };
+    const said = { ...old, axis: 'ending', axisName: '문장 끝맺음', side: 'act', sideName: sideName('ending', 'act'), rule: '발표로 맺는 문장을 하나 넣는다.', requestNos: [1] };
+    const now = { ...old, axisName: axisName('focus'), sideName: sideName('focus', 'act'), rule: sideHow('focus', 'act') };
+    const d = (rules: (typeof old)[]) => ({ version: 1 as const, rules, undecided: [], summary: '', requests: [], samples: [], rejected: [] });
+    expect(toneRulesChanged(d([old]))).toBe(true);
+    expect(toneRulesChanged(d([now]))).toBe(false);
+    expect(ruleView(old)).toMatchObject({ axisName: '역량을 쓰는 말', sideName: '모습으로 풀어 쓰기', how: sideHow('focus', 'act'), own: '' });
+    const v = ruleView(said);
+    expect(v.how).toBe(sideHow('ending', 'act'));
+    expect(v.own).toBe('발표로 맺는 문장을 하나 넣는다.');
+  });
+});

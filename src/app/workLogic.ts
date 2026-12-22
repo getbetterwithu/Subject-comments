@@ -13,7 +13,7 @@ import type { ToneDecision } from '../ai/tasks/tone';
 import { draftTask, maxAttempts, UNPOLISHED_NOTE, reconcileReviewIssues, reviewTask } from '../ai/tasks';
 import { ai, AiUnavailable, callsOf, isMock, type AiQuestion, type AiStudent, type DraftStage } from './ai';
 import { settings } from './settings';
-import { cleanNames, student, update } from './store';
+import { cleanNames, state, student, update } from './store';
 import { DEMO_LIMIT_MESSAGE, demoCanDraft, demoRoom } from './demoLimit';
 import { ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA } from './activityPresets';
 import { safeError } from './keyStore';
@@ -240,6 +240,8 @@ export class Seats {
   }
 }
 export const draftSeats = new Seats(DRAFT_SEATS);
+/** 이 작업이 아직 열려 있는가(닫거나 다른 작업을 열거나 휴지통에 넣으면 상태가 통째로 바뀜) */
+export const workAlive = (w: Work): boolean => Object.values(state().works).includes(w);
 export interface LoadInfo {
   what: LoadWhat;
   since: number;
@@ -586,6 +588,17 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
   let ok = true;
   let seated = false;
   try {
+    // 입력칸의 지시를 이 학생 지시 목록 끝에 쌓음(같은 지시를 잇달아 다시 쌓지는 않음).
+    // 누른 그 자리에서 끝내야 묶음 다시 만들기가 입력칸을 비울 수 있어 기다리기 전에 함
+    update(() => commitInstruction(student(w, row)));
+    // 한꺼번에 여러 학생을 누르면 먼저 누른 학생부터 차례로 씀(draftSeats 참고)
+    const openAtClick = workAlive(w);
+    await draftSeats.take(() => setPhase(w, row, 'queue'));
+    seated = true;
+    // 기다리는 동안 작업을 닫거나 휴지통에 넣었으면(누를 때 열려 있던 작업이 이제 없으면) AI를 부르지 않고 자리를 돌려줌
+    if (openAtClick && !workAlive(w)) return false;
+    setPhase(w, row, hadDraft ? 'redo' : 'draft');
+    // 아래 재료(활동 체크, 지시, 말투, 고른 문장)는 자리를 받은 뒤 한 번에 읽음. 기다리는 동안 바꾼 것까지 함께 씀
     // 코드 검사(문항 문구를 베꼈는지)는 원래 제목으로, AI에 보내는 문항은 보낼 때 가림
     const questionTexts = usedQuestions(w).map((q) => q.title);
     const checkedActs = checkedActivities(w, row);
@@ -596,8 +609,6 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
     const chosenNos = new Set(toneOf(w) ? usedQuestions(w).filter((q) => q.choice).map((q) => q.no) : []);
     const material = niceBytes(Object.entries(first.me.answers).filter(([no]) => !chosenNos.has(Number(no))).map(([, a]) => a).join(' '));
     const owner = { top: plan?.top ?? false, target: targetBytes(kind, w), material };
-    // 입력칸의 지시를 이 학생 지시 목록 끝에 쌓음(같은 지시를 잇달아 다시 쌓지는 않음)
-    update(() => commitInstruction(student(w, row)));
     const st0 = student(w, row);
     const samples = styleSamples(w);
     const hasTone = !!toneOf(w);
@@ -627,11 +638,6 @@ export async function runDraft(kind: Tab, w: Work, row: number): Promise<boolean
       onPhase: (stage: DraftStage) => setPhase(w, row, stage === 'write' ? (hadDraft ? 'redo' : 'draft') : stage),
     });
 
-    // 한꺼번에 여러 학생을 누르면 먼저 누른 학생부터 차례로 씀(draftSeats 참고).
-    // 지시 쌓기까지는 누른 그 자리에서 끝내야 묶음 다시 만들기가 입력칸을 비울 수 있어 여기서 기다림
-    await draftSeats.take(() => setPhase(w, row, 'queue'));
-    seated = true;
-    setPhase(w, row, hadDraft ? 'redo' : 'draft');
     let callsUsed = 0;
     let out = await ai().draft({ ...reqArgs(), maxCalls: DRAFT_CALL_BUDGET });
     callsUsed += callsOf(out);

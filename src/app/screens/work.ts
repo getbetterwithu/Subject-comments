@@ -299,7 +299,9 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
   const fid = fidelityOf(w, s);
   const flagNos = new Set(fid.flags.map((f) => f.no));
   const order = compOrder(w);
-  const comps = [...(st?.comps ?? [])].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  // 글에 넣은 역량(판단)을 먼저, 넣지 않은 역량(근거 한 줄)을 뒤에. 그 안에서는 역량 순서대로
+  const inText = (n: string): number => (st?.picked.includes(n) ? 0 : 1);
+  const comps = [...(st?.comps ?? [])].sort((a, b) => inText(a.name) - inText(b.name) || order.indexOf(a.name) - order.indexOf(b.name));
   const running = batchOf(w).running || bulkOf(w).running;
   const noName = clubNameMissing(shownTab, w);
   const stale = !!st && st.review !== null && st.reviewedDraft !== st.draft;
@@ -313,7 +315,7 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
   const compSec =
     st?.draft && comps.length
       ? html`<div class="sec"><div class="label">드러난 역량과 판단</div><div class="why">${comps.map(
-          (c) => html`<p><b class="${st.picked.includes(c.name) ? '' : 'rest'}">${c.name}</b><br>${c.reason}${c.questions.length ? html` <span class="dim">· ${c.questions.join(', ')}번</span>` : ''}</p>`,
+          (c) => html`<p><b class="${st.picked.includes(c.name) ? '' : 'rest'}">${c.name}</b>${st.picked.includes(c.name) ? '' : html` <span class="opt-tag">글에 넣지 않음</span>`}<br>${c.reason}${c.questions.length ? html` <span class="dim">· ${c.questions.join(', ')}번</span>` : ''}</p>`,
         )}</div></div>`
       : '';
   const answers = html`<details class="sec qa-fold" id="qaFold"${isAnswersOpen(w, s.row) ? raw(' open') : ''}>

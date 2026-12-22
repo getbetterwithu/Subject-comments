@@ -169,8 +169,9 @@ export function structureWarnings(out: DraftOutput, input: DraftInput): { fix: s
  */
 export function draftLinkProblems(out: DraftOutput): string[] {
   if (out.status !== 'ok' || !out.selected.length) return [];
-  // 판단 칸이 아예 없는 것은 예전 모양의 초안(다시 쓰게 하지 않음)
-  if (!out.sentences.some((s) => s.judgment !== undefined)) return [];
+  // 역량 칸도 판단 칸도 아예 없는 것은 예전 모양의 초안(다시 쓰게 하지 않음).
+  // 한 문장이라도 역량이나 판단 칸이 있으면 새 모양이므로, 판단 칸이 빠졌거나 모두 비었으면 다시 쓰게 함
+  if (!out.sentences.some((s) => s.judgment !== undefined || s.competency !== undefined)) return [];
   const sel = out.selected.map(compName);
   let cur = 0;
   const units: JudgedUnit[] = out.sentences.map((s) => {

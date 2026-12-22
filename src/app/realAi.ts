@@ -277,14 +277,15 @@ async function draftInStages(a: DraftInput, tone: ToneDecision, deps: RealAiDeps
   const review = res.open.map((x): ReviewIssue => (x.kind === 'rule'
     ? { stage: 2, quote: x.quote, message: x.reason, basis: x.clause }
     : { stage: 3, quote: x.quote, message: `${STAGE3_NAME[x.kind]}: ${x.reason}` }));
+  const written = res.judged.filter((j) => j.kept && j.competency);
   return noteCalls({
     enough: true,
-    // 글에 쓴 역량은 교사의 판단을, 쓰지 않은 역량은 근거 한 줄을 보임
+    // 글에 쓴 역량(판단이 글에 남은 것)은 교사의 판단을, 쓰지 않은 역량은 근거 한 줄을 보임. 화면은 picked로 둘을 나눔
     comps: [
-      ...res.judged.map((j) => ({ name: j.competency, reason: j.judgment, questions: j.questionNos })),
-      ...res.competencies.filter((c) => !res.judged.some((j) => compName(j.competency) === compName(c.name))).map((c) => ({ name: c.name, reason: c.reason, questions: c.questionNos })),
+      ...written.map((j) => ({ name: j.competency, reason: j.judgment, questions: j.questionNos })),
+      ...res.competencies.filter((c) => !written.some((j) => compName(j.competency) === compName(c.name))).map((c) => ({ name: c.name, reason: c.reason, questions: c.questionNos })),
     ],
-    picked: res.picked,
+    picked: [...new Set(written.map((j) => j.competency))],
     draft: res.sentences.join(' '),
     // 끝까지 읽고 맞대어 보지 못한 글은 검수가 끝난 것으로 치지 않음
     ...(rescued === undefined ? { staged: { first: res.first, changes: res.changes, review } } : { rescued, warnings: [UNPOLISHED_NOTE] }),

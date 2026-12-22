@@ -306,6 +306,23 @@ export function currentRule(r: ToneRule): ToneRule {
   return { ...r, axisName: axisName(r.axis), sideName: side.name, rule: r.requestNos.length ? r.rule : side.how };
 }
 
+/** 화면에 보일 규칙 한 줄: 지금 이름과 지금 풀이, 그리고 선생님이 말로 고친 글(있으면 따로). 새 이름과 예전 글이 한 줄에 섞이지 않게 */
+export function ruleView(given: ToneRule): { axisName: string; sideName: string; how: string; own: string } {
+  const r = currentRule(given);
+  const base = REDEFINED_AXES.has(given.axis) ? sideOf(given.axis, given.side)?.how : undefined;
+  if (base && given.requestNos.length && normalize(base) !== normalize(given.rule)) return { axisName: r.axisName, sideName: r.sideName, how: base, own: given.rule };
+  return { axisName: r.axisName, sideName: r.sideName, how: r.rule, own: '' };
+}
+
+/** 예전에 저장한 결정인가: 뜻을 바꾼 축(문장 끝맺음, 역량을 쓰는 말)의 이름이나 풀이가 지금과 다름 */
+export function toneRulesChanged(d: ToneDecision): boolean {
+  return d.rules.some((r) => {
+    const side = REDEFINED_AXES.has(r.axis) ? sideOf(r.axis, r.side) : undefined;
+    if (!side) return false;
+    return r.axisName !== axisName(r.axis) || r.sideName !== side.name || (!r.requestNos.length && normalize(r.rule) !== normalize(side.how));
+  });
+}
+
 export function renderToneDecision(d: ToneDecision): string {
   const chosen = new Map(d.samples.map((s) => [s.no, s.text] as const));
   const dropped = new Map(d.rejected.map((s) => [s.no, s.text] as const));

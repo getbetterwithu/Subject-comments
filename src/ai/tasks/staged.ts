@@ -13,7 +13,7 @@ import {
   NAME_QUOTES, cleanList, clubBodyProblems, compName, int, intArr, modeFocus, modeName, modeTerms, obj, renderQuestions, renderStudent, str, strArr,
 } from './common';
 import { type ToneDecision, renderToneDecision, toneTargets } from './tone';
-import { type JudgedUnit, judgmentKept, judgmentShapeProblems, linkProblems, repeatsAction } from '../../rules/judgment';
+import { type JudgedUnit, judgmentKept, judgmentShapeProblems, linkProblems, repeatedEndingProblems, repeatsAction, spareSceneProblems } from '../../rules/judgment';
 
 export interface StagedInput {
   mode: WritingMode;
@@ -197,7 +197,9 @@ function judgmentStyle(tone: ToneDecision): string {
 export function rankScenes(scenes: readonly Scene[], order: readonly string[], limit: number): Scene[] {
   const rank = new Map(order.map((c, i) => [compName(c), i] as const));
   const good = scenes.filter((s) => rank.has(compName(s.competency)) && s.judgment.trim());
-  const pool = good.length ? good : [...scenes];
+  // 판단 있는 장면이 하나도 없으면 목록 안 역량의 장면을 쓰고, 그것도 없을 때만 받은 그대로(빈 글을 내지 않게)
+  const listed = scenes.filter((s) => rank.has(compName(s.competency)));
+  const pool = good.length ? good : listed.length ? listed : [...scenes];
   const at = (s: Scene): number => rank.get(compName(s.competency)) ?? order.length;
   const sorted = pool.map((s, i) => ({ s, i })).sort((a, b) => at(a.s) - at(b.s) || a.i - b.i).map((x) => x.s);
   const per = new Map<string, number>();
@@ -229,6 +231,13 @@ export const tidy = (s: string): string => plainWords(s.trim().replace(/^\d{1,2}
 const bodyOf = (sentences: readonly string[]): string => sentences.map((s) => s.trim()).filter(Boolean).join(' ');
 
 /** 글감이 목표보다 적으면 목표 대신 「글감만큼」을 알림 */
+/** 쓰기에서 이보다 짧으면 남은 뒤 장면을 넣게 함. 글감이 목표보다 적으면 글감만큼을 기준으로 */
+export function writeMinBytes(input: WriteInput): number {
+  const { targetBytes } = input.base;
+  const material = niceBytes(input.scenes.flatMap(factsOf).join(' '));
+  return material < targetBytes ? Math.round(material * 0.9) : sizeRange(targetBytes).min;
+}
+
 function lengthNote(input: WriteInput): string {
   const { targetBytes, maxBytes } = input.base;
   const material = niceBytes(input.scenes.flatMap(factsOf).join(' '));
@@ -319,6 +328,8 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
     return {
       fix: [
         ...linkProblems(unitsOf(out), input.scenes.length),
+        ...spareSceneProblems(unitsOf(out), input.scenes.length, niceBytes(text), writeMinBytes(input)),
+        ...repeatedEndingProblems(textsOf(out).map(tidy)),
         ...(miss ? [miss] : []),
         ...(input.base.meansPlan ? meansProblems(text, acts, input.base.meansPlan.top).block : []),
       ],
@@ -583,7 +594,7 @@ function twiceThing(s: string): string {
 /** 낱말이 이만큼 겹치면 같은 문장을 두 번 쓴 것(글 586문장에서 한 번, 정말 되풀이한 자리만 걸림) */
 const REPEAT_RATIO = 0.75;
 /** 거의 같은 문장이 두 번 나오면 긴 쪽만 남김. 지우는 문장의 번호를 냄 */
-export function repeated(sentences: string[]): number[] {
+export function repeated(sentences: string[], judgments: readonly string[] = []): number[] {
   const words = sentences.map((s) => s.match(/[가-힣A-Za-z\d]+/g) ?? []);
   const gone = new Set<number>();
   words.forEach((b, j) => words.slice(0, j).forEach((a, i) => {
@@ -591,7 +602,13 @@ export function repeated(sentences: string[]): number[] {
     const rest = [...b];
     const both = a.filter((w) => { const k = rest.indexOf(w); if (k >= 0) rest.splice(k, 1); return k >= 0; }).length;
     const less = Math.min(a.length, b.length);
-    if (less >= 4 && both / less >= REPEAT_RATIO) gone.add(sentences[j]!.length > sentences[i]!.length ? i : j);
+    if (less < 4 || both / less < REPEAT_RATIO) return;
+    // 짧은 쪽을 지우되, 그 문장에만 있는 판단이 있으면 다른 쪽을 지우고, 둘 다 저만의 판단이 있으면 남김
+    const short = sentences[j]!.length > sentences[i]!.length ? i : j;
+    const long = short === i ? j : i;
+    const onlyIn = (k: number): boolean => judgments.some((x) => judgmentKept(sentences[k]!, x) && !sentences.some((t, m) => m !== k && !gone.has(m) && judgmentKept(t, x)));
+    if (!onlyIn(short)) gone.add(short);
+    else if (!onlyIn(long)) gone.add(long);
   }));
   return [...gone];
 }
@@ -783,11 +800,14 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   /** 지적마다 고친 문장을 받음. 받지 못한 지적은 문장에 남김 */
   const apply = (l: Line, found: VerifyIssue[]): Line => {
     if (!found.length) return l;
-    const xs = found.map((x) => (flat(l.text).includes(flat(x.quote)) ? x : { ...x, quote: l.text }));
+    const inText = (x: VerifyIssue): boolean => !!x.quote.trim() && flat(l.text).includes(flat(x.quote));
+    const xs = found.map((x) => (inText(x) ? x : { ...x, quote: l.text }));
+    // 판단을 고쳐도 되는 자리는 지적이 실제로 짚은 구절뿐. 인용이 문장에 없어 문장 전체로 넓힌 것은 넘기지 않음(판단을 뺀 고침이 통과하지 않게)
+    const loose = found.filter(inText).map((x) => x.quote).join(' ');
     // 한 문장에 여럿이면 고친 문장이 하나로 모일 때만 씀
     const fixes = [...new Set(xs.map((x) => tidy(x.fixed)).filter(Boolean))];
     const fixed = fixes.length === 1 ? fixes[0]! : '';
-    if (!fixed || fixed === l.text || !acceptable(l.text, fixed, input, judgments, xs.map((x) => x.quote).join(' '))) return { ...l, issues: [...l.issues, ...xs] };
+    if (!fixed || fixed === l.text || !acceptable(l.text, fixed, input, judgments, loose)) return { ...l, issues: [...l.issues, ...xs] };
     changes.push({ before: l.text, after: fixed, reason: xs.map((x) => x.reason.trim()).join(' ') });
     return { text: fixed, issues: [] };
   };
@@ -850,7 +870,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       }
     }
     lines = lines.flatMap((l) => splitSentences(l.text).map((text, k) => ({ text, issues: k ? [] : l.issues })));
-    const gone = repeated(texts());
+    const gone = repeated(texts(), judgments);
     for (const i of gone) changes.push({ before: lines[i]!.text, after: '', reason: '거의 같은 문장이 이 글에 이미 있음' });
     lines = lines.filter((_, i) => !gone.includes(i));
   } catch (err) {

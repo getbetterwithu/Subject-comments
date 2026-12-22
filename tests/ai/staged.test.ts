@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   type MaterialOutput, type ReadOutput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
-  UNPOLISHED_NOTE, canRescue, enoughWritten, groundsOf, joinLeaning, materialTask, rankScenes, sceneLimit, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
+  UNPOLISHED_NOTE, canRescue, writeMinBytes, enoughWritten, groundsOf, joinLeaning, materialTask, rankScenes, sceneLimit, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
 } from '../../src/ai/tasks';
+import { judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { AiError, type AiErrorKind } from '../../src/ai/errors';
 import { type Provider, emptyUsage } from '../../src/ai/types';
 import { flowProblems } from '../../src/rules/naturalFlow';
@@ -504,5 +505,61 @@ describe('170: 장면마다 한 일 → 역량 → 교사의 판단, 역량 순�
     expect(fix([{ scene: 2, text: `빠진 시간을 정리하며 ${J2}을 보임.`, judgment: J2 }, { scene: 1, text: `물을 부어 시간을 비교하며 ${J1}을 보임.`, judgment: J1 }])).toContain('장면 차례가 바뀜');
     // 뒤 장면은 분량이 남을 때만 쓰므로 빠져도 됨
     expect(fix([{ scene: 1, text: `모래와 진흙에 물을 부어 빠지는 시간을 비교하며 ${J1}을 보임.`, judgment: J1 }])).toBe('');
+  });
+});
+
+describe('199: 검토 반영(분량과 뒤 장면, 판단 지키기, 맺음 되풀이)', () => {
+  const J1 = '조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력';
+  const J2 = '잰 시간을 알갱이 크기와 이어 풀어내는 모습';
+  const J3 = '다른 모둠의 결과와 맞대어 자기 결론을 다시 따지는 모습';
+  const long = (topic: string): string => `${topic}에서 모래와 진흙과 자갈에 같은 양의 물을 부어 빠지는 시간을 초시계로 세 번씩 재고 평균을 내어 표에 적음`;
+  const sc = (topic: string, competency: string, judgment: string, no: number): MaterialOutput['scenes'][number] => ({
+    topic, steps: [{ kind: '한 일', what: long(topic) }, { kind: '알맹이', what: `${long(topic)} 차이를 찾음` }], questionNos: [no], competency, judgment, activity: '',
+  });
+  const scenes = [sc('탐구 장면', '탐구', J1, 2), sc('해석 장면', '해석', J2, 3), sc('비교 장면', '탐구', J3, 4)];
+  const fix = (parts: { scene: number; text: string; judgment: string }[]): string => writeTask.softCheck!({ parts }, { base: input, scenes }).fix.join('\n');
+  const s1 = `모래와 진흙에 물을 부어 빠지는 시간을 비교하며 ${J1}을 보임.`;
+
+  it('분량이 하한보다 모자란데 글감에 쓰지 않은 뒤 장면이 남으면 넣어 다시 쓰게 함', () => {
+    // 글감이 목표(1500)보다 적으면 글감의 9할이 하한
+    expect(writeMinBytes({ base: input, scenes })).toBeGreaterThan(800);
+    expect(writeMinBytes({ base: input, scenes })).toBeLessThan(1350);
+    expect(fix([{ scene: 1, text: s1, judgment: J1 }])).toContain('글감의 장면 2, 3도');
+    expect(spareSceneProblems([{ scene: 1, text: s1, judgment: J1 }], 3, 2000, 1350)).toEqual([]);
+    expect(spareSceneProblems([1, 2, 3].map((n) => ({ scene: n, text: s1, judgment: J1 })), 3, 500, 1350)).toEqual([]);
+  });
+
+  it('지적 인용이 문장에 없어 문장 전체로 넓힌 지적은 판단을 뺀 고침을 통과시키지 않음', async () => {
+    const mat: MaterialOutput = { ...material, scenes: [sc('탐구 장면', '탐구', J1, 2)] };
+    const plain = '모래와 진흙에 물을 부어 빠지는 시간을 비교함.';
+    const verify: VerifyOutput = { issues: [{ no: 1, kind: 'not_in_response', quote: '글에 없는 구절', reason: '응답에 없음', clause: '', fixed: plain }] };
+    const out = await runStaged(runner({ material: mat, write: { parts: [{ scene: 1, text: s1, judgment: J1 }] }, read: { whole: '', parts: [keep(1)] }, verify }).run, input);
+    expect(out.sentences).toEqual([s1]);
+    expect(out.open.length).toBeGreaterThan(0);
+  });
+
+  it('거의 같은 두 문장 중 짧은 쪽에만 판단이 있으면 긴 쪽을 지우고, 둘 다 저만의 판단이 있으면 남김', () => {
+    const short = `물을 부어 빠지는 시간을 비교하며 ${J1}을 보임.`;
+    const longer = '모래와 진흙에 물을 부어 빠지는 시간을 비교하며 조건을 하나씩 바꾸어 원인을 좁혀 가는 과정을 표로 정리하여 보임.';
+    expect(repeated([short, longer])).toEqual([0]);
+    expect(repeated([short, longer], [J1])).toEqual([1]);
+    const other = `모래와 진흙에 물을 부어 빠지는 시간을 비교하며 조건을 하나씩 바꾸어 원인을 좁혀 가는 ${J2}을 보임.`;
+    expect(repeated([short, other], [J1, J2])).toEqual([]);
+  });
+
+  it('판단을 맺은 문장이 잇달아 같은 끝말이면 한 번 다시 쓰게 함', () => {
+    const s2 = `알갱이가 큰 모래에서 물이 더 빨리 빠진다고 정리하며 ${J2}을 보임.`;
+    const s2b = `알갱이가 큰 모래에서 물이 더 빨리 빠진다고 정리하며 ${J2}이 돋보임.`;
+    expect(judgmentEnding(s1)).toBe('보임');
+    expect(judgmentEnding('모래와 진흙에 물을 부어 시간을 잼.')).toBe('');
+    expect(repeatedEndingProblems([s1, s2]).join()).toContain('「보임」');
+    expect(repeatedEndingProblems([s1, s2b])).toEqual([]);
+    expect(fix([{ scene: 1, text: s1, judgment: J1 }, { scene: 2, text: s2, judgment: J2 }])).toContain('모두 「보임」으로 끝남');
+  });
+
+  it('판단 있는 장면이 하나도 없으면 목록 밖 역량의 장면은 남기지 않음(목록 안 장면이 있을 때)', () => {
+    const bare = [sc('엉뚱', '창의', '', 1), sc('탐구 장면', '탐구', '', 2)];
+    expect(rankScenes(bare, ['탐구', '해석'], 2).map((s) => s.topic)).toEqual(['탐구 장면']);
+    expect(rankScenes([sc('엉뚱', '창의', '', 1)], ['탐구'], 2).map((s) => s.topic)).toEqual(['엉뚱']);
   });
 });
