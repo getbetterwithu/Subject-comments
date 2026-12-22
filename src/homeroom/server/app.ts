@@ -126,7 +126,7 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
   const takeResponses = (c: ClassRec, name: string, table: string[][], replace: boolean): object => {
     const { students, notices } = readResponses(table, c.survey);
     if (c.students.length) {
-      if (!replace) throw conflict('already-uploaded', '이미 올린 응답이 있습니다. 바꾸면 학생별로 고른 항목, 관찰 메모, 초안이 모두 지워집니다.');
+      if (!replace) throw conflict('already-uploaded', '이미 올린 응답이 있습니다. 바꾸면 학생 목록을 새로 만들어, 학생별로 고른 항목, 관찰 메모, 자유 문항에 고른 역량, 이름 확인 결과, 초안과 「읽고 확인함」 표시가 모두 지워집니다. 생활역량 순서를 직접 정하지 않았다면 새 응답에 맞춰 다시 정해집니다. 바꾸기 전 파일은 따로 남겨 둡니다.');
       store.backup(c.id);
       for (const s of c.students) {
         queue.cancel(c, s);

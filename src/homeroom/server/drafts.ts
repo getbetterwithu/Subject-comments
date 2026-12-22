@@ -73,7 +73,8 @@ export class DraftQueue {
   start(c: ClassRec, s: StudentRec, basis: string): void {
     if (s.draft?.status === 'writing' && s.draft.basis === basis) return;
     const old = s.draft;
-    const previousText = old?.status === 'ok' && old.text !== old.original ? old.text : (old?.previousText ?? '');
+    // 통과한 초안은 고치지 않았어도 다시 쓰기 전 글로 남겨 되돌릴 수 있게 함
+    const previousText = old?.status === 'ok' && old.text.trim() ? old.text : (old?.previousText ?? '');
     this.cancel(c, s);
     s.draft = blank(basis, { previousText });
     this.waiting.push({ c, s, basis, stop: new AbortController() });

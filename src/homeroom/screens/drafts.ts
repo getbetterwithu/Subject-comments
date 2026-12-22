@@ -197,7 +197,7 @@ function okCard(s: StudentView): Safe {
         <textarea class="big" id="hrDraftText" rows="6" aria-label="초안">${d.text}</textarea>
         ${d.overLimit ? html`<p class="err">글자 수(${d.charLimit}자) 또는 학년 합계(${d.limitBytes}바이트)를 넘어 「읽고 확인함」과 내보내기에서 빠집니다. 글자를 줄여 주세요.</p>` : d.exportProblem ? html`<p class="err">${d.exportProblem}</p>` : ''}
         ${problems.map(({ p, i }) => html`<div class="title-row"><span class="${p.level === 'block' && !p.dismissed ? 'err' : 'dim'}">${p.dismissed ? '[해제됨] ' : ''}${p.text}</span>${p.key ? html`<span style="flex:1"></span><button type="button" class="btn sm" data-dismiss="${i}">${p.dismissed ? '다시 켜기' : '잘못 걸림'}</button>` : ''}</div>`)}
-        ${d.previousText ? html`<div class="card soft"><strong>다시 만들기 전에 직접 고쳤던 글</strong><p>${d.previousText}</p></div>` : ''}
+        ${d.previousText ? html`<div class="card soft"><strong>다시 만들기 전 글</strong><p>${d.previousText}</p></div>` : ''}
         <div class="btns" style="margin-top:12px">
           <button type="button" class="btn sm" data-act="restore" ${d.canRestore ? '' : 'disabled'}>처음 초안으로 되돌리기</button>
           <button type="button" class="btn sm" data-act="go-items">근거 다시 고르기</button>

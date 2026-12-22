@@ -79,6 +79,19 @@ describe('단계 완료에 쓰는 반 파일 사실', () => {
     expect(stepFacts(d)).toEqual({ surveyMade: true, ranksSaved: true, itemsSaved: true });
     expect(summaryView(d, stateOf(d)).steps).toMatchObject({ surveyMade: true, ranksSaved: true, itemsSaved: true });
   });
+  it('236: 옛 반 파일(ranksSaved 칸 없음, ranksTouched 거짓)은 다음 단계로 간 흔적이 있으면 순서 완료, 칸이 false면 흔적이 있어도 아님', () => {
+    const c = klass();
+    expect(stepFacts(c).ranksSaved).toBe(false);
+    c.students[0]!.memo.text = '보신 일';
+    expect(stepFacts(c).ranksSaved).toBe(true);
+    const t = klass();
+    t.tone.confirmed = true;
+    expect(stepFacts(t).ranksSaved).toBe(true);
+    const n = klass();
+    n.ranksSaved = false;
+    n.students[0]!.memo.text = '보신 일';
+    expect(stepFacts(n).ranksSaved).toBe(false);
+  });
 });
 
 type C7 = ClassView['summary']['counts7'];

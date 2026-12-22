@@ -210,6 +210,20 @@ describe('처음부터 내보내기까지', () => {
     expect((await a.send('GET', stu)).json.student.draft).toMatchObject({ status: 'ok', checked: false, previousText: '1년 동안 우유 당번을 맡음.' });
   });
 
+  it('236: 근거가 바뀌어 다시 쓸 때, 고치지 않은 통과 초안도 previousText로 남음', async () => {
+    const a = await open();
+    const { at, ids } = await upload(a);
+    const stu = `${at}/students/${ids[0]}`;
+    await confirm(a, at, ids[0]!);
+    await settled(a, at);
+    const old = (await a.send('GET', stu)).json.student.draft.text as string;
+    expect(old).toBeTruthy();
+    await a.send('PUT', `${stu}/items/q2`, { text: '전학 온 친구에게 학교 지도를 그려 줌.' });
+    await confirm(a, at, ids[0]!);
+    await settled(a, at);
+    expect((await a.send('GET', stu)).json.student.draft).toMatchObject({ status: 'ok', previousText: old });
+  });
+
   // 소유자 지시(2026-12-22): 「막힌 이야기와 관련 없음」 관문과 학생별 확인을 없앰
   it('다른 칸에 막힌 이야기가 있어도 학생마다 「관련 없음」을 누르지 않고 초안을 만듦. 막힌 칸은 보내지 않음', async () => {
     const a = await open();

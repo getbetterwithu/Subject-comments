@@ -74,7 +74,7 @@ function render(root: HTMLElement): void {
       v.file ? html`<span class="chip acc">올린 응답: ${v.file.name} (${timeOf(v.file.at)})</span>` : ''
     }</div>
     ${pend
-      ? html`<div class="up-confirm" role="alert"><span>이미 응답을 올린 반입니다. ${pend.kind === 'file' ? `「${pend.file.name}」 파일` : '응답 시트'}로 바꾸면 학생별로 고른 항목, 관찰 메모, 초안이 모두 지워집니다. 바꾸기 전 파일은 따로 남겨 둡니다.</span><span class="grow"></span><button type="button" class="btn" data-hr-act="keep">그대로 두기</button><button type="button" class="btn danger" data-hr-act="replace">새 응답으로 바꾸기</button></div>`
+      ? html`<div class="up-confirm" role="alert"><span>이미 응답을 올린 반입니다. ${pend.kind === 'file' ? `「${pend.file.name}」 파일` : '응답 시트'}로 바꾸면 학생 목록을 새로 만들어, 학생별로 고른 항목, 관찰 메모, 자유 문항에 고른 역량, 이름 확인 결과, 초안과 「읽고 확인함」 표시가 모두 지워집니다. 생활역량 순서를 직접 정하지 않았다면 새 응답에 맞춰 다시 정해집니다. 바꾸기 전 파일은 따로 남겨 둡니다.</span><span class="grow"></span><button type="button" class="btn" data-hr-act="keep">그대로 두기</button><button type="button" class="btn danger" data-hr-act="replace">새 응답으로 바꾸기</button></div>`
       : ''}
     <button type="button" class="drop drop-empty" data-hr-act="pick"><div class="drop-title">응답 파일 고르기</div><div class="drop-sub">.xlsx · .csv · 여기에 끌어다 놓아도 됩니다</div></button>
     <input type="file" id="hrFile" accept=".xlsx,.csv" class="hide">

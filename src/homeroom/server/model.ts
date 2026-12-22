@@ -275,7 +275,7 @@ export interface Prepared {
   order: string[];
   /** 칸마다 붙일 역량 이름 하나(4단계 순서에서 가장 앞선 것) */
   top: Record<string, string>;
-  /** 무성의한 답으로 본 칸(규칙 판정, src/rules/lowEffort.ts). 지우지 않고 아래로 내리고 기본 선택에서 뺌 */
+  /** 무성의한 답으로 본 칸(규칙 판정, src/rules/lowEffort.ts). 지우지 않고 목록 아래로 내림. 처음 선택에는 다른 답과 같이 들어감(28-⑦) */
   low: Set<string>;
   /** 쓸 답이 거의 없는 학생(근거 부족) */
   few: boolean;
@@ -514,11 +514,15 @@ const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.lengt
  * 단계 막대의 완료 판단에 쓰는 반 파일 사실(화면 nav.ts가 읽음). 옛 파일에 없는 칸은 남은 자료로 미루어 읽음.
  * surveyMade: 설문을 만든 기록(반 파일 칸 이름 `form`, 설문 만들기 길이 적음)
  */
+const movedOn = (c: ClassRec): boolean =>
+  c.tone.confirmed || c.students.some((s) => s.selected !== null || !!s.memo.text.trim() || !!s.draft);
+
 export function stepFacts(c: ClassRec): { surveyMade: boolean; ranksSaved: boolean; itemsSaved: boolean } {
   const form = formOf(c);
   return {
     surveyMade: !!form,
-    ranksSaved: c.ranksSaved === true || c.ranksTouched,
+    // 옛 반 파일(ranksSaved 칸 없음)은 다음 단계로 간 흔적(표현 확정, 고른 답, 메모, 초안)이 있으면 기본 순서를 받아들인 것으로 봄
+    ranksSaved: c.ranksSaved === true || c.ranksTouched || (c.ranksSaved === undefined && movedOn(c)),
     itemsSaved: c.itemsSaved === true || c.students.some((s) => s.selected !== null || !!s.memo.text.trim() || !!s.draft),
   };
 }
