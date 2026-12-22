@@ -9,6 +9,10 @@ let aiNote = '';
 let loading = false;
 let checking = false;
 const listeners = new Set<() => void>();
+/** 창 없이 설치하는 동안 상태를 다시 읽는 타이머 */
+let watchTimer: ReturnType<typeof setTimeout> | undefined;
+const WATCH_MS = 4000;
+const WATCH_LIMIT_MS = 20 * 60_000;
 
 /** 설치 안내는 설정 한 곳에만 있음. 어느 화면에서든 이 신호를 보내면 설정 화면(settings.ts openAiInstall)이 받아 엶 */
 export const AI_INSTALL_EVENT = 'seteuk:open-ai-install';
@@ -60,6 +64,8 @@ export function resetAiPickerForTest(): void {
   aiNote = '';
   loading = false;
   checking = false;
+  clearTimeout(watchTimer);
+  watchTimer = undefined;
   listeners.clear();
 }
 
@@ -82,6 +88,8 @@ function aiCard(info: AiInfo, chosen: AiId | null, installHere: boolean): Safe {
       <button type="button" class="btn primary" data-ai-login="${info.id}" ${loading ? 'disabled' : ''}>${AI_TEXT.loginBtn}</button>
       <button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>${AI_TEXT.recheck}</button>
     </div>`;
+  } else if (info.state === 'install' && info.installing) {
+    action = html`<button type="button" class="btn" disabled>설치하는 중</button>`;
   } else if (info.state === 'install') {
     action = html`<div class="ai-card-acts">
       ${installHere
@@ -94,7 +102,7 @@ function aiCard(info: AiInfo, chosen: AiId | null, installHere: boolean): Safe {
   }
   const hintText = info.state === 'ready'
     ? info.hint.replace(/^바로 쓸 수 있습니다\.\s*/, '').trim()
-    : info.state === 'install' && !installHere ? '이 컴퓨터에 아직 없습니다. 설정에서 설치할 수 있습니다.' : info.hint;
+    : info.state === 'install' && !installHere && !info.installing ? '이 컴퓨터에 아직 없습니다. 설정에서 설치할 수 있습니다.' : info.hint;
   return html`<article class="ai-card ${isChosen ? 'chosen' : ''}" data-ai-id="${info.id}">
     <div class="ai-card-head">
       <h3>${info.label}</h3>
@@ -113,6 +121,22 @@ export function renderAiCards(status: AiStatus, compact = false, showGlobalRefre
     ${aiNote ? html`<p class="ai-hint ai-note" role="status">${aiNote}</p>` : ''}
     ${aiErr ? html`<p class="err ai-err" role="alert">${aiErr}</p>` : ''}
   </div>`;
+}
+
+/** 설치가 도는 동안 몇 초마다 상태를 다시 읽어, 끝나면 카드가 저절로 바뀜 */
+function watchInstall(until = Date.now() + WATCH_LIMIT_MS): void {
+  clearTimeout(watchTimer);
+  if (!cached?.list.some((x) => x.installing) || Date.now() > until) return;
+  watchTimer = setTimeout(async () => {
+    try {
+      cached = await getAiStatus();
+      if (!cached.list.some((x) => x.installing)) aiNote = '';
+      notify();
+    } catch {
+      /* 다음에 다시 봄 */
+    }
+    watchInstall(until);
+  }, WATCH_MS);
 }
 
 export function bindAiPicker(root: HTMLElement, onChanged: () => void): void {
@@ -164,9 +188,12 @@ export function bindAiPicker(root: HTMLElement, onChanged: () => void): void {
     onChanged();
     try {
       await installAi(id);
-      aiNote = '설치 창을 띄웠습니다. 「승인」과 로그인 창의 「허용」을 누른 뒤 「다시 확인」을 눌러 주세요.';
+      aiNote = '설치를 시작했습니다. 끝나면 이 칸이 저절로 바뀝니다. 로그인 창이 뜨면 로그인하고 「허용」을 눌러 주세요.';
+      cached = await getAiStatus();
+      notify();
+      watchInstall();
     } catch (e) {
-      aiErr = e instanceof Error ? e.message : '설치 창을 열지 못했습니다.';
+      aiErr = e instanceof Error ? e.message : '설치를 시작하지 못했습니다.';
     } finally {
       loading = false;
       onChanged();

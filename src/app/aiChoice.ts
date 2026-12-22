@@ -5,7 +5,8 @@ import { APP_NAME } from './appName';
  */
 export type AiId = 'codex' | 'claude' | 'antigravity';
 export type AiState = 'ready' | 'login' | 'install' | 'checking';
-export interface AiInfo { id: AiId; label: string; state: AiState; hint: string }
+/** installing: 「설치하기」로 시작한 설치가 아직 도는 중(창 없이 설치함) */
+export interface AiInfo { id: AiId; label: string; state: AiState; hint: string; installing?: boolean }
 /** local=false: 이 컴퓨터에 설치한 것이 아닌 공개 웹사이트(list는 빈 목록) */
 export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[] }
 
@@ -58,7 +59,7 @@ export async function openAiLogin(id: AiId): Promise<void> {
   await call('/api/login', { id });
 }
 
-/** 그 AI의 설치 창을 띄운다(공식 설치 → 로그인 창). 끝난 뒤 getAiStatus(true)로 다시 확인한다 */
+/** 그 AI의 설치를 시작한다(공식 설치 → 로그인 창, 윈도우는 창 없이). 도는 동안 상태에 installing이 실린다 */
 export async function installAi(id: AiId): Promise<void> {
   await call('/api/install', { id });
 }

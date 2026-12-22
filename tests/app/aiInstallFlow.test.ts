@@ -50,16 +50,30 @@ afterEach(() => {
 });
 
 describe('설정에서 AI 더하기', () => {
-  it('설치가 필요한 AI에 「설치하기」, 누르면 설치 창을 띄우고 다음 할 일을 알림', async () => {
+  it('설치가 필요한 AI에 「설치하기」, 누르면 창 없이 설치를 시작하고 도는 동안 카드에 「설치하는 중」', async () => {
     show('settings');
     const btn = $('[data-ai-install="claude"]') as HTMLButtonElement;
     expect(btn.textContent).toBe('설치하기');
-    expect($('#aiInstall')!.textContent).toContain('「승인」과 로그인 창의 「허용」만');
+    expect($('#aiInstall')!.textContent).toContain('검은 창 없이');
+    expect($('#aiInstall')!.textContent).toContain('「허용」만');
     expect($('#aiInstall')!.textContent).toContain('Claude는 유료 요금제');
-    btn.click();
-    await flush();
-    expect(fake.installAi).toHaveBeenCalledWith('claude');
-    expect($('.ai-note')?.textContent).toContain('「다시 확인」');
+    const before = structuredClone(fake.status);
+    fake.installAi.mockImplementationOnce(async () => {
+      fake.status.list[1] = { ...fake.status.list[1]!, installing: true, hint: '설치하고 있습니다. 창 없이 설치하므로 몇 분 걸릴 수 있습니다.' } as never;
+    });
+    try {
+      btn.click();
+      await flush();
+      expect(fake.installAi).toHaveBeenCalledWith('claude');
+      expect($('.ai-note')?.textContent).toContain('저절로 바뀝니다');
+      expect($('[data-ai-install="claude"]')).toBeNull();
+      const card = $('.ai-card[data-ai-id="claude"]')!;
+      expect(card.querySelector('button')!.textContent).toBe('설치하는 중');
+      expect((card.querySelector('button') as HTMLButtonElement).disabled).toBe(true);
+      expect(card.textContent).toContain('창 없이 설치하므로');
+    } finally {
+      fake.status = before;
+    }
   });
 
   it('openAiInstall은 설정의 AI 연결 칸으로 바로 감', () => {

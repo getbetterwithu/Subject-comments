@@ -2,7 +2,8 @@
 학생부 작업실 설치(윈도우). 관리자 권한이 필요 없고(모두 %LOCALAPPDATA%와 내 바탕화면에만 씀), 다시 돌리면 새 판으로 바꾸기만 합니다.
 그냥 돌리면 설치 창(시작 → AI 고르기 → 설치 중 → 완료)이 뜨고, 설치 일은 창 없는 파워셸이 이 파일을 -StatusFile로 다시 돌려 합니다.
   -Ai gpt|claude|google|none   함께 준비할 AI. 이미 있으면 건드리지 않습니다. 없으면 단추 창에서 고릅니다.
-  -AiOnly                      AI만 설치하고 로그인 창을 띄웁니다(학생부 작업실 「설정」에서 AI를 더할 때).
+  -AiOnly                      AI만 설치하고 로그인 창을 띄웁니다(학생부 작업실 「설정」에서 AI를 더할 때, 앱이 창 없이 부름).
+                               끝 코드: 0 됨, 1 고르지 않음, 2 AI 설치 안 됨.
   -Uninstall                   학생부 작업실을 지웁니다(AI 도구와 브라우저에 있는 작업은 그대로).
   -StatusFile <파일>           설치 창이 쓰는 것: 창 없이 설치하며 지금 단계를 이 파일(JSON)에 적습니다.
   -NoGui                       설치 창 없이 이 창에 글로 진행을 보입니다.
@@ -195,8 +196,9 @@ function Find-InApp([string]$Ai) {
 }
 
 # 그 AI의 공식 로그인 창을 새 창으로 띄웁니다. 선생님은 열린 브라우저에서 「허용」만 누르면 됩니다.
+# 앱 「설정」에서 부른 설치(-AiOnly)는 창 없이 돌아 입력이 막혀 있어도 로그인 창을 띄웁니다.
 function Open-Login([string]$Exe, [string[]]$LoginArgs) {
-  if ([Console]::IsInputRedirected -or $TestAiInstaller) { return }
+  if ($TestAiInstaller -or ([Console]::IsInputRedirected -and -not $AiOnly)) { return }
   try {
     Say '로그인 창을 띄웁니다. 열린 브라우저에서 로그인하고 「허용」을 눌러 주세요.'
     Start-Process -FilePath $Exe -ArgumentList $LoginArgs | Out-Null

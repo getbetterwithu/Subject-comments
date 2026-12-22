@@ -101,7 +101,7 @@ if (typeof document !== 'undefined') document.addEventListener(AI_INSTALL_EVENT,
 function installGuide(local: boolean): Safe {
   return local
     ? html`<div class="line col ai-install" id="aiInstall" tabindex="-1"><h4 class="set-h4">AI 프로그램 설치</h4>
-        <p class="set-note">위 카드에서 「설치하기」를 누르면 설치 창이 뜹니다. 공식 설치 프로그램으로 설치한 뒤 바로 로그인 창을 띄웁니다. 선생님은 「승인」과 로그인 창의 「허용」만 누르면 됩니다.</p>
+        <p class="set-note">위 카드에서 「설치하기」를 누르면 검은 창 없이 공식 설치 프로그램으로 설치하고, 끝나면 바로 로그인 창을 띄웁니다. 선생님은 로그인 창에서 로그인하고 「허용」만 누르면 됩니다.</p>
         <p class="set-note">ChatGPT(Codex) 앱, Claude 앱, Antigravity 앱이 이미 깔려 있으면 그 안의 것을 찾아 씁니다. 다 끝나면 「다시 확인」을 눌러 주세요.</p>
         <p class="set-note">${CLAUDE_PAID}</p></div>`
     : html`<div class="line col ai-install" id="aiInstall" tabindex="-1"><h4 class="set-h4">이 컴퓨터에 설치하기</h4>

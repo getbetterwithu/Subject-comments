@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { installWindowCommand } from '../../skills/seteuk-studio/scripts/backends';
 
 const read = (f: string) => readFileSync(resolve(f), 'utf8').replace(/^\uFEFF/, '');
 const win = process.platform === 'win32';
@@ -217,4 +218,29 @@ describe.skipIf(!win)('창 없이 설치해 봄(윈도우)', () => {
       rmSync(tmp, { recursive: true, force: true });
     }
   }, 120_000);
+});
+
+describe.skipIf(!win)('앱 「설정」의 AI 설치는 검은 창 없이(윈도우)', () => {
+  it('숨긴 파워셸로 「AI만」을 돌려 끝 코드로 됨(0)·안 됨(2)을 알림', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'seteuk-aionly-'));
+    try {
+      const home = join(tmp, '사용자 폴더');
+      const empty = join(tmp, 'empty');
+      for (const d of [home, empty]) mkdirSync(d, { recursive: true });
+      const env = { ...process.env, USERPROFILE: home, LOCALAPPDATA: join(home, 'L'), APPDATA: join(home, 'R') };
+      const c = installWindowCommand('claude', resolve('setup/setup.ps1'), env, 'win32');
+      expect(c.args).toContain('Hidden');
+      const run = (installer: string) => {
+        writeFileSync(join(tmp, 'fake.ps1'), '\uFEFF' + installer);
+        // 시험에서는 진짜 공식 설치 프로그램 대신 가짜를 쓰고, 이 컴퓨터의 도구를 찾지 않게 빈 폴더만 봄
+        return spawnSync(c.command, [...c.args, '-SearchPath', empty, '-TestAiInstaller', join(tmp, 'fake.ps1')], { env: c.env, stdio: 'ignore', windowsHide: true, timeout: 120_000 });
+      };
+      expect(run('exit 0').status).toBe(2);
+      const made = join(home, '.local', 'bin', 'claude.cmd');
+      expect(run(`New-Item -ItemType Directory -Force (Split-Path '${made}') | Out-Null; Set-Content '${made}' '@echo off'`).status).toBe(0);
+      expect(existsSync(made)).toBe(true);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 240_000);
 });

@@ -9,7 +9,8 @@ import { safeCliEnv, windowsCli, type BackendAdapter, type BackendStatus } from 
 
 export type AiId = 'codex' | 'claude' | 'antigravity';
 export type AiState = 'ready' | 'login' | 'install' | 'checking';
-export interface AiInfo { id: AiId; label: string; state: AiState; hint: string }
+/** installing: 화면에서 누른 설치가 아직 도는 중(창 없이 설치함) */
+export interface AiInfo { id: AiId; label: string; state: AiState; hint: string; installing?: boolean }
 export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[] }
 
 /** setup: 설치 프로그램(setup.ps1 -Ai · setup.sh)에 넘기는 이름 */
@@ -57,14 +58,17 @@ export interface ChoiceOptions {
   store?: ChoiceStore;
   /** 로그인 창을 여는 방법 */
   openLogin: (id: AiId) => Promise<void>;
-  /** 설치 창(공식 설치 → 로그인 창)을 여는 방법. 없으면 화면에서 설치할 수 없음 */
-  openInstall?: (id: AiId) => Promise<void>;
+  /** 설치(공식 설치 → 로그인 창)를 시작하는 방법. 없으면 화면에서 설치할 수 없음.
+   *  finished가 있으면 창 없이 설치하는 것이고, 끝나면 잘 됐는지(true)를 알려 준다 */
+  openInstall?: (id: AiId) => Promise<InstallJob | void>;
   /** 새로 볼 때마다 도구 자리를 다시 찾음 */
   rescan?: () => void;
   log?: (line: string) => void;
   /** 상태를 물었을 때 확인이 끝나기를 기다리는 시간. 넘으면 'checking'으로 답함 */
   waitMs?: number;
 }
+
+export interface InstallJob { finished: Promise<boolean> }
 
 /** 다시 확인을 잇달아 눌러도 도구를 거듭 띄우지 않는 시간 */
 const FRESH_MS = 1500;
@@ -78,6 +82,9 @@ export class AiChoice {
   private checkedAt = 0;
   private turn = 0;
   private loginAt = new Map<AiId, number>();
+  /** 창 없이 설치하는 중인 것과, 마지막 설치가 안 된 것 */
+  private installing = new Set<AiId>();
+  private installFailed = new Set<AiId>();
 
   constructor(private o: ChoiceOptions) {
     const saved = o.store?.load();
@@ -135,13 +142,18 @@ export class AiChoice {
   private info(id: AiId): AiInfo {
     const { label, ready } = TOOLS[id];
     const state = this.stateOf(id);
-    const hint = {
-      ready,
-      login: this.seen.get(id)?.loginHint ?? '로그인 창을 열어 선생님 계정으로 한 번 로그인하면 쓸 수 있습니다.',
-      install: '이 컴퓨터에 아직 없습니다. 「설치하기」를 누르면 설치 창이 뜹니다. 「승인」과 로그인 창의 「허용」만 누르면 됩니다.',
-      checking: '쓸 수 있는지 확인하고 있습니다.',
-    }[state];
-    return { id, label, state, hint };
+    const installing = state === 'install' && this.installing.has(id);
+    const hint = installing
+      ? INSTALLING_HINT
+      : state === 'install' && this.installFailed.has(id)
+        ? '설치하지 못했습니다. 인터넷이 되는지 보고 「설치하기」를 한 번 더 눌러 주세요.'
+        : {
+          ready,
+          login: this.seen.get(id)?.loginHint ?? '로그인 창을 열어 선생님 계정으로 한 번 로그인하면 쓸 수 있습니다.',
+          install: '이 컴퓨터에 아직 없습니다. 「설치하기」를 누르면 공식 설치 프로그램으로 설치하고 로그인 창을 띄웁니다.',
+          checking: '쓸 수 있는지 확인하고 있습니다.',
+        }[state];
+    return installing ? { id, label, state, hint, installing } : { id, label, state, hint };
   }
 
   async status(refresh = false): Promise<AiStatus> {
@@ -198,14 +210,29 @@ export class AiChoice {
 
   private installAt = new Map<AiId, number>();
 
-  /** 설치 창을 띄운다. 설치가 끝나면 그 창이 로그인 창까지 띄운다. 화면은 뒤에 「다시 확인」으로 상태를 본다 */
+  /** 설치를 시작한다. 설치가 끝나면 설치 프로그램이 로그인 창까지 띄운다.
+   *  창 없이 설치하면 도는 동안 상태에 installing을 싣고, 끝나면 다음 상태 조회 때 도구를 새로 확인한다 */
   async install(id: AiId): Promise<void> {
     if (!this.o.openInstall) throw new ChoiceError('이 화면에서는 설치할 수 없습니다. 설치 파일을 한 번 더 눌러 AI를 골라 주세요.');
+    if (this.installing.has(id)) return;
     if (Date.now() - (this.installAt.get(id) ?? 0) < INSTALL_GAP_MS) return;
     this.installAt.set(id, Date.now());
     try {
-      await this.o.openInstall(id);
-      this.o.log?.(`설치 창 열기: ${id}`);
+      const job = await this.o.openInstall(id);
+      this.o.log?.(`설치 시작: ${id}`);
+      this.installFailed.delete(id);
+      if (job) {
+        this.installing.add(id);
+        void job.finished.catch(() => false).then((ok) => {
+          this.installing.delete(id);
+          this.installAt.delete(id);
+          if (!ok) this.installFailed.add(id);
+          this.o.log?.(`설치 끝: ${id} ${ok ? '됨' : '안 됨'}`);
+          // 다음 상태 조회 때 도구를 새로 찾음
+          this.checkedAt = 0;
+          this.o.rescan?.();
+        });
+      }
     } catch {
       this.installAt.delete(id);
       throw new ChoiceError('설치 창을 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
@@ -215,18 +242,21 @@ export class AiChoice {
 
 /** 설치 창을 잇달아 눌러도 하나만 */
 const INSTALL_GAP_MS = 20_000;
+export const INSTALLING_HINT = '설치하고 있습니다. 창 없이 설치하므로 몇 분 걸릴 수 있습니다. 로그인 창이 뜨면 선생님 계정으로 로그인하고 「허용」을 눌러 주세요.';
 
 /* ───── 설치 창 ───── */
 
-/** 새 창에서 설치 프로그램을 「AI만」으로 띄우는 명령. 그 창이 공식 설치 프로그램을 부르고 로그인 창을 띄운다 */
+/** 설치 프로그램을 「AI만」으로 띄우는 명령. 공식 설치 프로그램을 부르고 로그인 창을 띄운다.
+ *  윈도우는 검은 창 없이 숨겨 돌리고(hidden), 맥은 터미널 창에서 돌린다 */
 export function installWindowCommand(id: AiId, setupScript: string, env: NodeJS.ProcessEnv = safeCliEnv(), platform = process.platform) {
   const { setup } = TOOLS[id];
   if (platform === 'win32') {
     const ps = `${env.SystemRoot || 'C:\\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
     return {
-      command: env.ComSpec || 'cmd.exe',
-      args: ['/d', '/s', '/c', `"start "학생부 작업실 AI 설치" "%SETEUK_PS%" -NoProfile -ExecutionPolicy Bypass -File "%SETEUK_SETUP%" -Ai ${setup} -AiOnly"`],
-      env: { ...env, SETEUK_PS: ps, SETEUK_SETUP: setupScript } as NodeJS.ProcessEnv,
+      command: ps,
+      args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', setupScript, '-Ai', setup, '-AiOnly'],
+      env,
+      hidden: true,
     };
   }
   if (platform === 'darwin') {
@@ -240,8 +270,20 @@ export function installWindowCommand(id: AiId, setupScript: string, env: NodeJS.
   throw new ChoiceError('이 컴퓨터에서는 화면에서 설치할 수 없습니다.');
 }
 
-export function openInstallWindow(id: AiId, setupScript: string): Promise<void> {
+/** 윈도우: 숨긴 설치를 시작하고, 끝나면 finished로 잘 됐는지 알려 줌. 맥: 터미널 창을 띄우고 끝 */
+export function openInstallWindow(id: AiId, setupScript: string): Promise<InstallJob | void> {
   const c = installWindowCommand(id, setupScript);
+  if ('hidden' in c) {
+    return new Promise((ok, no) => {
+      const child = spawn(c.command, c.args, { env: c.env, stdio: 'ignore', windowsHide: true });
+      const finished = new Promise<boolean>((done) => {
+        child.once('exit', (code) => done(code === 0));
+        child.once('error', () => done(false));
+      });
+      child.once('error', no);
+      child.once('spawn', () => ok({ finished }));
+    });
+  }
   return new Promise((ok, no) => {
     const child = spawn(c.command, c.args, { env: c.env, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true });
     child.once('error', no);

@@ -324,16 +324,14 @@ describe('도구 찾기와 로그인 창', () => {
 describe('AI 설치 흐름(설정에서 더하기 · 데스크톱 앱 안 찾기)', () => {
   const json = { 'content-type': 'application/json' };
 
-  it('설치 창은 설치 프로그램을 「AI만」으로 띄우고, 설치 프로그램에 넘기는 이름이 맞음', () => {
+  it('설치는 설치 프로그램을 「AI만」으로 띄우고(윈도우는 검은 창 없이), 설치 프로그램에 넘기는 이름이 맞음', () => {
     const env: NodeJS.ProcessEnv = { ComSpec: 'cmd.exe', SystemRoot: 'C:\\Windows' };
     const pairs: [AiId, string][] = [['codex', 'gpt'], ['claude', 'claude'], ['antigravity', 'google']];
     for (const [id, name] of pairs) {
-      const w = installWindowCommand(id, 'C:\\앱\\setup.ps1', env, 'win32');
-      expect(w.command).toBe('cmd.exe');
-      expect(w.args.at(-1)).toContain(`-Ai ${name} -AiOnly`);
-      expect(w.args.at(-1)).toContain('"%SETEUK_SETUP%"');
-      expect(w.env.SETEUK_SETUP).toBe('C:\\앱\\setup.ps1');
-      expect(w.env.SETEUK_PS).toMatch(/powershell\.exe$/);
+      const w = installWindowCommand(id, 'C:\\앱 폴더\\setup.ps1', env, 'win32');
+      expect(w.command).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+      expect(w.args).toEqual(['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', 'C:\\앱 폴더\\setup.ps1', '-Ai', name, '-AiOnly']);
+      expect('hidden' in w && w.hidden).toBe(true);
       const m = installWindowCommand(id, '/앱/setup.sh', {}, 'darwin');
       expect(m.args.at(-1)).toBe(`bash '/앱/setup.sh' ${name} ai-only`);
     }
@@ -349,6 +347,33 @@ describe('AI 설치 흐름(설정에서 더하기 · 데스크톱 앱 안 찾기
     await expect(none.install('codex')).rejects.toBeInstanceOf(ChoiceError);
     const s = await none.status();
     expect(s.list[0]!.hint).toContain('「설치하기」');
+  });
+
+  it('창 없이 설치하는 동안 installing, 끝나면 도구를 새로 보고, 안 되면 다시 하라고 알림', async () => {
+    const t = tools({ codex: 'install', claude: 'install', antigravity: 'install' });
+    const jobs: ((ok: boolean) => void)[] = [];
+    const open = vi.fn(async () => ({ finished: new Promise<boolean>((r) => jobs.push(r)) }));
+    const c = choiceOf(t, { openInstall: open });
+    await c.status();
+    await c.install('claude');
+    let s = await c.status();
+    expect(s.list[1]).toMatchObject({ state: 'install', installing: true });
+    expect(s.list[1]!.hint).toContain('창 없이 설치하므로');
+    await c.install('claude');
+    expect(open).toHaveBeenCalledTimes(1);
+    jobs[0]!(false);
+    await new Promise((r) => setTimeout(r, 0));
+    s = await c.status();
+    expect(s.list[1]!.installing).toBeUndefined();
+    expect(s.list[1]!.hint).toContain('설치하지 못했습니다');
+    await c.install('claude');
+    expect(open).toHaveBeenCalledTimes(2);
+    t.marks.claude = 'login';
+    jobs[1]!(true);
+    await new Promise((r) => setTimeout(r, 0));
+    s = await c.status();
+    expect(s.list[1]).toMatchObject({ state: 'login' });
+    expect(s.list[1]!.installing).toBeUndefined();
   });
 
   it('POST /api/install: 같은 화면에서만, 고른 AI의 설치 창을 띄움', async () => {
