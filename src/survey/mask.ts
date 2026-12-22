@@ -57,6 +57,42 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * 268a·276b: mask.ts와 nameGuard.ts가 함께 쓰는 보통명사 제외 표(단일 원본).
+ * 명단에 실제로 있는 이름은 이 목록과 상관없이 가리고 검사함.
+ */
+export const COMMON_NOUNS = new Set(
+  (
+    '문장 주장 원문 대상 마음 모둠 사람 배율 주방 자료 근거 내용 생각 의견 질문 결과 과정 문단 주제 요약 표현 단어 낱말 독자 ' +
+    '상대 활동 실험 관찰 수업 발표 장면 인물 갈등 시점 서술 원인 이유 방법 기준 개념 문제 정답 답변 설명 비교 분석 탐구 모형 ' +
+    '구조 세포 입자 온도 변화 차이 규칙 조건 조사 정리 기록 수정 초안 본문 제목 문항 공식 계산 도형 함수 변수 단원 교과 과목 ' +
+    '선생 학생 학급 학교 교실 운동 공간 시간 순서 목적 목표 성장 진로 동아리 반장 부장 모양 색깔 소설 시조 논설 건의 정보 사실 ' +
+    '신문 방송 전문 원리 법칙 현상 물질 에너지 생물 식물 동물 지구 우주 역사 문화 사회 경제 정치 지리 환경 기술 정성 장점 단점 손잡이 ' +
+    '이음새'
+  ).split(/\s+/),
+);
+
+/**
+ * 276b: 띄어 쓴 호칭(「○○ 선생님」)에서 문법적으로 명백히 사람 이름이 아닌 의존명사·보통명사+조사 꼴(정확 일치 전용).
+ * 넓은 정규식 제외를 쓰지 않아 실제 이름(예: 「김준이 선생님」)은 그대로 가림.
+ */
+const NON_NAME_HONORIFIC_EXACT = new Set([
+  '이가', '대상이', '사람이', '독자가', '상대가', '학생이', '청중이',
+]);
+
+/** 한글 한 글자의 받침 번호(0 = 받침 없음) */
+const finalOf = (ch: string): number => {
+  const c = ch.charCodeAt(0) - 0xac00;
+  return c >= 0 && c < 11172 ? c % 28 : -1;
+};
+
+/**
+ * 264g: 세 글자이고 둘째에 받침이 있으며 셋째가 「이」인 말(「김준이」「유건이」「문장이」)은
+ * 건너뛰지 않고 「이」를 뗀 두 글자(「김준」「유건」「문장」)를 후보로 바꿔 계속 검사한다.
+ */
+export const stripTrailingI = (tok: string): string =>
+  tok.length === 3 && tok[2] === '이' && finalOf(tok[1]!) > 0 ? tok.slice(0, 2) : tok;
+
 /** 이름 앞에 붙어 호칭으로 쓰이지만 사람 이름이 아닌 말 */
 const HONORIFIC_STOP = new Set(
   (
@@ -74,6 +110,8 @@ const HONORIFIC_RE = /(?<![가-힣])([가-힣]{2,3})(\s?)(쌤|선생님|선배�
 /** 「○○ 선생님」「○○쌤」 꼴의 앞말이 사람 이름으로 보이는지 */
 function isHonorificName(nameTok: string, gap: string): boolean {
   if (HONORIFIC_STOP.has(nameTok) || /^(학생|인물)/.test(nameTok)) return false;
+  // 276b: 띄어 쓴 「○○ 선생님」에서 정확 일치 보통명사/의존명사+조사 꼴(「대상이」「이가」 등)만 제외 — nameGuard와 같은 표 사용
+  if (gap && (NON_NAME_HONORIFIC_EXACT.has(nameTok) || COMMON_NOUNS.has(stripTrailingI(nameTok)))) return false;
   // 띄어 쓴 「○○ 선생님」에서 앞말이 조사·어미로 끝나면 이름이 아님(「이유는 선생님」「보고 선배」)
   if (gap && /[는을를고서에게며면의께한던할된]$/.test(nameTok)) return false;
   // 앞 글자가 과목·직함으로 끝나면(「통합과학쌤」의 앞부분 등) 두지 않음
