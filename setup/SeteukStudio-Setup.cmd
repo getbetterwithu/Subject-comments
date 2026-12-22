@@ -1,5 +1,5 @@
 @echo off
-rem Seteuk Studio installer: double-click this one file. Keep this file ASCII only.
+rem Student Record Studio installer: double-click this one file. Keep this file ASCII only.
 rem It downloads setup.ps1 from the official site and runs it. No admin rights are needed.
 setlocal
 set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"

@@ -1,5 +1,5 @@
 @echo off
-rem Starts Seteuk Studio. Keep this file ASCII only: cmd reads it in the system code page.
+rem Starts Student Record Studio. Keep this file ASCII only: cmd reads it in the system code page.
 setlocal
 mode con cols=66 lines=14 >nul 2>nul
 set "NODE_USE_SYSTEM_CA=1"
