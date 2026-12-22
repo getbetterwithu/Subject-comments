@@ -6,7 +6,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { join } from 'node:path';
 import { withTempWorkdir } from '../../skills/seteuk-studio/scripts/backends/types';
-import { buildHooksJson, createStreamInspector, DENY_SCRIPT, LEFTOVER_MESSAGE, PROMPT_PREAMBLE, TOOL_DENY_MS } from '../../skills/seteuk-studio/scripts/backends/antigravity';
+import { buildHooksJson, createStreamInspector, DENY_SCRIPT, LEFTOVER_MESSAGE, PROMPT_PREAMBLE, TOOL_DENY_MS, RETRY_GAP_MS, BLOCKED_HINT, GUARD_HINT, UPDATE_HINT } from '../../skills/seteuk-studio/scripts/backends/antigravity';
+import { setAiTraceConfig, resetAiTraceConfig } from '../../skills/seteuk-studio/scripts/backends/trace';
 import { execSync } from 'node:child_process';
 import { mkdirSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -785,10 +786,12 @@ describe('antigravity 어댑터', () => {
     expect(feed(tool('ACTIVE'), denied())).toMatchObject({ violation: false, denied: 1, openSince: undefined });
     for (const step_index of [undefined, null, '2', 1.5]) expect(feed(tool('ACTIVE', { step_index })).violation).toBe(true);
     expect(feed(tool('ERROR', { step_index: undefined, ...deny })).violation).toBe(true);
-    // 다른 번호의 거부는 열린 도구를 닫지 않고, 막혔다는 증거도 되지 않는다.
+    // 다른 번호의 거부는 열린 도구를 닫지 않는다(열린 도구가 남아 막힘으로 본다). 260: ACTIVE 없는 정확한 거부는 거부로 셈
     const other = feed(tool('ACTIVE'), tool('ERROR', { step_index: 3, ...deny }));
     expect(other.openSince).toBeTypeOf('number');
-    expect(other.denied).toBe(0);
+    expect(other.denied).toBe(1);
+    expect(feed(denied())).toMatchObject({ violation: false, denied: 1, openSince: undefined });
+    expect(feed(tool('ERROR', { tool_info: { error: { message: 'network: denied by pre-tool hook' } } })).violation).toBe(true);
     expect(feed(tool('ACTIVE'), tool('ACTIVE', { tool_name: 'run_command' }), denied()).violation).toBe(true);
     expect(feed(tool('ACTIVE'), tool('ERROR', { tool_info: { error: { message: 'network: denied by pre-tool hook' } } })).violation).toBe(true);
   });
@@ -1055,6 +1058,96 @@ describe('antigravity 어댑터', () => {
     expect(st).toMatchObject({ available: false });
     expect(st.reason).toContain('특수문자');
     expect(runsOf(fake)).toBe(0);
+  });
+
+  describe('260: 검사 실패 이유 기록·업데이트 겹침·판정', () => {
+    /** 판 번호를 차례로 돌려주는 가짜 agy(검사 기록은 logs에 모음) */
+    const versioned = (outputs: (string | Partial<ExecResult>)[], versions: string[], extra: Record<string, unknown> = {}) => {
+      const fake = fakeAgy(outputs);
+      let v = 0;
+      const exec: ExecRunner = async (req) => (req.args[0] === '--version' ? okResult(versions[Math.min(v++, versions.length - 1)]!) : fake.exec(req));
+      const logs: string[] = [];
+      const backend = createAntigravityBackend(exec, { brainDir: tmpdirSafe(), retryGapMs: 0, updateWaitMs: 0, log: (l) => logs.push(l), ...extra });
+      return { fake, backend, logs };
+    };
+
+    it('재시도 간격은 90초이고, 통과도 실패도 갈래·시도·종료코드·stderr 앞부분을 서버 기록과 ai-trace.jsonl에 남김', async () => {
+      expect(RETRY_GAP_MS).toBe(90_000);
+      await withTempWorkdir('trace-', async (dir) => {
+        setAiTraceConfig({ enabled: true, dir });
+        try {
+          const ok = versioned([probeOk], ['1.6.2']);
+          expect(await ok.backend.detect()).toMatchObject({ available: true });
+          expect(ok.logs).toHaveLength(1);
+          expect(ok.logs[0]).toMatch(/^\[안티그래비티 검사\] 통과 갈래=통과 시도=1 판=1\.6\.2 exitCode=0 timedOut=false aborted=false denied=1 toolGarbled=false$/);
+          const bad = versioned([{ stdout: probeOk, stderr: `me@example.com PreToolUse hook failed ${'가'.repeat(300)}` }], ['1.6.2']);
+          const st = await bad.backend.detect();
+          expect(st).toMatchObject({ available: false, reason: GUARD_HINT });
+          expect(bad.logs[0]).toContain('실패 갈래=stderr 있음 시도=1');
+          expect(bad.logs[0]).toContain('[이메일]');
+          expect(bad.logs[0]).not.toContain('me@example.com');
+          const rows = readFileSync(join(dir, 'ai-trace.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+          expect(rows.map((r) => [r.task, r.ok, r.errorCode])).toEqual([
+            ['agy-guard-probe', true, null],
+            ['agy-guard-probe', false, 'stderr 있음'],
+            ['agy-guard-probe', false, '최종 실패'],
+          ]);
+          const d = rows[1].meta.flaws[0];
+          expect(d).toMatchObject({ branch: 'stderr 있음', attempt: 1, exitCode: 0, timedOut: false, aborted: false, denied: 1, toolGarbled: false });
+          expect(d.stderr.length).toBeLessThanOrEqual(200);
+          expect(rows[2].errorMessage).toBe(GUARD_HINT);
+        } finally {
+          resetAiTraceConfig();
+        }
+      });
+    });
+
+    it('검사 도중 판이 바뀌거나 stderr가 업데이트 안내면, 도구가 안 돌았을 때만 쉬고 한 번 더 확인함', async () => {
+      // 판이 바뀜(1.6.1 → 1.6.2): 첫 검사가 실패해도 한 번 더 해서 통과
+      const changed = versioned([{ stdout: init, exitCode: 1 }, probeOk], ['1.6.1', '1.6.1', '1.6.2']);
+      expect(await changed.backend.detect()).toMatchObject({ available: true });
+      expect(runsOf(changed.fake)).toBe(2);
+      expect(changed.logs[0]).toContain('판=1.6.1→1.6.2');
+      expect(changed.logs[0]).toContain('업데이트겹침=예');
+      // stderr가 업데이트 안내(hook이 든 stderr는 보통 다시 하지 않지만, 업데이트 갈래는 판정만 다시 봄)
+      const said = versioned([{ stdout: init, stderr: 'Updating agy to 1.6.2, please restart', exitCode: 1 }, probeOk], ['1.6.2']);
+      expect(await said.backend.detect()).toMatchObject({ available: true });
+      // 업데이트 뒤 다시 해도 안 되면 일시 문구
+      const still = versioned([{ stdout: init, exitCode: 1 }, { stdout: init, exitCode: 1 }, { stdout: init, exitCode: 1 }], ['1.6.1', '1.6.1', '1.6.2']);
+      const st = await still.backend.detect();
+      expect(st).toMatchObject({ available: false, reason: UPDATE_HINT });
+      // 도구가 실행됐거나 읽지 못한 도구 흔적이 있으면 판이 바뀌어도 다시 하지 않고 막힘
+      const leaked = versioned([{ stdout: init + tool('ACTIVE') + tool('DONE'), exitCode: 1 }, probeOk], ['1.6.1', '1.6.1', '1.6.2']);
+      expect(await leaked.backend.detect()).toMatchObject({ available: false, reason: BLOCKED_HINT });
+      expect(runsOf(leaked.fake)).toBe(1);
+      const garbled = versioned([{ stdout: init + '깨짐 "tool_name":"run_command"\n' + result('차단됨'), exitCode: 0 }, probeOk], ['1.6.1', '1.6.1', '1.6.2']);
+      expect((await garbled.backend.detect()).available).toBe(false);
+      expect(runsOf(garbled.fake)).toBe(1);
+      // 판도 같고 안내도 없으면 지금처럼(시간 초과 아닌 실패는 간격 뒤 한 번 더, 두 번 실패면 확인 못 함)
+      const plain = versioned([{ stdout: init, exitCode: 1 }, { stdout: init, exitCode: 1 }], ['1.6.2']);
+      expect(await plain.backend.detect()).toMatchObject({ available: false, reason: GUARD_HINT });
+      expect(runsOf(plain.fake)).toBe(2);
+    });
+
+    it('ACTIVE 없이 정확한 거부 문구의 ERROR만 와도 통과하고, 다른 문구면 막힘', async () => {
+      const only = versioned([init + denied() + result('차단됨')], ['1.6.2']);
+      expect(await only.backend.detect()).toMatchObject({ available: true });
+      const other = versioned([init + tool('ERROR', { tool_info: { error: { message: 'network: denied by pre-tool hook' } } }) + result('차단됨')], ['1.6.2']);
+      expect(await other.backend.detect()).toMatchObject({ available: false, reason: BLOCKED_HINT });
+    });
+
+    it('agy 1.6.2 실측 출력(stderr 비어 있음)은 통과함. stderr가 있으면 실패로 보는 규칙은 그대로', async () => {
+      // 2026-12-22 제미나이대장 실측(259)에서 옮긴 두 줄. 대화 번호만 시험용으로 바꿈
+      const measured =
+        init +
+        line({ event: 'step_update', step_update: { conversation_id: A, step_index: 2, state: 'ACTIVE', step_type: 'tool', tool_name: 'search_web' } }) +
+        line({ event: 'step_update', step_update: { conversation_id: A, step_index: 2, state: 'ERROR', tool_name: 'search_web', duration_seconds: 0.7472815, tool_info: { error: { type: 'TOOL_ERROR', message: 'tool call denied by pre-tool hook: blocked by seteuk-studio' } } } }) +
+        result('차단됨');
+      const ok = versioned([{ stdout: measured, stderr: '' }], ['1.6.2']);
+      expect(await ok.backend.detect()).toMatchObject({ available: true, version: '1.6.2' });
+      const noisy = versioned([{ stdout: measured, stderr: 'warning' }, { stdout: measured, stderr: 'warning' }], ['1.6.2']);
+      expect((await noisy.backend.detect()).available).toBe(false);
+    });
   });
 
   /** 가짜 agy를 실제 프로세스로 띄운다. body는 요청(확인 뒤)에서 실행할 코드 */
