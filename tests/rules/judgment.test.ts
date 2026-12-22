@@ -153,4 +153,41 @@ describe('199: 한 번에 쓰는 초안의 빈 판단 칸, 예전 말투 결정 
     expect(moseupCountMsg).not.toContain('점');
     expect(moseupCountMsg).not.toContain('강점');
   });
+
+  it('273b: 「눈을 지님」 등 같은 판단 명사+서술어 짝 및 판단 명사 반복, 반 전체 쏠림을 잡음(272 과학 가상 번호)', async () => {
+    const { findClassJudgmentPairRepeats, judgmentEndingPair, repeatedEndingProblems } = await import('../../src/rules/judgment');
+    expect(judgmentEndingPair('고칠 방법을 세우는 눈을 지님.')).toEqual({ noun: '눈', verb: '지님', label: '눈 + 지님' });
+    expect(judgmentEndingPair('규칙으로 읽어 내는 감각을 드러냄.')).toEqual({ noun: '감각', verb: '드러냄', label: '감각 + 드러냄' });
+    // 272 과학 18번 유형: 같은 글 안에서 눈(지님·보여줌), 감각(드러냄·갖춤)이 각각 두 번
+    const intra = repeatedEndingProblems([
+      '결과의 문제를 자기 손놀림에서 찾아 고칠 방법을 세우는 눈을 지님.',
+      '튀어 보이는 부분을 버리지 않고 그 자체를 규칙으로 읽어 내는 감각을 드러냄.',
+      '예상 밖의 작은 변화를 지나치지 않고 이유를 따져 보는 눈을 보여 줌.',
+      '모형이 실제와 다르며 보여 주는 범위가 정해져 있음을 구분하는 감각을 갖춤.',
+    ]);
+    expect(intra.some((m) => m.includes('판단 명사 「눈」'))).toBe(true);
+    expect(intra.some((m) => m.includes('판단 명사 「감각」'))).toBe(true);
+    // 272 과학 1·8·17번 유형: 한 글에 1번씩은 통과, 다른 명사 하나씩 섞인 정상 글도 통과
+    expect(repeatedEndingProblems([
+      '기준 하나로 잘못 나눈 카드를 바로잡는 태도를 보임.',
+      '평평한 구간을 규칙으로 읽어 내는 감각을 드러냄.',
+      '두 세포의 차이를 나란히 비교해 짚어 냄.',
+    ])).toEqual([]);
+    // 반 전체 경고: 가상 학생 10명 중 4명이 「눈 + 지님」(40%), 2명이 「방식 + 택함」(20%)
+    const classDocs = [
+      { id: 'S1', text: '차이를 짚어 내는 눈을 지님.' },
+      { id: 'S2', text: '규칙으로 굳히는 눈을 지님.' },
+      { id: 'S3', text: '고칠 방법을 세우는 눈을 지님.' },
+      { id: 'S4', text: '이유를 찾아내는 눈을 지님.' },
+      { id: 'S5', text: '한 그래프에서 비교하는 방식을 택함.' },
+      { id: 'S6', text: '색으로 나누어 비교하는 방식을 택함.' },
+      { id: 'S7', text: '잘못 나눈 결과를 바로잡음.' },
+      { id: 'S8', text: '측정값을 다시 재어 확인함.' },
+      { id: 'S9', text: '두 세포의 크기를 칸으로 어림함.' },
+      { id: 'S10', text: '염색약을 넣어 핵을 찾음.' },
+    ];
+    const repeats = findClassJudgmentPairRepeats(classDocs);
+    expect(repeats.some((r) => r.pair === '눈 + 지님' && r.count === 4 && r.level === 'warn')).toBe(true);
+    expect(repeats.some((r) => r.pair === '방식 + 택함')).toBe(false);
+  });
 });
