@@ -86,6 +86,16 @@ export interface StudentRec extends Student {
   draft: SavedDraft | null;
 }
 
+/** 구글에 만든 설문. 반 파일의 `form` 칸(이 칸이 없는 옛 반 파일은 아직 만들지 않은 것으로 읽음) */
+export interface MadeFormRec {
+  formId: string;
+  /** 학생에게 보낼 주소 */
+  shareUrl: string;
+  /** 선생님이 고치는 주소 */
+  editUrl: string;
+  madeAt: string;
+}
+
 export interface ClassRec {
   version: 1;
   id: string;
@@ -99,7 +109,32 @@ export interface ClassRec {
   cutoff: number;
   tone: { picks: Picks; sample: string; confirmed: boolean };
   students: StudentRec[];
+  /** 마지막으로 만든 구글 설문. 없으면 아직 만들지 않음 */
+  form?: MadeFormRec | null;
+  /** 다시 만들기 전에 만들었던 설문(지우지 않고 남김) */
+  formsBefore?: MadeFormRec[];
 }
+
+/** 반 파일의 form 칸을 읽음. 없거나 모양이 다르면 null(옛 반 파일) */
+export function formOf(c: ClassRec): MadeFormRec | null {
+  const f = c.form;
+  if (!f || typeof f !== 'object') return null;
+  if (typeof f.formId !== 'string' || typeof f.shareUrl !== 'string' || typeof f.editUrl !== 'string') return null;
+  return { formId: f.formId, shareUrl: f.shareUrl, editUrl: f.editUrl, madeAt: typeof f.madeAt === 'string' ? f.madeAt : '' };
+}
+
+/** 새로 만든 설문을 기록. 앞서 만든 설문은 formsBefore에 남김 */
+export function recordForm(c: ClassRec, f: MadeFormRec): void {
+  const before = formOf(c);
+  if (before) c.formsBefore = [...(Array.isArray(c.formsBefore) ? c.formsBefore : []), before];
+  c.form = f;
+}
+
+/**
+ * 종합의견은 1년에 한 번 쓰므로 학기를 나누지 않음(28-②). 옛 반 파일에 남은 「이미 적은 다른 학기 글」(existing)은
+ * 지우지 않고 두되, 분량을 셀 때는 빼지 않음. 분량 계산은 모두 이 값을 거침.
+ */
+export const prevTermText = (_s: StudentRec): string => '';
 
 const FREE = 'q13';
 const MEMO = 'M1';
@@ -290,7 +325,8 @@ export const CHAR_LIMIT = 300;
 
 export function budgetOf(_c: ClassRec, s: StudentRec): Budget {
   const charLimit = CHAR_LIMIT;
-  return yearBudget({ existing: s.existing.trim() ? { kind: 'text', text: s.existing } : { kind: 'none' }, yearLimitBytes: charLimit * 3, targetChars: charLimit });
+  const prev = prevTermText(s);
+  return yearBudget({ existing: prev.trim() ? { kind: 'text', text: prev } : { kind: 'none' }, yearLimitBytes: charLimit * 3, targetChars: charLimit });
 }
 
 /** 초안의 재료: 나갈 글과 자유 문항에 고른 역량 */
@@ -345,7 +381,8 @@ export interface Size {
 export function sizeOf(_c: ClassRec, s: StudentRec, text: string): Size {
   const charLimit = CHAR_LIMIT;
   const chars = charCount(text);
-  const before = s.existing.trim() ? niceBytes(s.existing) + 1 : 0;
+  const prev = prevTermText(s);
+  const before = prev.trim() ? niceBytes(prev) + 1 : 0;
   const totalBytes = before + niceBytes(text);
   return { chars, totalBytes, limitBytes: charLimit * 3, over: chars > charLimit || totalBytes > charLimit * 3 };
 }
@@ -547,7 +584,7 @@ export function classView(c: ClassRec, st: ClassState) {
   const counts = countAnswers(c);
   const hints = new Map(DEFAULTS.ranks.map((r) => [r.name, r.hint]));
   return {
-    id: c.id, settings: c.settings, survey: c.survey, surveyProblems: surveyProblems(c.survey), file: c.file,
+    id: c.id, settings: c.settings, survey: c.survey, surveyProblems: surveyProblems(c.survey), file: c.file, form: formOf(c),
     ranks: c.ranks.map((name) => ({ name, count: counts.get(name) ?? 0, hint: hints.get(name) ?? '' })), cutoff: c.cutoff,
     tone: c.tone, names: nameChecks(c), maskSample: maskSample(c), summary: summaryView(c, st),
   };
@@ -557,7 +594,7 @@ export function classCard(c: ClassRec, st: ClassState) {
   const { counts7, students } = summaryView(c, st);
   return {
     id: c.id, settings: c.settings, title: `${className(c.settings)} ${c.survey.title}`, students: students.length,
-    answered: students.filter((s) => s.answered).length, drafted: counts7.ok, checked: counts7.checked, updatedAt: c.updatedAt,
+    answered: students.filter((s) => s.answered).length, drafted: counts7.ok, checked: counts7.checked, updatedAt: c.updatedAt, formMade: !!formOf(c),
   };
 }
 
@@ -625,7 +662,8 @@ export function studentView(c: ClassRec, s: StudentRec, st: ClassState) {
   const memo = p.result.items.find((x) => x.id === MEMO);
   const b = budgetOf(c, s);
   const limitBytes = CHAR_LIMIT * 3;
-  const bytes = s.existing.trim() ? niceBytes(s.existing) : 0;
+  const prev = prevTermText(s);
+  const bytes = prev.trim() ? niceBytes(prev) : 0;
   const remainBytes = b.remainingBytes ?? 0;
   const items = new Map(p.result.items.map((x) => [x.id, x]));
   return {
@@ -643,7 +681,7 @@ export function studentView(c: ClassRec, s: StudentRec, st: ClassState) {
     modified: s.selected !== null && !sameSet(p.selected, p.recommended),
     freeCompetency: s.freeCompetency,
     memo: { text: s.memo.text, blocked: !!memo && hasBlock(memo.findings), messages: memo ? messagesOf(memo) : [], names: memo ? namesOf(memo) : [] },
-    existing: { text: s.existing, bytes, limitBytes, remainBytes, remainChars: Math.floor(remainBytes / 3), problem: b.ok ? null : '이미 적은 다른 학기 글이 길어 새로 쓸 자리가 모자랍니다.' },
+    existing: { text: prev, bytes, limitBytes, remainBytes, remainChars: Math.floor(remainBytes / 3), problem: b.ok ? null : '이미 적은 다른 학기 글이 길어 새로 쓸 자리가 모자랍니다.' },
     outgoing: p.result.preview.sources.map((x) => ({ itemId: x.id, label: labelOf(c, x.id), text: x.text })),
     names: p.result.items.filter((x) => x.selected).flatMap((x) => namesOf(x).map((n) => ({ itemId: x.id, ...n }))),
     problem: draftProblem(c, s, p),

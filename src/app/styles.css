@@ -954,8 +954,9 @@ mark.hot { background: var(--todo-line); }
 .set-lab h3 { font-size: 18px; font-weight: 700; }
 .set-lab .sum { font-size: 14px; color: var(--muted); }
 .set-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 20px; }
-.line { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; min-height: 58px; padding: 10px 0; border-top: 1px solid var(--rule); }
-.line:first-child { border-top: 0; }
+/* 설정 표의 한 줄. 칩의 테두리 모양 class(.chip.line)는 같은 이름이라 덮이지 않게 뺌 */
+.line:not(.chip) { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; min-height: 58px; padding: 10px 0; border-top: 1px solid var(--rule); }
+.line:not(.chip):first-child { border-top: 0; }
 .line .grow { flex: 1 1 200px; min-width: 0; }
 .line .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
 .line .state { font-size: 14px; color: var(--muted); margin-left: auto; }

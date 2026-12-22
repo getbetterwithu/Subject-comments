@@ -15,8 +15,9 @@ export interface HrStep {
 
 /** 1단계: 설문 만들기·응답 받기 */
 export const HR_FORM_STEPS: HrStep[] = [
-  { id: 'hrClass', label: '학년·반', headline: '학년, 학기, 반을 정하세요' },
-  { id: 'hrSurvey', label: '설문 만들기', headline: '학생들에게 보낼 생활 설문을 다듬고 만드세요' },
+  { id: 'hrClass', label: '학년·반', headline: '학년과 반을 정하세요' },
+  { id: 'hrQuestions', label: '문항 고치기', headline: '학생들에게 보낼 생활 설문 문항을 다듬으세요' },
+  { id: 'hrSurvey', label: '설문 만들기', headline: '다듬은 설문을 구글 설문으로 만들고 학생에게 주소를 보내세요' },
   { id: 'hrUpload', label: '응답 올리기', headline: '설문 응답을 올리고 이름 가림 결과를 확인하세요' },
 ];
 

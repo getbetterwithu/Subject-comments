@@ -11,7 +11,7 @@ import { DriveError } from '../../drive/errors';
 import { currentToken, requestToken as requestDriveToken } from '../../drive/oauth';
 import { buildAppsScript, createGoogleForm, editTitle, creationBlocks, FormError, type FetchLike } from '../../forms';
 import { runStartDemo } from '../jobAction';
-import { openQrModal, qrSvgHtml, saveQrPng } from './qr';
+import { bindFormDone, copyNear, formDonePanel, type FormDoneInfo } from './formDone';
 import { registerScreen, show } from '../router';
 import { state, update } from '../store';
 import { html, on, raw, CONFIRM_MS } from '../ui';
@@ -179,13 +179,13 @@ function draw(root: HTMLElement, env: FormMakeEnv, session: Session, paint: () =
       ${session.notice ? html`<p class="fm-status" id="fm-status" role="status" tabindex="-1">${session.notice}</p>` : ''}
     </section>
     <section class="fm-card">
-      ${made ? donePanel(made.shareUrl, made.editUrl, job?.template.subject ?? '', job?.template.title ?? '') : html`<h3>학생에게 들어갈 내용</h3>
+      ${made && job ? donePanel(doneInfo(job)!) : html`<h3>학생에게 들어갈 내용</h3>
         <p class="fm-lead">학번과 이름은 필수입니다. 답의 예와 선생님 메모는 학생 설문에 넣지 않습니다.</p>
         ${job ? itemList(job) : ''}`}
       <h3 class="fm-next">앱에서 만들지 못할 때</h3>
       <p class="fm-lead">${gate.reason || '학교 계정에서 로그인이 막히거나 이 앱으로 설문이 생기지 않으면, 아래 글을 복사한 뒤 글 맨 위의 설명대로 만듭니다.'}</p>
       ${script.error ? html`<p class="fm-warn">${script.error}</p>` : script.text ? html`<textarea class="fm-script" id="fm-script" readonly aria-label="Apps Script 붙여 넣기 글">${script.text}</textarea>
-        <div class="fm-actions fm-next"><button type="button" class="btn" id="fm-copy-script">Apps Script 글 복사</button></div>` : ''}
+        <div class="fm-actions fm-next"><button type="button" class="btn" id="fm-copy-script">Apps Script 글 복사</button><span class="fm-said" role="status" aria-live="polite"></span></div>` : ''}
     </section>
   </div>`.s;
   root.replaceChildren(host);
@@ -205,29 +205,11 @@ function draw(root: HTMLElement, env: FormMakeEnv, session: Session, paint: () =
     if (job?.made && !pressTwice(button, '한 번 더 누르면 새 설문이 하나 더 생기고 앞 설문은 그대로 남습니다')) return;
     void createNow(env, session, paint);
   });
-  on(host, 'click', '#fm-copy-url', () => {
-    const url = jobOf()?.made?.shareUrl ?? '';
-    void copyText(env, session, paint, url, '학생에게 보낼 주소를 복사했습니다.');
-  });
-  on(host, 'click', '#fm-copy-note', () => {
-    const current = jobOf();
-    const url = current?.made?.shareUrl ?? '';
-    const note = `[${current?.template.title.trim() ?? ''}] 수업 활동 설문입니다. 아래 주소에서 작성해 주세요.\n${url}`;
-    void copyText(env, session, paint, note, '안내 문구와 함께 복사했습니다.');
-  });
-  on(host, 'click', '#fm-copy-script', () => {
+  // 주소 복사·안내 문구 복사·QR 크게 보기·그림으로 저장(두 작성기 공통 칸)
+  bindFormDone(host, () => doneInfo(jobOf()), env.copy ?? defaultCopy);
+  on(host, 'click', '#fm-copy-script', (b) => {
     const text = (host.querySelector('#fm-script') as HTMLTextAreaElement | null)?.value ?? '';
-    void copyText(env, session, paint, text, '붙여 넣기 글을 복사했습니다.');
-  });
-  on(host, 'click', '#fm-qr-big', () => {
-    const current = jobOf();
-    if (!current?.made?.shareUrl) return;
-    openQrModal({ url: current.made.shareUrl, title: current.template.title, subject: current.template.subject });
-  });
-  on(host, 'click', '#fm-qr-save', (b) => {
-    const current = jobOf();
-    if (!current?.made?.shareUrl) return;
-    saveQrPng(current.made.shareUrl, current.template.subject, current.template.title, b);
+    void copyNear(b, env.copy ?? defaultCopy, text, '붙여 넣기 글을 복사했습니다.');
   });
   on(host, 'click', '[data-act="try-demo"]', (b) => {
     const subj = jobOf()?.template.subject ?? '과학';
@@ -253,32 +235,28 @@ function itemList(job: FormJob): ReturnType<typeof html> {
   return html`<ol class="fm-list">${rows}</ol>`;
 }
 
-function donePanel(shareUrl: string, editUrl: string, subject = '', title = ''): ReturnType<typeof html> {
-  return html`<div class="fm-done">내 구글 계정에 설문을 만들었습니다</div>
-    <p class="fm-lead fm-wait-note" id="fm-wait-note">여기서 닫아도 됩니다. 응답이 모이면 이 작업에서 이어 하세요.</p>
-    <div style="font-weight:700">학생에게 보낼 주소 · QR코드</div>
-    <div class="fm-share-qr" id="fm-qr-box">
-      <div class="fm-share-info">
-        <div class="fm-url-row">
-          <input class="fm-input" id="fm-url" type="text" readonly value="${shareUrl}" aria-label="학생에게 보낼 설문 주소">
-          <button type="button" class="btn primary" id="fm-copy-url">주소 복사</button>
-        </div>
-        <div class="fm-links">
-          <button type="button" class="btn" id="fm-copy-note">짧은 안내 문구와 함께 복사</button>
-          <a class="btn" id="fm-edit" href="${editUrl}" target="_blank" rel="noopener noreferrer">설문 고치러 가기</a>
-        </div>
-        <div class="fm-links">
-          <button type="button" class="btn sm" id="fm-qr-big">크게 보기</button>
-          <button type="button" class="btn sm" id="fm-qr-save">그림으로 저장</button>
-        </div>
-      </div>
-      <div class="qr-paper qr-paper-sm" title="학생이 휴대폰 카메라로 바로 찍을 수 있는 QR코드">${qrSvgHtml(shareUrl, `${title || subject || '설문'} QR코드`)}</div>
-    </div>
-    <p class="fm-lead fm-note" id="fm-school-note">학교 계정으로 만들었다면 같은 학교 계정으로 로그인한 학생만 답할 수 있습니다. 누구나 답하게 하려면 「설문 고치러 가기」에서 「게시됨」을 눌러 응답자를 바꾸어 주세요.</p>
+/** 세특 작업의 만든 설문을 공통 칸에 넘길 모양 */
+function doneInfo(job: FormJob | null): FormDoneInfo | null {
+  const made = job?.made;
+  if (!job || !made) return null;
+  return {
+    shareUrl: made.shareUrl,
+    editUrl: made.editUrl,
+    formId: made.formId,
+    title: job.template.title,
+    subject: job.template.subject,
+    shareNote: `[${job.template.title.trim()}] 수업 활동 설문입니다. 아래 주소에서 작성해 주세요.\n${made.shareUrl}`,
+    waitNote: '여기서 닫아도 됩니다. 응답이 모이면 이 작업에서 이어 하세요.',
+  };
+}
+
+function donePanel(info: FormDoneInfo): ReturnType<typeof html> {
+  const subject = info.subject ?? '';
+  return html`${formDonePanel(info)}
     <div class="demo-cta" id="fm-demo-cta">
       <div>
         <b>응답이 모이는 동안 먼저 써 볼까요?</b>
-        <span>지어낸 ${subject || '수업'} 응답으로 역량 정하기부터 작업 표까지 미리 체험하며, 끝까지 해 보려면 쓸 AI를 골라야 합니다.</span>
+        <span>샘플 ${subject || '수업'} 응답으로 역량 정하기부터 작업 표까지 미리 체험하며, 끝까지 해 보려면 쓸 AI를 골라야 합니다.</span>
       </div>
       <button type="button" class="btn" id="fm-try-demo" data-act="try-demo">체험해 보기</button>
     </div>
@@ -302,18 +280,6 @@ function pressTwice(button: HTMLElement, armedLabel: string): boolean {
     button.textContent = label;
   }, CONFIRM_MS);
   return false;
-}
-
-async function copyText(env: FormMakeEnv, session: Session, paint: () => void, text: string, ok: string): Promise<void> {
-  try {
-    await (env.copy ?? defaultCopy)(text);
-    session.error = '';
-    session.notice = ok;
-  } catch (error) {
-    session.notice = '';
-    session.error = teacherMessage(error, '');
-  }
-  paint();
 }
 
 async function createNow(env: FormMakeEnv, session: Session, paint: () => void): Promise<void> {

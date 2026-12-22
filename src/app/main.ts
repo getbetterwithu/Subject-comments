@@ -17,8 +17,9 @@ import './screens/export';
 import './screens/settings';
 // 대문(AI 확인 → 두 작성기 고르기)
 import './screens/home';
-// 행동특성 및 종합의견 작성기 화면(1단계: 학년·반 · 설문 만들기 · 응답 올리기 / 2단계: 생활역량 순서 · 표현 정하기 · 항목·메모 · 초안·내보내기)
+// 행동특성 및 종합의견 작성기 화면(1단계: 학년·반 · 문항 고치기 · 설문 만들기 · 응답 올리기 / 2단계: 생활역량 순서 · 표현 정하기 · 항목·메모 · 초안·내보내기)
 import '../homeroom/screens/klass';
+import '../homeroom/screens/questions';
 import '../homeroom/screens/survey';
 import '../homeroom/screens/upload';
 import { registerHrRank } from '../homeroom/screens/rank';

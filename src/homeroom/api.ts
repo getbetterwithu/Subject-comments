@@ -82,7 +82,8 @@ export const hrApi = {
   getSurveyScript: (id: string) => call<{ script: string; steps: typeof SCRIPT_STEPS }>(`${c(id)}/survey/script`),
   getGoogle: () => call<{ clientId: string; scopes: string[] }>(`${HR_PREFIX}/google`),
   putGoogle: (clientId: string) => call<{ clientId: string; scopes: string[] }>(`${HR_PREFIX}/google`, { method: 'PUT', body: { clientId } }),
-  makeGoogleForm: (id: string, token: string) => call<{ form: MadeForm }>(`${c(id)}/survey/google`, { method: 'POST', body: { token } }),
+  /** 만든 설문은 반 파일의 form 칸에 남고, 반 전체(ClassView)를 함께 돌려받음 */
+  makeGoogleForm: (id: string, token: string) => call<ClassView & { form: MadeForm }>(`${c(id)}/survey/google`, { method: 'POST', body: { token } }),
 
   /* 응답 올리기(1단계). 이미 올린 반이면 replace 없이 부를 때 code 'already-uploaded'로 막힘 */
   uploadResponses: (id: string, file: File, replace = false) =>
@@ -103,7 +104,7 @@ export const hrApi = {
   /* 2단계: 항목·메모 */
   getSummary: (id: string) => call<{ summary: Summary }>(`${c(id)}/summary`),
   getStudent: (id: string, sid: string) => call<StudentReply>(s(id, sid)),
-  /** selected: 고른 칸 id(null이면 처음 고른 대로). existingText: 이미 적은 다른 학기 글 */
+  /** selected: 고른 칸 id(null이면 처음 고른 대로). existingText: 이미 적은 다른 학기 글(옛 화면용. 서버는 받아 두기만 하고 분량에 넣지 않음) */
   patchStudent: (id: string, sid: string, p: { selected?: string[] | null; memo?: string; existingText?: string; freeCompetency?: string }) =>
     call<StudentReply>(s(id, sid), { method: 'PATCH', body: p }),
   putStudentItem: (id: string, sid: string, itemId: string, text: string) =>

@@ -196,7 +196,9 @@ describe('설문 만들기 화면', () => {
     expect(root.textContent).not.toContain(TOKEN);
     expect(root.textContent).toContain('학생에게 보낼 주소');
     expect(root.textContent).toContain('주소 복사');
-    expect(root.textContent).toContain('설문 고치러 가기');
+    expect(root.textContent).toContain('설문 수정 바로가기');
+    expect(root.textContent).toContain('학생 응답 바로가기');
+    expect((root.querySelector('#fm-responses') as HTMLAnchorElement).href).toBe('https://docs.google.com/forms/d/form-1/edit#responses');
     expect(root.textContent).toContain('응답 다운로드(.csv)');
     expect(root.textContent).toContain('Sheets에 연결');
     expect(root.textContent).toContain('파일');
@@ -235,6 +237,22 @@ describe('설문 만들기 화면', () => {
     await vi.waitFor(() => expect(root.querySelector('#fm-copy-url')).toBeTruthy());
     (root.querySelector('#fm-copy-url') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(copy).toHaveBeenCalledWith('https://docs.google.com/forms/d/form-1/viewform'));
+    // 알림은 누른 단추 바로 옆에 뜸(화면 맨 위나 다른 칸이 아님)
+    await vi.waitFor(() => expect((root.querySelector('#fm-copy-url') as HTMLElement).nextElementSibling?.textContent).toBe('주소를 복사했습니다.'));
+    expect(root.querySelector('#fm-status')?.textContent ?? '').not.toContain('복사');
+  });
+
+  it('만든 뒤 칸: 응답·수정 바로가기는 같은 단추 모양으로 나란히, 크게 보기·그림으로 저장은 QR 옆에 작게', () => {
+    seed({ formId: 'gf7', editUrl: 'https://docs.google.com/forms/d/gf7/edit', shareUrl: 'https://docs.google.com/forms/d/e/abc/viewform', at: '2026-12-21T01:00:00.000Z' });
+    const root = mount({});
+    const go = root.querySelector('.fm-go')!;
+    expect([...go.querySelectorAll('a.btn')].map((a) => a.textContent)).toEqual(['학생 응답 바로가기', '설문 수정 바로가기']);
+    expect((go.querySelector('#fm-responses') as HTMLAnchorElement).href).toBe('https://docs.google.com/forms/d/gf7/edit#responses');
+    const side = root.querySelector('.fm-qr-side')!;
+    expect(side.querySelector('.qr-paper svg.qr-svg')).not.toBeNull();
+    expect([...side.querySelectorAll('button.btn.sm')].map((b) => b.textContent)).toEqual(['크게 보기', '그림으로 저장']);
+    expect(root.textContent).toContain('샘플 과학 응답');
+    expect(root.textContent).not.toContain('지어낸');
   });
 
   it('문항만 만들어지고 게시가 실패하면 고칠 주소를 보이고 made는 저장하지 않는다', async () => {

@@ -17,7 +17,7 @@ export type Tab = 'subj' | 'club';
 export type ScreenId = 'home' | 'start' | 'subject' | 'units' | 'questions' | 'formMake' | 'upload' | 'cup' | 'pairs' | 'toneCheck' | 'tone' | 'expr' | 'work' | 'export' | 'settings' | HrScreenId;
 
 /** 행동특성 및 종합의견 작성기 화면(src/homeroom/steps.ts). 반 자료는 서버 반 파일에 있음 */
-export type HrScreenId = 'hrClass' | 'hrSurvey' | 'hrUpload' | 'hrRank' | 'hrTone' | 'hrItems' | 'hrDrafts';
+export type HrScreenId = 'hrClass' | 'hrQuestions' | 'hrSurvey' | 'hrUpload' | 'hrRank' | 'hrTone' | 'hrItems' | 'hrDrafts';
 
 /** 단원에서 고른 수업 활동 하나. 설문 문항 하나가 됨 */
 export interface ActivityPick {

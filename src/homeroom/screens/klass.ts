@@ -1,7 +1,8 @@
 /**
- * 종합의견 1단계 「학년·반」: 학년·학기·반을 정해 반을 만들거나, 저장된 반을 이어 엶.
- * 학교급은 고르지 않음(중·고 모두 학년 300자, 900바이트로 고정). 응답 전에 해 볼 「연습 반」도 여기서 엶.
+ * 종합의견 1단계 「학년·반」: 학년·반을 정해 반을 만들거나, 저장된 반을 이어 엶. 모양은 세특 「과목 고르기」(app/screens/subject.ts)의 sj- 부품을 씀.
+ * 학교급·작성 시기는 고르지 않음(중·고 모두 1년에 한 번, 300자·900바이트). 응답 전에 해 볼 「연습 반」(샘플 응답)도 여기서 엶.
  */
+import '../../app/screens/subject.css';
 import { refresh, registerScreen, show } from '../../app/router';
 import { html, on, raw, ICON } from '../../app/ui';
 import { hrApi } from '../api';
@@ -10,14 +11,11 @@ import { hrClasses, hrView, isPracticeView, openHrClass, PRACTICE_CLASS_NO, refr
 import { busy, ensureHr, errLine, failText } from './common';
 
 type Grade = 1 | 2 | 3;
-type Semester = '1학기' | '2학기' | '학년 전체';
-type Prev = 'none' | 'some';
 
 const GRADES: Grade[] = [1, 2, 3];
-const SEMESTERS: Semester[] = ['1학기', '2학기', '학년 전체'];
 
 /** 아직 반을 만들기 전에 고른 값 */
-const draft: { grade: Grade; semester: Semester; classNo: string; hasPrevTerm: Prev } = { grade: 1, semester: '2학기', classNo: '1', hasPrevTerm: 'none' };
+const draft: { grade: Grade; classNo: string } = { grade: 1, classNo: '1' };
 let err = '';
 
 const timeOf = (iso: string): string => {
@@ -26,52 +24,50 @@ const timeOf = (iso: string): string => {
 };
 
 function render(root: HTMLElement): void {
+  root.classList.add('body');
   if (!ensureHr(root, '학년·반')) return;
   const v = hrView();
   // 열린 반이 연습 반이면 새 반을 정하는 칸은 비워 둔 값으로 보임
   const cur = v && !isPracticeView(v) ? v.settings : draft;
   const list = hrClasses() ?? [];
   const seg = <T extends string | number>(name: string, items: readonly T[], on: T, label: (x: T) => string) =>
-    html`<div class="seg" role="group" aria-label="${name}">${items.map((x) => html`<button type="button" class="${x === on ? 'on' : ''}" data-hr-set="${name}" data-val="${String(x)}" aria-pressed="${x === on ? 'true' : 'false'}">${label(x)}</button>`)}</div>`;
+    html`<div class="qe-seg" role="group" aria-label="${name}">${items.map((x) => html`<button type="button" class="${x === on ? 'on' : ''}" data-hr-set="${name}" data-val="${String(x)}" aria-pressed="${x === on ? 'true' : 'false'}">${label(x)}</button>`)}</div>`;
 
   const saved = list.length
-    ? list.map((c) => {
+    ? html`<div class="sj-list">${list.map((c) => {
         const open = v?.id === c.id;
         const practice = c.settings.classNo === PRACTICE_CLASS_NO;
-        return html`<div class="card soft hr-class-row ${open ? 'on' : ''}">
-          <div class="title-row"><strong>${c.title}</strong>${practice ? html`<span class="chip demo">연습</span>` : ''}<span class="chip ${c.answered ? 'acc' : 'line'}">${c.answered} / ${c.students}명 응답</span></div>
-          <p class="dim">초안 ${c.drafted}명 · 읽고 확인 ${c.checked}명 · ${timeOf(c.updatedAt)}</p>
-          <button type="button" class="btn sm ${open ? '' : 'primary'}" data-hr-open="${c.id}" ${open ? raw('disabled') : ''}>${open ? '지금 열린 반' : '이 반 이어 열기'}</button>
+        return html`<div class="sj-item">
+          <div class="sj-item-head"><div><div class="sj-item-title">${c.title}</div>
+            <div class="sj-item-sub">${c.answered} / ${c.students}명 응답 · 초안 ${c.drafted}명 · 읽고 확인 ${c.checked}명${timeOf(c.updatedAt) ? ` · ${timeOf(c.updatedAt)}` : ''}</div></div>
+            ${practice ? html`<span class="chip demo">연습</span>` : open ? html`<span class="chip acc">지금 열린 반</span>` : ''}</div>
+          <div class="sj-acts"><button type="button" class="btn sm ${open ? '' : 'primary'}" data-hr-open="${c.id}" ${open ? raw('disabled') : ''}>${open ? '지금 열린 반' : '이 반 이어 열기'}</button></div>
         </div>`;
-      })
-    : html`<p class="dim">저장된 반이 아직 없습니다. 왼쪽에서 학년·학기·반을 정해 시작해 주세요.</p>`;
+      })}</div>`
+    : html`<p class="sj-lead">저장된 반이 아직 없습니다. 왼쪽에서 학년과 반을 정해 시작해 주세요.</p>`;
 
-  root.innerHTML = html`<h2 class="h2">학년·반</h2>
-    ${errLine(err)}
-    <div class="grid2">
-      <section class="card">
-        <h3 class="h3">우리 반 정하기</h3>
-        <p class="dim">학년·학기·반만 정하면 생활 설문 기본판이 바로 열립니다.</p>
-        <div class="field"><span>학년</span>${seg('grade', GRADES, cur.grade, (g) => `${g}학년`)}</div>
-        <div class="field"><span>작성 시기</span>${seg('semester', SEMESTERS, cur.semester, (s) => s)}</div>
-        <label class="field short"><span>반</span><input class="input" id="hrClassNo" type="text" maxlength="10" value="${cur.classNo === PRACTICE_CLASS_NO ? '1' : cur.classNo}" aria-label="반 번호"></label>
-        <div class="field"><span>이미 적은 다른 학기 글</span>${seg('hasPrevTerm', ['none', 'some'] as Prev[], cur.hasPrevTerm, (p) => (p === 'none' ? '없음' : '일부 학생 있음'))}</div>
-        <p class="dim"><span class="chip line">학년 300자(900바이트)</span> 다른 학기 글이 있으면 남은 바이트에 맞춰 씁니다.</p>
-        <div class="btns"><button type="button" class="btn primary" data-hr-act="start">${v && !isPracticeView(v) ? '이 반 설정 저장하고 설문으로' : '이 반으로 설문 만들기'}${raw(ICON.right)}</button></div>
-        <p class="dim">학생 이름과 학번은 이 컴퓨터에서 먼저 가린 뒤 선생님이 고른 AI로 보냅니다.</p>
+  root.innerHTML = html`<div class="sj-page"><div class="sj-grid">
+    <section class="sj-panel" aria-labelledby="hrClassT">
+      <div class="sj-head"><h2 class="sj-title" id="hrClassT">우리 반 정하기</h2>
+        <p class="sj-lead">학년과 반만 정하면 생활 설문 기본판이 바로 열립니다.</p></div>
+      ${errLine(err)}
+      <div class="sj-custom-row">
+        <div class="sj-field"><span>학년</span>${seg('grade', GRADES, cur.grade, (g) => `${g}학년`)}</div>
+        <label class="sj-field"><span>반</span><input class="input" id="hrClassNo" type="text" maxlength="10" value="${cur.classNo === PRACTICE_CLASS_NO ? '1' : cur.classNo}" aria-label="반 번호"></label>
+        <div class="sj-go"><button type="button" class="btn primary" data-hr-act="start">${v && !isPracticeView(v) ? '이 반 설정 저장하고 문항 고치기' : '이 반으로 설문 시작'}${raw(ICON.right)}</button></div>
+      </div>
+      <p class="sj-lead sj-custom">학생 이름과 학번은 이 컴퓨터에서 먼저 가린 뒤 선생님이 고른 AI로 보냅니다.</p>
+    </section>
+    <aside class="sj-side">
+      <section class="sj-panel" aria-labelledby="hrSavedT"><h2 class="sj-title" id="hrSavedT">저장된 반 이어 열기</h2>
+        ${saved}
       </section>
-      <aside class="side-stack">
-        <section class="card">
-          <h3 class="h3">저장된 반 이어 열기</h3>
-          ${saved}
-        </section>
-        <section class="card soft">
-          <h3 class="h3">응답 전에 해 보기</h3>
-          <p class="dim">지어낸 학생 20명의 응답을 넣은 「연습 반」으로 2단계(생활역량 순서 · 표현 정하기 · 초안)를 먼저 해 볼 수 있습니다. 실제 반 자료와 섞이지 않습니다.</p>
-          <button type="button" class="btn demo" data-hr-act="practice">연습 반으로 2단계 해 보기</button>
-        </section>
-      </aside>
-    </div>`.s;
+      <section class="sj-panel sj-demo-panel" aria-labelledby="hrDemoT"><h2 class="sj-title" id="hrDemoT">응답 전에 해 보기</h2>
+        <p class="sj-lead">샘플 응답 20명을 넣은 「연습 반」으로 2단계(생활역량 순서 · 표현 정하기 · 초안)를 먼저 해 볼 수 있습니다. 실제 반 자료와 섞이지 않습니다.</p>
+        <div class="sj-acts"><button type="button" class="btn demo" data-hr-act="practice">연습 반으로 2단계 해 보기</button></div>
+      </section>
+    </aside>
+  </div></div>`.s;
 
   const opened = (): boolean => !!hrView() && !isPracticeView(hrView());
   const save = async (partial: Record<string, unknown>): Promise<void> => {
@@ -111,7 +107,7 @@ function render(root: HTMLElement): void {
       }
       await refreshHrClasses();
     }).then(
-      () => show('hrSurvey'),
+      () => show('hrQuestions'),
       (e: unknown) => {
         err = failText(e, '반을 만들지 못했습니다.');
         refresh();
@@ -122,7 +118,7 @@ function render(root: HTMLElement): void {
   on(root, 'click', '[data-hr-open]', (b) => {
     err = '';
     void busy(b, '여는 중', () => openHrClass(b.dataset.hrOpen!)).then(
-      (cv) => show(cv.summary.students.length ? 'hrUpload' : 'hrSurvey'),
+      (cv) => show(cv.summary.students.length ? 'hrUpload' : cv.form ? 'hrSurvey' : 'hrQuestions'),
       (e: unknown) => {
         err = failText(e, '반을 열지 못했습니다.');
         refresh();

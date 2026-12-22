@@ -9,7 +9,8 @@ import '../../src/app/screens/start';
 import '../../src/app/screens/settings';
 import { resetHomeForTest } from '../../src/app/screens/home';
 import '../../src/homeroom/screens/klass';
-import '../../src/homeroom/screens/survey';
+import { resetHrQuestionsForTest, SAVE_AFTER_MS } from '../../src/homeroom/screens/questions';
+import { resetHrSurveyForTest, setHrCopyForTest } from '../../src/homeroom/screens/survey';
 import '../../src/homeroom/screens/upload';
 import { registerHrRank } from '../../src/homeroom/screens/rank';
 import { registerHrTone } from '../../src/homeroom/screens/tone';
@@ -43,6 +44,7 @@ const origFetch = globalThis.fetch;
 let dir = '';
 let base = '';
 let closeServer = (): void => {};
+let store: Store;
 const calls: string[] = [];
 let ai: AiStatus = { local: true, chosen: 'claude', list: [
   { id: 'claude', label: '클로드', state: 'ready', hint: '' },
@@ -64,7 +66,8 @@ beforeAll(async () => {
   registerHrItems();
   registerHrDrafts();
   dir = mkdtempSync(join(tmpdir(), 'hr-screens-'));
-  const { server, queue } = createApp({ store: new Store(dir), ai: fakeLink, webDir: join(dir, 'web'), google: { env: {} } });
+  store = new Store(dir);
+  const { server, queue } = createApp({ store, ai: fakeLink, webDir: join(dir, 'web'), google: { env: {} } });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   closeServer = () => {
@@ -106,6 +109,8 @@ beforeEach(() => {
   setMock(false);
   resetAiPickerForTest();
   resetHrForTest();
+  resetHrQuestionsForTest();
+  resetHrSurveyForTest();
   resetHomeForTest();
   document.body.innerHTML = '<div id="app"></div>';
 });
@@ -172,29 +177,93 @@ describe('대문', () => {
 });
 
 describe('종합의견 1단계', () => {
-  it('학년·반 → 설문 만들기: 학교급 칸이 없고 300자 고정, 단계 막대는 종합의견 단계', async () => {
+  it('학년·반 → 문항 고치기 → 설문 만들기: 학교급·작성 시기·다른 학기 글 칸이 없고, 단계 막대는 종합의견 네 칸', async () => {
     mountShell($('#app')!);
     show('home');
     await until(() => !!$('[data-home-start="hr"]'));
     $('[data-home-start="hr"]')!.click();
     await until(() => state().screen === 'hrClass' && !!$('[data-hr-act="start"]'));
     const screen = $('#screen')!.textContent!;
-    expect(screen).not.toMatch(/학교급|중학교|고등학교/);
-    expect(screen).toContain('학년 300자(900바이트)');
-    expect($$('#steps .step-label').map((x) => x.textContent)).toEqual(['학년·반', '설문 만들기', '응답 올리기']);
+    expect(screen).not.toMatch(/학교급|중학교|고등학교|작성 시기|학기|300자|900바이트|지어낸/);
+    expect(screen).toContain('샘플 응답 20명');
+    expect($$('#steps .step-label').map((x) => x.textContent)).toEqual(['학년·반', '문항 고치기', '설문 만들기', '응답 올리기']);
     expect($$('#tabs button').map((x) => x.textContent)).toEqual(['설문 만들기', '종합의견 쓰기']);
-    // 반이 없으면 설문 만들기는 잠김
+    // 반이 없으면 문항 고치기·설문 만들기는 잠김
+    expect(($('#steps [data-go="hrQuestions"]') as HTMLButtonElement).disabled).toBe(true);
     expect(($('#steps [data-go="hrSurvey"]') as HTMLButtonElement).disabled).toBe(true);
+    // 세특과 같은 본문 틀과 부품
+    expect($('#screen .screen')!.classList.contains('body')).toBe(true);
+    expect($('#screen .sj-page .sj-grid .sj-panel')).not.toBeNull();
 
     $('[data-hr-set="grade"][data-val="2"]')!.click();
     ($('#hrClassNo') as HTMLInputElement).value = '4';
     $('[data-hr-act="start"]')!.click();
-    await until(() => state().screen === 'hrSurvey' && !!$('#hrTitle'));
+    await until(() => state().screen === 'hrQuestions' && !!$('#hrTitle'));
     expect(hrView()!.settings).toMatchObject({ grade: 2, classNo: '4', charLimit: 300 });
     expect(calls).toContain('POST /api/hr/classes');
-    // 1~3번 고정 문항과 구글 설문 만들기 자리
-    expect($$('.hr-q.fixed').length).toBe(3);
-    expect($('#screen')!.textContent).toContain('구글 설문 만들기');
+    expect($('#screen .screen')!.classList.contains('body')).toBe(true);
+    // 1~3번 고정 문항(세특 문항 카드 모양)과 학생에게 보일 모습
+    expect($$('.qe-card.hr-fixed').length).toBe(3);
+    expect($('.qe-preview #hrPv')!.textContent).toContain('학번');
+    // 다음 단계: 설문 만들기
+    $('#todo [data-nav="next"]')!.click();
+    await until(() => state().screen === 'hrSurvey' && !!$('.fm-grid'));
+    expect($('#screen .screen')!.classList.contains('body')).toBe(true);
+    expect($('#screen')!.textContent).toContain('내 구글 계정에 설문 만들기');
+    expect($('#screen')!.textContent).toContain('문항 다시 고치기');
+  });
+
+  it('문항 고치기: 고친 글은 잠시 뒤 저절로 저장되고 미리보기가 바로 바뀜', async () => {
+    mountShell($('#app')!);
+    show('hrClass');
+    await until(() => !!$('[data-hr-act="start"]'));
+    $('[data-hr-act="start"]')!.click();
+    await until(() => state().screen === 'hrQuestions' && !!$('#hrTitle'));
+    const title = $('#hrTitle') as HTMLInputElement;
+    title.value = '우리 반 한 해 돌아보기';
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+    expect($('#hrPv')!.textContent).toContain('우리 반 한 해 돌아보기');
+    await until(() => hrView()!.survey.title === '우리 반 한 해 돌아보기', SAVE_AFTER_MS + 3000);
+    expect($('#hrSaveNote')!.textContent).toBe('저장했습니다.');
+    // 쓰던 칸은 다시 그려지지 않음(같은 칸이 그대로 있음)
+    expect($('#hrTitle')).toBe(title);
+  });
+
+  it('설문 만들기: 반 파일의 form 칸이 있으면 주소·QR·바로가기 단추를 바로 보이고, 복사 알림은 누른 단추 옆에 뜸', async () => {
+    mountShell($('#app')!);
+    show('hrClass');
+    await until(() => !!$('[data-hr-act="start"]'));
+    $('[data-hr-act="start"]')!.click();
+    await until(() => state().screen === 'hrQuestions');
+    const id = hrView()!.id;
+    // 구글에서 만든 것처럼 반 파일에 기록(서버 시험에서 실제 기록 경로를 따로 봄)
+    const rec = store.classes.get(id)!;
+    rec.form = { formId: 'F1', shareUrl: 'https://docs.google.com/forms/d/e/F1/viewform', editUrl: 'https://docs.google.com/forms/d/F1/edit', madeAt: '2026-12-22T00:00:00.000Z' };
+    store.save(rec);
+    resetHrForTest();
+    mountShell($('#app')!);
+    // 새로 고친 것처럼 처음부터 불러와도(서버의 반 파일에서 읽음) 주소가 남음
+    show('hrClass');
+    await until(() => !!$(`[data-hr-open="${id}"]`) && hrView()?.id === id);
+    show('hrSurvey');
+    await until(() => state().screen === 'hrSurvey' && !!$('#fm-qr-box'));
+    expect(($('#fm-url') as HTMLInputElement).value).toBe('https://docs.google.com/forms/d/e/F1/viewform');
+    expect($('#fm-qr-box svg.qr-svg')).not.toBeNull();
+    expect(($('#fm-responses') as HTMLAnchorElement).href).toBe('https://docs.google.com/forms/d/F1/edit#responses');
+    expect(($('#fm-edit') as HTMLAnchorElement).href).toBe('https://docs.google.com/forms/d/F1/edit');
+    expect($$('.fm-qr-side button').map((b) => b.textContent)).toEqual(['크게 보기', '그림으로 저장']);
+    expect($('#screen')!.textContent).toContain('내 구글 계정에 설문 다시 만들기');
+    const copied: string[] = [];
+    setHrCopyForTest(async (t) => void copied.push(t));
+    $('#fm-copy-note')!.click();
+    await until(() => ($('#fm-copy-note')!.nextElementSibling?.textContent ?? '') === '안내 문구와 함께 복사했습니다.');
+    expect(copied[0]).toContain('https://docs.google.com/forms/d/e/F1/viewform');
+    expect(copied[0]).toContain('생활 설문입니다');
+    // 화면 맨 위 알림 줄은 쓰지 않음
+    expect($('#screen .up-note')).toBeNull();
+    $('#fm-qr-big')!.click();
+    expect($('#qrModal svg.qr-svg')).not.toBeNull();
+    $('#qrModalClose')!.click();
   });
 
   it('응답 파일을 올리면 학생이 들어오고, 이미 올린 반은 바꾸기 전에 물음', async () => {
@@ -202,9 +271,10 @@ describe('종합의견 1단계', () => {
     show('hrClass');
     await until(() => !!$('[data-hr-act="start"]'));
     $('[data-hr-act="start"]')!.click();
-    await until(() => state().screen === 'hrSurvey');
+    await until(() => state().screen === 'hrQuestions');
     show('hrUpload');
     await until(() => !!$('#hrFile'));
+    expect($('#screen .screen')!.classList.contains('body')).toBe(true);
     const csv = '학번,이름,"올해 맡은 1인 1역은 무엇이었고, 그 일을 어떻게 해 왔나요?"\n90001,가나다,"1년 동안 우유 당번을 맡음."\n';
     const file = new File([csv], '응답.csv', { type: 'text/csv' });
     const input = $('#hrFile') as HTMLInputElement;
@@ -218,9 +288,10 @@ describe('종합의견 1단계', () => {
     input2.dispatchEvent(new Event('change'));
     await until(() => !!$('[data-hr-act="replace"]'));
     expect($('.up-confirm')!.textContent).toContain('모두 지워집니다');
+    expect($('.up-confirm')!.textContent).not.toContain('다른 학기');
   });
 
-  it('연습 반: 지어낸 응답 20명을 넣은 반을 열고 2단계로 감(다시 눌러도 하나만)', async () => {
+  it('연습 반: 샘플 응답 20명을 넣은 반을 열고 2단계로 감(다시 눌러도 하나만)', async () => {
     mountShell($('#app')!);
     show('hrClass');
     await until(() => !!$('[data-hr-act="practice"]'));
