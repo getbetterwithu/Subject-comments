@@ -115,7 +115,7 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
       }
       // 설문을 만들 때 고른 활동 또는 문항 제목(「… 활동에서 …」)에서 뽑은 활동을 목록 뒤에 꺼진 채로 더함(겹치는 이름은 제외)
       if (t === 'subj') {
-        const extraActs = tplMatch?.activities.length ? tplMatch.activities : extractActivityNamesFromQuestions(detected.questions);
+        const extraActs = tplMatch?.activities.length ? tplMatch.activities : extractActivityNamesFromQuestions(detected.questions, detected);
         if (extraActs.length) {
           const w = s.works[t];
           w.commonActivities = commonActivities(w, t);

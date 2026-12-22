@@ -6,6 +6,7 @@ import { NONE_OPTION } from '../../ai/tasks/unitQuestions';
 import { TEMPLATES } from '../../forms/templates';
 import { plainWords } from '../../rules/bannedWords';
 import { buildSurvey } from '../../survey/detect';
+import { findNameLeaks } from '../../survey/nameGuard';
 import { applyColumnRoles, type RoleChange } from '../../survey/roles';
 import { FOLDED_ID, MEMORABLE_PICK } from './units.logic';
 
@@ -50,16 +51,43 @@ export function surveyActivityNames(items: readonly { id: string; activity?: str
 }
 
 const QUESTION_ACTIVITY_RE = /^(.{2,60}?)\s+활동(?:에서|에\s*대해|을\s*통해|를\s*통해|을\s*하며|를\s*하며|을\s*마치고|를\s*마치고|을\s*끝내고|를\s*끝내고|중에서?|중에|에\s*참여)(?:\s|$|[?.,!])/;
-const QUESTION_ACTIVITY_FILLER = new Set(['수업', '이', '그', '해당', '모둠', '오늘', '이번', '지난', '우리', '전체', '한', '각']);
+const QUESTION_ACTIVITY_FILLER = new Set(['수업', '이', '그', '저', '해당', '모둠', '오늘', '이번', '지난', '우리', '전체', '한', '각', '친구', '학생']);
+const QUESTION_LEADING_NOISE_RE = /^(?:(?:문항\s*)?\d{1,2}\s*[.)]|[([]\d{1,2}[)\]])\s*/;
+const QUESTION_OPEN_WRAP_RE = /^[「『‘'“"([{]+/;
+const QUESTION_CLOSE_WRAP_RE = /[」』’'”")\]}]+$/;
+const QUESTION_CLAUSE_PUNCT_RE = /[.?!。？！]/;
+const QUESTION_DEICTIC_HEAD_RE = /^(?:다음|아래|위|이런|그런|저런|해당|이번|지난)\s|^(?:우리\s*반|다음\s*중)(?:\s|$)/;
+const QUESTION_DEICTIC_WORD_RE = /^(?:이|그|저|이런|그런|저런|아래|위|다음|우리|해당|오늘|이번|지난|전체|각|친구|모둠|수업|중)$/;
+const QUESTION_EMBEDDED_ACTIVITY_RE = /활동(?:을|를|이|가|은|는|에|에서|중)?(?:\s|$)/;
 
-/** 271b #3: 저장된 설문과 맞지 않아도 응답 문항 제목이 「… 활동에서 …」 꼴이면 앞부분을 활동 후보로 뽑음 */
-export function extractActivityNamesFromQuestions(questions: readonly Question[]): string[] {
+/**
+ * 271b #3·271b3: 저장된 설문과 맞지 않아도 응답 문항 제목이 「… 활동에서 …」 꼴이면 앞부분을 활동 후보로 뽑음.
+ * - 앞 번호·괄호 제거
+ * - 마침표·물음표 앞절, 중간에 「활동」이 낀 구절, 지시어·대명사로 시작하거나 끝나는 짧은 말 제외
+ * - 「-기」로 끝나는 명사형 구절(3자 이상)만 인정
+ * - survey가 주어지면 기존 이름 검사(findNameLeaks)로 학생 명단 이름·표식이 든 후보 제외
+ */
+export function extractActivityNamesFromQuestions(
+  questions: readonly Question[],
+  survey?: DetectedSurvey | null,
+): string[] {
   const out: string[] = [];
   for (const q of questions) {
-    const cleaned = q.title.replace(/^\s*\d{1,2}\s*[.)]\s*/, '').replace(/^[「『‘'“"]+/, '').trim();
+    let cleaned = q.title.trim();
+    for (let i = 0; i < 3; i++) {
+      const next = cleaned.replace(QUESTION_LEADING_NOISE_RE, '').replace(QUESTION_OPEN_WRAP_RE, '').trim();
+      if (next === cleaned) break;
+      cleaned = next;
+    }
     const m = QUESTION_ACTIVITY_RE.exec(cleaned);
-    const name = m?.[1]?.trim() ?? '';
-    if (!name || QUESTION_ACTIVITY_FILLER.has(name) || out.includes(name)) continue;
+    const name = (m?.[1] ?? '').replace(QUESTION_OPEN_WRAP_RE, '').replace(QUESTION_CLOSE_WRAP_RE, '').trim();
+    if (!name || name.length < 3 || !/기$/.test(name)) continue;
+    if (QUESTION_CLAUSE_PUNCT_RE.test(name) || QUESTION_EMBEDDED_ACTIVITY_RE.test(name)) continue;
+    if (QUESTION_ACTIVITY_FILLER.has(name) || QUESTION_DEICTIC_HEAD_RE.test(name)) continue;
+    const toks = name.split(/\s+/).filter(Boolean);
+    if (toks.length <= 3 && (QUESTION_DEICTIC_WORD_RE.test(toks[0]!) || QUESTION_DEICTIC_WORD_RE.test(toks[toks.length - 1]!))) continue;
+    if (survey && findNameLeaks(name, survey).length > 0) continue;
+    if (out.includes(name)) continue;
     out.push(name);
   }
   return out;
