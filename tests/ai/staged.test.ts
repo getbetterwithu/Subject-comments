@@ -6,6 +6,7 @@ import {
   materialTier, MATERIAL_TIER_LABEL, unsupportedDegreeFlags,
   inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf, recoverActivityActionFlags,
   chosenEcho, hasOwnFact, titleOnly, dropChosenEchoes, judgmentEchoesAction, neighborEcho, RECOVER_REASON, ownAnswers,
+  echoWithin, EMPTY_DRAFT_NOTE,
 } from '../../src/ai/tasks';
 import { MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { checkQuality } from '../../src/rules/qualityRules';
@@ -36,6 +37,8 @@ const material: MaterialOutput = {
   scenes: [{ topic: '물 빠짐', steps: [{ kind: '한 일', what: '모래와 진흙에 물을 부어 시간을 잼' }, { kind: '알맹이', what: '모래가 더 빠름' }], questionNos: [2, 3], competency: '탐구', judgment: '', activity: '발표' }, { topic: '자갈', steps: [{ kind: '한 일', what: '자갈을 섞어 다시 함' }, { kind: '알맹이', what: '더 빨라짐' }], questionNos: [4], competency: '탐구', judgment: '', activity: '' }],
   competencies: [{ name: '탐구', reason: '조건을 바꿈', questionNos: [2] }],
 };
+/** 273a: 매우 짧은 글은 읽기의 삭제를 하한 없이 받으므로, 삭제를 막는 하한 보호는 중간 등급 글로 봄(input은 매우 짧음) */
+const midIn: StagedInput = { ...input, student: { ...input.student, answers: input.student.answers.map((a) => (a.no === 4 ? { ...a, text: `${a.text} ${'자갈을 반쯤 섞어 다시 부으니 물이 조금 더 빨리 빠졌다. '.repeat(8)}`.trim() } : a)) } };
 const S1 = '모래와 진흙에 물을 부어 빠지는 시간을 비교하고 그 결과를 발표함.';
 const S2 = '자갈을 섞음을 통한 다시 해 봄을 실시함.';
 const S3 = '알갱이가 크면 물이 매우 빨리 빠진다고 정리함.';
@@ -88,7 +91,7 @@ describe('단계를 나누어 쓰기', () => {
     const small = { ...input, targetBytes: 60, maxBytes: 70 };
     expect((await runStaged(runner({ read: { whole: '', parts: [drop(1), drop(2), keep(3)] } }).run, small)).sentences).toEqual([S3]);
     expect((await runStaged(runner({ read: { whole: '', parts: [drop(1), drop(2), drop(3)] } }).run, { ...input, targetBytes: 0, maxBytes: 500 })).sentences).toEqual([S1, S2, S3]);
-    const blocked = await runStaged(runner({ read: { whole: '', parts: [drop(1), keep(2), keep(3)] } }).run, input);
+    const blocked = await runStaged(runner({ read: { whole: '', parts: [drop(1), keep(2), keep(3)] } }).run, midIn);
     expect(blocked.sentences).toEqual([S1, S2, S3]);
     expect(blocked.blocked?.[0]).toMatchObject({ stage: 'read', before: S1, after: '' });
   });
@@ -835,7 +838,7 @@ describe('264: 쓰기 단계 분량·품질 고치기(누적 보호·위쪽 범�
     const dropOut = await runStaged(runner({
       write: W(all8),
       read: { whole: '', parts: [{ nos: [1], snag: '겹침', verdict: 'drop', rewrite: '' }, ...[2, 3, 4, 5, 6, 7, 8].map(keep)] },
-    }).run, input);
+    }).run, midIn);
     expect(dropOut.sentences).toEqual(all8);
     expect(dropOut.blocked?.some((b) => b.stage === 'read' && b.after === '')).toBe(true);
 
@@ -1448,7 +1451,186 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
     expect(out.sentences).toEqual([a, c]);
     expect(out.blocked?.some((x) => x.stage === 'read' && x.before === b)).toBeFalsy();
     // 되풀이가 아닌 문장 삭제는 전처럼 하한 보호
-    const kept = await runStaged(runner({ write: W([a, b, c]), read: { whole: '', parts: [keep(1), keep(2), drop(3)] } }).run, input);
+    const kept = await runStaged(runner({ write: W([a, b, c]), read: { whole: '', parts: [keep(1), keep(2), drop(3)] } }).run, midIn);
     expect(kept.sentences).toContain(c);
+  });
+});
+
+describe('273a: 되풀이 합침·매우 짧은 글의 삭제는 하한 보호 없이, 활동 제목뿐인 마지막 한 줄은 비움(272 과학 trace)', () => {
+  const ACTS = [
+    '양파 표피와 입안 상피세포를 현미경으로 관찰하기',
+    '생물 카드를 기준을 세워 다섯 계로 분류하기',
+    '따뜻한 물과 찬물의 온도 변화를 그래프로 그리기',
+    '생활 속에서 비열과 열팽창이 쓰인 예 찾기',
+    '구슬로 고체, 액체, 기체의 입자 모형 만들기',
+    '물이 어는 동안의 온도 그래프에서 규칙 찾기',
+  ];
+  // 활동마다 「가장 기억에 남는 것」(보기에서 고름)과 「배운 점…」(직접 씀) 두 문항
+  const SQ: StagedInput['questions'] = ACTS.flatMap((a, k) => [
+    { no: 3 + k * 2, text: `${a} 활동에서 가장 기억에 남는 것은 무엇인가요?`, choice: true },
+    { no: 4 + k * 2, text: `${a} 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.` },
+  ]);
+  const PICKS = ['그때 느낀 점', '새로 배운 점', '새로 발견한 것', '중요하다고 생각한 것', '그때 느낀 점', '해당 없음'];
+  /** 직접 쓴 답(문항 4·6·8·10·12·14 차례, 빈 칸은 응답 없음)으로 가상 학생을 만듦 */
+  const sci = (own: string[]): StagedInput => ({
+    ...input,
+    classActivities: ACTS,
+    questions: SQ,
+    student: { label: '학생 1', answers: own.flatMap((t, k) => [{ no: 3 + k * 2, text: PICKS[k]! }, { no: 4 + k * 2, text: t }]) },
+  });
+  const mat = (whats: [number, string][]): MaterialOutput => ({
+    status: 'ok', insufficientReason: '', competencies: [],
+    scenes: whats.map(([no, what]) => ({ topic: what, steps: [{ kind: '한 일', what }], questionNos: [no], competency: '', judgment: '', activity: ACTS[(no - 4) / 2]! })),
+  });
+  const rw = (nos: number[], rewrite: string): ReadOutput['parts'][number] => ({ nos, snag: '같은 장면을 두 문장으로 나눔', verdict: 'rewrite', rewrite });
+  const drop = (no: number): ReadOutput['parts'][number] => ({ nos: [no], snag: '이 학생을 보여 주지 못하는 활동 기록', verdict: 'drop', rewrite: '' });
+
+  // 가상 번호 1(272 과학 10105 유형): 중간 등급, 5·6번이 구슬을 붙이고 떨어뜨린 일을 되풀이
+  const m1 = sci([
+    '현미경 맞추는 게 어려웠는데 겨우 양파 칸이 보여서 안심했음.',
+    '버섯은 식물이 아니라 균계라는 걸 카드 나누면서 배웠음.',
+    '시간을 똑같이 맞춰서 재야 모둠끼리 그래프를 비교할 수 있어요.',
+    '주스 병을 뜨겁게 두면 뚜껑이 뻑뻑해지던데 그것도 열팽창인가 싶어서 적어 봄.',
+    '고체는 구슬이 붙어 있고 기체는 떨어져 있게 만들면 됨.',
+    '온도가 안 내려가길래 온도계가 망한 줄 알았는데 다른 조도 비슷했음.',
+  ]);
+  const w1 = [
+    '‘물이 어는 동안의 온도 그래프에서 규칙 찾기’ 활동에서 물이 어는 동안 온도를 재다가 어느 순간부터 온도가 더 내려가지 않고 그대로 머물자 온도계가 고장 난 줄 여겨 다른 조의 결과를 살펴봄.',
+    '다른 조의 측정값에서도 온도가 내려가지 않는 구간이 비슷하게 나타난 것을 확인해 온도계 고장 때문이 아님을 알아내며, 의심이 든 결과를 다른 조와 비교하여 확인해 보는 눈을 지님.',
+    '‘따뜻한 물과 찬물의 온도 변화를 그래프로 그리기’ 활동에서 모둠끼리 그래프를 비교할 수 있도록 온도를 재는 시간을 똑같이 맞추며, 비교가 되려면 무엇이 같아야 하는지 따져 보는 감각을 드러냄.',
+    '‘생물 카드를 기준을 세워 다섯 계로 분류하기’ 활동에서 버섯이 식물이 아니라 균계에 속한다는 것을 알아내며, 겉모습의 선입견을 분류하며 바로잡는 힘을 키움.',
+    '‘구슬로 고체, 액체, 기체의 입자 모형 만들기’ 활동에서 고체는 구슬을 붙여 놓아 입자가 붙어 있는 모습을, 기체는 구슬을 떨어뜨려 놓아 입자가 떨어져 있는 상태를 나타냄.',
+    '입자가 붙어 있는지 떨어져 있는지로 고체와 기체의 상태를 구별해 표현하며, 입자 사이의 거리 차이를 모형으로 드러내는 방식을 택함.',
+  ];
+  const merged1 = '‘구슬로 고체, 액체, 기체의 입자 모형 만들기’ 활동에서 고체는 구슬을 붙이고 기체는 구슬을 떨어뜨려, 입자 사이의 거리 차이를 모형으로 드러내는 방식을 택함.';
+  const mat1 = mat([[14, '다른 조도 비슷해 온도계 탓이 아님을 앎'], [8, '시간을 똑같이 맞춰 잼'], [6, '버섯이 균계임을 배움'], [12, '고체는 구슬을 붙이고 기체는 떨어뜨림']]);
+
+  it('2. 매우 짧은 등급 판정: 공용 input은 매우 짧음, midIn은 중간(하한 보호 시험의 전제)', () => {
+    expect(materialTier(input)).toBe('veryThin');
+    expect(materialTier(midIn)).toBe('medium');
+  });
+
+  it('1. 묶음 안 문장끼리 되풀이를 봄: 실제 5·6번은 참, 되풀이가 아닌 이웃은 거짓', () => {
+    expect(echoWithin([w1[4]!, w1[5]!])).toBe(true);
+    expect(echoWithin([w1[2]!, w1[3]!])).toBe(false);
+    expect(echoWithin([w1[4]!])).toBe(false);
+    // 묶음 밖 이웃만 보는 neighborEcho로는 5·6번 합침을 가리지 못함(273a 전 경로)
+    expect(neighborEcho(`${w1[4]} ${w1[5]}`, w1, [5, 6])).toBe(false);
+  });
+
+  it('1. 중간 등급 글에서 되풀이하는 두 문장을 합치는 고침은 하한 밑이 되어도 받음(가상 번호 1)', async () => {
+    expect(materialTier(m1)).toBe('medium');
+    const read = { whole: '', parts: [keep(1), keep(2), keep(3), keep(4), rw([5, 6], merged1)] };
+    const out = await runStaged(runner({ material: mat1, write: W(w1), read }).run, m1);
+    expect(out.sentences).toContain(merged1);
+    expect(out.sentences).not.toContain(w1[5]);
+    expect(out.blocked?.some((b) => b.stage === 'read')).toBeFalsy();
+  });
+
+  it('1. 되풀이가 아닌 두 문장을 합쳐 줄이는 고침은 전처럼 하한 보호(가상 번호 1의 3·4번)', async () => {
+    const shortened = '모둠끼리 그래프를 비교하도록 온도를 재는 시간을 맞추고 버섯이 균계에 속함을 알아냄.';
+    const read = { whole: '', parts: [keep(1), keep(2), rw([3, 4], shortened), keep(5), keep(6)] };
+    const out = await runStaged(runner({ material: mat1, write: W(w1), read }).run, m1);
+    expect(out.sentences).toContain(w1[2]);
+    expect(out.blocked?.some((b) => b.stage === 'read' && b.after === shortened)).toBe(true);
+  });
+
+  it('1. 합친 글에 지어내기 깃발이 늘면 예외를 주지 않음', async () => {
+    const worse = '구슬로 고체와 기체의 입자 모형을 만들며 흥미를 느끼고 구슬을 붙이고 떨어뜨림.';
+    expect(unsupportedEmotionFlags(worse, m1).length).toBeGreaterThan(0);
+    const read = { whole: '', parts: [keep(1), keep(2), keep(3), keep(4), rw([5, 6], worse)] };
+    const out = await runStaged(runner({ material: mat1, write: W(w1), read }).run, m1);
+    expect(out.sentences).not.toContain(worse);
+  });
+
+  // 가상 번호 2(272 과학 10115 유형): 1·2번이 버스 손잡이 예를 뺀 일을 되풀이
+  const m2 = sci([
+    '입안 세포가 겹치면 뭐가 하나인지 모르겠었어요. 얇게 펴니까 동그란 게 몇 개 보였음.',
+    '분류 기준을 종이에 먼저 쓰고 카드를 옮겨야 덜 싸웠어요.',
+    '온도는 느낌으로 말하지 말고 온도계 숫자로 적어야 한다고 배움.',
+    '더운 날 버스 손잡이가 말랑했던 건 열팽창이 아니라고 친구가 말해서 예로 안 넣음. 온도계 속 액체를 예로 찾았어요.',
+    '상자 세 개로 만들니까 고체 액체 기체 차이가 바로 보였음.',
+    '0도에서 그래프가 멈춰서 시계가 멈춘 줄 알았는데 정상인 거였음.',
+  ]);
+  const w2 = [
+    '더운 날 버스 손잡이가 말랑했던 일을 생활 속에서 열팽창이 쓰인 예로 떠올렸다가 친구가 열팽창이 아니라고 말하자 그 일을 예에서 빼며, 다른 사람의 지적을 받아들여 맞지 않는 예를 가려내는 열린 자세를 보임.',
+    '친구의 말을 듣고 버스 손잡이 대신 생활 속에서 다시 예를 찾아 온도에 따라 부피가 달라지는 온도계 속 액체를 비열과 열팽창이 쓰인 예로 골라냄.',
+    '물이 어는 동안의 온도 그래프를 살피다 시간이 흘러도 0도에서 그래프가 더 내려가지 않고 멈추자 처음에는 시계가 멈춘 줄 여겼으나, 처음 짐작을 내려놓고 그래프의 멈춤을 정상으로 새로 읽어 내는 눈을 지님.',
+    '생물 카드를 다섯 계로 나누는 모둠 활동에서 모둠이 덜 다투도록 기준을 먼저 글로 세워 모둠의 분류를 순조롭게 하는 방식을 택하고, 그렇게 정한 기준에 따라 카드를 옮김.',
+    '양파 표피와 입안 상피세포를 현미경으로 관찰하면서 입안 세포가 서로 겹쳐 있으면 어느 것이 하나의 세포인지 가려내기 어렵다는 것을 알아차림.',
+    '입안 세포를 얇게 펴서 현미경으로 다시 들여다보고 동그란 것 몇 개를 찾아내며, 겹쳐 보이는 문제를 시료를 고쳐 풀며 대상을 가려 보는 감각을 드러냄.',
+  ];
+  const merged2 = '더운 날 버스 손잡이가 말랑했던 일을 생활 속 열팽창의 예로 떠올렸다가 친구가 열팽창이 아니라고 하자 그 일을 빼고 온도계 속 액체를 예로 다시 골라내며, 맞지 않는 예를 가려내는 열린 자세를 보임.';
+  const mat2 = mat([[10, '버스 손잡이를 예에서 빼고 온도계 속 액체를 찾음'], [14, '0도에서 멈춘 그래프가 정상임을 앎'], [6, '기준을 종이에 먼저 씀'], [4, '입안 세포를 얇게 펴서 다시 봄']]);
+
+  it('1. 1·2번 합침도 묶음 안 되풀이로 받음(가상 번호 2)', async () => {
+    expect(materialTier(m2)).toBe('medium');
+    expect(echoWithin([w2[0]!, w2[1]!])).toBe(true);
+    const read = { whole: '', parts: [rw([1, 2], merged2), keep(3), keep(4), keep(5), keep(6)] };
+    const out = await runStaged(runner({ material: mat2, write: W(w2), read }).run, m2);
+    expect(out.sentences[0]).toBe(merged2);
+    expect(out.sentences).not.toContain(w2[1]);
+    expect(out.blocked?.some((b) => b.stage === 'read')).toBeFalsy();
+  });
+
+  // 매우 짧은 학생(가상 번호 3~5): 272 과학 10103·10112·10116의 실제 문장
+  const thin: [string, string[], string[], [number, string][]][] = [
+    ['3', ['', '버섯은 식물 아님', '', '잘 모르겠음', '구슬이 굴러다님', ''],
+      ['생물 카드를 다섯 계로 나누는 과정에서 버섯이 속할 계를 따져 식물이 아니라고 가려내며, 겉모습이 비슷해 보여도 한 무리로 묶지 않고 구분하는 눈을 지님.', '구슬로 고체, 액체, 기체의 입자 모형을 만들면서 구슬이 굴러다니는 움직임을 살펴봄.'],
+      [[6, '버섯은 식물이 아니라고 판단함'], [12, '구슬이 굴러다님']]],
+    ['4', ['입안이 간지러웠음', '', '', '잘 모르겠음', '', '0도에서 멈춤'],
+      ['물이 어는 동안에는 온도가 0도로 유지된다는 규칙을 찾아 정리하며, 그래프에서 온도 변화가 멈추는 구간을 짚어 내는 눈을 지님.', '양파 표피와 입안 상피세포를 현미경으로 관찰하고, 입안 상피세포를 관찰할 때 입안이 간지러웠던 경험을 기록함.'],
+      [[14, '0도에서 멈춤을 알아냄'], [4, '입안이 간지러웠음']]],
+    ['5', ['', '다섯개로 나눔', '물 식는거 그림', '잘 모르겠음', '', '얼음 온도 그대로'],
+      ['물이 어는 동안의 온도 그래프를 살펴 얼음 온도가 그대로인 것을 찾아내며 그래프에서 변하지 않는 값을 짚어 내는 눈을 지님.', '생물 카드를 기준을 세워 다섯 계로 분류하는 활동에서 카드를 다섯 묶음으로 나눔.'],
+      [[14, '얼음 온도가 그대로인 것을 발견함'], [6, '카드를 다섯 묶음으로 나눔']]],
+  ];
+  for (const [no, own, ws, whats] of thin) {
+    it(`2. 매우 짧은 글에서 읽기가 뺀 문장은 하한 없이 받고 빈자리를 채우지 않음(가상 번호 ${no})`, async () => {
+      const st = sci(own);
+      expect(materialTier(st)).toBe('veryThin');
+      const { run, calls } = runner({ material: mat(whats), write: W(ws), read: { whole: '', parts: [keep(1), drop(2)] } });
+      const out = await runStaged(run, st);
+      expect(out.sentences).toEqual([ws[0]]);
+      expect(out.blocked?.some((b) => b.stage === 'read')).toBeFalsy();
+      expect(calls.some((c) => c.name === 'recover')).toBe(false);
+      expect(out.recovery).toBeUndefined();
+    });
+  }
+
+  it('2. 매우 짧은 글이라도 줄이는 문체 고침은 전처럼 하한 보호(삭제만 예외)', async () => {
+    const st = sci(thin[0]![1]);
+    const ws = thin[0]![2];
+    const out = await runStaged(runner({ material: mat(thin[0]![3]), write: W(ws), read: { whole: '', parts: [rw([1], '버섯이 식물이 아니라고 가려내는 눈을 지님.'), keep(2)] } }).run, st);
+    expect(out.sentences).toEqual(ws);
+    expect(out.blocked?.some((b) => b.stage === 'read')).toBe(true);
+  });
+
+  // 가상 번호 6(272 과학 10110 유형): 직접 쓴 답은 「재밌었음」 하나
+  const m6 = sci(['재밌었음', '', '', '', '', '']);
+  const w6 = '양파 표피와 입안 상피세포를 현미경으로 관찰하는 활동에서 현미경으로 세포를 들여다보는 일을 재미있게 여김.';
+  const f6 = '양파 표피와 입안 상피세포를 현미경으로 관찰하는 활동에서 현미경으로 세포를 들여다보며 관찰함.';
+  const mat6 = mat([[4, '양파 표피와 입안 상피세포를 현미경으로 관찰함']]);
+
+  it('3. 사실 확인이 남긴 마지막 한 문장이 활동 제목뿐이면 비우고, 오류 대신 보충 안내를 냄(가상 번호 6)', async () => {
+    expect(materialTier(m6)).toBe('veryThin');
+    expect(titleOnly(f6, m6)).toBe(true);
+    const issue = { no: 1, kind: 'not_in_response', quote: '현미경으로 세포를 들여다보는 일을 재미있게 여김', reason: '응답에 없음', clause: '', fixed: f6 };
+    const { run, calls } = runner({ material: mat6, write: W([w6]), read: { whole: '', parts: [keep(1)] }, verify: { issues: [issue] } });
+    const out = await runStaged(run, m6);
+    expect(out.enough).toBe(false);
+    expect(out.sentences).toEqual([]);
+    expect(out.insufficientReason).toBe(EMPTY_DRAFT_NOTE);
+    expect(out.changes.at(-1)).toMatchObject({ before: f6, after: '', reason: '학생 답의 내용 없이 활동 이름만 적은 문장' });
+    expect(out.materialTier).toBe('veryThin');
+    expect(calls.some((c) => c.name === 'recover')).toBe(false);
+  });
+
+  it('3. 학생 답이 든 마지막 한 문장은 그대로 둠', async () => {
+    const own = '양파 표피와 입안 상피세포를 현미경으로 관찰하는 활동을 재밌었다고 돌아봄.';
+    expect(hasOwnFact(own, m6)).toBe(true);
+    const out = await runStaged(runner({ material: mat6, write: W([own]), read: { whole: '', parts: [keep(1)] } }).run, m6);
+    expect(out.enough).toBe(true);
+    expect(out.sentences).toEqual([own]);
   });
 });

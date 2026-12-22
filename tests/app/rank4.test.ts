@@ -23,6 +23,8 @@ import {
 } from '../../src/rules/activityUse';
 import { draftTask, type DraftInput } from '../../src/ai';
 import { polishTask } from '../../src/ai/tasks/polish';
+import { EMPTY_DRAFT_NOTE } from '../../src/ai/tasks/staged';
+import { summarize } from '../../src/app/screens/export.logic';
 import type { Work } from '../../src/types';
 
 const ALL = ['발표', '보고서 제출', '교사에게 설명하기', '친구에게 설명하기', '문제 만들기'];
@@ -209,5 +211,19 @@ describe('작업 표 흐름(workLogic)', () => {
     setRealAi(thin());
     await runDraft('subj', w, 0);
     expect(student(w, 0).draftWarnings).toBeUndefined();
+  });
+
+  it('273a: 활동 제목 한 줄까지 비운 학생은 오류가 아니라 「답이 모자람」과 보충 안내로 남고, 내보내기에서 빠짐', async () => {
+    const w = makeWork(MID);
+    setRealAi({ ...stubAi(''), draft: async () => ({ enough: false, comps: [], picked: [], draft: '', warnings: [EMPTY_DRAFT_NOTE] }) });
+    await runDraft('subj', w, 0);
+    const st = student(w, 0);
+    expect(st.status).toBe('근거 부족');
+    expect(st.error ?? '').toBe('');
+    expect(st.draftWarnings).toEqual([EMPTY_DRAFT_NOTE]);
+    expect(st.draft ?? '').toBe('');
+    const s = summarize('subj', w);
+    expect(s.notEnough).toBeGreaterThanOrEqual(1);
+    expect(s.input.subject!.some((r) => r.text === '')).toBe(false);
   });
 });
