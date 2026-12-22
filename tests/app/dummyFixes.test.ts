@@ -201,7 +201,9 @@ describe('더미 시험 후속 수정 회귀 테스트', () => {
     });
 
     const sum = reviewSummary('subj', work(), 0, false);
-    expect(sum.items.some((x) => x.reason.includes('분량'))).toBe(false);
+    // 254: 범위 밑의 글은 응답이 적어도 「통과」로 두지 않고 분량 확인으로 올리며, 짧은 응답 안내를 함께 띄움
+    expect(sum.items.some((x) => x.reason.includes('분량: 분량 부족'))).toBe(true);
+    expect(sum.state).toBe('check');
     expect(sum.shortNote).toBe('답이 짧아 글도 짧습니다');
 
     show('work');

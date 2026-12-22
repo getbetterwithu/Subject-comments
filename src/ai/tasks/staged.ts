@@ -128,13 +128,13 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
 
 학생 한 명의 설문 응답에서 ${modeName(input.mode, input.subjectName)}에 쓸 장면을 고른다. 글은 쓰지 않는다. 고른 글감만 보고 다른 사람이 글을 쓴다.
 
-- 장면 하나는 한 주제를 두고 학생이 한 일 전체다. 같은 주제를 다룬 답이 여러 문항에 흩어져 있으면 한 장면으로 모은다. 활동을 모두 늘어놓지 않는다. 역량이 가장 잘 드러난 중요한 장면만 ${limit}개까지 고르고, 응답이 적으면 한두 개만 고른다. 고르지 않은 답은 버린다.
-- 학생이 스스로 판단한 것, 고친 것, 비교한 것, 이유를 밝힌 것이 있는 장면을 먼저 고른다. 표로 정리했다, 자료를 찾았다, 토의에 참여했다처럼 했다는 말뿐이고 내용이 없는 것은 장면으로 삼지 않는다.
-- 고르는 차례: 역량 순서 1위부터 내려가며, 그 역량이 응답에 근거와 함께 드러난 장면을 찾는다. 한 역량에는 가장 뚜렷한 장면 하나만 고른다. 근거가 없는 역량은 건너뛰고 지어서 채우지 않는다. 목록의 어느 역량도 드러나지 않는 장면은 고르지 않는다. 장면은 고른 역량의 순서대로 둔다.
+- 장면 하나는 한 주제를 두고 학생이 한 일 전체다. 같은 주제를 다룬 답이 여러 문항에 흩어져 있으면 한 장면으로 모은다. 활동을 모두 늘어놓지 않는다. 역량이 가장 잘 드러난 장면부터 ${limit}개까지 고른다. 응답이 많으면 중요한 장면만 고르고, 응답이 적어 고른 장면으로 분량(${Math.floor(input.targetBytes / 3)}자 안팎)을 채우기 어려우면 답을 버리지 않고 쓸 수 있는 답을 모두 장면에 담는다.
+- 학생이 스스로 판단한 것, 고친 것, 비교한 것, 이유를 밝힌 것이 있는 장면을 먼저 고른다. 표로 정리했다, 자료를 찾았다, 토의에 참여했다처럼 했다는 말뿐이고 내용이 없는 것은 다른 장면이 넉넉할 때 장면으로 삼지 않는다. 응답이 적으면 그 답도 무엇을 두고 한 일인지(문항과 활동 목록으로 알 수 있는 만큼) 한 일로 적어 담는다.
+- 고르는 차례: 역량 순서 1위부터 내려가며, 그 역량이 응답에 근거와 함께 드러난 장면을 찾는다. 한 역량에는 가장 뚜렷한 장면 하나만 고른다. 근거가 없는 역량은 건너뛰고 지어서 채우지 않는다. 목록의 어느 역량도 뚜렷하지 않은 장면은 응답이 적을 때만 가장 가까운 역량을 붙여 담는다. 장면은 고른 역량의 순서대로 둔다.
 - topic은 무엇을 다루었나다. steps에는 있었던 일을 일어난 차례대로 하나씩 적는다. 무엇을 어떻게 했는지는 「한 일」, 무엇을 알아내거나 판단하거나 해냈는지, 무엇을 왜 골랐는지, 무엇을 바꾸고 무엇을 같게 두었는지는 「알맹이」로 표시하되, 종류끼리 모으지 말고 차례를 지킨다. 응답에 처음, 그다음, 나중 같은 말이 있으면 그 차례를 따르고, 없으면 응답에 적힌 순서대로 둔다. 예상이 빗나가거나 막혔다가 고친 일, 생각이 흔들리거나 바뀐 일은 그 앞뒤를 모두 적는다. 응답에 있는 것만 적고 없으면 비운다. 이유는 응답이 이유라고 말한 것만, 그렇게 정한 일과 한 줄에 이유부터 적는다. 두 일을 매끄럽게 이으려고 사정을 지어 넣지 않는다. 학생이 쓴 말이 가리키는 범위를 넓히거나 좁히지 않는다.
 - steps의 주인은 언제나 이 학생이다. 친구나 팀이 한 일은 이 학생이 한 일에 붙여 적는다(「친구가 득점함」이 아니라 「패스하여 친구의 득점을 도움」). 설문에 답한 것은 한 일이 아니므로 「쉽게 외웠다고 밝힘」처럼 적지 않고 「모양을 떠올려 외움」처럼 그때 한 일로 적는다.
 - 학생이 어림하거나 그렇게 여긴 것은 알아낸 사실이 아니라 판단이나 생각으로 적는다.
-- 알맹이가 하나도 없는 장면은 고르지 않는다. 무엇을 보고 그렇게 여겼는지가 없는 깨달음이나 누구나 할 짐작은 알맹이가 아니다. 장면 수를 채우려 하지 않고, 응답이 적어 그런 장면뿐일 때만 한 일로 채운다. 응답이 흐릿해 뜻이 하나로 잡히지 않는 말, 아직 헷갈린다거나 더 궁금하다는 말, 책에 그렇게 나온다는 덧붙임은 적지 않는다. 무엇을 고쳤는지 빠진 답(「순서를 바꿔서 고쳤어요」)은 문항이나 고른 답으로 짐작해 해결한 일로 적지 않으며, 다른 장면이 있으면 그 장면은 뺀다. 사건, 작품, 실험의 이름은 학생이 쓴 표기 하나로 맞춘다.
+- 알맹이가 하나도 없는 장면은 고르지 않는다. 무엇을 보고 그렇게 여겼는지가 없는 깨달음이나 누구나 할 짐작은 알맹이가 아니다. 응답이 넉넉하면 장면 수를 채우려 하지 않고, 응답이 적으면 그런 장면도 한 일로 담는다. 응답이 흐릿해 뜻이 하나로 잡히지 않는 말, 아직 헷갈린다거나 더 궁금하다는 말, 책에 그렇게 나온다는 덧붙임은 적지 않는다. 무엇을 고쳤는지 빠진 답(「순서를 바꿔서 고쳤어요」)은 문항이나 고른 답으로 짐작해 해결한 일로 적지 않으며, 다른 장면이 있으면 그 장면은 뺀다. 사건, 작품, 실험의 이름은 학생이 쓴 표기 하나로 맞춘다.
 - ${NAME_QUOTES} 이름은 학생이 쓴 그대로 적고, 이름이 아니라 학생이 한 말이면 무엇에 관한 것인지로 풀어 적는다. 어려운 낱말을 쉬운 말로 바꾼 일은 낱말을 옮기지 말고 그렇게 했다고만 적는다.
 - 「보기에서 고른 답」이 따로 있으면 직접 쓴 답이 적은 학생이다. 고른 답으로 장면을 만들되 구체적인 내용을 보태지 않고, 직접 쓴 답에 구체적인 내용이 있으면 그것을 함께 적고, 무엇을 두고 한 일인지 알 수 없는 것은 뺀다.
 - 「뜻을 알아보는 데만 쓰는 고른 답」은 직접 쓴 답에서 빠진 말을 알아보는 데만 쓰고 글감으로 옮기지 않는다. 횟수와 수치는 무엇을 센 것인지 문항과 고른 답까지 보고 함께 적으며, 그래도 모르면 뺀다.
@@ -143,7 +143,7 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
 - competency: 그 장면에서 가장 뚜렷이 드러난 역량 하나. 역량 순서 목록의 이름 그대로 적는다.
 - judgment: 교사가 그 장면을 보고 내리는 판단. 그 역량이 이 학생에게서 어떤 모습으로 드러났는지를 이 장면의 알맹이에 기대어 한 구절(15~40자, 명사로 끝남)로 적는다. 글을 쓰는 사람은 이 구절을 문장에 그대로 넣는다. 이름만 붙인 빈말(「뛰어난 탐구력」, 「적극적인 태도」)이 아니라 이 장면을 지켜본 교사만 쓸 수 있는 말이어야 한다. 그렇다고 한 일을 다시 말하지도 않는다. 한 일을 한 단계 위에서 묶어 그 일이 보여 주는 역량의 성질을 말하고, 한 일에 나온 수, 이름, 물건은 판단에 다시 쓰지 않는다(한 일 「홀수인데 지워진 15를 보고 홀수 줄을 통째로 고르면 안 된다고 고침」 → 판단 「반례 하나로 자기 규칙을 되짚어 고치는」, 「15를 보고 홀수 줄 선택을 바로잡는」은 한 일을 되풀이한 것). ${judgmentStyle(input.tone)} 한 장면에서 한 번 본 것이므로 늘, 항상, 꾸준히 같은 말을 쓰지 않고, 탁월함, 매우 뛰어남처럼 근거보다 큰 말을 쓰지 않는다. 판단은 알맹이가 보여 주는 것까지만 말한다.
 - competencies: 역량 순서 목록에서 응답에 근거가 있는 것 모두. 이름은 목록 그대로, reason은 응답 속 장면으로 한 줄(40자 안팎, 명사형 어미).
-- 쓸 장면이 하나도 없으면 status를 insufficient로 하고 이유를 한 문장으로 적는다.${hasHanja(input.student) ? `\n- ${HANJA_NOTE}` : ''}${modeFocus(input.mode, 'draft', input.questions)}`,
+- 응답이 한두 개뿐이거나 짧아도 insufficient로 하지 않는다. 있는 답과 활동 목록으로 한 일 장면을 만든다. 답이 모두 비었거나 「없음」, 「모름」뿐일 때만 status를 insufficient로 하고 이유를 한 문장으로 적는다.${hasHanja(input.student) ? `\n- ${HANJA_NOTE}` : ''}${modeFocus(input.mode, 'draft', input.questions)}`,
       user: [
         `## 역량 순서(1위부터)\n${input.competencyOrder.map((c, i) => `${i + 1}. ${compName(c)}`).join('\n')}`,
         `## 활동 목록\n${acts.map(([a, g]) => `- ${a} (${g.open ? '한 번만' : `${g.nos.join(', ')}번 문항${g.quote ? `. 답: ${g.quote}` : ''}`})`).join('\n') || '(없음)'}`,
@@ -230,21 +230,35 @@ export const tidy = (s: string): string => plainWords(s.trim().replace(/^\d{1,2}
 
 const bodyOf = (sentences: readonly string[]): string => sentences.map((s) => s.trim()).filter(Boolean).join(' ');
 
-/** 글감이 목표보다 적으면 목표 대신 「글감만큼」을 알림 */
-/** 쓰기에서 이보다 짧으면 남은 뒤 장면을 넣게 함. 글감이 목표보다 적으면 글감만큼을 기준으로 */
+/** 쓰기에서 이보다 짧으면 다시 쓰게 함. 글감이 적어도 선생님이 정한 범위의 하한(254: 글감만큼으로 낮추지 않음) */
 export function writeMinBytes(input: WriteInput): number {
-  const { targetBytes } = input.base;
-  const material = niceBytes(input.scenes.flatMap(factsOf).join(' '));
-  return material < targetBytes ? Math.round(material * 0.9) : sizeRange(targetBytes).min;
+  return sizeRange(input.base.targetBytes).min;
 }
 
-function lengthNote(input: WriteInput): string {
+/** 글감이 목표보다 적은가(적으면 글감을 빠짐없이 풀어 쓰고 활동과 문항이 다룬 내용으로 채움) */
+const thinMaterial = (input: WriteInput): boolean => niceBytes(input.scenes.flatMap(factsOf).join(' ')) < input.base.targetBytes;
+
+/** 254: 글감이 적든 많든 선생님이 정한 범위를 알림. 적으면 늘이지 말라고 하지 않고, 있는 것으로 채우는 길을 알림 */
+export function lengthNote(input: WriteInput): string {
   const { targetBytes, maxBytes } = input.base;
-  const material = niceBytes(input.scenes.flatMap(factsOf).join(' '));
   const chars = (b: number): number => Math.floor(b / 3);
-  return material < targetBytes
-    ? `글감이 적으므로 채우려고 늘이지 않는다. ${chars(Math.round(material * 1.1))}자 안팎이면 충분하고 ${chars(maxBytes)}자를 넘지 않는다.`
-    : `${chars(targetBytes)}자 안팎(${chars(sizeRange(targetBytes).min)}~${chars(Math.min(maxBytes, sizeRange(targetBytes).max))}자). 분량이 모자라면 뒤 장면부터 줄이고 앞 장면은 줄이지 않는다.`;
+  const { min, max } = sizeRange(targetBytes);
+  const range = `${chars(targetBytes)}자 안팎(${chars(min)}~${chars(Math.min(maxBytes, max))}자)으로 쓴다. ${chars(min)}자보다 짧게 끝내지 않는다.`;
+  return thinMaterial(input)
+    ? `${range} 글감이 적으므로 장면마다 두 문장까지 쓰고, 글감의 한 일과 알맹이를 하나도 버리지 않고 풀어 쓴다. 그래도 모자라면 글감의 활동에서 학생이 맡은 일, 아래 「수업에서 다룬 것」의 단원 내용 가운데 글감의 한 일이 다룬 것을 넣어 채운다. 글감과 수업에서 다룬 것에 없는 활동, 결과, 수치, 이유, 태도는 지어 넣지 않는다.`
+    : `${range} 분량이 넘치면 뒤 장면부터 줄이고 앞 장면은 줄이지 않는다.`;
+}
+
+/** 글감이 적을 때 쓰는 사람이 함께 볼 수업 맥락: 답에 드러난 활동과 문항이 다룬 것(학생 응답은 아님) */
+function classContext(input: WriteInput): string {
+  if (!thinMaterial(input)) return '';
+  // 활동은 답에 드러난 것(groundsOf를 거친 목록)만. 발표·보고서 같은 수단은 장면에 붙인 것만(같은 순위에서 고르지 않은 수단을 끌어오지 않게)
+  const onScene = cleanList(input.scenes.map((s) => s.activity));
+  const means = new Set<string>([...RANK1, ...RANK2]);
+  const acts = [...new Set([...onScene, ...cleanList(input.base.classActivities).filter((a) => !means.has(a))])];
+  const qs = cleanList(input.base.questions.filter((q) => input.scenes.some((s) => s.questionNos.includes(q.no))).map((q) => q.text));
+  if (!acts.length && !qs.length) return '';
+  return [`## 수업에서 다룬 것(분량을 채울 때만. 학생이 한 일로 바꾸어 쓰지 않음)`, ...acts.map((a) => `- 활동: ${a}`), ...qs.map((q) => `- 문항: ${q}`)].join('\n');
 }
 
 /** 글감 한 장면: 역량과 순위, 교사의 판단, 일의 차례 */
@@ -286,8 +300,8 @@ export const writeTask: TaskDef<WriteInput, WriteOutput> = {
 - 장면마다 세 가지를 잇는다: 학생이 한 일과 알아낸 것(근거) → 그 일에서 드러난 역량 → 그 역량에 대한 교사의 판단. 판단은 글감의 「판단」 구절을 그대로 넣고, 그 판단을 뒷받침하는 한 일과 같은 문장에 둔다. 한 일만 늘어놓고 판단이 없는 장면, 판단만 있고 한 일이 없는 문장은 쓰지 않는다.
 - 판단은 한 일을 다시 말하지 않고 한 일에 바로 이어 붙인다(「~을 찾아내며 ~하는 모습을 보임」). 판단만 따로 떼어 「~한 모습이 돋보임」으로 새 문장을 시작하지 않는다.
 - 판단을 놓는 자리는 선생님의 말투(문장 끝맺음)를 따른다. 판단을 앞에 두고 한 일로 맺거나(「~하는 탐구력을 바탕으로 ~을 찾아냄」, 「~하는 학생으로, ~을 밝혀냄」), 한 일을 쓴 뒤 판단으로 맺는다(「~을 찾아내며 ~하는 탐구력을 보임」). 정한 것이 없으면 장면마다 어울리는 쪽으로 쓰되 같은 꼴을 잇달아 쓰지 않는다.
-- 장면 1이 역량 순서가 가장 앞선 장면이다. 장면 차례를 바꾸지 않는다. 앞 장면일수록 자세히 쓴다. 장면 1은 두 문장까지 쓸 수 있고, 나머지는 한 문장으로 쓴다. 마지막 장면은 분량이 남을 때만 쓴다.
-- 글감에 있는 사실만 쓴다. 글감의 판단 말고는 태도와 정도를 보태지 않고, 글감의 말이 가리키는 범위를 넓히거나 좁히지 않는다(제목은 제목으로, 우리 반은 우리 반으로). 이유와 결과는 글감이 그렇다고 한 것만 쓰고, 두 일을 매끄럽게 이으려고 사정이나 움직임을 지어 넣지 않는다. 학생의 입말은 교사가 쓰는 말로 바꾼다. 문장을 어색하게 만드는 자잘한 사실은 버린다.
+- 장면 1이 역량 순서가 가장 앞선 장면이다. 장면 차례를 바꾸지 않는다. 앞 장면일수록 자세히 쓴다. 장면 1은 두 문장까지 쓸 수 있고, 나머지는 한 문장으로 쓴다(분량 안내가 장면마다 두 문장까지 쓰라고 하면 그것을 따른다). 장면은 분량이 넘치지 않는 한 모두 쓴다.
+- 글감에 있는 사실만 쓴다. 글감의 판단 말고는 태도와 정도를 보태지 않고, 글감의 말이 가리키는 범위를 넓히거나 좁히지 않는다(제목은 제목으로, 우리 반은 우리 반으로). 이유와 결과는 글감이 그렇다고 한 것만 쓰고, 두 일을 매끄럽게 이으려고 사정이나 움직임을 지어 넣지 않는다. 학생의 입말은 교사가 쓰는 말로 바꾼다. 문장을 어색하게 만드는 자잘한 사실은 분량이 넘칠 때만 버린다.
 - 문장 하나에 무엇을 다루었고, 무엇을 했고, 무엇을 알아냈는지가 함께 있어야 한다. 판단까지 넣어 대개 70~120자다. 다룬 것은 무엇을 했는지 알 만큼만 줄여 학생이 한 일 속에 넣고, 활동 이름이나 문항의 말을 길게 옮긴 첫머리로 문장마다 시작하지 않는다. 한 일과 거기서 알아낸 것을 두 문장으로 끊지 않는다. 120자가 넘을 때만 둘로 나누고, 그때는 두 문장 모두 무엇을 해서 무엇을 알아냈는지 갖추고 판단은 그 근거와 같은 문장에 둔다. 이를 통해, 이 과정에서처럼 앞 문장에 기대어 시작하지 않는다. 서로 다른 장면은 한 문장에 잇지 않는다.
 - 두 자료를 비교함, 결과를 표로 정리함, 토의에 참여함처럼 했다는 말로 끝나는 빈 문장을 두지 않는다. 짧게 끊는 말투라도 그렇다.
 - 글감의 1), 2), 3)은 일이 일어난 차례다. 순서를 바꾸어 써도 되지만 원인과 결과가 뒤집히거나 사실과 다르게 읽히면 안 된다. 이유는 그 판단 바로 앞에 쓴다. 생각이나 방법이 바뀐 장면은 바뀐 뒤까지 쓴다. 처음 생각에서 멈추면 사실과 반대로 읽힌다.
@@ -308,6 +322,7 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
         `## 선생님의 말투\n${renderToneDecision(b.tone) || '(정한 규칙 없음)'}`,
         `## 글감(역량 순서대로)\n${input.scenes.map((s, i) => renderScene(s, i, b.competencyOrder)).join('\n\n')}`,
         skippedMeans(input),
+        classContext(input),
         `## 분량\n${lengthNote(input)}`,
         cleanList(b.instructions).length ? `## 선생님이 이 학생에게 부탁한 것(먼저 지킴. 뒤의 것이 앞섬)\n${cleanList(b.instructions).map((x) => `- ${x}`).join('\n')}` : '',
       ].filter(Boolean).join('\n\n'),
@@ -329,6 +344,7 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
       fix: [
         ...linkProblems(unitsOf(out), input.scenes.length),
         ...spareSceneProblems(unitsOf(out), input.scenes.length, niceBytes(text), writeMinBytes(input)),
+        ...shortProblems(unitsOf(out), input.scenes.length, niceBytes(text), writeMinBytes(input)),
         ...repeatedEndingProblems(textsOf(out).map(tidy)),
         ...(miss ? [miss] : []),
         ...(input.base.meansPlan ? meansProblems(text, acts, input.base.meansPlan.top).block : []),
@@ -338,6 +354,14 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
   },
   retryNote: (prev) => `## 앞에 쓴 글\n${prev.parts.map((p, i) => `${i + 1}. [장면 ${p.scene}] ${p.text}${p.judgment.trim() ? ` (판단: ${p.judgment.trim()})` : ''}`).join('\n')}\n- 위에서 짚은 곳만 고친다.`,
 };
+
+/** 254: 모든 장면을 쓰고도 하한보다 짧으면 글감을 풀어 쓰게 한 번 더(남은 장면이 있으면 spareSceneProblems가 알림) */
+export function shortProblems(units: readonly JudgedUnit[], sceneCount: number, bytes: number, minBytes: number): string[] {
+  if (!minBytes || bytes >= minBytes) return [];
+  const used = new Set(units.map((u) => u.scene));
+  if (Array.from({ length: sceneCount }, (_, i) => i + 1).some((n) => !used.has(n))) return [];
+  return [`분량이 모자람(${bytes}바이트, 적어도 ${minBytes}바이트). 글감의 한 일과 알맹이를 빠짐없이 풀어 쓰고, 그래도 모자라면 「수업에서 다룬 것」으로 채울 것. 없는 사실은 지어내지 말 것`];
+}
 
 const unitsOf = (out: WriteOutput): JudgedUnit[] => out.parts.map((p) => ({ scene: p.scene, text: tidy(p.text), judgment: tidy(p.judgment) }));
 
@@ -476,7 +500,7 @@ export const verifyTask: TaskDef<VerifyInput, VerifyOutput> = {
 
 「코드가 짚은 곳」이 있으면 그 문장도 rule로 내고(clause는 「선생님 기준」), 짚은 자리만 고친 fixed를 낸다. 정말 문제가 아니면 내지 않는다. 보기를 풀어 쓴 데서 끝난다고 짚은 문장은 그 문항에 학생이 직접 쓴 구체적인 내용을 넣어 고친다. 넣을 것이 없으면 fixed를 비운다.
 ${input.again ? '\n이번에 받은 글은 앞에서 걸렸는데 고치지 못한 자리만 추린 것이다. 번호마다 짚은 곳을 고친 fixed를 꼭 낸다. 한 번호에 문장이 둘 들어 있으면 응답에 맞게 한 문장으로 합쳐 120자 안으로 쓴다.\n' : ''}
-no는 quote가 들어 있는 문장의 번호, quote는 글에서 그대로 옮긴 구절, reason은 한 문장, fixed는 그 문장에서 틀린 말만 빼거나 응답에 있는 말과 차례로 바로잡은 문장 전체다(앞에 번호를 붙이지 않는다). 한 문장에 틀린 곳이 여럿이면 fixed에는 모두 고친 같은 문장을 넣는다. 나머지는 글자 그대로 두고, 빼고 난 자리의 앞뒤가 자연스럽게 이어지게 한다. 다른 문장을 기대지 않고도 무엇에 관한 일인지 알 수 있어야 한다.${hasHanja(input.student) ? `\n${HANJA_NOTE}` : ''}${modeFocus(input.mode, 'review', input.questions)}`,
+no는 quote가 들어 있는 문장의 번호, quote는 글에서 그대로 옮긴 구절, reason은 한 문장, fixed는 그 문장에서 틀린 말을 응답에 있는 말과 차례로 바로잡은 문장 전체다(앞에 번호를 붙이지 않는다). 틀린 말을 빼기만 하면 글이 짧아지므로, 뺀 자리는 그 장면에 대해 응답에 있는 말로 채워 문장 길이를 지킨다. 응답에 채울 말이 없을 때만 빼고, 응답에 없는 말로는 채우지 않는다. 한 문장에 틀린 곳이 여럿이면 fixed에는 모두 고친 같은 문장을 넣는다. 나머지는 글자 그대로 두고, 빼고 난 자리의 앞뒤가 자연스럽게 이어지게 한다. 다른 문장을 기대지 않고도 무엇에 관한 일인지 알 수 있어야 한다.${hasHanja(input.student) ? `\n${HANJA_NOTE}` : ''}${modeFocus(input.mode, 'review', input.questions)}`,
       user: `## 문항\n${renderQuestions(input.questions)}\n\n## 학생 응답\n${renderAnswers(input.questions, input.student)}\n\n## 선생님이 확인한 활동\n${cleanList(input.classActivities).map((a) => `- ${a}`).join('\n') || '(없음)'}${input.order?.length ? `\n\n## 답에서 뽑은 일의 차례와 교사의 판단(응답과 다르면 응답이 앞섬)\n${input.order.map((x) => `- ${x}`).join('\n')}` : ''}\n\n## 글\n${input.sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}${input.hints?.length ? `\n\n## 코드가 짚은 곳\n${input.hints.map((h) => `- ${h}`).join('\n')}` : ''}`,
     };
   },
@@ -672,15 +696,53 @@ const vagueFix = (s: Scene, input: Pick<StagedInput, 'questions' | 'student'>): 
 };
 
 /** 알맹이가 없거나 무엇을 고쳤는지 흐린 장면은 다른 장면이 둘 이상 남을 때 뺌. 활동 이름은 그 활동이 드러난 답으로 만든 장면에만 남김 */
-function usable(scenes: Scene[], grounds: ReadonlyMap<string, ActivityGround>, input: Pick<StagedInput, 'questions' | 'student'>): Scene[] {
+function usable(scenes: Scene[], grounds: ReadonlyMap<string, ActivityGround>, input: Pick<StagedInput, 'questions' | 'student'>, all = false): Scene[] {
   const full = scenes.filter((s) => coreOf(s).length && !vagueFix(s, input));
   let opened = false;
-  return (full.length >= 2 ? full : scenes).map((s) => {
+  return (full.length >= 2 && !all ? full : scenes).map((s) => {
     const g = grounds.get(s.activity.trim());
     const ok = !!g && s.questionNos.some((n) => g.nos.includes(n)) && !(g.open && (opened || !coreOf(s).length));
     if (ok && g.open) opened = true;
     return ok ? s : { ...s, activity: '' };
   });
+}
+
+/**
+ * 254: 고른 장면이 분량에 맞는 수보다 적으면 걸러 낸 장면(알맹이가 없거나 판단이 빈 장면)을 뒤에 다시 붙임.
+ * 응답이 적은 학생의 글이 장면 하나로 줄어 분량의 절반도 못 채우던 것을 막음. 응답에 있는 장면만 붙이므로 지어내지 않음
+ */
+export function widenScenes(picked: readonly Scene[], pool: readonly Scene[], limit: number): Scene[] {
+  const out = [...picked];
+  for (const s of pool) {
+    if (out.length >= limit) break;
+    if (!out.some((x) => x === s || (x.topic === s.topic && x.questionNos.join() === s.questionNos.join()))) out.push(s);
+  }
+  return out;
+}
+
+/** 254: 한 번의 고침이 이만큼(30자) 넘게 덜어 내면 글이 범위 밑으로 줄지 않는지 봄 */
+const CUT_BYTES = 90;
+
+/** 「없음」, 「모름」처럼 내용이 없는 답 */
+const EMPTY_ANSWER_RE = /^(?:없[음다어요]*|모름|모르겠[음어요]*|몰라요?|딱히\s*없[음어요]*|특별히\s*없[음어요]*|x|X|-|\.|\?)$/;
+
+/**
+ * 254: 글감 고르기가 쓸 장면이 없다고 해도, 내용이 있는 답이 하나라도 있으면 답마다 한 일 장면을 만들어 씀(응답 한두 개로도 초안이 나옴).
+ * 답에 적힌 것만 한 일로 담고, 활동은 그 문항에 드러난 것만 붙임. 내용 있는 답이 하나도 없으면 빈 목록
+ */
+export function fallbackScenes(input: Pick<StagedInput, 'questions' | 'student' | 'competencyOrder'>, grounds: ReadonlyMap<string, ActivityGround>): Scene[] {
+  const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
+  const filled = input.student.answers.filter((a) => a.text.trim() && !EMPTY_ANSWER_RE.test(a.text.trim()));
+  // 직접 쓴 답이 있으면 그것으로, 없을 때만 보기에서 고른 답으로
+  const own = filled.filter((a) => !choice.has(a.no));
+  return (own.length ? own : filled).map((a) => ({
+    topic: input.questions.find((q) => q.no === a.no)?.text.trim() ?? '',
+    steps: [{ kind: '한 일' as const, what: a.text.trim() }],
+    questionNos: [a.no],
+    competency: input.competencyOrder[0] ?? '',
+    judgment: '',
+    activity: [...grounds.entries()].find(([, g]) => !g.open && g.nos.includes(a.no))?.[0] ?? '',
+  }));
 }
 
 /** 같은 작품이나 탐구를 다룬 장면끼리는 문항 차례(정하기 → 하기 → 고치기)로 놓음. 다른 장면의 자리는 그대로 */
@@ -767,11 +829,16 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   const grounds = groundsOf(given);
   // 답에 드러나지 않은 활동은 처음부터 없는 것으로 봄
   const input: StagedInput = { ...given, classActivities: [...grounds.keys()] };
-  const mat = await run(materialTask, input, 'light');
-  const none = { competencies: mat.competencies, picked: [], judged: [], first: '', sentences: [], changes: [], open: [] };
-  if (mat.status !== 'ok') return { enough: false, insufficientReason: mat.insufficientReason, ...none };
-  // 역량 순서가 글을 정함: 순위대로, 한 역량에 한 장면, 분량에 맞는 수만
-  const scenes = rankScenes(inOrder(usable(mat.scenes, grounds, input)), input.competencyOrder, sceneLimit(input.targetBytes));
+  const got = await run(materialTask, input, 'light');
+  const none = { competencies: got.competencies, picked: [], judged: [], first: '', sentences: [], changes: [], open: [] };
+  // 254: 쓸 장면이 없다고 해도 내용 있는 답이 있으면 답마다 한 일 장면으로 씀. 내용 있는 답이 하나도 없을 때만 근거 부족
+  const backup = got.status === 'ok' ? [] : fallbackScenes(input, grounds);
+  if (got.status !== 'ok' && !backup.length) return { enough: false, insufficientReason: got.insufficientReason, ...none };
+  const mat: MaterialOutput = got.status === 'ok' ? got : { ...got, status: 'ok', scenes: backup };
+  // 역량 순서가 글을 정함: 순위대로, 한 역량에 한 장면, 분량에 맞는 수만. 모자라면 걸러 낸 장면을 뒤에 붙임(254)
+  const limit = sceneLimit(input.targetBytes);
+  const scenes = widenScenes(rankScenes(inOrder(usable(mat.scenes, grounds, input)), input.competencyOrder, limit), inOrder(usable(mat.scenes, grounds, input, true)), limit);
+  const { min: minBytes } = sizeRange(input.targetBytes);
   const wrote = await run(writeTask, { base: input, scenes }, 'write');
   const split = (texts: string[]): string[] => joinLeaning(texts.map(tidy).flatMap(splitSentences).map((s) => s.trim()).filter(Boolean));
   // 글에 들어간 판단(②가 옮긴 구절이 문장에 있으면 그것, 아니면 글감의 판단)
@@ -797,6 +864,12 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   const verify = (sentences: string[], hints: string[], again = false): Promise<VerifyOutput> => run(verifyTask, {
     mode: input.mode, subjectName: input.subjectName, questions: input.questions, student: input.student, classActivities: input.classActivities, sentences, hints, order: scenes.map((s, i) => `${s.topic.trim()}: ${factsOf(s).join(' → ')}${judgmentOf(i) ? ` / 판단: ${judgmentOf(i)}` : ''}`), ...(again ? { again } : {}),
   }, 'light');
+  /** 254: 고친 글이 한 문장에서 30자 넘게, 4분의 1 넘게 덜어 내고 글 전체가 범위 하한보다 짧아짐(줄이기만 하는 고침을 막음. 군말을 조금 덜어 내는 고침은 받음) */
+  const cuts = (before: string, after: string): boolean => {
+    const lost = niceBytes(before) - niceBytes(after);
+    if (lost < CUT_BYTES || niceBytes(after) >= niceBytes(before) * 0.75) return false;
+    return niceBytes(texts().join(' ')) - niceBytes(before) + niceBytes(after) < minBytes;
+  };
   /** 지적마다 고친 문장을 받음. 받지 못한 지적은 문장에 남김 */
   const apply = (l: Line, found: VerifyIssue[]): Line => {
     if (!found.length) return l;
@@ -807,7 +880,9 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     // 한 문장에 여럿이면 고친 문장이 하나로 모일 때만 씀
     const fixes = [...new Set(xs.map((x) => tidy(x.fixed)).filter(Boolean))];
     const fixed = fixes.length === 1 ? fixes[0]! : '';
-    if (!fixed || fixed === l.text || !acceptable(l.text, fixed, input, judgments, loose)) return { ...l, issues: [...l.issues, ...xs] };
+    // 254: 틀린 사실을 바로잡는 고침은 줄어도 받고, 기재요령·말 고침(rule)이 글을 하한 밑으로 크게 줄이면 받지 않고 선생님이 봄
+    const shrinks = xs.every((x) => x.kind === 'rule') && cuts(l.text, fixed);
+    if (!fixed || fixed === l.text || shrinks || !acceptable(l.text, fixed, input, judgments, loose)) return { ...l, issues: [...l.issues, ...xs] };
     changes.push({ before: l.text, after: fixed, reason: xs.map((x) => x.reason.trim()).join(' ') });
     return { text: fixed, issues: [] };
   };
@@ -828,7 +903,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       }
       const neat = split([r.rewrite]);
       // 합치려다 못 한 것은 한 덩이로 두었다가 ④ 뒤에 함께 고침
-      if (!acceptable(s, neat.join(' '), input, judgments)) return [{ text: s, issues: [], stuck: r.snag.trim() }];
+      if (!acceptable(s, neat.join(' '), input, judgments) || cuts(s, neat.join(' '))) return [{ text: s, issues: [], stuck: r.snag.trim() }];
       changes.push({ before: s, after: neat.join(' '), reason: r.snag.trim() });
       return neat.map((text) => ({ text, issues: [] }));
     });

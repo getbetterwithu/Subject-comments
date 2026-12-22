@@ -683,6 +683,9 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
         const st = student(w, row);
         st.status = '근거 부족';
         st.error = '';
+        // 254: 막힌 이유(AI가 왜 쓰지 못했는지)가 오면 화면에 보이게 남기고, 없으면 앞 초안의 경고를 지움
+        if (out.warnings?.length) st.draftWarnings = [...out.warnings];
+        else delete st.draftWarnings;
       });
     } else {
       let check1 = formatCodeBlocks(kind, w, out.draft, samples, checkedActs, questionTexts, owner, row);
@@ -1019,15 +1022,16 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   for (const f of meta0?.factSuspects ?? []) {
     if (f.quote && draft.replace(/\s+/g, '').includes(f.quote.replace(/\s+/g, ''))) items.push({ quote: f.quote, reason: `교과 사실 확인: ${f.reason}` });
   }
-  // 4회차: 분량 초과 또는 응답이 충분한데 짧은 경우만 선생님 확인, 응답 자체가 적어 짧은 경우는 안내만
+  // 254: 범위를 벗어난 글은 응답이 적어 짧아도 「통과」로 두지 않고 선생님 확인(분량)으로 올림.
+  // 응답 자체가 적어 짧은 경우는 그 안내를 함께 보임(늘릴 재료가 적다는 것을 알리되 통과로 세지 않음)
   const draftBytes = niceBytes(draft);
   const target = targetBytes(kind, w);
   const matBytes = studentMaterialBytes(w, row);
   const size = sizeReason(draftBytes, target);
   let shortNote: string | undefined;
   if (size) {
-    if (sizeFixable(draftBytes, target, matBytes)) items.push({ quote: '', reason: `분량: ${size}` });
-    else if ([...draft].length < 500) shortNote = sentences.filter((x) => x.trim()).length <= 2 ? '답이 짧아 글도 짧습니다' : '응답이 적어 글이 짧습니다';
+    items.push({ quote: '', reason: `분량: ${size}` });
+    if (!sizeFixable(draftBytes, target, matBytes) && [...draft].length < 500) shortNote = sentences.filter((x) => x.trim()).length <= 2 ? '답이 짧아 글도 짧습니다' : '응답이 적어 글이 짧습니다';
   }
   if (kind !== 'club' && acts.length) {
     const top = isTopStudent(w, row);

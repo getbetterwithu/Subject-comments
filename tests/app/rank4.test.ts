@@ -157,7 +157,7 @@ describe('작업 표 흐름(workLogic)', () => {
     expect(student(w, 0).draft).toBe(good);
   });
 
-  it('응답이 모자란 학생은 분량을 늘리라고 다시 쓰게 하지 않고 짧은 응답 안내만 남김(지어내기 방지)', async () => {
+  it('응답이 모자란 학생은 분량을 늘리라고 다시 쓰게 하지 않지만(지어내기 방지), 254: 범위 밑의 글은 「통과」로 두지 않고 분량 확인으로 올림', async () => {
     const w = makeWork(MID);
     const ok = '철이 산소와 결합해 녹스는 산화 반응을 관찰하고 전자 이동 원리를 정리하여 보고서로 제출하고 그 내용을 교사에게 설명함.';
     setRealAi(stubAi(ok));
@@ -166,11 +166,39 @@ describe('작업 표 흐름(workLogic)', () => {
     await runDraft('subj', w, 0);
     expect(polish).not.toHaveBeenCalled();
     const sum = reviewSummary('subj', w, 0, false);
-    expect(sum.items.some((x) => x.reason.includes('분량'))).toBe(false);
+    expect(sum.items.some((x) => x.reason.includes('분량: 분량 부족'))).toBe(true);
+    expect(sum.state).toBe('check');
     expect(sum.shortNote).toBe('답이 짧아 글도 짧습니다');
     // 세 문장부터는 전부터 있던 안내
     const three = `${ok} 표로 정리하여 산화가 빠른 조건을 찾아냄. 소금물에서 더 빨리 녹슨 결과를 친구와 비교함.`;
     Object.assign(student(w, 0), { draft: three, reviewedDraft: three });
     expect(reviewSummary('subj', w, 0, false).shortNote).toBe('응답이 적어 글이 짧습니다');
+    expect(reviewSummary('subj', w, 0, false).state).not.toBe('pass');
+  });
+
+  it('254: 범위 안의 글은 분량을 짚지 않고, 넘친 글은 응답이 적어도 짚음', async () => {
+    const w = makeWork(MID);
+    const ok = '철이 산소와 결합해 녹스는 산화 반응을 관찰하고 전자 이동 원리를 정리하여 보고서로 제출하고 그 내용을 교사에게 설명함.';
+    setRealAi(stubAi(ok));
+    setPolishRunner(vi.fn<PolishRunner>());
+    await runDraft('subj', w, 0);
+    const fit = '가'.repeat(250);
+    Object.assign(student(w, 0), { draft: fit, reviewedDraft: fit, review: [] });
+    expect(reviewSummary('subj', w, 0, false).items.some((x) => x.reason.startsWith('분량'))).toBe(false);
+    const over = '가'.repeat(300);
+    Object.assign(student(w, 0), { draft: over, reviewedDraft: over });
+    expect(reviewSummary('subj', w, 0, false).items.some((x) => x.reason.includes('분량 초과'))).toBe(true);
+  });
+
+  it('254: 근거 부족으로 초안이 없으면 막힌 이유(warnings)를 남기고, 이유가 없으면 앞 경고를 지움', async () => {
+    const w = makeWork(MID);
+    const thin = (warnings?: string[]): AiTasks => ({ ...stubAi(''), draft: async () => ({ enough: false, comps: [], picked: [], draft: '', ...(warnings ? { warnings } : {}) }) });
+    setRealAi(thin(['응답에 한 일이 드러나지 않음']));
+    await runDraft('subj', w, 0);
+    expect(student(w, 0).status).toBe('근거 부족');
+    expect(student(w, 0).draftWarnings).toEqual(['응답에 한 일이 드러나지 않음']);
+    setRealAi(thin());
+    await runDraft('subj', w, 0);
+    expect(student(w, 0).draftWarnings).toBeUndefined();
   });
 });

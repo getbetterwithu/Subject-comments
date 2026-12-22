@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type MaterialOutput, type ReadOutput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
-  UNPOLISHED_NOTE, canRescue, writeMinBytes, enoughWritten, groundsOf, joinLeaning, materialTask, rankScenes, sceneLimit, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
+  UNPOLISHED_NOTE, canRescue, writeMinBytes, lengthNote, widenScenes, fallbackScenes, shortProblems, enoughWritten, groundsOf, joinLeaning, materialTask, rankScenes, sceneLimit, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
 } from '../../src/ai/tasks';
 import { judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { AiError, type AiErrorKind } from '../../src/ai/errors';
@@ -108,14 +108,17 @@ describe('단계를 나누어 쓰기', () => {
     await expect(runStaged(runner({ read: refused }).run, input, canRescue)).rejects.toBe(refused);
   });
 
-  it('알맹이가 없는 장면은 다른 장면이 넉넉할 때만 뺌', async () => {
+  it('알맹이가 없는 장면은 다른 장면이 넉넉할 때만 뺌(254: 분량에 맞는 수보다 모자라면 뒤에 다시 붙임)', async () => {
     const empty: MaterialOutput['scenes'][number] = { topic: '토의', steps: [{ kind: '한 일', what: '토의에 참여함' }], questionNos: [3], competency: '해석', judgment: '', activity: '' };
-    const scenesOf = async (scenes: MaterialOutput['scenes']): Promise<number> => {
+    // 750바이트면 장면 두 개로 넉넉함
+    const scenesOf = async (scenes: MaterialOutput['scenes'], targetBytes = 750): Promise<number> => {
       const { run, calls } = runner({ material: { ...material, scenes } });
-      await runStaged(run, input);
+      await runStaged(run, { ...input, targetBytes, maxBytes: Math.floor(targetBytes * 1.1) });
       return (calls[1]!.input as { scenes: unknown[] }).scenes.length;
     };
     expect(await scenesOf([...material.scenes, empty])).toBe(2);
+    // 1500바이트(장면 네 개 자리)에서는 알맹이 없는 장면도 버리지 않고 뒤에 붙임
+    expect(await scenesOf([...material.scenes, empty], 1500)).toBe(3);
     expect(await scenesOf([material.scenes[0]!, empty])).toBe(2);
     // 「한 일」로만 적혀도 왜 골랐는지, 무엇을 같게 두었는지가 있으면 남김
     const steps = (...what: string[]): typeof empty => ({ ...empty, steps: what.map((x) => ({ kind: '한 일' as const, what: x })) });
@@ -123,19 +126,21 @@ describe('단계를 나누어 쓰기', () => {
       steps('아침마다 김이 나는 모습이 우리 동네 같아서 오래된 떡집을 고름', '시루 그림을 그려 넣음'),
       steps('준비물을 사는 곳이어서 문구점을 고름'),
       steps('바꿀 조건으로 날개 길이를 고름', '높이를 같게 맞춤'),
-    ]) expect(await scenesOf([...material.scenes, x])).toBe(3);
+    ]) expect(await scenesOf([...material.scenes, x], 1500)).toBe(3);
     for (const x of [steps('조사할 장소를 고름'), steps('발표에 참여해서 친구와 이야기함'), steps('같은 모둠과 지도를 만듦')]) expect(await scenesOf([...material.scenes, x])).toBe(2);
   });
   it('무엇을 고쳤는지 빠진 답으로 만든 장면은 다른 장면이 둘 이상이면 뺌', async () => {
-    const count = async (text: string, others = material.scenes): Promise<number> => {
+    const count = async (text: string, others = material.scenes, targetBytes = 750): Promise<number> => {
       const fix: MaterialOutput['scenes'][number] = { topic: '회로', steps: [{ kind: '알맹이', what: '직렬로 잘못 이은 것을 병렬로 고침' }], questionNos: [5], competency: '해석', judgment: '', activity: '' };
       const { run, calls } = runner({ material: { ...material, scenes: [...others, fix] } });
-      await runStaged(run, { ...input, questions: [...input.questions, { no: 5, text: '막힌 곳' }], student: { ...input.student, answers: [...input.student.answers, { no: 5, text }] } });
+      await runStaged(run, { ...input, targetBytes, maxBytes: Math.floor(targetBytes * 1.1), questions: [...input.questions, { no: 5, text: '막힌 곳' }], student: { ...input.student, answers: [...input.student.answers, { no: 5, text }] } });
       return (calls[1]!.input as { scenes: unknown[] }).scenes.length;
     };
     for (const t of ['직렬을 병렬로 해서 고쳤어요.', '순서를 바꿔서 해결했다']) expect(await count(t)).toBe(2);
     expect(await count('직렬을 병렬로 해서 고쳤어요.', [material.scenes[0]!])).toBe(2);
-    for (const t of ['전압계를 직렬로 이어서 바늘이 안 움직였고 병렬로 고쳤어요.', '따지는 말투를 부탁하는 말투로 고침', '음을 고쳤어요. 앱으로 들어 봤어요.']) expect(await count(t)).toBe(3);
+    for (const t of ['전압계를 직렬로 이어서 바늘이 안 움직였고 병렬로 고쳤어요.', '따지는 말투를 부탁하는 말투로 고침', '음을 고쳤어요. 앱으로 들어 봤어요.']) expect(await count(t, material.scenes, 1500)).toBe(3);
+    // 254: 장면 자리가 남으면(1500바이트) 흐린 답의 장면도 버리지 않고 뒤에 붙임
+    expect(await count('직렬을 병렬로 해서 고쳤어요.', material.scenes, 1500)).toBe(3);
   });
   it('답에 없는 정도 말을 붙이면 짚고, 답에 있으면 그대로 둠', () => {
     const flag = (s: string, text: string): string => sentenceFlags(s, { ...input, student: { ...input.student, answers: [{ no: 2, text }] } }).join();
@@ -146,10 +151,21 @@ describe('단계를 나누어 쓰기', () => {
     expect(flag('오래된 떡집을 많이 찾는 이유를 적음.', '떡집에 사람이 많아요')).not.toContain('정도');
   });
 
-  it('쓸 장면이 없으면 글을 쓰지 않음', async () => {
-    const { run, calls } = runner({ material: { ...material, status: 'insufficient', insufficientReason: '답이 없음', scenes: [] } });
-    expect(await runStaged(run, input)).toMatchObject({ enough: false, insufficientReason: '답이 없음', sentences: [] });
+  it('내용 있는 답이 하나도 없을 때만 글을 쓰지 않음(254: 글감 고르기가 쓸 장면이 없다고 해도 답이 있으면 씀)', async () => {
+    const insufficient = { material: { ...material, status: 'insufficient' as const, insufficientReason: '답이 없음', scenes: [] } };
+    const blank: StagedInput = { ...input, student: { label: '학생 A', answers: [{ no: 1, text: '' }, { no: 2, text: '없음' }, { no: 3, text: '모르겠어요' }, { no: 4, text: '  ' }] } };
+    const { run, calls } = runner(insufficient);
+    expect(await runStaged(run, blank)).toMatchObject({ enough: false, insufficientReason: '답이 없음', sentences: [] });
     expect(calls).toHaveLength(1);
+    // 답이 있으면 답마다 한 일 장면을 만들어 끝까지 씀
+    const more = runner(insufficient);
+    const out = await runStaged(more.run, input);
+    expect(out.enough).toBe(true);
+    expect(out.sentences.length).toBeGreaterThan(0);
+    expect(more.calls.map((c) => c.name).slice(0, 4)).toEqual(['material', 'write', 'read', 'verify']);
+    // 쓰는 단계는 답에 적힌 것을 한 일로 받음(지어낸 장면이 없음)
+    const got = (more.calls[1]!.input as { scenes: MaterialOutput['scenes'] }).scenes;
+    expect(got.map((x) => x.steps.map((y) => y.what).join())).toEqual(input.student.answers.filter((a) => a.no !== 1).map((a) => a.text));
   });
 });
 
@@ -265,7 +281,7 @@ describe('활동은 답에 드러났을 때만', () => {
   it('활동을 붙인 장면이 없으면 활동을 쓰라고 하지 않음', () => {
     const scenes = material.scenes.slice(0, 1).map((s) => ({ ...s, activity: '' }));
     const j = '조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력';
-    expect(writeTask.softCheck!(W([`모래와 진흙에 물을 부어 빠지는 시간을 비교하며 ${j}을 보임.`], j), { base: input, scenes }).fix).toEqual([]);
+    expect(writeTask.softCheck!(W([`모래와 진흙에 물을 부어 빠지는 시간을 비교하며 ${j}을 보임.`], j), { base: { ...input, targetBytes: 150, maxBytes: 165 }, scenes }).fix).toEqual([]);
   });
 });
 
@@ -503,8 +519,10 @@ describe('170: 장면마다 한 일 → 역량 → 교사의 판단, 역량 순�
     expect(fix([{ scene: 1, text: '모래와 진흙에 물을 부어 시간을 잼.', judgment: '' }, { scene: 2, text: `빠진 시간을 정리하며 ${J2}을 보임.`, judgment: J2 }])).toContain('장면 1: 교사의 판단이 없음');
     expect(fix([{ scene: 1, text: `${J1}을 보임.`, judgment: J1 }])).toContain('판단만 있고');
     expect(fix([{ scene: 2, text: `빠진 시간을 정리하며 ${J2}을 보임.`, judgment: J2 }, { scene: 1, text: `물을 부어 시간을 비교하며 ${J1}을 보임.`, judgment: J1 }])).toContain('장면 차례가 바뀜');
-    // 뒤 장면은 분량이 남을 때만 쓰므로 빠져도 됨
-    expect(fix([{ scene: 1, text: `모래와 진흙에 물을 부어 빠지는 시간을 비교하며 ${J1}을 보임.`, judgment: J1 }])).toBe('');
+    // 뒤 장면은 분량이 넉넉하면 빠져도 됨. 254: 범위 하한보다 짧으면 넣으라고 함
+    const one = [{ scene: 1, text: `모래와 진흙에 물을 부어 빠지는 시간을 비교하며 ${J1}을 보임.`, judgment: J1 }];
+    expect(writeTask.softCheck!({ parts: one }, { base: { ...input, targetBytes: 150, maxBytes: 165 }, scenes }).fix.join('\n')).toBe('');
+    expect(fix(one)).toContain('글감의 장면 2도');
   });
 });
 
@@ -521,9 +539,8 @@ describe('199: 검토 반영(분량과 뒤 장면, 판단 지키기, 맺음 되�
   const s1 = `모래와 진흙에 물을 부어 빠지는 시간을 비교하며 ${J1}을 보임.`;
 
   it('분량이 하한보다 모자란데 글감에 쓰지 않은 뒤 장면이 남으면 넣어 다시 쓰게 함', () => {
-    // 글감이 목표(1500)보다 적으면 글감의 9할이 하한
-    expect(writeMinBytes({ base: input, scenes })).toBeGreaterThan(800);
-    expect(writeMinBytes({ base: input, scenes })).toBeLessThan(1350);
+    // 254: 글감이 목표(1500)보다 적어도 하한은 선생님이 정한 범위의 하한(글감의 9할로 낮추지 않음)
+    expect(writeMinBytes({ base: input, scenes })).toBe(1350);
     expect(fix([{ scene: 1, text: s1, judgment: J1 }])).toContain('글감의 장면 2, 3도');
     expect(spareSceneProblems([{ scene: 1, text: s1, judgment: J1 }], 3, 2000, 1350)).toEqual([]);
     expect(spareSceneProblems([1, 2, 3].map((n) => ({ scene: n, text: s1, judgment: J1 })), 3, 500, 1350)).toEqual([]);
@@ -561,5 +578,118 @@ describe('199: 검토 반영(분량과 뒤 장면, 판단 지키기, 맺음 되�
     const bare = [sc('엉뚱', '창의', '', 1), sc('탐구 장면', '탐구', '', 2)];
     expect(rankScenes(bare, ['탐구', '해석'], 2).map((s) => s.topic)).toEqual(['탐구 장면']);
     expect(rankScenes([sc('엉뚱', '창의', '', 1)], ['탐구'], 2).map((s) => s.topic)).toEqual(['엉뚱']);
+  });
+});
+
+describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 않음)', () => {
+  const long = (t: string): string => `${t}에서 모래와 진흙과 자갈에 같은 양의 물을 부어 빠지는 시간을 초시계로 세 번씩 재고 평균을 내어 표에 적음`;
+
+  it('원인 1. 글감 고르기는 응답이 적으면 답을 버리지 않고 모두 담게 하고, 분량을 알림', () => {
+    const { system } = materialTask.build(input);
+    expect(system).not.toContain('응답이 적으면 한두 개만 고른다');
+    expect(system).not.toContain('고르지 않은 답은 버린다');
+    expect(system).toContain('답을 버리지 않고 쓸 수 있는 답을 모두 장면에 담는다');
+    expect(system).toContain('분량(500자 안팎)');
+  });
+
+  it('원인 1. 고른 장면이 분량에 맞는 수보다 적으면 걸러 낸 장면을 뒤에 붙이고, 같은 장면은 겹치지 않음', () => {
+    const [a, b] = material.scenes;
+    const c = { ...a!, topic: '토의', questionNos: [1], judgment: '' };
+    expect(widenScenes([a!], [a!, b!, c], 4)).toEqual([a, b, c]);
+    expect(widenScenes([a!, b!], [a!, b!, c], 2)).toEqual([a, b]);
+    expect(widenScenes([{ ...a! }], [a!], 4)).toHaveLength(1);
+  });
+
+  it('원인 2. 글감이 적어도 「N자면 충분」이라 하지 않고 선생님이 정한 범위와 채우는 길을 알림', () => {
+    const note = lengthNote({ base: input, scenes: material.scenes });
+    expect(note).not.toMatch(/충분|늘이지 않는다/);
+    expect(note).toContain('500자 안팎(450~550자)');
+    expect(note).toContain('450자보다 짧게 끝내지 않는다');
+    expect(note).toContain('지어 넣지 않는다');
+    const { user } = writeTask.build({ base: input, scenes: material.scenes });
+    expect(user).toContain('## 수업에서 다룬 것');
+    expect(user).toContain('- 활동: 발표');
+    expect(user).toContain('- 문항: 해 본 실험');
+    // 글감이 넉넉하면 범위만 알리고 수업 맥락은 붙이지 않음
+    const rich = [1, 2, 3, 4, 5].map((n) => ({ ...material.scenes[0]!, topic: `t${n}`, steps: [{ kind: '한 일' as const, what: long(`실험 ${n}`) }, { kind: '알맹이' as const, what: long(`결과 ${n}`) }] }));
+    expect(lengthNote({ base: input, scenes: rich })).toContain('분량이 넘치면 뒤 장면부터 줄이고');
+    expect(writeTask.build({ base: input, scenes: rich }).user).not.toContain('수업에서 다룬 것');
+  });
+
+  it('원인 2. 모든 장면을 쓰고도 하한보다 짧으면 글감을 풀어 쓰게 한 번 더 받음(남은 장면이 있으면 그 장면부터)', () => {
+    const j = '조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력';
+    const one = [{ scene: 1, text: `모래와 진흙에 물을 부어 빠지는 시간을 비교하며 ${j}을 보임.`, judgment: j }];
+    expect(shortProblems(one, 1, 180, 1350).join()).toContain('분량이 모자람(180바이트, 적어도 1350바이트)');
+    expect(shortProblems(one, 1, 180, 1350).join()).toContain('지어내지 말 것');
+    expect(shortProblems(one, 2, 180, 1350)).toEqual([]);
+    expect(shortProblems(one, 1, 1400, 1350)).toEqual([]);
+    expect(writeTask.softCheck!({ parts: one }, { base: input, scenes: material.scenes.slice(0, 1) }).fix.join()).toContain('빠짐없이 풀어 쓰고');
+  });
+
+  it('원인 3. 확인 단계가 말만 고치며 글을 범위 밑으로 크게 줄이면 받지 않고, 틀린 사실을 바로잡는 고침은 받음', async () => {
+    const big = `${long('모래 실험')}하여 알갱이가 큰 모래에서 물이 더 빨리 빠진다는 점을 찾아냄.`;
+    const small = '모래에서 물이 빨리 빠짐을 찾아냄.';
+    const run = (kind: VerifyOutput['issues'][number]['kind']) => runner({
+      write: W([big, S3]),
+      read: { whole: '', parts: [keep(1), keep(2)] },
+      verify: { issues: [{ no: 1, kind, quote: '초시계로', reason: '고침', clause: '', fixed: small }] },
+    });
+    const rule = await runStaged(run('rule').run, input);
+    expect(rule.sentences[0]).toBe(big);
+    expect(rule.open.some((x) => x.no === 1)).toBe(true);
+    const fact = await runStaged(run('not_in_response').run, input);
+    expect(fact.sentences[0]).toBe(small);
+    // 범위가 작아 줄여도 범위 안이면 받음
+    const tiny = await runStaged(run('rule').run, { ...input, targetBytes: 120, maxBytes: 132 });
+    expect(tiny.sentences[0]).toBe(small);
+    // 확인 단계 지시: 빼기만 하지 않고 응답에 있는 말로 채움
+    const v = verifyTask.build({ mode: 'subject', subjectName: '과학', questions: input.questions, student: input.student, sentences: [S1], hints: [] });
+    expect(v.system).toContain('뺀 자리는 그 장면에 대해 응답에 있는 말로 채워 문장 길이를 지킨다');
+  });
+
+  it('원인 5. 짧은 답 한두 개뿐이어도 초안이 나옴(답에 적힌 것만 한 일로)', async () => {
+    const two: StagedInput = { ...input, student: { label: '학생 A', answers: [{ no: 2, text: '물 빠짐 실험을 함' }, { no: 3, text: '모래가 빨랐다' }] } };
+    const one: StagedInput = { ...input, student: { label: '학생 A', answers: [{ no: 2, text: '물 빠짐 실험' }] } };
+    expect(fallbackScenes(two, groundsOf(two)).map((s) => s.steps[0]!.what)).toEqual(['물 빠짐 실험을 함', '모래가 빨랐다']);
+    expect(fallbackScenes(one, groundsOf(one))).toMatchObject([{ topic: '해 본 실험', questionNos: [2], competency: '탐구', judgment: '' }]);
+    for (const st of [two, one]) {
+      const { run } = runner({ material: { ...material, status: 'insufficient', insufficientReason: '한 일이 드러나지 않음', scenes: [] }, write: W(['물 빠짐 실험에서 모래와 진흙을 비교함.']), read: { whole: '', parts: [keep(1)] } });
+      const out = await runStaged(run, st);
+      expect(out.enough).toBe(true);
+      expect(out.sentences.join(' ')).toContain('물 빠짐 실험');
+    }
+    // 글감 고르기 지시도 한두 개 답으로 insufficient를 내지 않게 함
+    expect(materialTask.build(one).system).toContain('응답이 한두 개뿐이거나 짧아도 insufficient로 하지 않는다');
+  });
+
+  it('254 추가: 고르기만 한 학생과 한 칸에만 짧게 쓴 학생도 범위를 알리고, 고른 답과 답에 드러난 수업 활동·문항으로만 채움', async () => {
+    const unit: StagedInput = {
+      ...input,
+      classActivities: ['물의 순환 모형 만들기', '발표', '보고서 제출'],
+      questions: [
+        { no: 1, text: '물의 순환 모형 만들기에서 가장 기억에 남는 것', choice: true },
+        { no: 2, text: '물의 순환 모형 만들기에서 가장 기억에 남는 것(쓰기)' },
+        { no: 3, text: '수업에서 한 활동', choice: true },
+      ],
+      student: { label: '학생 A', answers: [{ no: 1, text: '비닐 덮개에 맺힌 물방울 관찰' }, { no: 2, text: '' }, { no: 3, text: '물의 순환 모형 만들기, 발표' }] },
+    };
+    const short: StagedInput = { ...unit, student: { label: '학생 B', answers: [{ no: 1, text: '' }, { no: 2, text: '물방울이 맺힘' }, { no: 3, text: '' }] } };
+    const insufficient = { material: { ...material, status: 'insufficient' as const, insufficientReason: '직접 쓴 답이 없음', scenes: [] } };
+    for (const [st, facts] of [[unit, ['비닐 덮개에 맺힌 물방울 관찰', '물의 순환 모형 만들기, 발표']], [short, ['물방울이 맺힘']]] as const) {
+      const { run, calls } = runner({ ...insufficient, write: W(['물의 순환 모형 만들기에서 비닐 덮개에 맺힌 물방울을 관찰함.']), read: { whole: '', parts: [keep(1)] } });
+      const out = await runStaged(run, st);
+      expect(out.enough).toBe(true);
+      const w = calls[1]!.input as { base: StagedInput; scenes: MaterialOutput['scenes'] };
+      // 쓰는 단계가 받는 사실은 학생이 고르거나 쓴 답뿐(지어낸 장면 없음)
+      expect(w.scenes.flatMap((x) => x.steps.map((y) => y.what))).toEqual(facts);
+      const { user } = writeTask.build(w);
+      // 분량은 선생님이 정한 범위로 알리고, 답에 드러난 단원 활동과 문항을 채울 거리로 줌
+      expect(user).toContain('500자 안팎(450~550자)으로 쓴다');
+      expect(user).toContain('- 활동: 물의 순환 모형 만들기');
+      expect(user).toContain('- 문항: 물의 순환 모형 만들기에서 가장 기억에 남는 것');
+      expect(user).toContain('없는 활동, 결과, 수치, 이유, 태도는 지어 넣지 않는다');
+      // 답에 드러나지 않은 보고서 제출은 채울 거리에도 넣지 않음
+      expect(user).not.toContain('보고서 제출');
+    }
   });
 });

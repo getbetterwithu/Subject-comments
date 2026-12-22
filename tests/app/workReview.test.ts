@@ -57,7 +57,9 @@ beforeEach(async () => {
 describe('검토 계산', () => {
   it('학생별 확인할 곳: 규칙·검수·겹치는 문장을 함께 셈', () => {
     const info = reviewInfo('subj', work());
-    expect(info.map((i) => i.todo > 0)).toEqual([true, true, false, false]);
+    // 254: 2번은 문장은 깨끗하지만 정한 분량 범위보다 짧아 「통과」가 아니라 분량 확인 1건
+    expect(info.map((i) => i.todo > 0)).toEqual([true, true, true, false]);
+    expect(info[2]!.todo).toBe(1);
     expect(info[0]!.kinds).toEqual([OVERLAP_NAME]);
     expect(info[1]!.kinds).toEqual(['명사형 어미 아님', '응답에 없는 말', OVERLAP_NAME]);
     expect(info[0]!.overlaps[0]!.ids).toEqual(['0', '1']);
@@ -67,7 +69,8 @@ describe('검토 계산', () => {
     const info = reviewInfo('subj', work());
     const n = (id: string): number => info.filter(FILTERS.find((f) => f.id === id)!.test).length;
     expect([n('all'), n('rv'), n('over'), n('thin'), n('unseen')]).toEqual([4, 2, 0, 1, 4]);
-    expect(visible(info, 'all', 'todo', null).map((i) => i.s.row)).toEqual([1, 0, 3, 2]);
+    // 254: 2번도 분량 확인 1건이 있어 근거 부족(3번)보다 앞
+    expect(visible(info, 'all', 'todo', null).map((i) => i.s.row)).toEqual([1, 0, 2, 3]);
     expect(visible(info, 'all', 'no', OVERLAP_NAME).map((i) => i.s.row)).toEqual([0, 1]);
     expect(groups(info)).toEqual([{ name: OVERLAP_NAME, rows: [0, 1] }]);
     expect(FIX_INSTRUCTION[OVERLAP_NAME]).toBeTruthy();
@@ -88,7 +91,8 @@ describe('검토 화면', () => {
     update((w) => texts.forEach((draft, i) => Object.assign(student(w, i), { draft, status: '초안', review: [], reviewedDraft: draft })));
     const info = reviewInfo('subj', work());
     expect(info.map((i) => i.kinds)).toEqual([[FRAME_NAME], [FRAME_NAME], [FRAME_NAME], []]);
-    expect(info[0]!.todo).toBe(1);
+    // 같은 문장 꼴 1건 + 범위보다 짧은 분량 1건(254)
+    expect(info[0]!.todo).toBe(2);
     expect(FIX_INSTRUCTION[FRAME_NAME]).toContain('없는 내용을 더하지 말 것');
     show('work');
     expect(document.querySelector('#checks')?.textContent).toContain('3명의 초안이 첫 문장에서 「판단하며 … 근거로 … 듦」 틀을 되풀이함');
@@ -97,11 +101,13 @@ describe('검토 화면', () => {
     expect($('#prog')?.textContent).toContain('0 / 4');
     const tiles = $$('#rows [data-row]');
     expect(tiles.map((t) => t.querySelector('.stu-nm')?.textContent)).toEqual(['가나다', '라마바', '사아자', '차카타']);
-    expect(tiles.map((t) => t.classList.contains('has'))).toEqual([true, true, false, false]);
+    expect(tiles.map((t) => t.classList.contains('has'))).toEqual([true, true, true, false]);
     expect(tiles[3]!.classList.contains('thin')).toBe(true);
     expect($$('#checks .rv-more .row')[3]!.textContent).toContain('2명에게 같은 문장');
-    expect($('#pills')?.textContent).toContain('확인할 곳 3');
-    expect($('#checks')?.textContent).toContain('선생님 확인 3건');
+    // 254: 겹침·문장 끝 3건에 범위보다 짧은 분량 1건을 더함
+    expect($('#pills')?.textContent).toContain('확인할 곳 4');
+    expect($('#checks')?.textContent).toContain('선생님 확인 4건');
+    expect($('#checks')?.textContent).toContain('분량 부족');
     // 조건부 버튼(다시 검수·되돌리기)은 자리에 두고 필요 없으면 비활성
     expect(($('[data-act="review"]') as HTMLButtonElement).disabled).toBe(true);
     expect(($('[data-act="restore"]') as HTMLButtonElement).disabled).toBe(true);
@@ -139,7 +145,7 @@ describe('검토 화면', () => {
     expect(work().selected).toBe(0);
     $('[data-f="all"]')!.click();
     $('[data-sort="todo"]')!.click();
-    expect($$('#rows [data-row] .stu-nm').map((t) => t.textContent)).toEqual(['라마바', '가나다', '차카타', '사아자']);
+    expect($$('#rows [data-row] .stu-nm').map((t) => t.textContent)).toEqual(['라마바', '가나다', '사아자', '차카타']);
     $('[data-sort="no"]')!.click();
   });
   it('같은 지적 묶음을 고르면 「n명 한 번에 다시 만들기」가 활성화되고 지적 지시가 쌓임', async () => {

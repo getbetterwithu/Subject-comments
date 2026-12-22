@@ -305,13 +305,14 @@ describe('합친 앱 검토 지적 수정 회귀 시험', () => {
     const infos = reviewInfo('subj', work());
     // 확인할 곳 수는 「비슷한 문장 꼴」 1건만 세고, 「앞 단계를 바꾸기 전에 쓴 글」은 더하지 않음
     expect(infos.map((i) => i.kinds)).toEqual([[FRAME_NAME], [FRAME_NAME], [FRAME_NAME]]);
-    expect(infos.map((i) => i.todo)).toEqual([1, 1, 1]);
+    // 254: 세 글 모두 범위보다 짧아 분량 확인 1건씩 더함(앞 단계 변경은 여전히 더하지 않음)
+    expect(infos.map((i) => i.todo)).toEqual([2, 2, 2]);
 
     show('work');
     expect($('#staleNotice')?.classList.contains('hide')).toBe(false);
     expect($('#staleNotice')!.textContent).toContain('앞 단계를 바꾸기 전에 쓴 글 3명');
     expect($('#same')!.textContent).toContain('비슷한 문장 꼴3명');
-    expect($('#pills')!.textContent).toContain('확인할 곳 1');
+    expect($('#pills')!.textContent).toContain('확인할 곳 2');
     expect($('#pills')!.textContent).toContain('앞 단계를 바꾸기 전에 쓴 글');
     expect($('#checks')!.textContent).toContain('3명의 초안이 첫 문장에서');
   });

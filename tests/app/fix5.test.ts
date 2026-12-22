@@ -15,6 +15,7 @@ import { mockAi, setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
 import { REFINE_FAILED } from '../../src/app/screens/expr';
 import { fitText } from '../../src/app/ui';
+import { niceBytes } from '../../src/rules/check';
 import { reviewInfo, visible } from '../../src/app/screens/work.logic';
 import {
   acceptPair, asPlay, cleanRequest, keepPairAfterFail, newPlay, refine, removeRequest, choose, undo, type ExprPlay,
@@ -98,7 +99,8 @@ describe('1. 설문 올리기 「사용할 문항 선택」 표 열 폭', () => 
 describe('2. 작업 표 「확인할 곳 N」', () => {
   const seed = (status: Array<'open' | 'applied' | 'dismissed' | undefined>) => {
     update((w) => {
-      w.survey = survey(2);
+      // 254: 범위보다 짧은 글은 분량 확인으로 세므로, 이 묶음은 1학기 글을 넣어 남은 분량을 초안 길이에 맞추고 검수 지적 수만 봄
+      w.survey = { ...survey(2), common: true, firstSemester: 'a'.repeat(1500 - niceBytes('산화 반응을 관찰함.')) };
       const st = student(w, 0);
       st.draft = '산화 반응을 관찰함.';
       st.status = '초안';
