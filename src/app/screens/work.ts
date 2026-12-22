@@ -94,20 +94,26 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
   const toneEl = root.querySelector('#toneNotice') as HTMLElement | null;
   if (toneEl) {
     toneEl.classList.toggle('hide', !toneWarn);
+    toneEl.hidden = !toneWarn;
     const msg = toneEl.querySelector('span');
     if (msg) {
-      msg.textContent = w.pairs?.decision
-        ? '표현 정하기에서 「이대로 쓰기」를 누르지 않아 기본 표현으로 초안을 씁니다.'
-        : '아직 표현을 확정하지 않아 기본 표현으로 초안을 씁니다.';
+      msg.textContent = toneWarn
+        ? w.pairs?.decision
+          ? '표현 정하기에서 「이대로 쓰기」를 누르지 않아 기본 표현으로 초안을 씁니다.'
+          : '아직 표현을 확정하지 않아 기본 표현으로 초안을 씁니다.'
+        : '';
     }
   }
   const staleCount = infos.filter((i) => isDraftStale(w, i.st)).length;
   const staleEl = root.querySelector('#staleNotice') as HTMLElement | null;
   if (staleEl) {
     staleEl.classList.toggle('hide', staleCount === 0);
+    staleEl.hidden = staleCount === 0;
     const msg = staleEl.querySelector('span');
     if (msg) {
-      msg.textContent = `앞 단계를 바꾸기 전에 쓴 글 ${staleCount}명 — 고친 글은 그대로 두었으니 필요하면 「다시 만들기」를 누르세요.`;
+      msg.textContent = staleCount > 0
+        ? `앞 단계를 바꾸기 전에 쓴 글 ${staleCount}명 — 고친 글은 그대로 두었으니 필요하면 「다시 만들기」를 누르세요.`
+        : '';
     }
   }
   const b = batchOf(w);
@@ -345,7 +351,13 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
       const label = FLAG_LABEL[f.kind] ?? f.kind;
       kinds.set(label, (kinds.get(label) ?? 0) + 1);
     });
-    right = html`<div class="sec"><div class="label">초안 만들지 않음</div><div class="empty"><p class="thin-guide" id="thinGuide" style="margin:0 0 8px">이 학생은 답이 짧아 쓰지 않았습니다. 답을 더 받거나 선생님이 직접 써 주세요.</p>${
+    const savedReason = st?.draftWarnings?.map((x) => x.trim()).filter(Boolean).join(' ') || st?.error?.trim() || '';
+    const reasonLead = savedReason
+      ? (/[.!?]$/.test(savedReason) ? savedReason : `${savedReason}.`)
+      : kinds.size
+        ? `${[...kinds.keys()].join(', ')} 때문에 초안을 쓰지 않았습니다.`
+        : '초안을 쓰지 못한 자세한 이유가 기록되어 있지 않습니다.';
+    right = html`<div class="sec"><div class="label">초안 만들지 않음</div><div class="empty"><p class="thin-guide" id="thinGuide" style="margin:0 0 8px">${reasonLead} 답을 더 받거나 선생님이 직접 써 주세요.</p>${
       kinds.size ? html`<div class="chips">${[...kinds].map(([k, n]) => html`<span class="chip warn">${k} ${n}</span>`)}</div>` : ''
     }</div></div>`;
   } else if (i.status === '한도 없음') {
@@ -532,8 +544,8 @@ registerScreen({
           </div>
         </div>
         <div class="club-name hide" id="clubName"><label for="clubNameIn">동아리명</label><input class="input" id="clubNameIn" autocomplete="off"><button type="button" class="btn primary" data-act="clubName">정하기</button></div>
-        <div class="club-name hide" id="toneNotice" role="status"><span></span><span style="flex:1"></span><button type="button" class="btn" data-act="go-tone">표현 정하기로 가기</button></div>
-        <div class="batch-bar hide" id="staleNotice" role="status"><span></span></div>
+        <div class="club-name hide" id="toneNotice" role="status" hidden><span></span><span style="flex:1"></span><button type="button" class="btn" data-act="go-tone">표현 정하기로 가기</button></div>
+        <div class="batch-bar hide" id="staleNotice" role="status" hidden><span></span></div>
         <div id="batchLoad" class="batch-bar hide" role="status" aria-live="polite"></div>
         <div class="same" id="same"></div>
         <!-- 학생 목록을 접어도 학생 이동과 확인은 항상 표시 -->

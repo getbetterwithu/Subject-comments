@@ -276,7 +276,27 @@ describe('더미 시험 후속 수정 회귀 테스트', () => {
     show('work');
     expect($('#detail')?.textContent).toContain('「없음·모름」 답');
     expect($('#detail')?.textContent).not.toContain('없음류');
+    expect($('#thinGuide')?.textContent).toContain('「없음·모름」 답 때문에 초안을 쓰지 않았습니다.');
+    expect($('#thinGuide')?.textContent).not.toContain('이 학생은 답이 짧아');
     expect($('#thinGuide')?.textContent).toContain('답을 더 받거나 선생님이 직접 써 주세요');
+
+    // 저장된 막힌 이유(draftWarnings)가 있으면 고정 문구 대신 실제 이유를 보임
+    update((w) => {
+      student(w, 0).draftWarnings = ['장면으로 삼을 내용이 없어 쓰지 않음'];
+    });
+    show('work');
+    expect($('#thinGuide')?.textContent).toContain('장면으로 삼을 내용이 없어 쓰지 않음.');
+    expect($('#thinGuide')?.textContent).toContain('답을 더 받거나 선생님이 직접 써 주세요');
+
+    // 이유도 표시도 없는 예전 저장본은 짧은 답이라고 단정하지 않고 기록 없음으로 알림
+    update((w) => {
+      delete student(w, 0).draftWarnings;
+      w.survey!.table.rows[0]![2] = '실험에서 길이를 바꾸고 높이를 같게 두어 떨어지는 시간을 세 번씩 비교함';
+      w.survey!.detected.students[0]!.answers[w.survey!.detected.questions[0]!.no] = '실험에서 길이를 바꾸고 높이를 같게 두어 떨어지는 시간을 세 번씩 비교함';
+    });
+    show('work');
+    expect($('#thinGuide')?.textContent).toContain('자세한 이유가 기록되어 있지 않습니다.');
+    expect($('#thinGuide')?.textContent).not.toContain('이 학생은 답이 짧아');
 
     // 12번·13번: 500자가 넘는 초안에는 「응답이 적어 글이 짧습니다」를 띄우지 않고, 검수·겹치는 문장 설명을 보임
     const longDraft = `${'가나다라 '.repeat(102)}정리함.`;

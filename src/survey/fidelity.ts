@@ -85,9 +85,12 @@ export function assessFidelity(answers: Record<number, string>, questions: Quest
   let useful = 0;
   let usefulChars = 0;
   let written = 0;
+  let writeTotal = 0;
+  let writtenUseful = 0;
   for (const q of questions) {
     if (q.short) continue;
     total += 1;
+    if (!q.choice) writeTotal += 1;
     const a = (answers[q.no] ?? '').trim();
     if (a === '') {
       flags.push({ no: q.no, kind: '빈 답' });
@@ -116,14 +119,19 @@ export function assessFidelity(answers: Record<number, string>, questions: Quest
     // 짧은 답도 내용은 있으므로 쓸 만한 답으로 셈(글자 수로 걸러짐)
     useful += 1;
     usefulChars += len;
-    if (!q.choice && len >= FIDELITY.writtenLen) written += 1;
+    if (!q.choice) {
+      writtenUseful += 1;
+      if (len >= FIDELITY.writtenLen) written += 1;
+    }
   }
 
   let level: FidelityLevel = '보통';
   const usefulRatio = total ? useful / total : 0;
   const avg = useful ? usefulChars / useful : 0;
   const shortCount = flags.filter((f) => f.kind === '짧은 답').length;
-  if (total === 0 || (written < FIDELITY.minWritten
+  // 쓰기 문항이 하나뿐인 설문은 직접 쓴 답이 하나만 있어도(written < 2라도) 초안 단계로 넘김
+  const singleWriteOk = writeTotal === 1 && writtenUseful >= 1;
+  if (total === 0 || (!singleWriteOk && written < FIDELITY.minWritten
     && (usefulRatio < FIDELITY.minUsefulRatio || usefulChars < Math.min(FIDELITY.minUsefulChars, FIDELITY.minCharsPerQuestion * total)))) {
     level = '부족';
   } else if (usefulRatio >= FIDELITY.goodUsefulRatio && avg >= FIDELITY.goodAvgLen && shortCount / total < 0.3) {

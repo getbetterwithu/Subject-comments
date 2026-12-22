@@ -161,6 +161,7 @@ describe('합친 앱 검토 지적 수정 회귀 시험', () => {
 
     show('work');
     expect($('#toneNotice')?.classList.contains('hide')).toBe(false);
+    expect($('#toneNotice')?.hidden).toBe(false);
     expect($('#toneNotice')!.textContent).toContain('이대로 쓰기');
     expect(toneOf(work())).toBeNull();
 
@@ -194,6 +195,8 @@ describe('합친 앱 검토 지적 수정 회귀 시험', () => {
     });
     show('work');
     expect($('#toneNotice')?.classList.contains('hide')).toBe(true);
+    expect($('#toneNotice')?.hidden).toBe(true);
+    expect($('#toneNotice span')?.textContent).toBe('');
     await runDraft('subj', work(), 0);
     expect(sent[0]!.styleGuide).toBe('옛 말투 지침');
   });
@@ -241,6 +244,7 @@ describe('합친 앱 검토 지적 수정 회귀 시험', () => {
     show('work');
     expect(isDraftStale(work(), work().students['0'])).toBe(true);
     expect($('#staleNotice')?.classList.contains('hide')).toBe(false);
+    expect($('#staleNotice')?.hidden).toBe(false);
     expect($('#staleNotice')!.textContent).toContain('앞 단계를 바꾸기 전에 쓴 글');
     expect($('#pills')?.textContent).toContain('앞 단계를 바꾸기 전에 쓴 글');
     // 선생님이 고친 글은 지워지거나 덮어써지지 않음
@@ -253,6 +257,8 @@ describe('합친 앱 검토 지적 수정 회귀 시험', () => {
     show('work');
     expect(isDraftStale(work(), work().students['0'])).toBe(false);
     expect($('#staleNotice')?.classList.contains('hide')).toBe(true);
+    expect($('#staleNotice')?.hidden).toBe(true);
+    expect($('#staleNotice span')?.textContent).toBe('');
     expect($('#pills')?.textContent).not.toContain('앞 단계를 바꾸기 전에 쓴 글');
   });
 

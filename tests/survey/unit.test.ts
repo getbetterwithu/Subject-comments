@@ -146,6 +146,30 @@ describe('fidelity', () => {
     const long = '콩을 키우며 알게 된 것 한 가지를 쓰세요';
     expect(shouldSkipDraft(assessFidelity({ 2: one, 4: long }, qs.map((q) => (q.no === 4 ? { ...q, title: long } : q))))).toBe(true);
   });
+
+  it('쓰기 칸이 하나뿐인 설문(옛 접기 설문 포함): 직접 쓴 답이 한두 단어라도 있으면 막지 않고, 빈 답·없음류만 막음', () => {
+    const folded = [
+      { no: 3, col: 3, title: '가장 기억에 남는 활동은 무엇인가요?', short: false, choice: true },
+      { no: 4, col: 4, title: '배운 점과 느낀 점을 써 주세요.', short: false, choice: false },
+    ];
+    for (const shortAns of ['핵.', '안 보임.', '폭을 바꿈.']) {
+      const r1 = assessFidelity({ 3: '양파 표피 관찰하기', 4: shortAns }, folded);
+      expect(r1.level, shortAns).toBe('보통');
+      expect(shouldSkipDraft(r1), shortAns).toBe(false);
+      // 고르는 문항이 비어 있어도 직접 쓴 답이 있으면 막지 않음
+      const r2 = assessFidelity({ 4: shortAns }, folded);
+      expect(r2.level, `only ${shortAns}`).toBe('보통');
+      expect(shouldSkipDraft(r2), `only ${shortAns}`).toBe(false);
+    }
+    // 쓰기 문항 1개만 있는 설문
+    const single = [{ no: 1, col: 1, title: '배운 점을 써 주세요.', short: false, choice: false }];
+    expect(shouldSkipDraft(assessFidelity({ 1: '폭을 바꿈.' }, single))).toBe(false);
+    expect(shouldSkipDraft(assessFidelity({ 1: '' }, single))).toBe(true);
+    // 쓰기 칸이 빈 답·없음류·의미 없는 답뿐이면 막음
+    expect(shouldSkipDraft(assessFidelity({ 3: '', 4: '' }, folded))).toBe(true);
+    expect(shouldSkipDraft(assessFidelity({ 3: '양파 표피 관찰하기', 4: '없음' }, folded))).toBe(true);
+    expect(shouldSkipDraft(assessFidelity({ 3: '양파 표피 관찰하기', 4: 'ㅋㅋㅋㅋ' }, folded))).toBe(true);
+  });
 });
 
 describe('학번·이름 칸 판별 보강', () => {
