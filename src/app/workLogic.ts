@@ -16,7 +16,7 @@ import { ai, AiUnavailable, callsOf, isMock, type AiQuestion, type AiStudent, ty
 import { settings } from './settings';
 import { cleanNames, state, student, update } from './store';
 import { DEMO_LIMIT_MESSAGE, demoCanDraft, demoRoom } from './demoLimit';
-import { ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA } from './activityPresets';
+import { ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA, LEGACY_SUBJ_COMMON } from './activityPresets';
 import { safeError } from './keyStore';
 import { validOrder } from './screens/cup.logic';
 import { restoreRank, rankedNamesOf } from './screens/rank.logic';
@@ -310,7 +310,7 @@ export const activityPresetData = (kind: Tab = 'subj'): readonly { name: string;
 
 /**
  * 「모든 학생 공통」으로 켠 활동(지금 목록에 있는 것만, 목록 순서).
- * 한 번도 정하지 않은 작업(예전 저장본 포함)은 기본 목록 데이터에서 공통인 활동마다, 그 활동을 따로 체크한 학생이
+ * 한 번도 정하지 않은 작업(264 이전 저장본)은 그때 기본값(LEGACY_SUBJ_COMMON)에서 공통인 활동마다, 그 활동을 따로 체크한 학생이
  * 한 명도 없거나 전원이면 공통으로 보고, 일부만 체크했으면 공통이 아닌 것으로 봄(개별 체크를 그대로 둠)
  */
 export function commonActivities(w: Work, kind: Tab = 'subj'): string[] {
@@ -319,11 +319,12 @@ export function commonActivities(w: Work, kind: Tab = 'subj'): string[] {
     const set = new Set(w.commonActivities);
     return list.filter((a) => set.has(a));
   }
-  const presets = activityPresetData(kind);
+  // 264 이전 저장본: 그때 기본값(과목은 발표·보고서 제출 공통)으로 봄. 새 작업은 올릴 때 빈 목록이 적혀 여기에 오지 않음
+  const legacy = new Set(kind === 'club' ? [] : LEGACY_SUBJ_COMMON);
   const rows = (w.survey?.detected.students ?? []).map((s) => String(s.row));
   const checks = rows.map((r) => w.students[r]?.activityChecks ?? []);
   return list.filter((a) => {
-    if (!presets.some((p) => p.common && p.name === a)) return false;
+    if (!legacy.has(a)) return false;
     const n = checks.filter((c) => c.includes(a)).length;
     return n === 0 || n === rows.length;
   });
@@ -504,8 +505,33 @@ export function nameLeaksOf(w: Work, row: number, text: string): NameLeak[] {
   return findNameLeaks(text, det, { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [] });
 }
 
+/**
+ * 264: 이름으로 보이는 말이 든 문장만 빼고 남은 글. 뺀 뒤에도 이름 검사에 걸리지 않을 때만 돌려줌(아니면 null).
+ * 잡힌 말은 화면·저장본에 남기지 않고 이 컴퓨터의 개발자 도구 콘솔(로컬 진단)에만 남김
+ */
+export function dropLeakSentences(w: Work, row: number, text: string): { text: string; dropped: number } | null {
+  const leaks = nameLeaksOf(w, row, text);
+  if (!leaks.length) return { text, dropped: 0 };
+  // 문장 끝 부호를 살려 나눔(뺀 뒤 남은 문장을 그대로 이어 붙임)
+  const parts = text.split(/(?<=[.!?。])\s+/).map((p) => p.trim()).filter(Boolean);
+  const kept = parts.filter((p) => !leaks.some((l) => p.includes(l.text)));
+  const next = kept.join(' ').trim();
+  const dropped = parts.length - kept.length;
+  // 로컬 진단: 어떤 말이 어떤 판정으로 잡혔는지(학생 줄 번호와 함께). 저장·내보내기에는 들어가지 않음
+  try {
+    console.info('[이름 검사] 줄', row, leaks.map((l) => `${l.kind}:${l.text}`).join(', '), `문장 ${dropped}개 뺌`);
+  } catch {
+    // 콘솔이 없는 환경
+  }
+  if (!next || !kept.length || nameLeaksOf(w, row, next).length) return null;
+  return { text: next, dropped };
+}
+
 /** 이름이 남은 글을 받지 않았을 때 선생님에게 보일 말(이름은 적지 않음) */
 export const NAME_LEAK_MESSAGE = '초안에 다른 사람 이름으로 보이는 말이 있어 받지 않았습니다. 「다시 만들기」를 눌러 주세요.';
+/** 이름으로 보이는 말이 든 문장을 빼고 받았을 때 선생님에게 보일 말(그 말은 적지 않음) */
+const LEAK_DROPPED_HEAD = '다른 사람 이름으로 보이는 말이 든 문장';
+export const leakDroppedNote = (n: number): string => `${LEAK_DROPPED_HEAD} ${n}개를 빼고 저장했습니다. 빠진 내용이 필요하면 직접 넣어 주세요.`;
 /** AI에 고쳐 달라고 보낼 말. 이름 자체는 보내지 않음 */
 const NAME_LEAK_FIX = '개인정보: 다른 사람의 이름이나 「학생 B」 같은 이름표가 들어 있음 — 사람 이름을 모두 빼고 주어 없이 쓸 것';
 
@@ -708,8 +734,15 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
         }
       }
 
-      // 다른 사람 이름이 남은 글은 받지 않음(고쳐 쓰게 한 뒤에도 남아 있으면). 전에 있던 글은 그대로 둠
-      if (check1.leaks > 0) throw new Error(NAME_LEAK_MESSAGE);
+      // 다른 사람 이름이 남은 글(고쳐 쓰게 한 뒤에도 남아 있으면): 그 말이 든 문장만 빼서 이름이 하나도 남지 않으면 그 글을 받고,
+      // 빼도 남거나 남는 글이 없으면 받지 않음(전에 있던 글은 그대로 둠). 264
+      let leakDropped = 0;
+      if (check1.leaks > 0) {
+        const cut = dropLeakSentences(w, row, out.draft);
+        if (!cut) throw new Error(NAME_LEAK_MESSAGE);
+        leakDropped = cut.dropped;
+        out = { ...out, draft: cut.text };
+      }
       // AI가 쓰는 동안 선생님이 글을 넣었으면 덮지 않음
       if (filled()) return true;
       update(() => {
@@ -718,7 +751,8 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
         if (st.draft.trim() && st.draft !== out.draft) st.prevDraft = st.draft;
         st.draft = out.draft;
         st.basisKey = basisKey;
-        if (out.warnings?.length) st.draftWarnings = [...out.warnings];
+        const warns = [...(out.warnings ?? []), ...(leakDropped ? [leakDroppedNote(leakDropped)] : [])];
+        if (warns.length) st.draftWarnings = warns;
         else delete st.draftWarnings;
         st.comps = out.comps;
         st.picked = out.picked;
@@ -990,6 +1024,18 @@ export function studentMaterialBytes(w: Work, row: number): number {
   );
 }
 
+/** 학생이 직접 쓴 답(보기를 고르는 문항 제외)의 나이스 바이트. 「답이 짧아」 안내를 붙일지 정할 때 씀 */
+export function typedAnswerBytes(w: Work, row: number): number {
+  const src = w.survey?.detected.students.find((s) => s.row === row);
+  if (!src) return 0;
+  return niceBytes(
+    usedQuestions(w)
+      .filter((q) => !q.choice)
+      .map((q) => src.answers[q.no] ?? '')
+      .join(' '),
+  );
+}
+
 /**
  * 지금 초안 기준으로 남은 것: 1단계 규칙(분량 초과 등)·문장 품질 막음·활동 미반영·남은 2·3단계 지적.
  * 자동 수정이 끝난 뒤에도 남은 것만 「선생님 확인」이 됨. 선생님이 고쳐 쓰면 바로 다시 셈(AI 검수는 「다시 검수」 뒤에)
@@ -1031,8 +1077,11 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   let shortNote: string | undefined;
   if (size) {
     items.push({ quote: '', reason: `분량: ${size}` });
-    if (!sizeFixable(draftBytes, target, matBytes) && [...draft].length < 500) shortNote = sentences.filter((x) => x.trim()).length <= 2 ? '답이 짧아 글도 짧습니다' : '응답이 적어 글이 짧습니다';
+    // 264: 초안이 짧은 것만으로는 붙이지 않고, 학생이 직접 쓴 답이 목표의 3분의 1에 못 미칠 때만 「답이 짧아서」라고 알림
+    if (!sizeFixable(draftBytes, target, matBytes) && [...draft].length < 500 && typedAnswerBytes(w, row) < target / 3) shortNote = sentences.filter((x) => x.trim()).length <= 2 ? '답이 짧아 글도 짧습니다' : '응답이 적어 글이 짧습니다';
   }
+  // 264: 이름으로 보이는 말 때문에 문장을 빼고 받은 글은 선생님이 확인
+  for (const x of st.draftWarnings ?? []) if (x.startsWith(LEAK_DROPPED_HEAD)) items.push({ quote: '', reason: x });
   if (kind !== 'club' && acts.length) {
     const top = isTopStudent(w, row);
     for (const x of [...meansProblems(draft, acts, top).block, ...(toneOf(w) ? [] : meansProblems(draft, answeredActivities(w, row), top).warn)]) {

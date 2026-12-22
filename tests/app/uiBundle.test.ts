@@ -20,7 +20,7 @@ import { clearAll, emptyState, replaceState, state, update, student } from '../.
 import { setRealAi, setMock, type AiTasks, type DraftInput } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { takeFile, ACTIVITY_PRESETS } from '../../src/app/screens/upload';
-import { runDraft, setPolishRunner, toggleActivityCheck } from '../../src/app/workLogic';
+import { runDraft, setPolishRunner, toggleActivityCheck, setActivityCommon } from '../../src/app/workLogic';
 import { FILTERS } from '../../src/app/screens/work.logic';
 
 function show(id: import('../../src/types').ScreenId){if(id==='tone'){update((_w,s)=>{s.screen=id});refresh()}else routeShow(id)}
@@ -136,6 +136,9 @@ describe('4-29 수업 활동 기본 프리셋', () => {
     await takeFile(xlsxFile('새.xlsx'), 'subj');
     setMock(false);
     const w = state().works.subj;
+    // 264: 새 설문은 공통이 꺼진 채 시작하므로 선생님이 발표·보고서 제출을 공통으로 켬
+    setActivityCommon(w, '발표', true);
+    setActivityCommon(w, '보고서 제출', true);
     const [r0, r1] = w.survey!.detected.students.map((x) => x.row);
     toggleActivityCheck(w, r0!, '인터뷰');
     toggleActivityCheck(w, r0!, '발표');

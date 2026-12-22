@@ -18,7 +18,7 @@ import {
 import {
   reviewInfo, visible, groups, FILTERS, ISSUE_NAME, FRAME_NAME, THIN_LABEL, bulkOf, runBulk, clearCommitted,
   workActivities, studentActivityChecks, toggleStudentActivity,
-  HISTORY_KIND_LABEL, draftHistoryOf, syncHistoryAfterRun,
+  HISTORY_KIND_LABEL, draftHistoryOf, syncHistoryAfterRun, reviewName,
   type StudentInfo, type FilterId, type SortId,
 } from './work.logic';
 
@@ -234,7 +234,9 @@ function checksHtml(i: StudentInfo, busy: boolean, load: Safe | '' = ''): Safe {
       const quote = r.quoteFound === false
         ? html`<span class="rv-quote">인용: 「${r.quote}」(지금 초안에서 위치를 찾지 못함)</span> `
         : html`<s>${r.quote}</s> `;
-      return html`${k ? raw('<br>') : ''}<span class="${done ? 'rv-done' : ''}">${done ? html`<span class="chip">${r.status === 'applied' ? '이미 반영됨' : '넘김'}</span> ` : ''}${quote}${r.message}${r.basis ? html` <span class="dim">${r.basis}</span>` : ''}</span>`;
+      // 264: 2단계는 지적마다 기재요령 조항인지 작성 기준인지 이름을 붙임(배치는 그대로)
+      const label = n === 2 ? `${reviewName(r)}: ` : '';
+      return html`${k ? raw('<br>') : ''}<span class="${done ? 'rv-done' : ''}">${done ? html`<span class="chip">${r.status === 'applied' ? '이미 반영됨' : '넘김'}</span> ` : ''}${label}${quote}${r.message}${r.basis ? html` <span class="dim">${r.basis}</span>` : ''}</span>`;
     }));
   };
   const lap = i.overlaps.length
@@ -244,7 +246,7 @@ function checksHtml(i: StudentInfo, busy: boolean, load: Safe | '' = ''): Safe {
   const frame = i.frames.length
     ? row('warn', FRAME_NAME, i.frames.map((f, k) => html`${k ? raw('<br>') : ''}${f.reason}`))
     : '';
-  const rows = html`${row(i.issues.length ? 'warn' : 'ok', '1단계 규칙', rule)}${stage(2, '2단계 기재요령', '통과')}${stage(3, '3단계 근거', '응답에 없는 말 없음')}${lap}${frame}`;
+  const rows = html`${row(i.issues.length ? 'warn' : 'ok', '1단계 규칙', rule)}${stage(2, '2단계 기재요령·작성 기준', '통과')}${stage(3, '3단계 근거', '응답에 없는 말 없음')}${lap}${frame}`;
   // 7-6: 검수 결과는 한 줄로, 자세한 것은 접어 둠(검수 중이거나 다시 검수가 필요할 때는 그대로 펼침)
   const sum = shownWork ? reviewSummary(shownTab, shownWork, i.s.row, busy) : null;
   if (!sum || sum.state === 'wait') return html`${busy ? load : ''}${rows}`;

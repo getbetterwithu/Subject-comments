@@ -168,8 +168,11 @@ describe('작업 표 흐름(workLogic)', () => {
     const sum = reviewSummary('subj', w, 0, false);
     expect(sum.items.some((x) => x.reason.includes('분량: 분량 부족'))).toBe(true);
     expect(sum.state).toBe('check');
-    expect(sum.shortNote).toBe('답이 짧아 글도 짧습니다');
-    // 세 문장부터는 전부터 있던 안내
+    // 264: 직접 쓴 답이 목표의 3분의 1(250바이트) 이상이면 「답이 짧아서」라고 하지 않음(분량 확인만)
+    expect(sum.shortNote).toBeUndefined();
+    // 직접 쓴 답이 정말 짧을 때만 붙음: 두 문장까지는 「답이 짧아」, 세 문장부터는 「응답이 적어」
+    w.survey!.detected.students[0]!.answers = { 1: '철못 녹 실험', 2: '코일 자석', 3: '엘니뇨', 4: '먹이 사슬', 5: '플러그 뽑기' };
+    expect(reviewSummary('subj', w, 0, false).shortNote).toBe('답이 짧아 글도 짧습니다');
     const three = `${ok} 표로 정리하여 산화가 빠른 조건을 찾아냄. 소금물에서 더 빨리 녹슨 결과를 친구와 비교함.`;
     Object.assign(student(w, 0), { draft: three, reviewedDraft: three });
     expect(reviewSummary('subj', w, 0, false).shortNote).toBe('응답이 적어 글이 짧습니다');

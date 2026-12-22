@@ -16,12 +16,12 @@ import { takeFile } from '../../src/app/screens/upload';
 import { REFINE_FAILED } from '../../src/app/screens/expr';
 import { fitText } from '../../src/app/ui';
 import { niceBytes } from '../../src/rules/check';
-import { reviewInfo, visible } from '../../src/app/screens/work.logic';
+import { reviewInfo, visible, FIX_INSTRUCTION } from '../../src/app/screens/work.logic';
 import {
   acceptPair, asPlay, cleanRequest, keepPairAfterFail, newPlay, refine, removeRequest, choose, undo, type ExprPlay,
 } from '../../src/app/screens/expr.logic';
 import {
-  checkedActivities, commonActivities, setActivities, setActivityCommon, toggleActivityCheck, runDraft,
+  checkedActivities, commonActivities, setActivities, setActivityCommon, toggleActivityCheck, runDraft, studentActivities,
 } from '../../src/app/workLogic';
 import type { Work, VirtualStudent } from '../../src/types';
 
@@ -122,7 +122,31 @@ describe('2. 작업 표 「확인할 곳 N」', () => {
     seed([undefined, 'open', 'applied']);
     const i = reviewInfo('subj', work())[0]!;
     expect(i.todo).toBe(2);
-    expect(i.kinds).toContain('기재요령');
+    // 264: 기재요령 조항 근거가 없는 2단계 지적은 「작성 기준」
+    expect(i.kinds).toContain('작성 기준');
+    expect(i.kinds).not.toContain('기재요령');
+  });
+
+  it('264: 2단계 지적은 조항 근거가 있으면 「기재요령」, 「선생님 기준」(길이·보기 문구·되풀이·끝맺음)이면 「작성 기준」', () => {
+    seed([undefined]);
+    update(() => {
+      const st = student(work(), 0);
+      st.review = [
+        { stage: 2, quote: '관찰함', message: '한 문장이 120자를 넘음', basis: '선생님 기준' },
+        { stage: 2, quote: '관찰함', message: '보기 문구를 풀어 씀', basis: '선생님 기준' },
+      ];
+    });
+    expect(reviewInfo('subj', work())[0]!.kinds).toEqual(['작성 기준']);
+    // 화면: 같은 자리에서 지적마다 이름을 붙임
+    show('work');
+    expect($('#checks')?.textContent).toContain('2단계 기재요령·작성 기준');
+    expect($('#checks')?.textContent).toContain('작성 기준: ');
+    expect($('#checks')?.textContent).not.toContain('기재요령: ');
+    update(() => {
+      student(work(), 0).review = [{ stage: 2, quote: '관찰함', message: '교외 수상 실적', basis: 'Ⅳ-2-나' }];
+    });
+    expect(reviewInfo('subj', work())[0]!.kinds).toEqual(['기재요령']);
+    expect(FIX_INSTRUCTION['작성 기준']).toBeTruthy();
   });
 
   it('반영된 지적만 있으면 칩 대신 「통과」로 보임', () => {
@@ -410,15 +434,18 @@ describe('3. 표현 월드컵: 다듬기 실패·요청 지우기·링크 거르
 });
 
 describe('4. 수업 활동 「모든 학생 공통」', () => {
-  it('새 설문: 기본 목록 데이터대로 발표·보고서 제출이 공통으로 켜짐', async () => {
+  it('264: 새 설문은 「모든 학생 공통」이 모두 꺼진 채 시작함(선생님이 실제로 한 활동만 켬)', async () => {
     show('upload');
     await takeFile(xlsxFile('새.xlsx'), 'subj');
     const w = work();
-    expect(w.commonActivities).toEqual(['발표', '보고서 제출']);
+    expect(w.commonActivities).toEqual([]);
     show('upload');
     const on = $$('[data-act-common][aria-pressed="true"]').map((b) => b.dataset.actCommon);
-    expect(on).toEqual(['발표', '보고서 제출']);
+    expect(on).toEqual([]);
+    expect($('[data-act-common="발표"]')?.getAttribute('aria-pressed')).toBe('false');
     expect($('[data-act-common="인터뷰"]')?.getAttribute('aria-pressed')).toBe('false');
+    // 아무 학생에게도 처음부터 붙지 않음
+    for (const s of w.survey!.detected.students) expect(studentActivities(w, w.students[String(s.row)])).toEqual([]);
     expect($('[data-act-common="발표"]')?.textContent).toContain('모든 학생 공통');
   });
 

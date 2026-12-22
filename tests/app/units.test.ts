@@ -597,8 +597,9 @@ describe('수업 활동으로 넘기기', () => {
     await takeFile(csv(qs), 'subj');
     const w = work();
     expect(w.activities).toEqual([...ACTIVITY_PRESET_DATA.map((p) => p.name), act(A, 1).name, act(A, 2).name, act(B, 1).name]);
-    expect(commonActivities(w)).toEqual(['발표', '보고서 제출']);
-    expect(studentActivities(w, undefined)).toEqual(['발표', '보고서 제출']);
+    // 264: 기본 활동도 처음에는 「모든 학생 공통」을 켜지 않음
+    expect(commonActivities(w)).toEqual([]);
+    expect(studentActivities(w, undefined)).toEqual([]);
     // 다시 올려도 겹치지 않음
     await takeFile(csv(qs), 'subj');
     expect(work().activities).toHaveLength(ACTIVITY_PRESET_DATA.length + 3);
@@ -671,7 +672,7 @@ describe('저장본과 다른 길', () => {
     }
     await startDemo('수학');
     expect(work().activities!.slice(-3)).toEqual(SAMPLES.find((s) => s.subject === '수학')!.items.slice(-3).map((x) => x.activity));
-    expect(commonActivities(work())).toEqual(['발표', '보고서 제출']);
+    expect(commonActivities(work())).toEqual([]);
   });
 
   it('체험은 단원 고르기를 거치지 않고 지금 문항과 응답 그대로', async () => {

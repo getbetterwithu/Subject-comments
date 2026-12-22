@@ -633,11 +633,11 @@
     "presets": [
       {
         "name": "발표",
-        "common": true
+        "common": false
       },
       {
         "name": "보고서 제출",
-        "common": true
+        "common": false
       },
       {
         "name": "구술 수행평가",
