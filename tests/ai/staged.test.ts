@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type MaterialOutput, type ReadOutput, type WriteInput, type StageRunner, type StagedInput, type ToneDecision, type VerifyOutput,
   UNPOLISHED_NOTE, canRescue, writeMinBytes, lengthNote, widenScenes, fallbackScenes, shortProblems, usefulAnswer, FILL_FORBIDDEN, FILL_STOP, enoughWritten, groundsOf, joinLeaning, materialTask, rankScenes, sceneLimit, onlyChosen, inOrder, placed, readHints, readTask, renderAnswers, repeated, runStaged, runTask, sentenceFlags, tidy, verifyTask, writeTask,
-  thinMaterial, isVeryThin, shortContextLabel, writtenBytesOf, unsupportedEmotionFlags, surveyWordingFlags, repeatedActivityProblems,
+  thinMaterial, isVeryThin, shortContextLabel, writtenBytesOf, unsupportedEmotionFlags, surveyWordingFlags, repeatedActivityProblems, AVG_BYTES_PER_CHAR,
 } from '../../src/ai/tasks';
 import { judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { AiError, type AiErrorKind } from '../../src/ai/errors';
@@ -599,7 +599,7 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
     expect(system).not.toContain('응답이 적으면 한두 개만 고른다');
     expect(system).not.toContain('고르지 않은 답은 버린다');
     expect(system).toContain('답을 버리지 않고 쓸 수 있는 답을 모두 장면에 담는다');
-    expect(system).toContain('분량(500자 안팎)');
+    expect(system).toContain('분량(612자 안팎)');
   });
 
   it('원인 1. 고른 장면이 분량에 맞는 수보다 적으면 걸러 낸 장면을 뒤에 붙이고, 같은 장면은 겹치지 않음', () => {
@@ -613,7 +613,7 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
   it('원인 2. 글감이 적어도 「N자면 충분」이라 하지 않고 선생님이 정한 범위와 채우는 길을 알림', () => {
     const note = lengthNote({ base: input, scenes: material.scenes });
     expect(note).not.toMatch(/충분|늘이지 않는다/);
-    expect(note).toContain('500자 안팎(450~550자)');
+    expect(note).toContain('612자 안팎(552~673자)');
     // 254-C: 글감이 적으면 하한을 강요하지 않고, 채울 수 있는 것과 없는 것, 못 채우면 짧게 끝냄을 알림
     expect(note).not.toContain('짧게 끝내지 않는다');
     expect(note).toContain(FILL_FORBIDDEN);
@@ -625,7 +625,7 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
     // 글감이 넉넉하면 범위만 알리고 수업 맥락은 붙이지 않음
     const rich = [1, 2, 3, 4, 5].map((n) => ({ ...material.scenes[0]!, topic: `t${n}`, steps: [{ kind: '한 일' as const, what: long(`실험 ${n}`) }, { kind: '알맹이' as const, what: long(`결과 ${n}`) }] }));
     expect(lengthNote({ base: input, scenes: rich })).toContain('분량이 넘치면 뒤 장면부터 줄이고');
-    expect(lengthNote({ base: input, scenes: rich })).toContain('450자보다 짧게 끝내지 않는다');
+    expect(lengthNote({ base: input, scenes: rich })).toContain('552자보다 짧게 끝내지 않는다');
     expect(writeTask.build({ base: input, scenes: rich }).user).not.toContain('수업 맥락');
   });
 
@@ -633,6 +633,7 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
     const j = '조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력';
     const one = [{ scene: 1, text: `모래와 진흙에 물을 부어 빠지는 시간을 비교하며 ${j}을 보임.`, judgment: j }];
     expect(shortProblems(one, 1, 180, 1350).join()).toContain('분량이 모자람(180바이트, 목표 하한 1350바이트)');
+    expect(shortProblems(one, 1, 180, 1350).join()).toContain('하한 약 552자');
     expect(shortProblems(one, 1, 180, 1350).join()).toContain(FILL_FORBIDDEN);
     // 264 보충 B: 다시 받기 안내에서는 「짧게 끝낸다」를 뺌
     expect(shortProblems(one, 1, 180, 1350).join()).not.toContain(FILL_STOP);
@@ -700,7 +701,7 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
       expect(w.scenes.flatMap((x) => x.steps.map((y) => y.what))).toEqual(facts);
       const { user } = writeTask.build(w);
       // 분량은 기준 범위를 알리되, 매우 짧은 답은 억지로 채우지 않게 함. 문항 제목 대신 짧은 주제로 넘김
-      expect(user).toContain('500자 안팎(450~550자)이 기준이나, 글감이 매우 적으므로 억지로 채우지 않고');
+      expect(user).toContain('612자 안팎(552~673자)이 기준이나, 글감이 매우 적으므로 억지로 채우지 않고');
       expect(user).toContain('- 활동: 물의 순환 모형 만들기');
       if (st === unit) expect(user).toContain('- 주제: 수업에서 한 활동');
       expect(user).not.toContain('가장 기억에 남는 것');
@@ -871,11 +872,16 @@ describe('264: 쓰기 단계 분량·품질 고치기(누적 보호·위쪽 범�
     expect(out.sentences).toEqual([good]);
   });
 
-  it('2·A·B. maxBytes=targetBytes=1500이어도 450~550자까지 나오고, maxBytes 상한 검사는 유지, 충실한 답은 FILL_STOP 제외', () => {
+  it('2·A·B·264b. maxBytes=targetBytes=1500이면 실측 비율(2.45B/자)로 552~612자(1350~1500B)로 안내하고 상한 검사는 유지', () => {
     const prodInput: StagedInput = { ...input, targetBytes: 1500, maxBytes: 1500 };
     const note = lengthNote({ base: prodInput, scenes: material.scenes });
-    expect(note).toContain('500자 안팎(450~550자)');
+    expect(note).toContain('612자 안팎(552~612자)');
     expect(note).toContain('최대 1500바이트를 넘지 않는다');
+    // 불변식: 아래 글자 수 × 비율 >= 1350, 위 글자 수 × 비율 <= 1500
+    const m = note.match(/\((\d+)~(\d+)자\)/);
+    expect(m).not.toBeNull();
+    expect(Number(m![1]) * AVG_BYTES_PER_CHAR).toBeGreaterThanOrEqual(1350);
+    expect(Number(m![2]) * AVG_BYTES_PER_CHAR).toBeLessThanOrEqual(1500);
     // writeTask.check는 maxBytes(1500B) 초과를 계속 거절함
     expect(writeTask.check!(W(['가'.repeat(501)]), { base: prodInput, scenes: material.scenes }).join()).toContain('너무 김');
 
@@ -888,12 +894,22 @@ describe('264: 쓰기 단계 분량·품질 고치기(누적 보호·위쪽 범�
     expect(thinMaterial({ base: richStudent, scenes: material.scenes })).toBe(false);
     const richNote = lengthNote({ base: richStudent, scenes: material.scenes });
     expect(richNote).not.toContain(FILL_STOP);
-    expect(richNote).toContain('450자보다 짧게 끝내지 않는다');
+    expect(richNote).toContain('552자보다 짧게 끝내지 않는다');
+    expect(richNote).toContain('나이스 1350~1500바이트');
 
-    // B: shortProblems에는 FILL_STOP 없음, FILL_FORBIDDEN 유지
+    // B: shortProblems에는 FILL_STOP 없음, FILL_FORBIDDEN 유지, 같은 비율 환산 글자 수 포함
     const retryMsg = shortProblems([{ scene: 1, text: '짧음.', judgment: '' }], 1, 200, 1350).join('\n');
     expect(retryMsg).not.toContain(FILL_STOP);
     expect(retryMsg).toContain(FILL_FORBIDDEN);
+    expect(retryMsg).toContain('현재 약 81자, 하한 약 552자');
+
+    // 750바이트(공통과목)도 같은 불변식
+    const halfInput: StagedInput = { ...input, targetBytes: 750, maxBytes: 750 };
+    const halfNote = lengthNote({ base: halfInput, scenes: material.scenes });
+    const hm = halfNote.match(/\((\d+)~(\d+)자\)/);
+    expect(hm).not.toBeNull();
+    expect(Number(hm![1]) * AVG_BYTES_PER_CHAR).toBeGreaterThanOrEqual(675);
+    expect(Number(hm![2]) * AVG_BYTES_PER_CHAR).toBeLessThanOrEqual(750);
   });
 
   it('3. 짧은 답 감정어·설문 말투·활동명 되풀이를 지시하고 코드로 잡음', () => {

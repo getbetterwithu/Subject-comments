@@ -43,8 +43,15 @@ export const FILL_STOP = '이 범위로 채워지지 않으면 억지로 늘리�
 
 /** 직접 쓴 유용한 답의 바이트가 목표의 이 비율 미만이고 장면 사실도 절반 미만이면 「매우 짧은 답」으로 보고 억지 채우기를 막음 */
 const VERY_THIN_RATIO = 0.25;
-/** 나이스 바이트에서 띄어쓰기·문장부호(1B)가 섞인 한국어 평균 바이트/글자 어림(실측 약 2.43~2.46) */
-const AVG_BYTES_PER_CHAR = 2.5;
+/**
+ * 나이스 바이트에서 띄어쓰기·문장부호(1B)가 섞인 실제 세특 평균 바이트/글자.
+ * 근거: 262 국어 실전 결과(19편 중 7편 표본) 실측 2.430~2.457 B/자 → 2.45로 통일.
+ */
+export const AVG_BYTES_PER_CHAR = 2.45;
+/** 하한 바이트 이상이 되게 올림 환산(글자 수 × AVG_BYTES_PER_CHAR >= bytes) */
+const minCharsOf = (bytes: number): number => Math.ceil(bytes / AVG_BYTES_PER_CHAR);
+/** 상한 바이트 이하가 되게 내림 환산(글자 수 × AVG_BYTES_PER_CHAR <= bytes) */
+const maxCharsOf = (bytes: number): number => Math.floor(bytes / AVG_BYTES_PER_CHAR);
 /** 수업 맥락에 넘길 짧은 활동·주제 이름의 최대 글자 수 */
 const SHORT_CONTEXT_CHARS = 16;
 
@@ -180,7 +187,7 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
 
 학생 한 명의 설문 응답에서 ${modeName(input.mode, input.subjectName)}에 쓸 장면을 고른다. 글은 쓰지 않는다. 고른 글감만 보고 다른 사람이 글을 쓴다.
 
-- 장면 하나는 한 주제를 두고 학생이 한 일 전체다. 같은 주제를 다룬 답이 여러 문항에 흩어져 있으면 한 장면으로 모은다. 활동을 모두 늘어놓지 않는다. 역량이 가장 잘 드러난 장면부터 ${limit}개까지 고른다. 응답이 많으면 중요한 장면만 고르고, 응답이 적어 고른 장면으로 분량(${Math.floor(input.targetBytes / 3)}자 안팎)을 채우기 어려우면 답을 버리지 않고 쓸 수 있는 답을 모두 장면에 담는다.
+- 장면 하나는 한 주제를 두고 학생이 한 일 전체다. 같은 주제를 다룬 답이 여러 문항에 흩어져 있으면 한 장면으로 모은다. 활동을 모두 늘어놓지 않는다. 역량이 가장 잘 드러난 장면부터 ${limit}개까지 고른다. 응답이 많으면 중요한 장면만 고르고, 응답이 적어 고른 장면으로 분량(${maxCharsOf(input.targetBytes)}자 안팎)을 채우기 어려우면 답을 버리지 않고 쓸 수 있는 답을 모두 장면에 담는다.
 - 학생이 스스로 판단한 것, 고친 것, 비교한 것, 이유를 밝힌 것이 있는 장면을 먼저 고른다. 표로 정리했다, 자료를 찾았다, 토의에 참여했다처럼 했다는 말뿐이고 내용이 없는 것은 다른 장면이 넉넉할 때 장면으로 삼지 않는다. 응답이 적으면 그 답도 학생이 고르거나 쓴 말 그대로 한 일로 담는다. 문항 글을 학생이 한 일로 옮기지 않고, 응답에 없는 역할, 결과, 수치를 붙이지 않는다.
 - 고르는 차례: 역량 순서 1위부터 내려가며, 그 역량이 응답에 근거와 함께 드러난 장면을 찾는다. 한 역량에는 가장 뚜렷한 장면 하나만 고른다. 근거가 없는 역량은 건너뛰고 지어서 채우지 않는다. 목록의 어느 역량도 뚜렷하지 않은 장면은 응답이 적을 때만 competency와 judgment를 비워 담는다(근거 없는 역량을 붙이지 않는다). 장면은 고른 역량의 순서대로 둔다.
 - topic은 무엇을 다루었나다. steps에는 있었던 일을 일어난 차례대로 하나씩 적는다. 무엇을 어떻게 했는지는 「한 일」, 무엇을 알아내거나 판단하거나 해냈는지, 무엇을 왜 골랐는지, 무엇을 바꾸고 무엇을 같게 두었는지는 「알맹이」로 표시하되, 종류끼리 모으지 말고 차례를 지킨다. 응답에 처음, 그다음, 나중 같은 말이 있으면 그 차례를 따르고, 없으면 응답에 적힌 순서대로 둔다. 예상이 빗나가거나 막혔다가 고친 일, 생각이 흔들리거나 바뀐 일은 그 앞뒤를 모두 적는다. 응답에 있는 것만 적고 없으면 비운다. 이유는 응답이 이유라고 말한 것만, 그렇게 정한 일과 한 줄에 이유부터 적는다. 두 일을 매끄럽게 이으려고 사정을 지어 넣지 않는다. 학생이 쓴 말이 가리키는 범위를 넓히거나 좁히지 않는다.
@@ -310,16 +317,15 @@ export const isVeryThin = (input: WriteInput): boolean =>
   writtenBytesOf(input.base) < input.base.targetBytes * VERY_THIN_RATIO
   && niceBytes(input.scenes.flatMap(factsOf).join(' ')) < input.base.targetBytes * 0.5;
 
-/** 254·264: 목표와 maxBytes를 반영한 분량 안내. 띄어쓰기 포함 실제 비율(약 2.5B/자)로 위쪽 글자 수가 500자로 잘리지 않게 함 */
+/** 254·264·264b: 아래·목표·위 글자 수를 모두 실측 평균 비율(AVG_BYTES_PER_CHAR)로 환산해 바이트 범위와 어긋나지 않게 함 */
 export function lengthNote(input: WriteInput): string {
   const { targetBytes, maxBytes } = input.base;
-  const chars = (b: number): number => Math.floor(b / 3);
   const { min, max } = sizeRange(targetBytes);
   const upperBytes = Math.min(max, maxBytes);
-  const upperChars = Math.min(chars(max), Math.floor(maxBytes / AVG_BYTES_PER_CHAR));
-  const lowerChars = Math.min(chars(min), upperChars);
-  const goalChars = Math.min(chars(targetBytes), upperChars);
   const minShownBytes = Math.min(min, upperBytes);
+  const upperChars = maxCharsOf(upperBytes);
+  const lowerChars = Math.min(minCharsOf(minShownBytes), upperChars);
+  const goalChars = Math.min(upperChars, Math.max(lowerChars, maxCharsOf(Math.min(targetBytes, upperBytes))));
   const limitNote = `(나이스 ${minShownBytes}~${upperBytes}바이트, 최대 ${maxBytes}바이트를 넘지 않는다)`;
   const range = `${goalChars}자 안팎(${lowerChars}~${upperChars}자)을 목표로 쓴다${limitNote}.`;
   if (!thinMaterial(input)) return `${range} ${lowerChars}자보다 짧게 끝내지 않는다. 분량이 넘치면 뒤 장면부터 줄이고 앞 장면은 줄이지 않는다.`;
@@ -447,12 +453,12 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
   retryNote: (prev) => `## 앞에 쓴 글\n${prev.parts.map((p, i) => `${i + 1}. [장면 ${p.scene}] ${p.text}${p.judgment.trim() ? ` (판단: ${p.judgment.trim()})` : ''}`).join('\n')}\n- 위에서 짚은 곳만 고친다.`,
 };
 
-/** 254·264 보충 B: 모든 장면을 쓰고도 하한보다 짧으면 글감을 풀어 쓰게 한 번 더(다시 받기에서는 「짧게 끝낸다」를 빼고 지어내기 금지와 허용 범위만 알림) */
+/** 254·264 보충 B·264b: 모든 장면을 쓰고도 하한보다 짧으면 글감을 풀어 쓰게 한 번 더(「짧게 끝낸다」는 빼고 지어내기 금지와 같은 비율의 글자 수 알림) */
 export function shortProblems(units: readonly JudgedUnit[], sceneCount: number, bytes: number, minBytes: number): string[] {
   if (!minBytes || bytes >= minBytes) return [];
   const used = new Set(units.map((u) => u.scene));
   if (Array.from({ length: sceneCount }, (_, i) => i + 1).some((n) => !used.has(n))) return [];
-  return [`분량이 모자람(${bytes}바이트, 목표 하한 ${minBytes}바이트). 글감의 한 일과 알맹이 가운데 빠진 것이 있으면 풀어 쓸 것. ${FILL_ALLOWED} ${FILL_FORBIDDEN}`];
+  return [`분량이 모자람(${bytes}바이트, 목표 하한 ${minBytes}바이트) — 현재 약 ${maxCharsOf(bytes)}자, 하한 약 ${minCharsOf(minBytes)}자. 글감의 한 일과 알맹이 가운데 빠진 것이 있으면 풀어 쓸 것. ${FILL_ALLOWED} ${FILL_FORBIDDEN}`];
 }
 
 const unitsOf = (out: WriteOutput): JudgedUnit[] => out.parts.map((p) => ({ scene: p.scene, text: tidy(p.text), judgment: tidy(p.judgment) }));
