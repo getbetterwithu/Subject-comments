@@ -30,14 +30,14 @@
 .un-act:hover { border-color: var(--primary); }
 .un-act.on { border-color: var(--primary); background: var(--primary-soft); font-weight: 700; }
 .un-act input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
-.un-act > span, .un-pick-acts li > span { min-width: 0; overflow-wrap: anywhere; }
+.un-act > span, .un-pick-acts li > span { min-width: 0; overflow-wrap: break-word; }
 .un-own { color: var(--primary); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .un-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; margin: 0; }
 .un-add-l { grid-column: 1 / -1; font-size: 14px; font-weight: 700; color: var(--ink-2); }
 .un-page .un-add .input { width: 100%; min-height: 44px; }
 .un-page .un-add .btn { min-height: 44px; }
 .un-page .un-body > .btn { justify-self: start; }
-.un-name { display: block; font-size: 15px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.un-name { display: block; font-size: 15px; font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .un-meta { display: block; font-size: 13px; color: var(--muted); }
 .un-soon { color: var(--warn); }
 .un-stds { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
@@ -52,10 +52,10 @@
 .un-go { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .un-hint { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); color: var(--ink-2); font-size: 14px; line-height: 1.5; }
 .un-hint.ai { background: var(--primary-soft); border-color: var(--ok-line); color: var(--primary); font-weight: 600; }
-.un-page .un-go .btn, .un-page .un-wait .btn, .un-page .un-ask .btn { height: auto; min-height: 44px; padding: 8px 16px; white-space: normal; max-width: 100%; }
+.un-page .un-go .btn, .un-page .un-wait .btn, .un-page .un-ask .btn { height: auto; min-height: 44px; padding: 8px 16px; white-space: nowrap; max-width: 100%; }
 .un-item { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; }
 .un-item:first-child { border-top: 0; padding-top: 0; }
-.un-item .chip { white-space: normal; flex: 0 1 auto; }
+.un-item .chip { white-space: nowrap; flex: 0 1 auto; }
 .un-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .un-no { font-size: 14px; font-weight: 800; color: var(--primary); }
 .un-q { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
@@ -65,7 +65,7 @@
 .un-ask .un-ask-t { font-size: 15px; font-weight: 700; }
 .un-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .un-wait { max-width: 680px; margin: 0 auto; }
-.un-wait .un-items { margin: 14px 0; font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
+.un-wait .un-items { margin: 14px 0; font-size: 14px; color: var(--ink-2); overflow-wrap: break-word; }
 /* 처음부터 1~2분이라고 알렸으므로 공통 「평소보다 오래」 안내는 보이지 않음 */
 .un-wait .ai-late { display: none; }
 .un-page :is(button, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -76,7 +76,7 @@
   /* 화면 아래에 붙어 따라오다가, 끝까지 내리면 내용 다음 제자리에 놓여 마지막 줄과 바닥글을 가리지 않음 */
   .un-bar { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius) var(--radius) 0 0; box-shadow: 0 -6px 18px rgba(19, 78, 85, 0.12); }
   .un-bar-n { font-size: 15px; font-weight: 700; color: var(--ink); }
-  .un-page .un-bar .btn { height: auto; min-height: 44px; padding: 6px 14px; white-space: normal; }
+  .un-page .un-bar .btn { height: auto; min-height: 44px; padding: 6px 14px; white-space: nowrap; }
   /* 키보드로 옮길 때 고른 칸이 띠 뒤에 숨지 않게 함 */
   .un-page :is(button, input) { scroll-margin-bottom: 130px; }
   .un-ask, .un-title { scroll-margin-top: 84px; }

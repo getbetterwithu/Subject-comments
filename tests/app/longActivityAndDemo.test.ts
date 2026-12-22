@@ -60,7 +60,7 @@ describe('긴 활동 이름', () => {
       expect(r).toMatch(/min-height:/);
       expect(r).toMatch(/max-width:\s*100%/);
     }
-    expect(rule('src/app/styles.css', '.act-name {')).toContain('overflow-wrap: anywhere');
+    expect(rule('src/app/styles.css', '.act-name {')).toContain('overflow-wrap: break-word');
   });
 });
 

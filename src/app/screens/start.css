@@ -513,7 +513,7 @@ section[data-screen="start"].body {
   font-size: 12.5px;
   color: var(--muted);
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .door-more-row {
   display: flex;

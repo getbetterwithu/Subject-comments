@@ -107,7 +107,7 @@ function aiCard(info: AiInfo, chosen: AiId | null, installHere: boolean): Safe {
 export function renderAiCards(status: AiStatus, compact = false, showGlobalRefresh = false, installHere = false): Safe {
   return html`<div class="ai-picker ${compact ? 'compact' : ''}">
     <div class="ai-grid">${status.list.map((x) => aiCard(x, status.chosen, installHere))}</div>
-    <p class="ai-hint">클로드는 무료 계정으로는 쓸 수 없습니다. 유료 계정으로 로그인해 주세요.</p>
+    <p class="ai-hint">Claude는 유료 요금제(Pro 이상)에 가입한 계정이어야 쓸 수 있습니다.</p>
     ${showGlobalRefresh ? html`<div class="ai-required-foot"><button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>다시 확인</button></div>` : ''}
     ${aiNote ? html`<p class="ai-hint ai-note" role="status">${aiNote}</p>` : ''}
     ${aiErr ? html`<p class="err ai-err" role="alert">${aiErr}</p>` : ''}
