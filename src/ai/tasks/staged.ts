@@ -878,6 +878,16 @@ export const neighborEcho = (s: string, seen: readonly string[], at: readonly nu
   return near.some((k) => sameWords(seen[k]!, s) >= NEIGHBOR_ECHO_WORDS || (k < Math.min(...at) - 1 ? adjacentFactRepeat(seen[k]!, s) : adjacentFactRepeat(s, seen[k]!)) !== null);
 };
 
+/**
+ * 273a #1: 읽기가 한 덩이로 합치라고 한 문장들이 서로 같은 장면을 되풀이하는가(묶음 안 이웃끼리 봄).
+ * 잇단 두 문장마다 어근이 NEIGHBOR_ECHO_WORDS개 넘게 겹치거나 adjacent-fact-repeat가 짚으면 참(과학 10105 5·6번, 10115 1·2번)
+ */
+export const echoWithin = (own: readonly string[]): boolean =>
+  own.length >= 2 && own.slice(1).every((b, k) => sameWords(own[k]!, b) >= NEIGHBOR_ECHO_WORDS || adjacentFactRepeat(own[k]!, b) !== null);
+
+/** 273a #3: 학생 답에 쓸 내용이 없어 마지막 활동 제목 문장까지 비웠을 때 선생님에게 보이는 안내 */
+export const EMPTY_DRAFT_NOTE = '학생 답에 쓸 내용이 없어 초안을 비워 두었습니다. 선생님이 보충해 주세요.';
+
 /** 「보는 것보다 직접 가 보는 것이」처럼 한 문장에 되풀이한 「~는 것」(A를 받은 문장 308개 가운데 2개, 공식 예시 273개 가운데 0개가 걸림) */
 function twiceThing(s: string): string {
   const seen = new Set<string>();
@@ -1472,7 +1482,13 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     return m;
   };
   const fabCount = (s: string): number => fabricationFlags(s, input, scenes, grounds).length;
-  const done = (rescued?: unknown): StagedResult => ({
+  const done = (rescued?: unknown): StagedResult => (rescued === undefined && !texts().length ? {
+    // 273a #3: 쓸 문장이 하나도 남지 않으면 오류가 아니라 「답이 모자람」으로 돌려 선생님이 보충하게 함(응답에 없는 말로 채우지 않음)
+    ...none, enough: false, insufficientReason: EMPTY_DRAFT_NOTE, changes,
+    materialTier: tier, materialTierLabel: MATERIAL_TIER_LABEL[tier], checkedActivities: checked.length,
+    ...(blocked.length ? { blocked } : {}),
+    ...(recovery ? { recovery } : {}),
+  } : {
     enough: true, insufficientReason: '', competencies: mat.competencies,
     picked: [...new Set(scenes.map((s) => compName(s.competency)).filter(Boolean))],
     judged: scenes.map((s, i) => ({ competency: compName(s.competency), judgment: judgmentOf(i), questionNos: s.questionNos, kept: judgmentKept(texts().join(' '), judgmentOf(i)) })),
@@ -1558,7 +1574,8 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
         if (r.nos.length === seen.length || judgments.some((j) => judgmentKept(s, j) && !judgmentKept(rest, j))) return keep;
         // 264 #1·보충 C·264e #1: 지어내기 깃발이 있는 문장 삭제는 하한 보호보다 먼저 받고, 아니면 보호
         // 271a #7: 이웃 문장과 같은 장면을 되풀이한 문장 삭제도 분량 보호 없이 받음(되풀이로 분량을 채우지 않음. 모자라면 회복이 학생 답으로 채움)
-        if (fabCount(s) === 0 && !neighborEcho(s, seen, r.nos, dropping) && cuts(s, '', readTotal, true)) {
+        // 273a #2: 매우 짧은 글은 회복이 없어 하한을 지켜도 채울 길이 없음. 읽기가 빼라 한 문장은(지어내기 깃발 0이어도) 하한 없이 받음. 빈자리는 채우지 않음
+        if (fabCount(s) === 0 && tier !== 'veryThin' && !neighborEcho(s, seen, r.nos, dropping) && cuts(s, '', readTotal, true)) {
           blocked.push({ stage: 'read', reason: `문장 삭제로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만이어서 원문 유지`, before: s, after: '', beforeBytes: niceBytes(s), afterBytes: 0 });
           return keep;
         }
@@ -1571,7 +1588,9 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       const neat = split([r.rewrite]);
       const joined = neat.join(' ');
       const removesFab = fabCount(joined) < fabCount(s);
-      if (!removesFab && cuts(s, joined, readTotal)) {
+      // 273a #1: 서로 되풀이하는 문장들을 더 적은 문장으로 합치는 고침은(지어내기 깃발이 늘지 않으면) 분량 보호 없이 받음. 모자라면 회복이 학생 답으로 채움
+      const mergesEcho = neat.length < own.length && fabCount(joined) <= fabCount(s) && echoWithin(own);
+      if (!removesFab && !mergesEcho && cuts(s, joined, readTotal)) {
         blocked.push({ stage: 'read', reason: `문체 고침으로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만에서 크게 줄어 원문 유지`, before: s, after: joined, beforeBytes: niceBytes(s), afterBytes: niceBytes(joined) });
         return keep;
       }
@@ -1629,6 +1648,12 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       if (!chosen && !titleOnly(l.text, input)) continue;
       lines = lines.filter((x) => x !== l);
       changes.push({ before: l.text, after: '', reason: chosen ? '문항 보기를 풀어 쓴 데서 끝나고 이 학생만의 내용이 없음' : '학생 답의 내용 없이 활동 이름만 적은 문장' });
+    }
+    // 273a #3: 남은 한 문장도 학생 답의 말 없이 활동 제목만 옮긴 것이면 비움(과학 10110). 학생 답이 든 문장은 둠
+    const last = lines.length === 1 ? lines[0]! : undefined;
+    if (last && titleOnly(last.text, input) && !hasOwnFact(last.text, input)) {
+      lines = [];
+      changes.push({ before: last.text, after: '', reason: '학생 답의 내용 없이 활동 이름만 적은 문장' });
     }
     const gone = repeated(texts(), judgments);
     for (const i of gone) changes.push({ before: lines[i]!.text, after: '', reason: '거의 같은 문장이 이 글에 이미 있음' });
