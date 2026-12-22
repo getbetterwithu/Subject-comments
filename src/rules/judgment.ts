@@ -133,6 +133,10 @@ export function spareSceneProblems(units: readonly JudgedUnit[], sceneCount: num
 export const MAX_MOSEUP_COUNT = 2;
 /** 「~모습을 보임/돋보임/드러남/드러냄/나타남/엿보임/보여 줌」 공통 틀 */
 export const MOSEUP_FRAME_RE = /모습(?:을|이)\s*(?:보임|돋보임|드러남|드러냄|나타남|엿보임|보여\s*줌|보여줌)\.?$/;
+/** 한 글에 「~점/강점 + 판단어」 맺음 틀 허용 상한(271b #1) */
+export const MAX_JEOM_COUNT = 2;
+/** 「~점이 뚜렷함/돋보임/엿보임/분명함」「~강점을 지님」 공통 판단 틀 */
+export const JEOM_FRAME_RE = /(?:점|강점)(?:이|을|에|도)?\s*(?:뚜렷함|돋보임|엿보임|분명함|두드러짐|눈에\s*띔|드러남|드러냄|보임|나타남|지님|있음)\.?$/;
 
 /** 판단을 맺는 끝말(「~하는 모습을 보임」의 「보임」). 판단이 없는 문장은 빈 문자열 */
 const JUDGMENT_END_RE = /(?:모습|태도|자세|면모|역량|[가-힣]+력)(?:을|를|이|가)?\s*([가-힣]+(?:\s[가-힣]+)?)\.?$/;
@@ -143,7 +147,8 @@ export function judgmentEnding(text: string): string {
 
 /**
  * 판단을 맺은 문장이 잇달아 같은 끝말로 끝나거나, 한 글에 「모습」이 3번 이상 나오거나,
- * 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀이 두 문장 이상 되풀이됨(끝말만 돌려 쓰기 포함). 문제 없으면 빈 목록
+ * 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀이 두 문장 이상 되풀이되거나,
+ * 「~점/강점 + 판단어」 틀이 3번 이상 되풀이됨(끝말만 돌려 쓰기 포함). 문제 없으면 빈 목록
  */
 export function repeatedEndingProblems(texts: readonly string[]): string[] {
   const p: string[] = [];
@@ -153,11 +158,15 @@ export function repeatedEndingProblems(texts: readonly string[]): string[] {
   }
   const moseupCount = texts.join(' ').match(/모습/g)?.length ?? 0;
   if (moseupCount > MAX_MOSEUP_COUNT) {
-    p.push(`한 글에 「모습」이 ${moseupCount}번 나옴(${MAX_MOSEUP_COUNT}번까지). 「점」, 「강점」, 「태도」, 「판단력」처럼 다른 말로 쓰거나 한 일과 잇는 판단으로 바꿀 것`);
+    p.push(`한 글에 「모습」이 ${moseupCount}번 나옴(${MAX_MOSEUP_COUNT}번까지). 판단 어휘를 돌려 쓰지 말고 한 일의 끝맺음과 문장 짜임을 다양하게 바꿀 것`);
   }
   const framed = texts.flatMap((t, i) => (MOSEUP_FRAME_RE.test(t.trim()) ? [i + 1] : []));
   if (framed.length >= 2) {
     p.push(`${framed.join(', ')}번 문장이 모두 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀을 씀. 끝말만 바꾸지 말고 문장 짜임을 다르게 쓸 것`);
+  }
+  const jeomFramed = texts.flatMap((t, i) => (JEOM_FRAME_RE.test(t.trim()) ? [i + 1] : []));
+  if (jeomFramed.length > MAX_JEOM_COUNT) {
+    p.push(`${jeomFramed.join(', ')}번 문장이 모두 「~점/강점 + 판단어」 틀을 씀(${MAX_JEOM_COUNT}번까지). 끝말만 바꾸지 말고 한 일로 맺거나 문장 짜임을 다르게 쓸 것`);
   }
   return p;
 }

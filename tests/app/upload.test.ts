@@ -14,7 +14,7 @@ import { state, replaceState, emptyState, clearAll, work, saveNow, loadSaved, ex
 import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
-import { guessTitle } from '../../src/app/screens/upload.logic';
+import { extractActivityNamesFromQuestions, guessTitle } from '../../src/app/screens/upload.logic';
 import { runDraft, runBatch } from '../../src/app/workLogic';
 import { reviewInfo } from '../../src/app/screens/work.logic';
 import { summarize } from '../../src/app/screens/export.logic';
@@ -294,6 +294,35 @@ describe('설문 올리기 화면', () => {
     expect($('.dup-panel')).toBeNull();
     expect(work().survey!.detected.students).toHaveLength(2);
     expect($('.drop-meta')?.textContent).toContain('응답 2명');
+  });
+
+  it('271b #3·#4: 저장된 설문과 맞지 않아도 문항 제목 「… 활동에서 …」를 꺼진 채 목록에 넣고 안내문도 현재 기본값과 맞음', async () => {
+    const qs = [
+      { no: 1, col: 2, title: '설명하는 글을 읽고 중심 내용을 골라 요약하기 활동에서 가장 기억에 남는 것은 무엇인가요?', short: false, choice: true, confidence: 'high' as const },
+      { no: 2, col: 3, title: '설명하는 글을 읽고 중심 내용을 골라 요약하기 활동에서 배운 점과 느낀 점을 써 주세요.', short: false, choice: false, confidence: 'high' as const },
+      { no: 3, col: 4, title: '논설문의 논증 방법을 찾고 근거가 타당한지 따지기 활동에서 배운 점을 써 주세요.', short: false, choice: false, confidence: 'high' as const },
+      { no: 4, col: 5, title: '수업 활동에서 한 일은?', short: false, choice: false, confidence: 'high' as const },
+    ];
+    expect(extractActivityNamesFromQuestions(qs)).toEqual([
+      '설명하는 글을 읽고 중심 내용을 골라 요약하기',
+      '논설문의 논증 방법을 찾고 근거가 타당한지 따지기',
+    ]);
+    const aoa = [
+      ['응답일시', '학번 이름', qs[0]!.title, qs[2]!.title],
+      ['2026-12-07 10:00:00', '10101 가나다', '요약 기준', '근거와 주장을 구분함'],
+      ['2026-12-07 10:01:00', '10102 라마바', '핵심 문장', '타당한 근거를 찾음'],
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '설문');
+    await takeFile(new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer], '국어.xlsx'), 'subj');
+    const acts = work().activities ?? [];
+    expect(acts).toContain('설명하는 글을 읽고 중심 내용을 골라 요약하기');
+    expect(acts).toContain('논설문의 논증 방법을 찾고 근거가 타당한지 따지기');
+    expect(acts.filter((a) => a === '설명하는 글을 읽고 중심 내용을 골라 요약하기')).toHaveLength(1);
+    expect(work().commonActivities ?? []).toEqual([]);
+    const hint = document.getElementById('actCard')?.textContent ?? '';
+    expect(hint).not.toContain('미리 체크해 두었습니다');
+    expect(hint).toContain('모두 꺼진 채로 들어옵니다');
   });
 });
 
