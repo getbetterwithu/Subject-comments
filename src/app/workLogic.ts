@@ -3,6 +3,7 @@ import type { Work, Tab, StudentWork, PolishMeta, FixStep } from '../types';
 import type { Question, StudentResponse } from '../survey/types';
 import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
 import { findNameLeaks, type NameLeak } from '../survey/nameGuard';
+import { scrubStagedOutput } from './leakSanitize';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
 import { checkText, byteLimit, niceBytes, type CheckResult, type RecordKind } from '../rules/check';
 import { SHORT_RUN_CHARS } from '../rules/naturalFlow';
@@ -741,7 +742,11 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
         const cut = dropLeakSentences(w, row, out.draft);
         if (!cut) throw new Error(NAME_LEAK_MESSAGE);
         leakDropped = cut.dropped;
-        out = { ...out, draft: cut.text };
+        out = {
+          ...out,
+          draft: cut.text,
+          ...(out.staged ? { staged: scrubStagedOutput(w, row, out.staged) } : {}),
+        };
       }
       // AI가 쓰는 동안 선생님이 글을 넣었으면 덮지 않음
       if (filled()) return true;

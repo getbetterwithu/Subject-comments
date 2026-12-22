@@ -1,5 +1,6 @@
 import type { ScreenId, Tab, Work } from '../../types';
 import { copyOf } from '../copy';
+import { sanitizeStateForSave } from '../leakSanitize';
 import { driveAvailable } from '../../drive';
 import { continueFromDrive, saveToDrive } from '../driveFlow';
 import { STEPS, show } from '../router';
@@ -72,7 +73,7 @@ export function bindArchive(root: HTMLElement, close = () => {}): void {
   on(root, 'click', '[data-act="save"]', () => {
     const snapshot = state();
     const data = work().survey && ['start', 'settings'].includes(snapshot.screen) && lastSteps.has(work())
-      ? JSON.stringify({ ...snapshot, screen: resumeStep(tab()), exportedAt: new Date().toISOString() }, null, 2)
+      ? JSON.stringify({ ...sanitizeStateForSave(snapshot), screen: resumeStep(tab()), exportedAt: new Date().toISOString() }, null, 2)
       : exportJson();
     download(copyOf(tab()).saveFileName, new Blob([data], { type: 'application/json' }));
   });

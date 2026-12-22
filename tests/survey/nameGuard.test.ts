@@ -41,28 +41,41 @@ describe('findNameLeaks', () => {
     expect(honorificNames('과학 선생님과 담임 선생님께 여쭈어 봄')).toEqual([]);
   });
 
-  // 264: 성씨 글자로 시작하는 보통명사 + 조사를 다른 사람 이름으로 잡아 초안을 모두 버리던 것
-  describe('264 보통명사와 성명 구분', () => {
-    it('「문장이랑」「배율이랑」「주방이랑」(받침 있는 두 글자 낱말 + 이랑)은 성명이 아님', () => {
-      const src = ['근거가 이상한 문장이랑 주장을 찾아 표시했다', '관찰 그림에 배율이랑 세포 이름을 적었다', '집 주방이랑 수업이 이어졌다'];
-      const draft = '근거가 이상한 문장이 몇 개 있음을 발견함. 관찰 그림에 배율이 빠진 것을 고침. 집 주방이 실험 장소가 됨.';
-      expect(findNameLeaks(draft, ROSTER, { selfRow: 0, sourceTexts: src })).toEqual([]);
-    });
-
-    it('264f: 「이음새하고」는 꼴만으로 가릴 수 없어 반에서 여럿이 써도 성명처럼 잡음(초안에서는 그 문장만 뺌)', () => {
-      const mine = ['다리 이음새하고 온도계 사진을 비교했다'];
-      const draft = '다리 이음새와 온도계 사진을 비교하여 열팽창을 설명함.';
-      expect(texts(findNameLeaks(draft, ROSTER, { selfRow: 0, sourceTexts: mine }))).toEqual(['이음새']);
-    });
-
-    it('「읽는 사람이 선생님이나」의 「사람이」는 「○○ 선생님」 꼴이어도 이름이 아님(성명 + 선생님은 계속 잡음)', () => {
-      expect(findNameLeaks('건의문은 읽는 사람이 선생님이나 학교라는 점을 생각해 씀.', ROSTER, { selfRow: 0 })).toEqual([]);
+  // 264g: 보안 우선 — 예외 ①(「이」를 뗀 두 글자로 계속 검사)·예외 ②(NAME_FINALS 제거)·명단 밖 성 뗀 이름 검사
+  describe('264g 이름 검사 구멍 막기', () => {
+    it('1. 받침+「이」로 끝나는 세 글자(김준이·유건이)는 「이」를 뗀 두 글자로 친구 꼬리·선생님 경로 모두 잡음', () => {
+      expect(texts(findNameLeaks('김준이와 실험했다.', ROSTER, { selfRow: 0, sourceTexts: ['김준이랑 실험했다'] }))).toEqual(['김준']);
+      expect(texts(findNameLeaks('김준이 선생님과 이야기했다.', ROSTER, { selfRow: 0 }))).toEqual(['김준']);
+      expect(texts(findNameLeaks('유건이와 함께 조사함.', ROSTER, { selfRow: 0, sourceTexts: ['유건이랑 조사했다'] }))).toEqual(['유건']);
+      // 꼴만으로 가릴 수 없는 일반어(문장이랑·배율이랑·주방이랑·사람이)도 같은 규칙으로 잡음(초안에서는 그 문장만 뺌)
+      expect(texts(findNameLeaks('근거가 이상한 문장이 몇 개 있음.', ROSTER, { selfRow: 0, sourceTexts: ['문장이랑 주장을 표시했다'] }))).toEqual(['문장']);
+      expect(texts(findNameLeaks('관찰 그림에 배율이 빠짐.', ROSTER, { selfRow: 0, sourceTexts: ['배율이랑 세포 이름을 적었다'] }))).toEqual(['배율']);
+      expect(texts(findNameLeaks('집 주방이 실험 장소가 됨.', ROSTER, { selfRow: 0, sourceTexts: ['집 주방이랑 수업이 이어졌다'] }))).toEqual(['주방']);
+      expect(texts(findNameLeaks('건의문은 읽는 사람이 선생님이나 학교라는 점을 생각해 씀.', ROSTER, { selfRow: 0 }))).toEqual(['사람']);
       expect(texts(findNameLeaks('도유진 선생님의 설명을 듣고 질문함.', ROSTER, { selfRow: 0 }))).toEqual(['도유진']);
     });
 
-    it('이름에 쓰지 않는 받침(ㅅ·ㅈ·ㅊ·ㅌ·ㅍ·ㅎ·ㄲ·ㅆ·겹받침)이 든 세 글자는 성명이 아님', () => {
-      const src = ['전깃줄하고 꽃밭을 그렸다'];
-      expect(findNameLeaks('전깃줄과 꽃밭을 그려 회로를 설명함.', ROSTER, { selfRow: 0, sourceTexts: src })).toEqual([]);
+    it('2. 받침 제한(NAME_FINALS) 제거로 ㅊ·ㅅ 받침 이름(김한빛·김샛별·김빛나·김꽃님)을 모두 잡음', () => {
+      expect(texts(findNameLeaks('김한빛과 조사했다.', ROSTER, { selfRow: 0, sourceTexts: ['김한빛이랑 조사했다'] }))).toContain('김한빛');
+      expect(texts(findNameLeaks('김샛별과 발표했다.', ROSTER, { selfRow: 0, sourceTexts: ['김샛별하고 발표했다'] }))).toContain('김샛별');
+      expect(texts(findNameLeaks('김한빛 선생님과 조사했다.', ROSTER, { selfRow: 0 }))).toContain('김한빛');
+      expect(texts(findNameLeaks('김빛나와 함께함.', ROSTER, { selfRow: 0, sourceTexts: ['김빛나랑 함께함'] }))).toContain('김빛나');
+      expect(texts(findNameLeaks('김꽃님과 정리함.', ROSTER, { selfRow: 0, sourceTexts: ['김꽃님이랑 정리함'] }))).toContain('김꽃님');
+    });
+
+    it('3. 명단 밖 세 글자 이름의 성 뗀 두 글자(김지민 → 지민)도 잡고, 재검사에서도 잡음', () => {
+      const src = ['옆 반 김지민이랑 실험했다'];
+      expect(texts(findNameLeaks('김지민은 실험을 도왔다. 지민이가 표를 만들었다.', ROSTER, { selfRow: 0, sourceTexts: src }))).toEqual(['김지민', '지민']);
+      // 성명이 빠진 남은 글(지민이만 있음) 재검사에서도 잡힘
+      expect(texts(findNameLeaks('지민이가 표를 만들었다.', ROSTER, { selfRow: 0, sourceTexts: src }))).toEqual(['지민']);
+      // 선생님 경로도 같음
+      expect(texts(findNameLeaks('김지민 선생님과 이야기했다. 지민이가 표를 만들었다.', ROSTER, { selfRow: 0 }))).toEqual(['김지민', '지민']);
+    });
+
+    it('264f: 「이음새하고」는 꼴만으로 가릴 수 없어 성명처럼 잡음(초안에서는 그 문장만 뺌)', () => {
+      const mine = ['다리 이음새하고 온도계 사진을 비교했다'];
+      const draft = '다리 이음새와 온도계 사진을 비교하여 열팽창을 설명함.';
+      expect(texts(findNameLeaks(draft, ROSTER, { selfRow: 0, sourceTexts: mine }))).toEqual(['이음새']);
     });
 
     it('실제 성명 + 하고·랑·이랑은 계속 잡음', () => {

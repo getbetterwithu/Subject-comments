@@ -6,6 +6,7 @@
  * 키·토큰은 넣지 않음.
  */
 import type { AppState, Tab, Work } from '../types';
+import { sanitizeStateForSave } from '../app/leakSanitize';
 import { SHEETS_API } from './config';
 import { DriveError } from './errors';
 
@@ -116,7 +117,7 @@ export function humanRows(state: AppState): string[][] {
 
 /** 키·토큰처럼 보이는 이름의 칸을 빼고, 넘겨받은 비밀값 원문이 섞여 있으면 가림 */
 export function stateJson(state: AppState, secrets: readonly string[] = []): string {
-  let json = JSON.stringify(state, (k, v) => (/^(api[-_]?key|keys?|access[-_]?token|token|secret|password)$/i.test(k) ? undefined : v));
+  let json = JSON.stringify(sanitizeStateForSave(state), (k, v) => (/^(api[-_]?key|keys?|access[-_]?token|token|secret|password)$/i.test(k) ? undefined : v));
   for (const s of secrets) {
     const t = s?.trim();
     if (t && t.length >= 8) json = json.split(t).join('[가림]');

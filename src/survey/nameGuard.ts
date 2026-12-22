@@ -44,27 +44,14 @@ const finalOf = (ch: string): number => {
   const c = ch.charCodeAt(0) - 0xac00;
   return c >= 0 && c < 11172 ? c % 28 : -1;
 };
-/** 이름 글자에 쓰는 받침: 없음·ㄱ·ㄴ·ㄹ·ㅁ·ㅂ·ㅇ(「욱」「섭」「윤」「율」「림」「영」). 나머지 받침(ㄷ·ㅅ·ㅈ·ㅊ·ㅋ·ㅌ·ㅍ·ㅎ·ㄲ·ㅆ·겹받침)은 이름 글자에 쓰지 않음 */
-const NAME_FINALS = new Set([0, 1, 4, 8, 16, 17, 21]);
-
-/** 세 글자가 성명 꼴이 아님: 받침 있는 두 글자 낱말 + 「이」(「문장이」「사람이」), 또는 이름에 쓰지 않는 받침이 든 글자 */
-function notNameShape(tok: string): boolean {
-  if (tok.length !== 3) return false;
-  if (tok[2] === '이' && finalOf(tok[1]!) > 0) return true;
-  return ![tok[1]!, tok[2]!].every((ch) => NAME_FINALS.has(finalOf(ch)));
-}
 
 /**
- * 264: 응답에서 「성씨로 시작하는 세 글자 + 꼬리」로 뽑은 말이 성명이 아니라 보통명사+조사로 보이면 true.
- * - 「문장이랑」「배율이랑」: 받침 있는 두 글자 낱말 뒤의 「이」 + 「랑」이라 성명(세 글자)이 아님. 성명이면 「김지민이랑」처럼 네 글자 뒤에 꼬리가 옴
- * - 「꽃밭」처럼 이름에 쓰지 않는 받침이 든 글자가 있으면 성명이 아님
- * 꼴만으로 가릴 수 없는 말(「이음새」)은 성명으로 잡고, 초안에서는 그 문장만 빼서 받음(workLogic). 이름 검사를 느슨하게 하지 않음(264f)
- * 친구를 부르는 호칭(선배·친구·형 등)이 붙은 것은 이 예외를 타지 않음
+ * 264g: 세 글자이고 둘째에 받침이 있으며 셋째가 「이」인 말(「김준이」「유건이」「문장이」)은
+ * 건너뛰지 않고 「이」를 뗀 두 글자(「김준」「유건」「문장」)를 후보로 바꿔 계속 검사한다.
+ * 이름에 쓰는 받침 제한(예전 NAME_FINALS)은 ㅊ·ㅅ 등 실제 이름을 놓치므로 두지 않는다.
  */
-function looksLikeCommonWord(tok: string, tail: string): boolean {
-  if (PERSON_TAIL.test(tail)) return false;
-  return notNameShape(tok);
-}
+const stripTrailingI = (tok: string): string =>
+  tok.length === 3 && tok[2] === '이' && finalOf(tok[1]!) > 0 ? tok.slice(0, 2) : tok;
 
 const LABEL_RE = /(?<![가-힣])(?:학생 [A-Z]{1,2}|인물\d+)(?![A-Za-z0-9])/g;
 
@@ -95,6 +82,16 @@ export function findNameLeaks(text: string, survey: DetectedSurvey | null | unde
     .filter((n) => n.length >= 2 && n !== selfName);
   const rosterNames = new Set(students.map((s) => s.name.trim()).filter(Boolean));
 
+  /** 264g #3: 성 뗀 두 글자 이름(조사·호칭이 붙은 꼴) 검사 — 명단 안·밖 공통 */
+  const checkGiven = (given: string, kind: LeakKind): void => {
+    if (given.length !== 2 || given === selfGiven || COMMON_WORD_NAMES.has(given)) return;
+    const tail = hasBatchim(given.slice(-1))
+      ? '이(?:가|는|랑|와|의|도|를|에게|한테|하고|네)|아(?![가-힣])|\\s?(?:선배|후배|쌤|씨)'
+      : '랑|한테|에게|하고|네(?![가-힣])|야(?![가-힣])|\\s?(?:선배|후배|쌤|씨)';
+    const m = new RegExp(`(?<![가-힣])${escapeRe(given)}(?=${tail})`).exec(text);
+    if (m) put(m[0], kind);
+  };
+
   for (const name of new Set(others)) {
     if (selfName && selfName.includes(name)) continue;
     // 성명 전체: 세 글자 이상은 어디서나, 두 글자는 조사·호칭이 붙을 때만
@@ -107,33 +104,31 @@ export function findNameLeaks(text: string, survey: DetectedSurvey | null | unde
       continue;
     }
     if (name.length < 3) continue;
-    const given = name.slice(-2);
-    if (given === selfGiven || COMMON_WORD_NAMES.has(given)) continue;
-    // 성 뗀 이름은 친구를 부르는 꼴(「지민이가」「민수랑」「지민아」)일 때만
-    const tail = hasBatchim(given.slice(-1))
-      ? '이(?:가|는|랑|와|의|도|를|에게|한테|하고|네)|아(?![가-힣])|\\s?(?:선배|후배|쌤|씨)'
-      : '랑|한테|에게|하고|네(?![가-힣])|야(?![가-힣])|\\s?(?:선배|후배|쌤|씨)';
-    const m = new RegExp(`(?<![가-힣])${escapeRe(given)}(?=${tail})`).exec(text);
-    if (m) put(m[0], 'roster');
+    checkGiven(name.slice(-2), 'roster');
   }
 
-  // 명단 밖: 「○○ 선생님」 꼴
-  for (const n of honorificNames(text)) {
+  // 명단 밖: 「○○ 선생님」 꼴(264g #1: 둘째 받침 + 「이」는 「이」를 뗀 두 글자로 바꿔 계속 검사)
+  for (const raw of honorificNames(text)) {
+    const n = rosterNames.has(raw) ? raw : stripTrailingI(raw);
     if (n === selfName || n === selfGiven) continue;
-    // 264: 「읽는 사람이 선생님이나」의 「사람이」처럼 낱말 + 조사 「이」는 이름이 아님(명단 이름은 그대로 잡음)
-    if (!rosterNames.has(n) && notNameShape(n)) continue;
-    put(n, rosterNames.has(n) ? 'roster' : 'outside');
+    const kind: LeakKind = rosterNames.has(raw) || rosterNames.has(n) ? 'roster' : 'outside';
+    put(n, kind);
+    if (n.length >= 3) checkGiven(n.slice(-2), kind);
   }
 
-  // 명단 밖: 응답에서 친구처럼 불린 성명이 글에 그대로 옮겨진 것
+  // 명단 밖: 응답에서 친구처럼 불린 성명(과 성 뗀 두 글자)이 글에 옮겨진 것
   const src = (opts.sourceTexts ?? []).join('\n');
   if (src) {
     const re = new RegExp(`(?<![가-힣])([가-힣]{3})(?=${FRIEND_TAIL})`, 'g');
     for (const m of src.matchAll(re)) {
       const tok = m[1]!;
       if (!SURNAMES.has(tok[0]!) || tok === selfName || rosterNames.has(tok)) continue;
-      if (looksLikeCommonWord(tok, src.slice(m.index! + 3, m.index! + 6))) continue;
-      if (new RegExp(`(?<![가-힣])${escapeRe(tok)}`).test(text)) put(tok, 'outside');
+      const tail = src.slice(m.index! + 3, m.index! + 6);
+      // 264g #1: 사람 호칭(선배·친구·형 등)이 없으면 「이」를 뗀 두 글자 후보로 바꿔 계속 검사
+      const base = PERSON_TAIL.test(tail) ? tok : stripTrailingI(tok);
+      if (base === selfName || base === selfGiven) continue;
+      if (new RegExp(`(?<![가-힣])${escapeRe(base)}`).test(text)) put(base, 'outside');
+      if (base.length >= 3) checkGiven(base.slice(-2), 'outside');
     }
   }
   return out;

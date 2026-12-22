@@ -1,4 +1,5 @@
 import { readToneWork } from './toneFlow';
+import { sanitizeStateForSave } from './leakSanitize';
 import { fixUnits } from './screens/units.logic';
 /** 작업 상태 한 객체, 자동 저장, JSON 내려받기·올리기. 사용법은 docs/UI.md */
 import type { AppState, Tab, Work, StudentWork, ScreenId, DraftHistoryEntry, FormJob } from '../types';
@@ -485,7 +486,7 @@ export const hasSurvey = (t: Tab = cur.state.tab): boolean => !!cur.state.works[
 
 /** 작업 파일 글자. 키는 상태에 없으므로 들어가지 않음 */
 export function exportJson(): string {
-  return JSON.stringify({ ...cur.state, exportedAt: new Date().toISOString() }, null, 2);
+  return JSON.stringify({ ...sanitizeStateForSave(cur.state), exportedAt: new Date().toISOString() }, null, 2);
 }
 
 export class FormatError extends Error {}
