@@ -75,6 +75,8 @@ export async function runTask<In, Out>(
     const once = soft.once ?? [];
     previous = { data: res.data };
     problems = [...hard, ...soft.fix];
+    // 276a #2: 다시 받은 응답이 비었는데 앞 응답은 check를 통과하고 비지 않았으면 앞 응답을 씀(10108·10117: 다시 받은 빈 장면이 앞 장면을 덮음)
+    if (!hard.length && fallback && task.isEmpty?.(res.data) && !task.isEmpty(fallback.res.data)) break;
     if (!problems.length && (!once.length || attempt > 0)) return { ...res, usage, warnings: [...once, ...soft.note] };
     // 말투만 어긋났던 앞 응답이 있는데 다시 받은 것이 더 나쁘면, 또 부르지 않고 앞 응답을 받음
     if (fallback?.clean) break;

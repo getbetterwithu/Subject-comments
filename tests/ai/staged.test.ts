@@ -276,10 +276,10 @@ describe('활동은 답에 드러났을 때만', () => {
     await runStaged(run, role);
     expect((calls[1]!.input as { scenes: { activity: string }[] }).scenes.map((s) => s.activity)).toEqual(['역할극', '', '모둠 토론']);
     const { user } = materialTask.build(role);
-    expect(user).toContain('역할극 (1, 2번 문항. 답: 역할극에서 상대 역을 맡음)');
-    expect(user).toContain('보고서 제출 (한 번만)');
+    expect(user).toContain('「역할극」: 1, 2번 문항. 답: 역할극에서 상대 역을 맡음');
+    expect(user).toContain('「보고서 제출」: 한 번만');
     // 268b #1: 답에 드러나지 않아도 교사가 체크한 활동은 글감 활동 목록에 표시함(반응 지어내기 금지)
-    expect(user).toContain('사례 발표 (교사 체크·학생 답에 없음');
+    expect(user).toContain('「사례 발표」: 교사 체크·학생 답에 없음');
   });
   it('답에 없는 발표는 한 장면에만 붙이고, 짝과 다른 내용에 붙은 이름은 이름만 빼게 함', async () => {
     const base: StagedInput = { ...input, student: { ...input.student, answers: input.student.answers.map((a) => ({ ...a, text: a.text.replace('빠졌다고 발표했다', '빠졌다') })) } };
@@ -678,7 +678,7 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
     const two: StagedInput = { ...input, student: { label: '학생 A', answers: [{ no: 2, text: '물 빠짐 실험을 함' }, { no: 3, text: '모래가 빨랐다' }] } };
     const one: StagedInput = { ...input, student: { label: '학생 A', answers: [{ no: 2, text: '물 빠짐 실험' }] } };
     expect(fallbackScenes(two, groundsOf(two)).map((s) => s.steps[0]!.what)).toEqual(['물 빠짐 실험을 함', '모래가 빨랐다']);
-    expect(fallbackScenes(one, groundsOf(one))).toMatchObject([{ topic: '해 본 실험', questionNos: [2], competency: '', judgment: '' }]);
+    expect(fallbackScenes(one, groundsOf(one))).toMatchObject([{ topic: '2번 문항의 답', questionNos: [2], competency: '', judgment: '' }]);
     for (const st of [two, one]) {
       const { run } = runner({ material: { ...material, status: 'insufficient', insufficientReason: '한 일이 드러나지 않음', scenes: [] }, write: W(['물 빠짐 실험에서 모래와 진흙을 비교함.']), read: { whole: '', parts: [keep(1)] } });
       const out = await runStaged(run, st);
@@ -1073,7 +1073,7 @@ describe('268b: 교사 활동·지어낸 활동명·하한 회복·틀 반복·�
       student: { label: '학생 A', answers: [{ no: 1, text: '가로등이 적은 골목을 표시했어요' }] },
     };
     const matUser = materialTask.build(st).user;
-    expect(matUser).toContain('지역 조사 발표 (교사 체크·학생 답에 없음');
+    expect(matUser).toContain('「지역 조사 발표」: 교사 체크·학생 답에 없음');
     const twoScenes: MaterialOutput = {
       status: 'ok',
       insufficientReason: '',
@@ -1269,7 +1269,7 @@ describe('268b: 교사 활동·지어낸 활동명·하한 회복·틀 반복·�
       ['학교에 바라는 점을 근거를 들어 건의하는 글 쓰기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', '건의하는 글 쓰기'],
       ['친구의 의견을 듣고 내 글의 초고 고쳐 쓰기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', '내 글의 초고 고쳐 쓰기'],
       ['소설 속 인물의 갈등이 풀리는 과정 정리하기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', '갈등이 풀리는 과정 정리하기'],
-      ['소설의 서술자를 바꾸어 한 장면 다시 쓰기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', '바꾸어 한 장면 다시 쓰기'],
+      ['소설의 서술자를 바꾸어 한 장면 다시 쓰기 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.', '서술자를 바꾸어 한 장면 다시 쓰기'],
     ] as const;
     for (const [raw, expected] of koHeaders) {
       const got = shortContextLabel(raw);
@@ -1680,5 +1680,106 @@ describe('273a: 되풀이 합침·매우 짧은 글의 삭제는 하한 보호 �
     const out = await runStaged(runner({ material: mat6, write: W([own]), read: { whole: '', parts: [keep(1)] } }).run, m6);
     expect(out.enough).toBe(true);
     expect(out.sentences).toEqual([own]);
+  });
+});
+
+describe('276a: 글감 단계(활동 꼬리표, 빈 장면, 잘린 이름, 문항 제목 옮김, 판단 맺음)', () => {
+  it('#1 활동 이름 뒤에 목록 꼬리표를 붙여 내면 목록 이름으로 되돌리고, 목록에 없는 이름은 지금처럼 거절', () => {
+    const acts: StagedInput = { ...input, classActivities: ['모둠 실험'] };
+    const raw: MaterialOutput = { ...material, scenes: [{ ...material.scenes[0]!, activity: '모둠 실험 (2, 3번 문항. 답: 모래와 진흙에 물을 부음)' }, { ...material.scenes[1]!, activity: '「모둠 실험」: 4번 문항' }] };
+    const cleaned = materialTask.clean!(raw);
+    expect(cleaned.scenes.map((s) => s.activity)).toEqual(['모둠 실험', '모둠 실험']);
+    expect(materialTask.check!(cleaned, acts).filter((p) => p.includes('활동 목록에 없는'))).toEqual([]);
+    const other = materialTask.clean!({ ...material, scenes: [{ ...material.scenes[0]!, activity: '현장 견학 (2번 문항)' }] });
+    expect(materialTask.check!(other, acts).some((p) => p.includes('활동 목록에 없는 활동 「현장 견학」'))).toBe(true);
+    // 목록 줄은 이름을 「」로 감싸고 꼬리표는 뒤에 따로 둠
+    expect(materialTask.build(acts).user).toMatch(/- 「모둠 실험」: /);
+  });
+
+  it('#2 다시 받은 글감이 비었으면 앞에서 받은 장면 있는 글감을 씀(10108·10117 유형)', async () => {
+    const replies = [{ v: [1] }, { v: [] as number[] }];
+    let n = 0;
+    const p: Provider = { id: 'anthropic', model: 'fake', async generateJSON<T>() { return { data: replies[n++] as T, usage: emptyUsage(), model: 'fake' }; } };
+    const task = {
+      name: 't', retryOnCheck: 1, build: () => ({ system: '', user: 'u', schema: {}, effort: 'low' as const, maxTokens: 10 }),
+      softCheck: (o: { v: number[] }) => ({ fix: o.v.length ? ['판단을 고칠 것'] : [], note: [] }),
+      isEmpty: (o: { v: number[] }) => !o.v.length,
+    };
+    const out = await runTask(p, task as never, {});
+    expect(n).toBe(2);
+    expect(out.data).toEqual({ v: [1] });
+    expect(out.warnings).toContain('판단을 고칠 것');
+  });
+
+  it('#2 답이 넉넉한 학생이 빈 장면을 내면 한 번 다시 받고, 매우 짧은 답은 지금처럼 답으로 되메움', () => {
+    const none: MaterialOutput = { ...material, scenes: [] };
+    expect(materialTier(midIn)).toBe('medium');
+    expect(materialTask.softCheck!(none, midIn).fix.some((f) => f.includes('scenes가 비어 있음'))).toBe(true);
+    expect(materialTier(input)).toBe('veryThin');
+    expect(materialTask.softCheck!(none, input).fix).toEqual([]);
+    expect(materialTask.isEmpty!(none)).toBe(true);
+    expect(materialTask.isEmpty!(material)).toBe(false);
+    expect(materialTask.build(midIn).system).toContain('장면은 낸다');
+  });
+
+  it('#2 되메움 장면은 장면 수에 맞춰 이웃한 답을 모으고, 넉넉한 학생의 뒤쪽 답을 버리지 않음', () => {
+    const qs = Array.from({ length: 7 }, (_, i) => ({ no: i + 4, text: `탐구 ${i + 1}에서 해 본 것` }));
+    const rich: StagedInput = { ...input, questions: qs, student: { label: '학생 A', answers: qs.map((q, i) => ({ no: q.no, text: `가상 실험 ${i + 1}에서 물의 온도를 ${i + 2}번 바꾸어 재 보았다` })) } };
+    const got = fallbackScenes(rich, groundsOf(rich), sceneLimit(rich.targetBytes));
+    expect(got.length).toBeLessThanOrEqual(sceneLimit(rich.targetBytes));
+    expect(got.flatMap((s) => s.questionNos)).toEqual(qs.map((q) => q.no));
+    expect(got.flatMap((s) => s.steps.map((x) => x.what))).toHaveLength(7);
+    // 이름은 잘린 문항 제목이 아니라 문항 번호
+    expect(got[0]!.topic).toMatch(/^4, 5번 문항의 답$/);
+    // 장면 수 제한 없이 부르면 지금처럼 답마다 한 장면
+    expect(fallbackScenes(rich, groundsOf(rich))).toHaveLength(7);
+  });
+
+  it('#3 수업 맥락 이름이 목적어 없이 이음말로 시작하지 않고, 반 전체가 옮겨 쓸 긴 이름으로 돌아가지도 않음', () => {
+    const cut = shortContextLabel('생물의 특징을 살펴 공통점을 기준으로 세워 다섯 계로 분류하기 활동에서 배운 점과 느낀 점을 써 주세요.');
+    expect(cut).not.toMatch(/^세워 /);
+    expect(cut).toContain('다섯 계로 분류하기');
+    const longs = [
+      '두 가지 식물의 잎을 따서 기공의 수를 세고 환경에 따라 달라지는 원인을 추론하기',
+      '가상의 마을 지도를 보고 하천의 흐름을 따라 퇴적 지형이 생기는 위치를 표시하기',
+      '자석 두 개와 쇠구슬을 이용하여 자기력선의 모양을 종이에 그리고 비교하기',
+    ];
+    for (const raw of longs) {
+      const got = shortContextLabel(raw);
+      expect([...got].length).toBeLessThanOrEqual(22);
+      expect(got).not.toBe(raw);
+      expect(got).not.toMatch(/^[가-힣]*(?:워|어|아|여|고|며) /);
+    }
+  });
+
+  it('#4 역량·판단이 빈 장면도 문항 제목을 한 일로 옮기면 다시 받고, 남으면 코드가 그 줄만 뺌(과학 10120 유형)', () => {
+    const cellIn: StagedInput = { ...input, classActivities: [], questions: [{ no: 1, text: '세포의 구조를 현미경으로 관찰하고 그림으로 기록하기' }], student: { label: '학생 A', answers: [{ no: 1, text: '양파 껍질에서 벽처럼 생긴 칸이 줄지어 보였다' }] } };
+    const scene = { topic: '세포', steps: [{ kind: '한 일' as const, what: '세포의 구조를 현미경으로 관찰하고 그림으로 기록함' }, { kind: '한 일' as const, what: '양파 껍질에서 벽처럼 생긴 칸이 줄지어 있는 것을 찾음' }], questionNos: [1], competency: '', judgment: '', activity: '' };
+    const fix = materialTask.softCheck!({ ...material, scenes: [scene] }, cellIn).fix;
+    expect(fix.some((f) => f.includes('문항의 활동 이름을 학생이 한 일로 옮긴 것'))).toBe(true);
+    expect(dropChosenEchoes([scene], cellIn).map((s) => s.steps.map((x) => x.what))).toEqual([['양파 껍질에서 벽처럼 생긴 칸이 줄지어 있는 것을 찾음']]);
+  });
+
+  it('#4 한 줄에 보기 문구와 직접 쓴 짧은 답이 섞이면 보기 문구 마디만 뗌(국어 10120 유형)', () => {
+    const koIn: StagedInput = {
+      ...input, classActivities: [],
+      questions: [{ no: 1, text: '활동에서 한 것', choice: true }, { no: 2, text: '요약하기에서 겪은 일' }],
+      student: { label: '학생 A', answers: [{ no: 1, text: '중요하다고 생각한 내용 고르기' }, { no: 2, text: '요약을 세 번이나 다시 해서 귀찮았다' }] },
+    };
+    const scene = { topic: '요약', steps: [{ kind: '한 일' as const, what: '중요하다고 생각한 내용을 고르고 요약이 귀찮았음을 적음' }], questionNos: [1, 2], competency: '', judgment: '', activity: '' };
+    expect(dropChosenEchoes([scene], koIn)[0]!.steps.map((x) => x.what)).toEqual(['요약이 귀찮았음을 적음']);
+    // 직접 쓴 답만 있는 줄은 그대로
+    const own = { ...scene, steps: [{ kind: '한 일' as const, what: '요약을 세 번 다시 함' }] };
+    expect(dropChosenEchoes([own], koIn)[0]!.steps[0]!.what).toBe('요약을 세 번 다시 함');
+  });
+
+  it('#5 판단을 명사로만 끝내라고 하지 않고, 쓰기는 판단 명사에 빈 서술어를 붙여 맺지 않게 함(금지어는 늘리지 않음)', () => {
+    const sys = materialTask.build(midIn).system;
+    expect(sys).not.toContain('명사로 끝남');
+    expect(sys).toContain('동사로 맺는다');
+    const w = writeTask.build({ base: midIn, scenes: material.scenes }).system;
+    expect(w).not.toContain('「판단」 구절을 그대로 넣고');
+    expect(w).toContain('문장 속에 녹여 넣고');
+    expect(w).toContain('동사로 풀어 맺는다');
   });
 });

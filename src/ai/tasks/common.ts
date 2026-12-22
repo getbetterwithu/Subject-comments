@@ -77,6 +77,8 @@ export interface TaskDef<In, Out> {
   softCheck?(output: Out, input: In): SoftProblems;
   /** 다시 요청할 때 user 끝에 덧붙일 안내(앞 응답에서 걸린 것만 고치게 하는 용도). */
   retryNote?(previous: Out, problems: string[]): string;
+  /** 276a #2: 쓸 것이 하나도 없는 응답인가(글감의 빈 장면). 다시 받은 응답이 비었으면 앞에서 받은 비지 않은 응답을 씀 */
+  isEmpty?(output: Out): boolean;
   /** 다시 요청해도 check에 걸렸을 때 선생님에게 보일 문장. 없으면 공통 문장. */
   failMessage?(problems: string[]): string;
 }
