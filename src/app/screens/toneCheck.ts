@@ -24,8 +24,8 @@ function goNext(): void {
 }
 
 function next(w: Work): StepNext {
-  if (isBusy(TONE_BUSY)) return { why: '말투를 정하고 있습니다' };
-  if (!w.pairs?.decision || toneStale(w)) return { why: '말투를 먼저 정해 주세요' };
+  if (isBusy(TONE_BUSY)) return { why: '표현을 정하고 있습니다' };
+  if (!w.pairs?.decision || toneStale(w)) return { why: '표현을 먼저 정해 주세요' };
   return w.pairs.confirmed ? { onNext: goNext } : { why: '「이대로 쓰기」를 눌러 주세요 (건너뛰려면 위 「작업 표」 선택)' };
 }
 
@@ -55,13 +55,13 @@ function ruleItem(d: ToneDecision, given: ToneRule): Safe {
 function result(w: Work): Safe {
   const tw = w.pairs!;
   const d = tw.decision!;
-  return html`<section class="card tc-main"><div class="tc-head"><h2 class="h2">이런 말투로 쓰겠습니다</h2>${tw.confirmed && !toneStale(w) ? html`<span class="chip">확정함</span>` : ''}</div>
+  return html`<section class="card tc-main"><div class="tc-head"><h2 class="h2">이런 표현으로 쓰겠습니다</h2>${tw.confirmed && !toneStale(w) ? html`<span class="chip">확정함</span>` : ''}</div>
     <p class="lead">${d.summary}</p>
     ${tw.preview
-      ? html`<div class="tc-sample"><div class="label">이 말투로 써 본 글</div><p>${tw.preview}</p></div><p class="tc-help">말투를 보여 드리려고 지어낸 글입니다. 어느 학생의 세특에도 들어가지 않습니다.</p>`
-      : isBusy(TONE_BUSY) ? '' : html`<button type="button" class="btn" data-act="preview">이 말투로 써 본 글 보기</button>`}
+      ? html`<div class="tc-sample"><div class="label">이 표현으로 써 본 글</div><p>${tw.preview}</p></div><p class="tc-help">표현을 보여 드리려고 지어낸 글입니다. 어느 학생의 세특에도 들어가지 않습니다.</p>`
+      : isBusy(TONE_BUSY) ? '' : html`<button type="button" class="btn" data-act="preview">이 표현으로 써 본 글 보기</button>`}
     <h3 class="h3">정한 것</h3>
-    ${toneRulesChanged(d) ? html`<p class="tc-help tc-changed" role="note">말투 기준이 바뀌었습니다. 「문장 끝맺음」과 「역량을 쓰는 말」은 이제 교사의 판단을 어디에 어떻게 쓸지를 정합니다. 고르신 쪽은 그대로입니다.</p>` : ''}
+    ${toneRulesChanged(d) ? html`<p class="tc-help tc-changed" role="note">표현 기준이 바뀌었습니다. 「문장 끝맺음」과 「역량을 쓰는 말」은 이제 교사의 판단을 어디에 어떻게 쓸지를 정합니다. 고르신 쪽은 그대로입니다.</p>` : ''}
     ${d.rules.length ? html`<ul class="tc-rules">${d.rules.map((r) => ruleItem(d, r))}</ul>` : html`<p class="tc-help">고르신 것이 모두 엇갈려 정한 것이 없습니다.</p>`}
     ${d.undecided.length
       ? html`<h3 class="h3">정하지 않은 것</h3><ul class="tc-rules open">${d.undecided.map(
@@ -75,10 +75,10 @@ function side(w: Work): Safe {
   const busy = isBusy(TONE_BUSY);
   const stale = toneStale(w);
   const done = tw.confirmed && !stale;
-  return html`<aside class="tc-side"><section class="card"><h3 class="h3">${done ? '이 말투로 초안을 씁니다' : '마음에 드시면 이대로 씁니다'}</h3>
-      <p class="tc-help">이제부터 쓰는 모든 학생의 초안에 똑같이 적용합니다.${hasDrafts(tab()) ? ' 이미 쓴 초안은 그대로 있습니다. 작업 표에서 「다시 만들기」를 누르면 새 말투로 씁니다.' : ''}</p>
+  return html`<aside class="tc-side"><section class="card"><h3 class="h3">${done ? '이 표현으로 초안을 씁니다' : '마음에 드시면 이대로 씁니다'}</h3>
+      <p class="tc-help">이제부터 쓰는 모든 학생의 초안에 똑같이 적용합니다.${hasDrafts(tab()) ? ' 이미 쓴 초안은 그대로 있습니다. 작업 표에서 「다시 만들기」를 누르면 새 표현으로 씁니다.' : ''}</p>
       <button type="button" class="btn primary tc-wide" data-act="${done ? 'go' : 'confirm'}" ${busy || stale ? 'disabled' : ''}>${done ? '작업 표로 가기' : '이대로 쓰기'}</button>${
-        done ? '' : html`<button type="button" class="btn sm ghost tc-skip" data-act="skip-tone">말투 정하지 않고 작업 표로 가기</button>`
+        done ? '' : html`<button type="button" class="btn sm ghost tc-skip" data-act="skip-tone">표현 정하지 않고 작업 표로 가기</button>`
       }</section>
     <section class="card"><h3 class="h3">말로 고치기</h3><p class="tc-help">바꾸고 싶은 점을 편하게 적어 주세요. 다시 정할 때도 계속 지킵니다.</p>
       ${tw.requests.length
@@ -99,18 +99,18 @@ registerScreen({
     const stale = toneStale(w);
     const ready = allPicked(w.pairs);
     const load = busy
-      ? aiLoad(w.pairs?.decision && !stale ? '정한 말투로 글을 쓰고 있어요' : '고르신 문장으로 말투를 정하고 있어요', { inline: true, key: TONE_BUSY })
+      ? aiLoad(w.pairs?.decision && !stale ? '정한 표현으로 글을 쓰고 있어요' : '고르신 문장으로 표현을 정하고 있어요', { inline: true, key: TONE_BUSY })
       : '';
     const err = toneError.tone && !busy ? html`<p class="err" role="alert">${toneError.tone}</p>` : '';
     const act = ready
-      ? html`<button type="button" class="btn primary" data-act="decide" ${busy ? 'disabled' : ''}>${w.pairs?.decision ? '바뀐 내용으로 다시 정하기' : '말투 정하기'}</button>`
+      ? html`<button type="button" class="btn primary" data-act="decide" ${busy ? 'disabled' : ''}>${w.pairs?.decision ? '바뀐 내용으로 다시 정하기' : '표현 정하기'}</button>`
       : html`<button type="button" class="btn" data-act="back">문장 고르기로 가기</button>`;
     root.innerHTML = (w.pairs?.decision
       ? html`${load}${err}${stale && !busy
-          ? html`<div class="card tc-stale" role="status"><p>${ready ? '말투를 정한 뒤에 고른 문장이나 고친 말이 바뀌었습니다.' : '문장을 새로 고르고 계십니다. 모두 고르면 말투를 다시 정할 수 있습니다.'}</p>${act}</div>`
+          ? html`<div class="card tc-stale" role="status"><p>${ready ? '표현을 정한 뒤에 고른 문장이나 고친 말이 바뀌었습니다.' : '문장을 새로 고르고 계십니다. 모두 고르면 표현을 다시 정할 수 있습니다.'}</p>${act}</div>`
           : ''}<div class="tc-grid">${result(w)}${side(w)}</div>`
-      : html`<div class="card tc-start"><h2 class="h2">${ready ? '고르신 문장으로 말투를 정합니다' : '문장을 먼저 골라 주세요'}</h2>
-          <p class="lead">${ready ? '정한 말투와 그 말투로 써 본 짧은 글을 보여 드립니다. 1분쯤 걸립니다.' : '문장 고르기에서 모두 고르면 말투를 정할 수 있습니다.'}</p>${act}${load}${err}</div>`).s;
+      : html`<div class="card tc-start"><h2 class="h2">${ready ? '고르신 문장으로 표현을 정합니다' : '문장을 먼저 골라 주세요'}</h2>
+          <p class="lead">${ready ? '정한 표현과 그 표현으로 써 본 짧은 글을 보여 드립니다. 1분쯤 걸립니다.' : '문장 고르기에서 모두 고르면 표현을 정할 수 있습니다.'}</p>${act}${load}${err}</div>`).s;
     setStepNext(next(w));
 
     on(root, 'click', '[data-act="decide"]', () => void decideTone(t, redraw));

@@ -151,8 +151,8 @@ describe('접수10: 동아리 모드 저장·내보내기·드라이브·AI 지�
 
   it('과목 세특 탭의 기존 문구는 한 글자도 바뀌지 않고 그대로 유지됨', async () => {
  expect(copyOf('subj').cupTitle).toBe('역량 순서 정하기');
- expect(copyOf('subj').todoTone).toBe('결정된 말투를 확인하고 그대로 쓸지 다듬을지 정하세요');
- show('upload');expect(stepsFor().map(s=>s.label)).toEqual(['응답 올리기','역량 순서 정하기','문장 고르기','말투 확인','작업 표','내보내기']);
+ expect(copyOf('subj').todoTone).toBe('정한 표현을 확인하고 그대로 쓸지 다듬을지 정하세요');
+ show('upload');expect(stepsFor().map(s=>s.label)).toEqual(['응답 올리기','역량 순서 정하기','문장 고르기','표현 정하기','작업 표','내보내기']);
 });
 });
 

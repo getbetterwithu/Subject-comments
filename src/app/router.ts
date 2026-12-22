@@ -9,12 +9,12 @@ import { exitDemoToPreviousJob, restartOpenDemo, runJobAction } from './jobActio
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
 import { state, update, hasSurvey, hasAnyWork, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
 import {
-  FORM_STEPS, WRITE_STEPS, activeFormJob, formSteps, lockNotes, lockReason, stepGroupOf, stepState, todoLine,
+  BAR_WORD, STEP_GROUPS, WRITE_STEPS, activeFormJob, allSteps, barStates, formSteps, lockNotes, lockReason, stepGroupOf, stepState, todoLine,
   type StepGroup,
 } from './steps.logic';
 import { mountManage } from './screens/manage';
 import schoolMarkUrl from './assets/school-mark.png';
-import { html, on, pressTwice, raw, ICON, type Safe } from './ui';
+import { fitText, html, on, pressTwice, raw, ICON, type Safe } from './ui';
 
 export interface Screen {
   id: ScreenId;
@@ -56,12 +56,17 @@ let histReady = false;
 /** 지금 화면 또는 지정한 묶음의 단계 목록 */
 export function stepsFor(target?: Tab | StepGroup): { id: ScreenId; label: string }[] {
   if (target === 'form') return formSteps(state());
-  if (target === 'write') return WRITE_STEPS;
+  if (target === 'write') return groupSteps('write');
   const curGroup = stepGroupOf(state().screen) ?? lastGroup;
   if (curGroup === 'form') return formSteps(state());
   const t = target ?? tab();
   const cupTitle = copyOf(t).cupTitle;
-  return WRITE_STEPS.map((s) => (s.id === 'cup' ? { ...s, label: cupTitle } : s));
+  return groupSteps('write').map((s) => (s.id === 'cup' ? { ...s, label: cupTitle } : s));
+}
+
+/** 묶음의 단계 목록(STEP_GROUPS 한곳에서 읽음) */
+function groupSteps(g: StepGroup): { id: ScreenId; label: string }[] {
+  return STEP_GROUPS.find((x) => x.id === g)?.steps ?? [];
 }
 
 function activeGroup(): StepGroup {
@@ -73,7 +78,7 @@ export function canOpen(id: ScreenId): boolean {
   if (id === 'start' || id === 'settings' || id === 'subject' || id === 'upload') return true;
   if (id === 'units' || id === 'questions' || id === 'formMake') return lockReason(work(), id, tab(), state()) === null;
   if (!hasSurvey()) return false;
-  return WRITE_STEPS.some((s) => s.id === id) && lockReason(work(), id, tab(), state()) === null;
+  return groupSteps('write').some((s) => s.id === id) && lockReason(work(), id, tab(), state()) === null;
 }
 
 /** 지금 화면 다음 단계(같은 묶음 안, 없으면 null) */
@@ -177,6 +182,12 @@ export function mountShell(el: HTMLElement): void {
     if ((e.target as Element | null)?.closest?.('#steps [data-go]')) e.preventDefault();
   });
 
+  // 여러 줄 칸은 쓰는 대로 늘어남. 창 폭이 바뀌면 다시 잼
+  el.addEventListener('input', (e) => {
+    if (e.target instanceof HTMLTextAreaElement) fitText(e.target);
+  });
+  window.addEventListener('resize', () => fitAll(host?.querySelector('#screen')));
+
   onSaved(drawSaved);
   onAiPickerChange(() => drawChrome());
   onJobs(() => drawChrome());
@@ -231,12 +242,8 @@ function drawChrome(): void {
   if (typeof document !== 'undefined') document.title = appName;
 
   const grp = activeGroup();
-  const groups: [StepGroup, string][] = [
-    ['form', '설문 만들기'],
-    ['write', '세특 쓰기'],
-  ];
-  host.querySelector('#tabs')!.innerHTML = groups
-    .map(([g, label]) => html`<button type="button" data-group="${g}" class="${grp === g && s.screen !== 'start' ? 'on' : ''}">${label}</button>`.s)
+  host.querySelector('#tabs')!.innerHTML = STEP_GROUPS
+    .map(({ id: g, label }) => html`<button type="button" data-group="${g}" class="${grp === g && s.screen !== 'start' ? 'on' : ''}">${label}</button>`.s)
     .join('');
 
   const stageEl = host.querySelector('#stage') as HTMLElement | null;
@@ -255,21 +262,20 @@ function drawChrome(): void {
   const w = work();
   const states = list.map((x) => stepState(w, x.id, s));
   const steps = host.querySelector('#steps') as HTMLElement;
+  const bars = barStates(states, idx);
   steps.innerHTML = hideStage
     ? ''
     : list
       .map((x, i): Safe => {
         const open = canOpen(x.id);
-        const st = i === idx ? 'cur' : states[i]!;
+        const st = bars[i]!;
         const why = open ? null : (lockReason(w, x.id, s.tab, s) ?? '이전 단계를 먼저 마쳐 주세요');
-        const cls = ['step', st, i === here ? 'on' : '', open ? '' : 'lock'].filter(Boolean).join(' ');
-        const finished = states[i] === 'done';
-        const mark = st === 'done' || (st === 'cur' && finished) ? raw(ICON.check) : i + 1;
-        return html`<button type="button" data-go="${x.id}" class="${cls}${st === 'cur' && finished ? ' cur-done' : ''}" ${i === idx ? raw('aria-current="step"') : ''} ${open ? '' : raw('disabled')} title="${why ?? ''}"><span class="n">${mark}</span><span class="l"><span>${x.label}</span>${
-          st === 'skip' ? html`<span class="skip-tag">건너뜀</span>` : ''
-        }${st === 'cur' && finished ? html`<span class="skip-tag">완료</span>` : ''}${
+        const finished = st === 'cur' && states[i] === 'done';
+        const cls = ['step', 'step-btn', st, i === here ? 'on' : '', open ? '' : 'lock', finished ? 'cur-done' : ''].filter(Boolean).join(' ');
+        const word = finished ? `${BAR_WORD.cur} · ${BAR_WORD.done}` : BAR_WORD[st];
+        return html`<button type="button" data-go="${x.id}" data-state="${st}" class="${cls}" ${i === idx ? raw('aria-current="step"') : ''} ${open ? '' : raw('disabled')} title="${why ?? ''}"><span class="step-num">${i + 1}단계</span><span class="step-label">${x.label}</span><span class="step-state">${word}</span>${
           why ? html`<span class="step-why">${why}</span>` : ''
-        }</span></button>`;
+        }</button>`;
       })
       .map((x) => x.s)
       .join('');
@@ -355,13 +361,13 @@ function navHtml(id: ScreenId, extra: Safe | '' = ''): Safe {
   const nextWhy = next ? (stepNext?.why ?? stepLock(next)) : null;
   return html`<div class="task-nav">${extra}${
     prev
-      ? html`<div class="nav-prev-wrap"><button type="button" class="btn nav-prev step-prev" data-nav="prev" ${prevWhy ? raw('disabled') : ''} title="${prevWhy ?? ''}">${raw(ICON.left)}이전 단계: ${stepLabel(prev)}</button>${
+      ? html`<div class="nav-prev-wrap"><button type="button" class="btn step-nav-btn nav-prev step-prev" data-nav="prev" ${prevWhy ? raw('disabled') : ''} title="${prevWhy ?? ''}">${raw(ICON.left)}이전 단계: ${stepLabel(prev)}</button>${
           prevWhy ? html`<span class="nav-why" role="note">${prevWhy}</span>` : ''
         }</div>`
       : ''
   }${
     next
-      ? html`<div class="nav-next-wrap"><button type="button" class="btn primary nav-next" data-nav="next" ${nextWhy ? raw('disabled') : ''}>다음 단계: ${stepLabel(next)}${raw(ICON.right)}</button>${
+      ? html`<div class="nav-next-wrap"><button type="button" class="btn step-nav-btn primary nav-next" data-nav="next" ${nextWhy ? raw('disabled') : ''}>다음 단계: ${stepLabel(next)}${raw(ICON.right)}</button>${
           nextWhy ? html`<span class="nav-why" role="note">${nextWhy}</span>` : stepNext?.note ? html`<span class="nav-sub">${stepNext.note}</span>` : ''
         }</div>`
       : ''
@@ -370,7 +376,7 @@ function navHtml(id: ScreenId, extra: Safe | '' = ''): Safe {
 
 export const stepLabel = (id: ScreenId | null): string => {
   if (!id) return '';
-  return [...FORM_STEPS, ...WRITE_STEPS].find((x) => x.id === id)?.label ?? '';
+  return allSteps().find((x) => x.id === id)?.label ?? '';
 };
 
 let notice: { text: string; screen: ScreenId; tab: Tab; until: number } | null = null;
@@ -461,6 +467,15 @@ export function refresh(): void {
   screens.get(state().screen)?.render(root);
   drawChrome();
   slot.replaceChildren(root);
+  fitAll(root);
+}
+
+/** 화면 속 여러 줄 칸을 글 길이만큼 늘림(칸 안에 따로 스크롤이 생기지 않고 페이지 하나로 내려가게) */
+function fitAll(root: ParentNode | null | undefined): void {
+  // 숨은 칸(접힌 상자 안)은 잴 수 없으므로 건드리지 않음. 펼칠 때 그 화면이 다시 잼
+  root?.querySelectorAll?.('textarea').forEach((t) => {
+    if (t.scrollHeight > 0) fitText(t);
+  });
 }
 
 export function refreshNav(n: StepNext): void {

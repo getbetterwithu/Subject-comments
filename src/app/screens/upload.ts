@@ -138,7 +138,7 @@ function dropMessages(t: Tab): Safe {
   }${p
     ? html`<div class="up-confirm" role="alert"><span>「${p.name}」로 바꾸면 지금 초안·선택 결과가 지워집니다.</span><span class="grow"></span><button type="button" class="btn" data-act="dropCancel">취소</button><button type="button" class="btn danger" data-act="dropConfirm">초안 지우고 다른 파일</button></div>`
     : ''}${pt && work().survey === pt.forSurvey
-    ? html`<div class="up-confirm" id="toneCarry" role="region" aria-label="전에 정한 말투 이어 쓰기"><span>「${pt.title}」에서 전에 확정한 말투가 있습니다. 기본은 새로 고르기입니다.</span><span class="grow"></span><button type="button" class="btn primary" data-act="toneNew">새로 고르기</button><button type="button" class="btn" data-act="toneKeep">전에 정한 말투를 이어 쓰기</button></div>`
+    ? html`<div class="up-confirm" id="toneCarry" role="region" aria-label="전에 정한 표현 이어 쓰기"><span>「${pt.title}」에서 전에 확정한 표현이 있습니다. 기본은 새로 고르기입니다.</span><span class="grow"></span><button type="button" class="btn primary" data-act="toneNew">새로 고르기</button><button type="button" class="btn" data-act="toneKeep">전에 정한 표현을 이어 쓰기</button></div>`
     : ''}`;
 }
 

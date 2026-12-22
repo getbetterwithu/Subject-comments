@@ -59,7 +59,7 @@ describe('이전 단계 버튼(모든 화면 같은 이름·모양)', () => {
   it.each([
     ['cup', '이전 단계: 응답 올리기', 'upload'],
     ['pairs', '이전 단계: 역량 순서 정하기', 'cup'],
-    ['work', '이전 단계: 말투 확인', 'toneCheck'],
+    ['work', '이전 단계: 표현 정하기', 'toneCheck'],
     ['export', '이전 단계: 작업 표', 'work'],
   ] as const)('%s 화면 머리 줄에 「%s」', async (screen, label, to) => {
     update((w) => void (w.cup = { candidates: [{ name: '가', core: '지식정보처리', example: '' }], play: null, order: [0] }));
@@ -95,12 +95,11 @@ describe('단계 막대: 잠긴 단계 이유 한 줄, 지금 단계 완료 표�
     expect($('#steps [data-go="work"] .step-why')?.textContent).toBe('역량 순서를 정하면 열립니다');
     expect($('#steps [data-go="export"] .step-why')?.textContent).toBe('역량 순서를 정하면 열립니다');
   });
-  it('지금 단계가 끝났으면 큰 원 안에 체크와 「완료」', () => {
+  it('지금 단계가 끝났으면 「하는 중 · 완료」', () => {
     show('upload');
     const cur = $('#steps .step.cur')!;
     expect(cur.classList.contains('cur-done')).toBe(true);
-    expect(cur.querySelector('.n svg')).not.toBeNull();
-    expect(cur.textContent).toContain('완료');
+    expect(cur.querySelector('.step-state')?.textContent).toBe('하는 중 · 완료');
   });
 });
 

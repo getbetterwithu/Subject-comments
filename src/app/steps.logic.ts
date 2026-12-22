@@ -24,15 +24,34 @@ export const WRITE_STEPS: { id: ScreenId; label: string }[] = [
   { id: 'upload', label: '응답 올리기' },
   { id: 'cup', label: '역량 순서 정하기' },
   { id: 'pairs', label: '문장 고르기' },
-  { id: 'toneCheck', label: '말투 확인' },
+  { id: 'toneCheck', label: '표현 정하기' },
   { id: 'work', label: '작업 표' },
   { id: 'export', label: '내보내기' },
 ];
 
+/**
+ * 단계 목록은 여기 한곳에서 읽음. 위 막대의 묶음 단추 이름과 차례도 이 배열을 따름.
+ * 앱 종류(세특/종합의견)에 따라 목록을 바꿀 때는 이 배열만 바꾸면 됨.
+ */
+export const STEP_GROUPS: { id: StepGroup; label: string; steps: { id: ScreenId; label: string }[] }[] = [
+  { id: 'form', label: '설문 만들기', steps: FORM_STEPS },
+  { id: 'write', label: '세특 쓰기', steps: WRITE_STEPS },
+];
+
+/** 모든 묶음의 단계를 차례대로 */
+export const allSteps = (): { id: ScreenId; label: string }[] => STEP_GROUPS.flatMap((g) => g.steps);
+
 export function stepGroupOf(id: ScreenId): StepGroup | null {
-  if (FORM_STEPS.some((s) => s.id === id)) return 'form';
-  if (WRITE_STEPS.some((s) => s.id === id)) return 'write';
-  return null;
+  return STEP_GROUPS.find((g) => g.steps.some((s) => s.id === id))?.id ?? null;
+}
+
+/** 단계 막대에 보이는 모양: 완료(초록 ✓) · 하는 중(남색) · 아직 안 함(점선·흐림) · 건너뜀 */
+export type BarState = 'done' | 'cur' | 'todo' | 'skip';
+export const BAR_WORD: Record<BarState, string> = { done: '완료', cur: '하는 중', todo: '아직 안 함', skip: '건너뜀' };
+
+/** 단계마다 막대에 보일 모양. cur는 지금 보는 단계의 차례(없으면 -1) */
+export function barStates(states: StepState[], cur: number): BarState[] {
+  return states.map((st, i) => (i === cur ? 'cur' : st));
 }
 
 /** 지금 고치고 있는 설문(없으면 undefined) */
@@ -117,8 +136,8 @@ const hasAnyDraft = (w: Work): boolean => Object.values(w.students).some((st) =>
  * - 문항 고치기·설문 만들기는 고른 활동의 문항을 설문에 넣어야(또는 기본 문항으로 시작해야) 열림.
  * - 역량 순서 정하기(cup)는 응답 파일(w.survey)이 있어야 열림.
  * - 문장 고르기(pairs)는 역량 순서가 있어야 열림.
- * - 말투 확인(toneCheck)은 문장 고르기를 다 골라야 열림.
- * - 작업 표(work)·내보내기(export)는 역량 순서가 있거나 이미 쓴 초안이 있어야 열림(말투를 정하지 않아도 열림).
+ * - 표현 정하기(toneCheck)는 문장 고르기를 다 골라야 열림.
+ * - 작업 표(work)·내보내기(export)는 역량 순서가 있거나 이미 쓴 초안이 있어야 열림(표현을 정하지 않아도 열림).
  */
 export function lockReason(w: Work, id: ScreenId, kind: Tab = 'subj', s?: AppState): string | null {
   if (id === 'start' || id === 'settings' || id === 'subject' || id === 'upload') return null;
@@ -194,7 +213,7 @@ export function lockNotes(w: Work, hasSurvey: boolean, kind: Tab = 'subj', group
   if (lockReason(w, 'pairs', kind)) {
     out.push(`문장 고르기 · 작업 표 · 내보내기는 ${copyOf(kind).cupTitle}에서 순서를 확정하면 열립니다`);
   } else if (lockReason(w, 'toneCheck', kind)) {
-    out.push('말투 확인은 문장 고르기를 모두 마치면 열립니다');
+    out.push('표현 정하기는 문장 고르기를 모두 마치면 열립니다');
   }
   return out;
 }
