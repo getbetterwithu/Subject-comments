@@ -8,6 +8,7 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'n
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AiChoice, BACKENDS, extendCliPath, fileStore, openLoginWindow, pickBackend, shutdownBackends } from './backends';
+import { mountHomeroom, type HomeroomMount } from '../../../src/homeroom/mount';
 import { busyMessage, installStop, serve } from './serve';
 
 const APP = dirname(fileURLToPath(import.meta.url));
@@ -98,10 +99,18 @@ async function main(): Promise<void> {
     rescan: () => extendCliPath(),
     log,
   });
+  // 종합의견 작성기(/api/hr/...)를 같은 서버에 붙임. 반 파일은 옛 자리 그대로. 열지 못해도 세특은 켬
+  let hr: HomeroomMount | undefined;
+  try {
+    hr = mountHomeroom({ choice: ai, repo: APP, port: args.port, log });
+  } catch {
+    log('종합의견 작성기를 붙이지 못함(자료 폴더 설정 확인)');
+  }
   let running: Awaited<ReturnType<typeof serve>> | undefined;
   installStop({
     shutdown: shutdownBackends,
     current: () => running,
+    cleanup: () => hr?.close(),
     // 끄는 안내는 창에도 보인다.
     log: (line) => { say(line); log(line); },
   });
@@ -111,6 +120,7 @@ async function main(): Promise<void> {
       pick: async (p) => (p === 'auto' ? null : pickBackend(p)),
       ai,
       log,
+      extra: hr && ((req, res, path) => hr.handle(req, res, path)),
     });
   } catch (e) {
     if ((e as { name?: unknown } | null)?.name !== 'StudioError') throw e;

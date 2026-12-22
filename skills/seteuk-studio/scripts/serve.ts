@@ -388,8 +388,11 @@ function readBody(req: IncomingMessage): Promise<string | null> {
   });
 }
 
+/** 세특 밖의 길(종합의견 /api/hr/... 등)을 먼저 맡는 함수. 맡았으면 true(src/homeroom/mount.ts) */
+export type ExtraRoutes = (req: IncomingMessage, res: ServerResponse, path: string) => boolean;
+
 /** 127.0.0.1에만 여는 서버. html: 바꿔 끼운 빌드본 */
-export function startServer(html: string, bridge: LocalBridge, roster: Roster, port: number, log?: (line: string) => void, ai?: Chooser): Promise<{ server: Server; url: string }> {
+export function startServer(html: string, bridge: LocalBridge, roster: Roster, port: number, log?: (line: string) => void, ai?: Chooser, extra?: ExtraRoutes): Promise<{ server: Server; url: string }> {
   const server = createServer(async (req, res) => {
     const addr = server.address();
     const p = typeof addr === 'object' && addr ? addr.port : port;
@@ -397,6 +400,7 @@ export function startServer(html: string, bridge: LocalBridge, roster: Roster, p
     // 다른 주소 이름으로 들어온 요청(DNS 재바인딩)은 받지 않음
     if (!origins.some((o) => o === `http://${req.headers.host ?? ''}`)) return send(res, 421, 'text/plain; charset=utf-8', '');
     const path = (req.url ?? '/').split('?')[0];
+    if (extra?.(req, res, path!)) return;
     if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(res, 200, 'text/html; charset=utf-8', html);
     if (req.method === 'POST' && (path === '/api/ai/v1/messages' || path === '/api/roster')) {
       // 다른 사이트가 보낸 요청은 받지 않음(같은 화면에서 온 요청만)
@@ -530,6 +534,8 @@ export interface ServeDeps {
   log?: (line: string) => void;
   /** 시험용: 명부를 기다리는 시간 */
   rosterWaitMs?: number;
+  /** 세특 밖의 길(종합의견) */
+  extra?: ExtraRoutes;
 }
 
 /** 서버를 띄우고 주소를 돌려줌(끄기 전까지 계속 돎) */
@@ -548,7 +554,7 @@ export async function serve(argv: string[], deps: ServeDeps) {
   const html = localizeHtml(await deps.build());
   const roster = new Roster();
   const bridge = new LocalBridge({ adapter: deps.ai ? () => deps.ai!.current() : adapter!, roster, parallel: o.parallel, log, rosterWaitMs: deps.rosterWaitMs });
-  const { server, url } = await startServer(html, bridge, roster, o.port, log, deps.ai);
+  const { server, url } = await startServer(html, bridge, roster, o.port, log, deps.ai, deps.extra);
   return { server, url, backend: adapter?.name ?? null, bridge, roster };
 }
 
