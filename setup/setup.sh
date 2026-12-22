@@ -104,20 +104,52 @@ find_ai() {
   done
   return 1
 }
+check_agy_login() {
+  "$1" login --status >/dev/null 2>&1
+}
 open_login() {
   [ -t 0 ] || return 0
   say '로그인 창을 띄웁니다. 열린 브라우저에서 로그인하고 「허용」을 눌러 주세요.'
+  if [ "$ai" = google ]; then
+    # shellcheck disable=SC2086
+    "$1" $login || true
+    # 창을 띄우거나 명령이 끝난 것만으로 완료로 보지 않고, login --status 끝 코드로 실제 상태를 확인함
+    deadline=$(( $(date +%s) + ${SETEUK_LOGIN_WAIT_SEC:-180} ))
+    while true; do
+      if check_agy_login "$1"; then
+        say '로그인되었습니다. 학생부 작업실에서 바로 쓸 수 있습니다.'
+        return 0
+      fi
+      [ "$(date +%s)" -ge "$deadline" ] && break
+      sleep 2
+    done
+    say '로그인 완료를 아직 확인하지 못했습니다. 로그인 창에서 「허용」을 누른 뒤 학생부 작업실 「설정」에서 「다시 확인」을 눌러 주세요.'
+    return 0
+  fi
   # shellcheck disable=SC2086
   "$1" $login || say '로그인을 마치지 못했습니다. 학생부 작업실 「설정」에서 「로그인 창 열기」를 눌러 주세요.'
 }
 if [ -n "$cmd" ]; then
   if found=$(find_ai); then
-    say 'AI: 이미 있어 그대로 씁니다.'
-    [ "$mode" = ai-only ] && open_login "$found"
+    if [ "$ai" = google ]; then
+      if check_agy_login "$found"; then
+        say 'AI: 이미 설치되어 있고 로그인되어 있습니다. 학생부 작업실에서 바로 쓸 수 있습니다.'
+      else
+        say 'AI: 이미 설치되어 있지만 아직 로그인되지 않았습니다.'
+        open_login "$found"
+      fi
+    else
+      say 'AI: 이미 있어 그대로 씁니다.'
+      [ "$mode" = ai-only ] && open_login "$found"
+    fi
   else
     get "$url" "$work/ai.sh"
     CODEX_NON_INTERACTIVE=1 "$sh" "$work/ai.sh" || true
-    if found=$(find_ai); then say 'AI: 설치했습니다.'; open_login "$found"
+    if found=$(find_ai); then
+      # 설치 직후 한 번 실행해 초기 업데이트가 로그인·검사 전에 끝나도록 함
+      [ "$ai" = google ] && { "$found" --version >/dev/null 2>&1 || true; }
+      say 'AI: 설치했습니다.'
+      open_login "$found"
     else say 'AI: 설치하지 못했습니다. 학생부 작업실 「설정」에서 다른 AI를 고르거나, 나중에 한 번 더 해 주세요.'; exit 2; fi
   fi
 fi

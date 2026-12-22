@@ -91,6 +91,23 @@ export function desktopAppDirs(env: NodeJS.ProcessEnv, need: { claude: boolean; 
     const dirs = win
       ? [join(local, 'Programs', 'Antigravity', 'bin'), join(local, 'Programs', 'Antigravity', 'resources', 'app', 'bin')]
       : ['/Applications/Antigravity.app/Contents/Resources/app/bin', join(home, 'Applications', 'Antigravity.app', 'Contents', 'Resources', 'app', 'bin')];
+    if (win) {
+      // WinGet으로 깐 agy는 Links 폴더가 없어도 Packages\Google.AntigravityCLI_*\agy.exe에 있을 수 있다.
+      const pkgRoot = join(local, 'Microsoft', 'WinGet', 'Packages');
+      try {
+        const pkgs = readdirSync(pkgRoot)
+          .filter((n) => n.toLowerCase().startsWith('google.antigravitycli_'))
+          .map((n) => join(pkgRoot, n))
+          .filter((d) => ['agy.exe', 'agy.cmd'].some((n) => existsSync(join(d, n))));
+        pkgs.sort((a, b) => {
+          const mtime = (d: string) => ['agy.exe', 'agy.cmd'].reduce((m, n) => (existsSync(join(d, n)) ? Math.max(m, statSync(join(d, n)).mtimeMs) : m), 0);
+          return mtime(b) - mtime(a);
+        });
+        dirs.push(...pkgs);
+      } catch {
+        // WinGet 폴더가 없음
+      }
+    }
     const hit = dirs.find((d) => (win ? ['agy.exe', 'agy.cmd'] : ['agy']).some((n) => runs(join(d, n))));
     if (hit) out.push(hit);
   }

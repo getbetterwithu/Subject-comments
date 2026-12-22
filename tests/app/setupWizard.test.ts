@@ -243,4 +243,91 @@ describe.skipIf(!win)('앱 「설정」의 AI 설치는 검은 창 없이(윈도
       rmSync(tmp, { recursive: true, force: true });
     }
   }, 240_000);
+
+  it('agy 세 갈래(이미 있음·로그인됨 / 로그인 안 됨 / 없음·설치)를 WinGet 경로·이메일 미출력·실제 상태 확인으로 검증', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'seteuk-agy-setup-'));
+    try {
+      const local = join(tmp, 'local');
+      const empty = join(tmp, 'empty');
+      const pkg = join(local, 'Microsoft', 'WinGet', 'Packages', 'Google.AntigravityCLI_test');
+      const status = join(tmp, 'status.json');
+      const log = join(tmp, 'agy-calls.log');
+      const marker = join(tmp, 'logged-in.flag');
+      for (const d of [local, empty, pkg]) mkdirSync(d, { recursive: true });
+
+      const writeFakeAgy = (target: string, mode: 'logged-in' | 'login-succeeds' | 'login-timeout') => {
+        mkdirSync(dirname(target), { recursive: true });
+        const body = [
+          '@echo off',
+          `echo %*>>"${log}"`,
+          'if "%1"=="--version" (echo 1.6.2 & exit /b 0)',
+          'if "%1"=="login" if "%2"=="--status" (',
+          mode === 'logged-in' ? '  echo secret-email@example.com & exit /b 0' : '',
+          mode === 'login-succeeds' ? `  if exist "${marker}" (echo secret-email@example.com & exit /b 0) else (exit /b 1)` : '',
+          mode === 'login-timeout' ? '  exit /b 1' : '',
+          ')',
+          mode === 'login-succeeds' ? `if "%1"=="login" (echo ok>"${marker}" & exit /b 0)` : 'if "%1"=="login" exit /b 0',
+          'exit /b 1',
+          '',
+        ].filter(Boolean).join('\r\n');
+        writeFileSync(target, body, 'utf8');
+      };
+
+      const runSetup = (extraArgs: string[] = []) => {
+        if (existsSync(status)) rmSync(status);
+        if (existsSync(log)) rmSync(log);
+        if (existsSync(marker)) rmSync(marker);
+        return powershell(
+          ['-File', resolve('setup/setup.ps1'), '-Ai', 'google', '-AiOnly', '-SearchPath', empty, '-StatusFile', status, '-LoginWaitSec', '2', ...extraArgs],
+          { LOCALAPPDATA: local, USERPROFILE: tmp, APPDATA: join(tmp, 'roaming') },
+        );
+      };
+      const readStatus = () => JSON.parse(readFileSync(status, 'utf8').replace(/^\uFEFF/, '')) as { aiState: string; login: boolean; loginState: string };
+
+      // 1) 이미 WinGet Packages에 깔려 있고 로그인되어 있음
+      writeFakeAgy(join(pkg, 'agy.cmd'), 'logged-in');
+      const r1 = runSetup();
+      expect(r1.status, r1.stdout + r1.stderr).toBe(0);
+      expect(readStatus()).toMatchObject({ aiState: 'found', login: true, loginState: 'ok' });
+      expect(r1.stdout).toContain('이미 설치되어 있고 로그인되어 있습니다');
+      expect(r1.stdout + r1.stderr).not.toContain('secret-email');
+
+      // 2a) 이미 깔려 있으나 로그인 안 됨 → 로그인 창 띄운 뒤 실제 상태(ok) 확인
+      writeFakeAgy(join(pkg, 'agy.cmd'), 'login-succeeds');
+      const r2a = runSetup();
+      expect(r2a.status, r2a.stdout + r2a.stderr).toBe(0);
+      expect(readStatus()).toMatchObject({ aiState: 'found', login: true, loginState: 'ok' });
+      expect(r2a.stdout).toContain('로그인되었습니다');
+      expect(r2a.stdout + r2a.stderr).not.toContain('secret-email');
+
+      // 2b) 로그인 안 됨 + 제한 시간 초과 → 로그인 완료로 표시하지 않음
+      writeFakeAgy(join(pkg, 'agy.cmd'), 'login-timeout');
+      const r2b = runSetup();
+      expect(r2b.status, r2b.stdout + r2b.stderr).toBe(0);
+      expect(readStatus()).toMatchObject({ aiState: 'found', login: false, loginState: 'pending' });
+      expect(r2b.stdout).toContain('로그인 완료를 아직 확인하지 못했습니다');
+
+      // 3) 없는 경우 → 설치 후 --version 사전 실행 확인
+      rmSync(pkg, { recursive: true, force: true });
+      const installedAgy = join(local, 'agy', 'bin', 'agy.cmd');
+      const fakeInstaller = join(tmp, 'install-agy.ps1');
+      writeFakeAgy(join(tmp, 'src-agy.cmd'), 'logged-in');
+      writeFileSync(fakeInstaller, `\uFEFFNew-Item -ItemType Directory -Force (Split-Path '${installedAgy}') | Out-Null; Copy-Item '${join(tmp, 'src-agy.cmd')}' '${installedAgy}' -Force\n`, 'utf8');
+      const r3 = runSetup(['-TestAiInstaller', fakeInstaller]);
+      expect(r3.status, r3.stdout + r3.stderr).toBe(0);
+      expect(readStatus()).toMatchObject({ aiState: 'installed' });
+      expect(readFileSync(log, 'utf8')).toContain('--version');
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it('setup.sh도 같은 로그인 확인·대기·--version 흐름을 가짐', () => {
+    const sh = readFileSync(resolve('setup/setup.sh'), 'utf8');
+    expect(sh).toContain('check_agy_login()');
+    expect(sh).toContain('login --status >/dev/null 2>&1');
+    expect(sh).toContain('"$found" --version >/dev/null 2>&1');
+    expect(sh).toContain('로그인되었습니다. 학생부 작업실에서 바로 쓸 수 있습니다.');
+    expect(sh).toContain('로그인 완료를 아직 확인하지 못했습니다.');
+  });
 });

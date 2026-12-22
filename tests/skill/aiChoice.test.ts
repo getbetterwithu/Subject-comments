@@ -409,4 +409,15 @@ describe('AI 설치 흐름(설정에서 더하기 · 데스크톱 앱 안 찾기
     // 앱이 없으면 아무것도 더하지 않음
     expect(desktopAppDirs({ APPDATA: join(dir, 'none'), LOCALAPPDATA: join(dir, 'none') })).toEqual([]);
   });
+
+  it.skipIf(process.platform !== 'win32')('WinGet Packages\\Google.AntigravityCLI_* 안의 agy도 Links 없이 찾음', () => {
+    const dir = tempDir();
+    const pkg = join(dir, 'L', 'Microsoft', 'WinGet', 'Packages', 'Google.AntigravityCLI_test');
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(join(pkg, 'agy.cmd'), '@echo off\r\nif "%1"=="--version" exit /b 0\r\nexit /b 1\r\n');
+    const env: NodeJS.ProcessEnv = { Path: '', USERPROFILE: dir, LOCALAPPDATA: join(dir, 'L'), APPDATA: join(dir, 'R') };
+    expect(desktopAppDirs(env, { claude: false, agy: true })).toEqual([pkg]);
+    extendCliPath(env, () => []);
+    expect(env.Path!.split(delimiter)).toContain(pkg);
+  });
 });
