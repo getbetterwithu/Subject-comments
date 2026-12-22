@@ -1317,7 +1317,7 @@ export const QUALITY_RULES: readonly QualityRule[] = [
     category: 'AI 티·상투 틀 반복',
     method: 'compare',
     level: 'warn',
-    basis: '273b: 「점이 뚜렷함」에서 「눈을 지님」처럼 다른 틀로 옮겨 가는 현상을 잡는다. 한 글 안에서 같은 판단 명사나 「판단 명사 + 판단 서술어」 짝이 MAX_JEOM_COUNT(1)를 넘으면 경고한다.',
+    basis: `273b: 「점이 뚜렷함」에서 「눈을 지님」처럼 다른 틀로 옮겨 가는 현상을 잡는다. 한 글 안에서 같은 판단 명사나 「판단 명사 + 판단 서술어」 짝이 ${MAX_JEOM_COUNT}번을 넘으면 경고한다.`,
     badExample: '고칠 방법을 세우는 눈을 지님. 이유를 따져 보는 눈을 보여 줌. 규칙으로 읽어 내는 감각을 드러냄.',
     goodExamples: [
       '고칠 방법을 세워 다음 그림의 연필 힘을 줄임. 그래프의 평평한 구간을 규칙으로 읽어 냄.',

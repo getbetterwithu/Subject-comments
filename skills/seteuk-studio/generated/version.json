@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "commit": "43055bc57a40bf0896b7fca27c49abf911d2a962",
-  "shortCommit": "43055bc",
-  "sourceHash": "54d3da9f327b27ceb1faf36d3b4d0a0ba504b3923fb0a278028d3d6d5536b6b2",
-  "generatedAt": "2026-12-22T19:06:24.789Z",
+  "commit": "af18cf5d844a1e35843344c46070109a52cfb30b",
+  "shortCommit": "af18cf5",
+  "sourceHash": "b24bf6c063578e46132ec7e25a441a1fab14f126d6a0d8ddce38d78c4466c2f9",
+  "generatedAt": "2026-12-22T19:32:08.832Z",
   "generator": "node scripts/export-skill-data.mjs",
   "files": [
     "rules.json",

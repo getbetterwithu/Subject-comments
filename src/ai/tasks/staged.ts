@@ -14,7 +14,7 @@ import {
   NAME_QUOTES, cleanList, clubBodyProblems, compName, int, intArr, modeFocus, modeName, modeTerms, obj, renderQuestions, renderStudent, str, strArr,
 } from './common';
 import { type ToneDecision, renderToneDecision, toneTargets } from './tone';
-import { MAX_JEOM_COUNT, type JudgedUnit, judgmentKept, judgmentShapeProblems, linkProblems, repeatedEndingProblems, repeatsAction, spareSceneProblems } from '../../rules/judgment';
+import { MAX_JEOM_COUNT, type JudgedUnit, judgmentKept, judgmentShapeProblems, linkProblems, repeatedEndingProblems, repeatedJudgmentEndNouns, repeatsAction, spareSceneProblems } from '../../rules/judgment';
 
 export interface StagedInput {
   mode: WritingMode;
@@ -252,9 +252,11 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
       ...(s.judgment.trim() && repeatsAction(s.judgment, [s.topic, ...factsOf(s)]) ? [`장면 ${i + 1}: 판단 「${s.judgment.trim()}」이 한 일을 되풀이함. 한 일에 나온 수, 이름, 물건을 빼고 그 일이 보여 주는 역량의 성질로 쓸 것`] : []),
       ...questionActivityEchoProblems(s, input).map((m) => `장면 ${i + 1}: ${m}`),
     ]));
-    // 271a #6: 판단 구절이 모두 「~하는 점」으로 끝나면 글의 맺음이 「점이 ~함」으로 몰림
-    const points = out.scenes.flatMap((s, i) => (/점$/.test(s.judgment.trim()) ? [i + 1] : []));
-    if (points.length > MAX_POINT_JUDGMENTS) fix.push(`장면 ${points.join(', ')}의 판단이 모두 「~하는 점」으로 끝남. ${MAX_POINT_JUDGMENTS}개까지만 두고 나머지는 그 장면의 한 일에 맞는 다른 명사(태도, 끈기, 방식, 자세 등)로 맺을 것`);
+    // 271a #6·273b3: 장면 판단의 끝 명사가 「점」뿐 아니라 「감각」「눈」 등 같은 명사로 겹치면 글감 단계에서 다시 받음
+    for (const r of repeatedJudgmentEndNouns(out.scenes.map((s) => s.judgment))) {
+      if (r.noun === '점') fix.push(`장면 ${r.nos.join(', ')}의 판단이 모두 「~하는 점」으로 끝남. ${MAX_POINT_JUDGMENTS}개까지만 두고 나머지는 그 장면의 한 일에 맞는 다른 명사(태도, 끈기, 방식, 자세 등)로 맺을 것`);
+      else fix.push(`장면 ${r.nos.join(', ')}의 판단이 모두 「~하는 ${r.noun}」으로 끝남. ${MAX_JEOM_COUNT}개까지만 두고 나머지는 그 장면의 한 일에 맞는 다른 명사로 맺을 것`);
+    }
     return { fix, note: [] };
   },
 };
@@ -462,15 +464,32 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
     const acts = cleanList(input.base.classActivities);
     const text = bodyOf(textsOf(out));
     const miss = activityMissingReason(text, cleanList(input.scenes.map((s) => s.activity)));
+    const units = unitsOf(out);
+    const deferredNounNotes: string[] = [];
+    const endingFix = repeatedEndingProblems(
+      textsOf(out).map(tidy),
+      {
+        // 273b3: 두 문장의 판단이 모두 글감 판단 그대로(같은 끝 명사 포함)일 때만 명사 되풀이를 fix에서 빼고 note로 내림
+        deferNounRepeat: (nos, match) => {
+          const noun = match.kind === 'pair' ? match.key.split(' + ')[0]! : match.key;
+          return nos.every((no) => {
+            const u = units[no - 1];
+            const matJ = u ? input.scenes[u.scene - 1]?.judgment.trim() ?? '' : '';
+            return !!u && !!matJ && matJ.endsWith(noun) && judgmentKept(u.text, matJ);
+          });
+        },
+      },
+      deferredNounNotes,
+    );
     return {
       fix: [
-        ...linkProblems(unitsOf(out), input.scenes.length).filter((m) => !input.scenes.some((s, i) => !s.judgment.trim() && m.startsWith(`장면 ${i + 1}: 교사의 판단이 없음`))),
-        ...spareSceneProblems(unitsOf(out), input.scenes.length, niceBytes(text), writeMinBytes(input)),
+        ...linkProblems(units, input.scenes.length).filter((m) => !input.scenes.some((s, i) => !s.judgment.trim() && m.startsWith(`장면 ${i + 1}: 교사의 판단이 없음`))),
+        ...spareSceneProblems(units, input.scenes.length, niceBytes(text), writeMinBytes(input)),
         // 264 #3: 글감이 매우 적은 학생은 다시 쓰기로 분량을 억지로 채우지 않음
-        ...(isVeryThin(input) ? [] : shortProblems(unitsOf(out), input.scenes.length, niceBytes(text), writeMinBytes(input))),
-        ...repeatedEndingProblems(textsOf(out).map(tidy)),
+        ...(isVeryThin(input) ? [] : shortProblems(units, input.scenes.length, niceBytes(text), writeMinBytes(input))),
+        ...endingFix,
         // 271a #6·#7: 같은 맺음 되풀이, 판단이 같은 문장의 한 일을 다시 말함
-        ...unitsOf(out).flatMap((u, i) => (judgmentEchoesAction(u.text, u.judgment) ? [`${i + 1}번 문장: 판단 「${u.judgment}」이 같은 문장의 한 일을 다시 말함. 한 일에 없는 역량의 성질로 쓰거나 한 일 쪽 군말을 덜 것`] : [])),
+        ...units.flatMap((u, i) => (judgmentEchoesAction(u.text, u.judgment) ? [`${i + 1}번 문장: 판단 「${u.judgment}」이 같은 문장의 한 일을 다시 말함. 한 일에 없는 역량의 성질로 쓰거나 한 일 쪽 군말을 덜 것`] : [])),
         ...unsupportedEmotionFlags(text, input.base),
         ...surveyWordingFlags(text),
         ...inventedActivityFlags(text, input.base),
@@ -478,7 +497,7 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
         ...(miss ? [miss] : []),
         ...(input.base.meansPlan ? meansProblems(text, acts, input.base.meansPlan.top).block : []),
       ],
-      note: [],
+      note: deferredNounNotes,
     };
   },
   retryNote: (prev) => `## 앞에 쓴 글\n${prev.parts.map((p, i) => `${i + 1}. [장면 ${p.scene}] ${p.text}${p.judgment.trim() ? ` (판단: ${p.judgment.trim()})` : ''}`).join('\n')}\n- 위에서 짚은 곳만 고친다.`,
