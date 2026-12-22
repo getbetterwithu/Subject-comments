@@ -1,22 +1,28 @@
 /**
  * 설치한 「학생부 작업실」의 시작점(scripts/pack.mjs가 server.mjs 한 파일로 묶음). Node만 있으면 돈다.
- * - 검은 명령 창 없이 실행되며(setup/launch.vbs), 앱 창은 크롬 「앱 창」(--app=) 우선 → Edge → 기본 브라우저 순으로 연다.
- * - 기존 기본 브라우저 프로필에 저장된 선생님 작업을 그대로 지키기 위해 --incognito나 임시 --user-data-dir을 쓰지 않는다.
+ * - 검은 명령 창 없이 실행되며(setup/launch.vbs), 앱 창은 크롬·Edge의 「앱 창」(--app=)으로 연다.
+ * - 예전 판은 기본 브라우저로 열었으므로 세특 저장(IndexedDB·localStorage)은 기본 브라우저에 있다. 그래서 처음 켤 때
+ *   기본 브라우저가 크롬이나 Edge이면 그것을 쓰고, 둘 다 아니면 크롬 → Edge → 기본 브라우저 순으로 고른다.
+ *   한 번 고른 것은 settings/settings.json(appBrowser)에 적어 두고 다음부터 같은 것을 써서 저장이 갈리지 않게 한다.
+ * - 기존 브라우저 프로필에 저장된 선생님 작업을 그대로 지키기 위해 --incognito나 임시 --user-data-dir을 쓰지 않는다.
  * - 이미 켜져 있으면 기존 창을 앞으로 가져오고(없을 때만 한 창 새로 열기), 알림 영역 아이콘(열기/끄기)을 둔다.
  * - 기록은 logs/studio.log에 남긴다(학생 글과 이름은 기록하지 않음).
  */
-import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AiChoice, BACKENDS, extendCliPath, fileStore, openInstallWindow, openLoginWindow, pickBackend, shutdownBackends } from './backends';
 import { mountHomeroom, type HomeroomMount } from '../../../src/homeroom/mount';
 import { busyMessage, installStop, serve } from './serve';
 import { focusAppWindow, resolveTrayIcon, startTray, type TrayHandle } from './tray';
+import { createFarewell } from './farewell';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 const VERSION_URL = 'https://getbetterwithu.github.io/Subject-comments/download/version.json';
 const MAX_LOG = 1024 * 1024;
+/** 끄기 전 저장 답을 기다리는 상한 */
+const SAVE_WAIT_MS = 3000;
 
 interface Args { open: boolean; port: number; home: string; versionUrl: string }
 
@@ -58,8 +64,86 @@ export interface AppBrowserSpec {
   label: string;
 }
 
+/** 그 브라우저의 앱 창(--app=) 명령. 이 컴퓨터에 없으면 null */
+function appWindowOf(
+  kind: 'chrome' | 'edge',
+  url: string,
+  platform: NodeJS.Platform,
+  exists: (p: string) => boolean,
+  env: NodeJS.ProcessEnv,
+): AppBrowserSpec | null {
+  const spec = findAppBrowser(url, platform, (p) => exists(p) && (kind === 'chrome' ? /chrome(\.exe)?$/i.test(p) : /edge(\.exe)?$/i.test(p)), env);
+  return spec.kind === kind ? spec : null;
+}
+
+/** 기본 브라우저 표시(ProgId)를 크롬·Edge·그 밖으로 나눔. ChromeHTML, MSEdgeHTM(뒤에 붙는 글자가 있을 수 있음) */
+export function browserOfProgId(progId: string | null | undefined): 'chrome' | 'edge' | 'other' | null {
+  if (!progId) return null;
+  if (/^ChromeHTML/i.test(progId)) return 'chrome';
+  if (/^MSEdgeHTM/i.test(progId)) return 'edge';
+  return 'other';
+}
+
+/** 윈도우 기본 브라우저(http를 여는 것)의 ProgId. 읽지 못하면 null */
+export function readDefaultBrowserProgId(): string | null {
+  if (process.platform !== 'win32') return null;
+  try {
+    const r = spawnSync('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice', '/v', 'ProgId'], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
+    return /ProgId\s+REG_\w+\s+(\S+)/i.exec(r.stdout ?? '')?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const isBrowserKind = (v: unknown): v is AppBrowserKind => v === 'chrome' || v === 'edge' || v === 'default';
+
 /**
- * 앱 창을 열 명령을 고른다: 크롬 앱 창(--app=) → Edge 앱 창(--app=) → 기본 브라우저.
+ * 앱 창을 열 브라우저를 고른다.
+ * 1. 앞서 고른 것(saved)이 아직 있으면 그대로(저장이 갈리지 않게)
+ * 2. 처음이면 기본 브라우저가 크롬·Edge인 경우 그것(예전 판의 저장이 거기 있음)
+ * 3. 그 밖에는 크롬 → Edge → 기본 브라우저
+ * fresh: 이번에 새로 고른 것이라 적어 둘 것인지
+ */
+export function chooseAppBrowser(
+  url: string,
+  saved: unknown,
+  defaultProgId: string | null,
+  platform: NodeJS.Platform = process.platform,
+  exists: (p: string) => boolean = existsSync,
+  env: NodeJS.ProcessEnv = process.env,
+): { spec: AppBrowserSpec; fresh: boolean } {
+  if (isBrowserKind(saved)) {
+    const again = saved === 'default' ? findAppBrowser(url, platform, () => false, env) : appWindowOf(saved, url, platform, exists, env);
+    if (again) return { spec: again, fresh: false };
+  }
+  const def = browserOfProgId(defaultProgId);
+  const preferred = def === 'chrome' || def === 'edge' ? appWindowOf(def, url, platform, exists, env) : null;
+  return { spec: preferred ?? findAppBrowser(url, platform, exists, env), fresh: true };
+}
+
+/** settings/settings.json의 한 칸을 읽고 쓴다(다른 칸은 그대로 둠, fileStore와 같은 방식) */
+function settingsFile(home: string) {
+  const file = join(home, 'settings', 'settings.json');
+  const read = (): Record<string, unknown> => {
+    try {
+      const v = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  };
+  return {
+    get: (key: string): unknown => read()[key],
+    set: (key: string, value: unknown): void => {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(`${file}.new`, JSON.stringify({ ...read(), [key]: value }, null, 1));
+      renameSync(`${file}.new`, file);
+    },
+  };
+}
+
+/**
+ * 크롬 앱 창(--app=) → Edge 앱 창(--app=) → 기본 브라우저 순으로 이 컴퓨터에 있는 것을 찾는다.
  * 기존 브라우저 프로필(localStorage·IndexedDB·구글 로그인)의 작업을 지키기 위해
  * --incognito나 임시 --user-data-dir을 절대 붙이지 않는다.
  */
@@ -111,8 +195,17 @@ function defaultBrowserSpec(url: string): AppBrowserSpec {
 }
 
 /** 부모(서버)와 떼어 앱 창을 띄운다. 서버를 끌 때 이 창을 종료하지 않는다. */
-function openBrowser(url: string, log?: (line: string) => void): AppBrowserSpec {
-  const spec = findAppBrowser(url);
+function openBrowser(url: string, home: string, log?: (line: string) => void): AppBrowserSpec {
+  const store = settingsFile(home);
+  const { spec, fresh } = chooseAppBrowser(url, store.get('appBrowser'), readDefaultBrowserProgId());
+  if (fresh) {
+    try {
+      store.set('appBrowser', spec.kind);
+      log?.(`앱 창 브라우저 정함: ${spec.kind}`);
+    } catch {
+      log?.('앱 창 브라우저를 적어 두지 못함');
+    }
+  }
   log?.(`창 열기: ${spec.label}`);
   const child = spawn(spec.command, spec.args, { stdio: 'ignore', detached: true });
   child.once('error', () => {
@@ -175,7 +268,7 @@ async function main(): Promise<void> {
       log('창 앞으로: 기존 창 재사용');
       return;
     }
-    openBrowser(url, log);
+    openBrowser(url, args.home, log);
   };
 
   const already = async (): Promise<void> => {
@@ -185,6 +278,8 @@ async function main(): Promise<void> {
   if (args.port && await studioAt(url)) return await already();
 
   extendCliPath();
+  // 「끄기」 전에 열린 화면에 저장을 한 번 시킴(/api/bye)
+  const farewell = createFarewell();
   const ai = new AiChoice({
     adapters: BACKENDS,
     store: fileStore(join(args.home, 'settings', 'settings.json')),
@@ -219,7 +314,7 @@ async function main(): Promise<void> {
       pick: async (p) => (p === 'auto' ? null : pickBackend(p)),
       ai,
       log,
-      extra: hr && ((req, res, path) => hr.handle(req, res, path)),
+      extra: (req, res, path) => farewell.handle(req, res, path) || (hr ? hr.handle(req, res, path) : false),
     });
   } catch (e) {
     if ((e as { name?: unknown } | null)?.name !== 'StudioError') throw e;
@@ -235,13 +330,17 @@ async function main(): Promise<void> {
   say(`학생부 작업실이 켜져 있습니다.\n작업 중에는 알림 영역의 아이콘을 끄지 마세요.\n\n화면을 닫았다면 바탕화면의 「학생부 작업실」을 다시 누르세요.`);
   log(`켜짐: ${running.url} (Node ${process.versions.node})`);
   if (args.open) {
-    openBrowser(running.url, log);
+    openBrowser(running.url, args.home, log);
     tray = startTray({
       iconPath: resolveTrayIcon(APP),
       onOpen: () => void bringForwardOrOpen(),
       onQuit: () => {
         log('알림 영역 메뉴에서 끄기 요청');
-        void stopper.requestStop('SIGTERM');
+        // 열린 화면에 저장을 시키고 답을 잠깐 기다림. 답이 없어도 끄기는 이어 감
+        void farewell.askSave(SAVE_WAIT_MS).then(
+          (n) => log(`끄기 전 저장: 화면 ${n.asked}개에 요청, ${n.saved}개 답함`),
+          () => log('끄기 전 저장 요청 실패'),
+        ).finally(() => void stopper.requestStop('SIGTERM'));
       },
       log,
     });

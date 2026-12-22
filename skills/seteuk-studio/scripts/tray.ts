@@ -2,7 +2,8 @@
  * Windows 알림 영역(트레이) 아이콘과 기존 앱 창 앞으로 가져오기.
  * - 검은 창 없이 숨긴 PowerShell(-WindowStyle Hidden, windowsHide: true)에서 WinForms NotifyIcon으로 돈다.
  * - 메뉴: 「열기」, 구분선, 「끄기」.
- * - 임시 .ps1 파일을 남기지 않기 위해 스크립트를 표준 입력(UTF-8)으로 넘긴다.
+ * - 임시 .ps1 파일을 남기지 않기 위해 스크립트를 -EncodedCommand(UTF-16LE base64)로 넘긴다.
+ *   표준 입력(-Command -)으로 넘기면 여러 줄 Add-Type이 돌지 않고 한글도 코드 페이지에 따라 깨져, 창 찾기가 늘 「못 찾음」이 됐다.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -22,6 +23,9 @@ export interface TrayHandle {
 }
 
 const psQuote = (s: string): string => `'${s.replace(/'/g, "''")}'`;
+
+/** 파워셸 -EncodedCommand 값(UTF-16LE base64) */
+export const encodePs = (script: string): string => Buffer.from(script, 'utf16le').toString('base64');
 
 /** tray.ico가 있으면 쓰고, 없으면 studio.ico로 대신한다. */
 export function resolveTrayIcon(appDir: string, exists: (p: string) => boolean = existsSync): string {
@@ -64,7 +68,24 @@ export function buildTrayScript(iconPath: string, tooltip = '학생부 작업실
   ].join('\n');
 }
 
-/** 기존 「학생부 작업실」(또는 앞 판 「세특 작업실」) 앱 창을 찾아 앞으로 가져온다. 찾았으면 true. */
+const APP_TITLES = ['학생부 작업실', '세특 작업실'];
+
+/**
+ * 앱 창 제목인지. 앱 화면의 제목은 「학생부 작업실」 또는 「학생부 작업실 · 화면 이름」(src/app/router.ts)이고,
+ * 보통 브라우저 창이면 뒤에 「 - 브라우저 이름」이 붙는다.
+ * 「학생부 작업실 로그인」(로그인 창)·「학생부 작업실 설치」(설치 창)처럼 이름 뒤에 다른 말이 바로 오는 창은 아님.
+ */
+export function isAppWindowTitle(title: string): boolean {
+  return APP_TITLES.some((n) => title === n || title.startsWith(`${n} · `) || title.startsWith(`${n} - `) || title.startsWith(`${n} — `));
+}
+
+/** 브라우저 창의 클래스(크롬·Edge·웨일 등 크로미엄 계열, 파이어폭스). 명령 창·설치 창(WinForms)은 여기에 없음 */
+export function isBrowserWindowClass(cls: string): boolean {
+  return cls.startsWith('Chrome_WidgetWin_') || cls === 'MozillaWindowClass';
+}
+
+/** 기존 「학생부 작업실」(또는 앞 판 「세특 작업실」) 앱 창을 찾아 앞으로 가져온다. 찾았으면 true.
+ *  브라우저 창이면서 제목이 앱 제목인 창만 고른다(isAppWindowTitle · isBrowserWindowClass와 같은 규칙). */
 export function buildFocusScript(): string {
   return [
     "$ErrorActionPreference = 'SilentlyContinue'",
@@ -81,6 +102,14 @@ export function buildFocusScript(): string {
     '  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);',
     '  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);',
     '  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);',
+    '  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);',
+    '  public static bool IsAppTitle(string t) {',
+    '    foreach (var n in new[] { "학생부 작업실", "세특 작업실" }) {',
+    '      if (t == n || t.StartsWith(n + " · ") || t.StartsWith(n + " - ") || t.StartsWith(n + " — ")) return true;',
+    '    }',
+    '    return false;',
+    '  }',
+    '  public static bool IsBrowserClass(string c) { return c.StartsWith("Chrome_WidgetWin_") || c == "MozillaWindowClass"; }',
     '  public static bool FocusByTitle() {',
     '    IntPtr found = IntPtr.Zero;',
     '    EnumWindows((h, l) => {',
@@ -90,7 +119,10 @@ export function buildFocusScript(): string {
     '      var sb = new StringBuilder(len + 1);',
     '      GetWindowText(h, sb, sb.Capacity);',
     '      string t = sb.ToString();',
-    '      if (t.Contains("학생부 작업실") || t.Contains("세특 작업실")) { found = h; return false; }',
+    '      if (!IsAppTitle(t)) return true;',
+    '      var cls = new StringBuilder(256);',
+    '      GetClassName(h, cls, cls.Capacity);',
+    '      if (IsBrowserClass(cls.ToString())) { found = h; return false; }',
     '      return true;',
     '    }, IntPtr.Zero);',
     '    if (found == IntPtr.Zero) return false;',
@@ -118,8 +150,8 @@ export function focusAppWindow(timeoutMs = 3000): Promise<boolean> {
     };
     const child = spawn(
       powershellExe(),
-      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', '-'],
-      { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] },
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePs(buildFocusScript())],
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
     );
     const timer = setTimeout(() => {
       try { child.kill(); } catch { /* ignore */ }
@@ -129,7 +161,6 @@ export function focusAppWindow(timeoutMs = 3000): Promise<boolean> {
     child.stdout?.on('data', (d: Buffer) => { out += d.toString('utf8'); });
     child.once('error', () => done(false));
     child.once('close', () => done(out.includes('FOCUSED')));
-    child.stdin?.end(Buffer.from(buildFocusScript(), 'utf8'));
   });
 }
 
@@ -141,8 +172,8 @@ export function startTray(opts: TrayOptions): TrayHandle {
   try {
     child = spawn(
       powershellExe(),
-      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-STA', '-Command', '-'],
-      { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] },
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-STA', '-EncodedCommand', encodePs(buildTrayScript(opts.iconPath, opts.tooltip))],
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
     );
   } catch {
     opts.log?.('알림 영역 아이콘을 띄우지 못함');
@@ -165,7 +196,6 @@ export function startTray(opts: TrayOptions): TrayHandle {
   child.once('exit', () => {
     child = null;
   });
-  child.stdin?.end(Buffer.from(buildTrayScript(opts.iconPath, opts.tooltip), 'utf8'));
 
   return {
     stop(): void {
