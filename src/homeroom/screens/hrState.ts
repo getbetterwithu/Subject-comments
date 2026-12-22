@@ -2,6 +2,8 @@
  * 종합의견 2단계 화면(생활역량 순서·표현 정하기·항목·메모·초안·내보내기)이 함께 쓰는 값.
  * 반 자료는 서버 반 파일에만 있고, 여기에는 받은 값을 잠깐 들고 있을 뿐이다(IndexedDB·세특 store를 쓰지 않음).
  * 1단계 화면(학년·반)이 반을 열 때 openHrClass(id)를 부르면 2단계 화면이 그 반을 그린다.
+ * 반 값은 hr.cv 한 벌이 진실이다(session.ts의 hrView()도 이것을 읽음). hr.students는 학생 자세히를 잠깐 들고 있는 곳으로,
+ * 요약(hr.cv.summary)의 그 학생 줄이 바뀌면 버리고 다시 받는다.
  */
 import { hrApi, HrError, type AppInfo, type ClassView, type StudentReply, type StudentView } from '../api';
 import { refresh } from '../../app/router';
@@ -31,6 +33,8 @@ export interface HrState {
   loadError: string;
   /** 단추를 누른 뒤 실패한 말(화면 위에 한 줄) */
   error: string;
+  /** 누른 단추 옆에 보일 실패. place는 단추 자리 이름(예: make:학생id, detail) */
+  errorAt: { place: string; text: string } | null;
   /** 잠깐 보이는 안내 한 줄 */
   notice: string;
   /** 서버를 부르는 중인 일(같은 단추를 두 번 누르지 않게) */
@@ -40,10 +44,13 @@ export interface HrState {
 }
 
 export const hr: HrState = {
-  classId: null, cv: null, app: null, students: new Map(), itemsStudent: null, draftsStudent: null, loadError: '', error: '', notice: '', busy: '', draftsAuto: false,
+  classId: null, cv: null, app: null, students: new Map(), itemsStudent: null, draftsStudent: null, loadError: '', error: '', errorAt: null, notice: '', busy: '', draftsAuto: false,
 };
 
 let loading: Promise<void> | null = null;
+/** 학생 자세히를 받는 중·받지 못한 학생 */
+const inFlight = new Set<string>();
+const failed = new Set<string>();
 
 /** 반을 엶(1단계 화면이 부름). 다른 반이면 들고 있던 값을 버림 */
 export function openHrClass(id: string | null, cv?: ClassView): void {
@@ -52,12 +59,18 @@ export function openHrClass(id: string | null, cv?: ClassView): void {
     hr.itemsStudent = null;
     hr.draftsStudent = null;
     hr.cv = null;
+    failed.clear();
   }
   hr.classId = id;
   hr.draftsAuto = false;
   hr.loadError = '';
   hr.error = '';
-  if (cv && cv.id === id) hr.cv = cv;
+  hr.errorAt = null;
+  if (cv && cv.id === id) {
+    hr.cv = cv;
+    // 반 전체를 새로 받았으니 학생 자세히도 다시 받음
+    hr.students = new Map();
+  }
 }
 
 /** 시험용: 처음 상태로 */
@@ -94,34 +107,60 @@ export const messageOf = (e: unknown): string => (e instanceof HrError || e inst
 const isClassView = (v: unknown): v is ClassView => !!v && typeof v === 'object' && 'ranks' in v && 'summary' in v && 'id' in v;
 const isStudentReply = (v: unknown): v is StudentReply => !!v && typeof v === 'object' && 'student' in v && 'summary' in v;
 
+type Row = ClassView['summary']['students'][number];
+const rowKey = (r: Row | undefined): string => JSON.stringify(r ?? null);
+
+/** 요약을 바꾸고, 줄이 바뀐 학생의 자세히는 버림(다음에 그릴 때 새로 받음) */
+function setSummary(next: ClassView['summary']): void {
+  if (!hr.cv) return;
+  const before = new Map(hr.cv.summary.students.map((r) => [r.id, rowKey(r)]));
+  for (const r of next.students) if (before.get(r.id) !== rowKey(r)) hr.students.delete(r.id);
+  for (const sid of [...hr.students.keys()]) if (!next.students.some((r) => r.id === sid)) hr.students.delete(sid);
+  hr.cv = { ...hr.cv, summary: next };
+}
+
 /** 서버 답을 들고 있는 값에 넣음(반 전체 또는 학생 하나) */
 export function take(v: unknown): void {
   if (isClassView(v)) {
     if (v.id !== hr.classId) return;
     hr.cv = v;
-    // 반 전체가 바뀌면 학생 자세히도 다시 받음
+    // 반 전체가 바뀌면(순서·문항 등) 학생 자세히도 다시 받음
     hr.students = new Map();
   } else if (isStudentReply(v)) {
+    setSummary(v.summary);
     hr.students.set(v.student.id, v.student);
-    if (hr.cv) hr.cv = { ...hr.cv, summary: v.summary };
   } else if (v && typeof v === 'object' && 'summary' in v && hr.cv) {
-    hr.cv = { ...hr.cv, summary: (v as { summary: ClassView['summary'] }).summary };
+    setSummary((v as { summary: ClassView['summary'] }).summary);
   }
+}
+
+/** 요약 줄과 학생 자세히가 어긋나면(초안 상태가 다르면) 자세히를 버림. 버렸으면 true */
+export function dropIfStale(sid: string): boolean {
+  const s = hr.students.get(sid);
+  const row = hr.cv?.summary.students.find((r) => r.id === sid);
+  if (!s || !row || s.draft.status === row.draft) return false;
+  hr.students.delete(sid);
+  return true;
 }
 
 /**
  * 서버를 부르고 답을 넣은 뒤 다시 그림. 실패하면 화면 위에 한 줄로 보이고 null.
  * quiet: 이 실패 code는 보이지 않음(예: 새로 만들 학생이 없음)
+ * place: 주면 실패를 화면 위가 아니라 그 자리(누른 단추 옆, errAt(place))에 보임
  */
-export async function act<T>(label: string, fn: () => Promise<T>, redraw: () => void, quiet: readonly string[] = []): Promise<T | null> {
+export async function act<T>(label: string, fn: () => Promise<T>, redraw: () => void, quiet: readonly string[] = [], place?: string): Promise<T | null> {
   hr.busy = label;
   hr.error = '';
+  hr.errorAt = null;
   try {
     const out = await fn();
     take(out);
     return out;
   } catch (e) {
-    if (!(e instanceof HrError && quiet.includes(e.code))) hr.error = messageOf(e);
+    if (!(e instanceof HrError && quiet.includes(e.code))) {
+      if (place) hr.errorAt = { place, text: messageOf(e) };
+      else hr.error = messageOf(e);
+    }
     return null;
   } finally {
     hr.busy = '';
@@ -130,8 +169,6 @@ export async function act<T>(label: string, fn: () => Promise<T>, redraw: () => 
 }
 
 /** 학생 자세히 받기 */
-const inFlight = new Set<string>();
-const failed = new Set<string>();
 export async function loadStudent(sid: string, redraw: () => void): Promise<void> {
   if (!hr.classId || inFlight.has(sid) || failed.has(sid)) return;
   const id = hr.classId;
@@ -188,6 +225,11 @@ export function notReady(redraw: () => void): Safe | null {
     return html`<div class="card"><p class="lead" role="status">반 자료를 불러오는 중입니다…</p></div>`;
   }
   return null;
+}
+
+/** 누른 단추 옆에 보일 실패 한 줄(그 자리의 실패가 없으면 빈 글) */
+export function errAt(place: string): Safe {
+  return hr.errorAt?.place === place ? html`<p class="err" role="alert">${hr.errorAt.text}</p>` : html``;
 }
 
 /** 화면 맨 위 한 줄(실패·안내·하는 중) */

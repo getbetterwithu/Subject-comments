@@ -10,20 +10,37 @@ export type HrStepState = 'done' | 'todo' | 'skip';
 
 const studentsOf = (v: ClassView | null): number => v?.summary.students.length ?? 0;
 
+/**
+ * 초안 단계 완료: 초안이 있는 학생을 모두 읽고 확인함(쓰는 중·아직 안 만든 학생 없음).
+ * 초안이 없는 학생(근거 부족으로 쓰지 않음·작성 오류)은 세지 않아, 그런 학생 때문에 영영 미완료가 되지 않음
+ */
+export function hrDraftsDone(c7: ClassView['summary']['counts7']): boolean {
+  return c7.ok > 0 && c7.unchecked === 0 && c7.writing === 0 && c7.pending === 0;
+}
+
+const done = (yes: boolean): HrStepState => (yes ? 'done' : 'todo');
+
+/** 단계마다 자기 자료로 완료를 셈. 반 파일 사실(설문 만듦·순서 저장·답 고르기 저장)은 서버 summary.steps에서 옴 */
 export function hrStepState(id: HrScreenId, v: ClassView | null): HrStepState {
   if (!v) return 'todo';
   const n = studentsOf(v);
+  const f = v.summary.steps;
   switch (id) {
     case 'hrClass':
       return 'done';
     case 'hrSurvey':
-      return n > 0 ? 'done' : 'todo';
+      // 옛 반 파일엔 설문 만든 기록(form)이 없으니 응답이 있으면 만든 것으로 봄
+      return done(f.surveyMade === true || n > 0);
     case 'hrUpload':
-      return n > 0 ? 'done' : 'todo';
+      return done(n > 0);
+    case 'hrRank':
+      return done(n > 0 && f.ranksSaved === true);
     case 'hrTone':
-      return v.tone.confirmed ? 'done' : 'todo';
+      return done(v.tone.confirmed);
+    case 'hrItems':
+      return done(n > 0 && f.itemsSaved === true);
     case 'hrDrafts':
-      return n > 0 && v.summary.counts7.checked === n ? 'done' : 'todo';
+      return done(n > 0 && hrDraftsDone(v.summary.counts7));
     default:
       return 'todo';
   }

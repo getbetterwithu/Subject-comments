@@ -222,6 +222,7 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
       // null이면 응답 많은 순으로 되돌림
       c.ranks = order === null ? ranksByCount(c) : (order as string[]);
       c.ranksTouched = order !== null;
+      c.ranksSaved = true;
       c.cutoff = cutoff;
       return wholeReply(c);
     }],
@@ -301,6 +302,7 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
       s.memo.text = nextMemo;
       s.existing = nextExisting;
       s.freeCompetency = nextFree;
+      if (selected !== undefined || memo !== undefined || freeCompetency !== undefined) c.itemsSaved = true;
       return reply(c, s);
     }],
     ['PUT', '/api/classes/:c/students/:s/items/:item', (x) => {

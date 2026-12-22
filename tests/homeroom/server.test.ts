@@ -134,7 +134,7 @@ describe('처음부터 내보내기까지', () => {
     expect(JSON.stringify([...a.store.classes.values()])).not.toContain('secret@example.com');
     expect(c.maskSample).toEqual([{ label: '90001 갈유빈 (2번 문항)', before: '다솜이에게 학교 지도를 그려 줌.', after: '친구에게 학교 지도를 그려 줌.' }]);
     expect(c.names).toMatchObject([{ studentId: four, itemId: 'q2', text: '박지율에게', decision: '' }]);
-    expect(c.summary.steps).toEqual({ namesLeft: 1, toneLeft: 10 });
+    expect(c.summary.steps).toEqual({ namesLeft: 1, toneLeft: 10, surveyMade: false, ranksSaved: false, itemsSaved: false });
     const early = (await a.send('GET', stu + four)).json.student;
     expect(early.items.find((i: any) => i.id === 'q2')).toMatchObject({ id: 'q2', blocked: false });
     expect((await a.send('PATCH', stu + four, { selected: ['q1', 'q2'] })).status).toBe(200);
@@ -255,6 +255,16 @@ describe('처음부터 내보내기까지', () => {
     expect((await put('x')).status).toBe(400);
   });
 
+  it('231 C: 순서를 저장하면(되돌리기 포함) ranksSaved, 답 고르기·메모를 저장하면 itemsSaved가 요약에 실림', async () => {
+    const a = await open();
+    const { c, at, ids } = await upload(a);
+    expect(c.summary.steps).toMatchObject({ ranksSaved: false, itemsSaved: false, surveyMade: false });
+    const r = await a.send('PUT', `${at}/ranks`, { order: null, cutoff: 6 });
+    expect(r.json.summary.steps.ranksSaved).toBe(true);
+    const p = await a.send('PATCH', `${at}/students/${ids[0]}`, { memo: '쉬는 시간에 칠판을 지움.' });
+    expect(p.json.summary.steps.itemsSaved).toBe(true);
+  });
+
   it('대회 이야기가 있어도 다른 칸에 안내를 붙이지 않고 추천도 그대로 둠. 행사 이름만 바꿔 보내고 상은 AI가 빼게 함', async () => {
     // 소유자 지시(2026-12-22): 금지어가 든 답은 막지 않고 AI가 표현만 바꿔 살림
     const a = await open();
@@ -355,7 +365,7 @@ describe('처음부터 내보내기까지', () => {
     for (const f of ['index.html', 'app.js']) expect(readFileSync(join(WEB_OLD, f), 'utf8'), f).not.toContain('행특');
   });
 
-  it('6단계 카드: 앞선 역량에 맞는 답부터, 짧은 빈말은 아래로 내려 고르지 않음. 역량 이름은 하나만', async () => {
+  it('6단계 카드: 앞선 역량에 맞는 답부터, 짧은 빈말은 아래로 내림(처음엔 모두 고른 상태, 28-⑦). 역량 이름은 하나만', async () => {
     const a = await open();
     const { at, ids } = await upload(a, csv(
       row('90001', '갈유빈', { q2: '필기를 놓친 친구에게 공책을 빌려 주고 모르는 문제를 같이 풀어 줌.', q5: '게시판 글씨가 틀어져 세 번 다시 써서 끝냄.', q3: '없음', q4: '기억 안 남' }),
@@ -368,7 +378,7 @@ describe('처음부터 내보내기까지', () => {
     await a.send('PUT', `${at}/ranks`, { order, cutoff: names.length });
     const s = (await a.send('GET', `${at}/students/${ids[0]}`)).json.student;
     expect(s.items.map((i: any) => i.id).slice(0, 2)).toEqual(['q5', 'q2']);
-    expect(s.items.slice(2).map((i: any) => [i.lowEffort, i.selected])).toEqual([[true, false], [true, false]]);
+    expect(s.items.slice(2).map((i: any) => [i.lowEffort, i.selected])).toEqual([[true, true], [true, true]]);
     expect(s.items[0].competency).toBe(q5[0]);
     expect(s.fewAnswers).toBe(false);
     const few = (await a.send('GET', `${at}/students/${ids[1]}`)).json;

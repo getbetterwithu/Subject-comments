@@ -4,7 +4,8 @@ import { hrRankScreen } from '../../src/homeroom/screens/rank';
 import { hrToneScreen, resetHrTone } from '../../src/homeroom/screens/tone';
 import { hrItemsScreen, resetHrItems } from '../../src/homeroom/screens/items';
 import { hrDraftsScreen, resetHrDrafts, SAVE_MS } from '../../src/homeroom/screens/drafts';
-import { hr, openHrClass, resetHr, setHrApi, type HrApi } from '../../src/homeroom/screens/hrState';
+import { hr, openHrClass, resetHr, setHrApi, take, type HrApi } from '../../src/homeroom/screens/hrState';
+import { HrError } from '../../src/homeroom/api';
 import { COMPETENCIES } from '../../src/homeroom/rules/competencies';
 import type { Screen } from '../../src/app/router';
 
@@ -344,5 +345,182 @@ describe('초안·내보내기', () => {
     expect(urls).toEqual(['2학년_3반_행동특성_엑셀용(CSV).csv']);
     expect(document.body.textContent).toContain('엑셀용 파일(CSV)을 내려받았습니다');
     expect(hr.error).toBe('');
+  });
+});
+
+describe('231 C: 상태 한 벌·한 명 보기·단추 옆 오류·근거 약함·답 고르기', () => {
+  it('항목 화면에서 받아 둔 학생 값은 요약이 바뀌면 버려져, 초안 화면 한 명 보기가 새 글을 읽음', async () => {
+    hr.itemsStudent = 's2';
+    mount(hrItemsScreen);
+    await flush();
+    expect(hr.students.get('s2')?.draft.status).toBe('none');
+    // 서버에서 초안이 다 써짐 → 요약만 받음(폴링과 같은 길)
+    Object.assign(srv.studs[1]!, { draft: 'ok', text: '아침마다 우유 상자를 옮기며 학급 일을 꾸준히 맡음.' });
+    Object.assign(srv.studs[2]!, { draft: 'ok', text: '모둠 활동에서 친구의 말을 끝까지 들음.' });
+    take(await srv.api.getSummary('c1'));
+    expect(hr.students.has('s2')).toBe(false);
+    mount(hrDraftsScreen);
+    await flush();
+    $('[data-open="s2"]').click();
+    await flush();
+    expect($<HTMLTextAreaElement>('#hrDraftText').value).toContain('우유 상자');
+    expect(document.body.textContent).not.toContain('아직 초안이 없습니다');
+  });
+
+  it('요약과 어긋난 학생 값은 열 때 다시 받음(학생을 열 때마다 새로 받음)', async () => {
+    srv.studs[1]!.draft = 'insufficient';
+    srv.studs[2]!.draft = 'insufficient';
+    mount(hrDraftsScreen);
+    await flush();
+    $('[data-open="s1"]').click();
+    await flush();
+    const before = srv.called('getStudent').length;
+    $('[data-act=back]').click();
+    await flush();
+    $('[data-open="s1"]').click();
+    await flush();
+    expect(srv.called('getStudent').length).toBe(before + 1);
+  });
+
+  it('「이 학생 초안 만들기」가 이미 있다고 거절되면 오류 대신 그 학생을 새로 받아 그림', async () => {
+    srv.studs[1]!.draft = 'insufficient';
+    srv.studs[2]!.draft = 'insufficient';
+    mount(hrDraftsScreen);
+    await flush();
+    srv.studs[1]!.draft = 'none';
+    take(await srv.api.getSummary('c1'));
+    mount(hrDraftsScreen);
+    // 화면은 아직 「없음」을 보이는데 서버에는 이미 글이 있음
+    Object.assign(srv.studs[1]!, { draft: 'ok', text: '서버에는 이미 있는 글로 교실 정리를 맡음.' });
+    (srv.api as unknown as { postDrafts: unknown }).postDrafts = async () => {
+      throw new HrError('이미 초안이 있거나 쓰는 중입니다.', 409, 'nothing');
+    };
+    const card = $('[data-card="s2"]');
+    card.querySelector<HTMLButtonElement>('[data-make="s2"]')!.click();
+    await flush();
+    expect(document.querySelector('.err')).toBeNull();
+    expect($('[data-card="s2"]').textContent).toContain('서버에는 이미 있는 글');
+  });
+
+  it('「이 학생 초안 만들기」 실패 문구는 누른 단추가 있는 카드 안에 보임(화면 위가 아님)', async () => {
+    srv.studs[1]!.draft = 'insufficient';
+    srv.studs[2]!.draft = 'insufficient';
+    mount(hrDraftsScreen);
+    await flush();
+    srv.studs[1]!.draft = 'none';
+    take(await srv.api.getSummary('c1'));
+    mount(hrDraftsScreen);
+    (srv.api as unknown as { postDrafts: unknown }).postDrafts = async () => {
+      throw new HrError('AI를 먼저 골라 주세요.', 409, 'no-ai');
+    };
+    $('[data-make="s2"]').click();
+    await flush();
+    const errs = $$('.err');
+    expect(errs).toHaveLength(1);
+    expect($('[data-card="s2"]').contains(errs[0]!)).toBe(true);
+    expect(errs[0]!.textContent).toContain('AI를 먼저 골라 주세요.');
+  });
+
+  it('한 명 보기의 「다시 만들기」 실패도 그 단추 옆에 보임', async () => {
+    srv.studs[1]!.draft = 'insufficient';
+    srv.studs[2]!.draft = 'insufficient';
+    mount(hrDraftsScreen);
+    await flush();
+    srv.studs[1]!.draft = 'none';
+    take(await srv.api.getSummary('c1'));
+    (srv.api as unknown as { postDrafts: unknown }).postDrafts = async () => {
+      throw new HrError('AI와 이어지지 않았습니다.', 503, 'ai-down');
+    };
+    hr.draftsStudent = 's2';
+    $('[data-card="s1"] [data-open="s1"]').click();
+    await flush();
+    $('[data-stu="s2"]').click();
+    await flush();
+    $('[data-act=retry]').click();
+    await flush();
+    const err = $('.err');
+    expect(err.textContent).toContain('AI와 이어지지 않았습니다.');
+    expect(err.previousElementSibling?.querySelector('[data-act=retry]')).not.toBeNull();
+  });
+
+  it('목록 점: 초안이 있고 확인 전이면 초록(통과), 초안 없음만 회색. 세특과 같은 범례', async () => {
+    srv.studs[1]!.draft = 'insufficient';
+    srv.studs[2]!.draft = 'insufficient';
+    mount(hrDraftsScreen);
+    await flush();
+    srv.studs[2]!.draft = 'none';
+    take(await srv.api.getSummary('c1'));
+    $('[data-open="s1"]').click();
+    await flush();
+    expect($('[data-stu="s1"] .dot').className).toContain('ok');
+    expect($('[data-stu="s2"] .dot').className).toContain('warn');
+    expect($('[data-stu="s3"] .dot').className).toContain('none');
+    expect($('.roster-legend').textContent).toContain('초안 없음');
+  });
+
+  it('근거가 얇은 학생도 초안을 보이고 「근거 약함」과 학생 말 인용 없는 선택 칸 하나만 둠', async () => {
+    Object.assign(srv.studs[1]!, { draft: 'ok', text: '청소 시간에 맡은 구역을 끝까지 정리함.' });
+    srv.studs[2]!.draft = 'insufficient';
+    mount(hrDraftsScreen);
+    await flush();
+    expect($('[data-card="s2"]').textContent).toContain('근거 약함');
+    $('[data-open="s2"]').click();
+    await flush();
+    expect($<HTMLTextAreaElement>('#hrDraftText').value).toContain('청소 시간');
+    expect(document.body.textContent).toContain('이 학생에 대해 기억나는 장면이 있으면 한 줄로 적어 주세요.');
+    const inputs = $$('#hrAddMemo');
+    expect(inputs).toHaveLength(1);
+    expect((inputs[0] as HTMLInputElement).type).toBe('text');
+    expect((inputs[0] as HTMLInputElement).value).toBe('');
+    expect(document.querySelector('.rk-how')).toBeNull();
+  });
+
+  it('서버가 weak 칸을 주면 그것을 따름(fewAnswers보다 앞섬)', async () => {
+    Object.assign(srv.studs[0]!, { draft: 'ok' });
+    Object.assign(srv.studs[1]!, { draft: 'ok', text: '청소 시간에 맡은 구역을 끝까지 정리함.' });
+    srv.studs[2]!.draft = 'insufficient';
+    const plain = srv.api.getClass;
+    // s1: fewAnswers 아님 + weak true → 표시, s2: fewAnswers + weak false → 표시 안 함
+    (srv.api as unknown as { getClass: unknown }).getClass = async (id: string) => {
+      const v = await plain(id);
+      return { ...v, summary: { ...v.summary, students: v.summary.students.map((r) => ({ ...r, weak: r.id === 's1' })) } };
+    };
+    mount(hrDraftsScreen);
+    await flush();
+    expect($('[data-card="s1"]').textContent).toContain('근거 약함');
+    expect($('[data-card="s2"]').textContent).not.toContain('근거 약함');
+  });
+
+  it('장면을 적어 다시 만들면 원래 메모 뒤에 붙여 저장함(메모를 지우지 않음)', async () => {
+    Object.assign(srv.studs[1]!, { draft: 'ok', text: '청소 시간에 맡은 구역을 끝까지 정리함.', memo: '원래 메모' });
+    srv.studs[2]!.draft = 'insufficient';
+    mount(hrDraftsScreen);
+    await flush();
+    $('[data-open="s2"]').click();
+    await flush();
+    const inp = $<HTMLInputElement>('#hrAddMemo');
+    inp.value = '비 오는 날 우산을 빌려 줌.';
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    $('[data-act=memo-make]').click();
+    await flush();
+    expect(srv.called('patchStudent').at(-1)!.args).toEqual(['c1', 's2', { memo: '원래 메모\n비 오는 날 우산을 빌려 줌.' }]);
+  });
+
+  it('답 고르기: 소유자 확정 문구를 그대로 보이고, 뺀 답은 흐리게(.off)', async () => {
+    mount(hrItemsScreen);
+    await flush();
+    expect(document.body.textContent).toContain('학생의 응답은 모두 선택된 상태입니다. 선생님이 판단하실 때 해당하지 않는 내용은 제외시켜 주세요.');
+    expect(document.body.textContent).not.toContain('누르면 고르고, 다시 누르면 뺍니다.');
+    // s1은 q1만 고름 → q2·q3은 뺀 답
+    expect($('[data-item="q1"]').className).toContain(' on');
+    expect($('[data-item="q2"]').className).toContain(' off');
+    expect($('[data-item="q2"]').textContent).toContain('뺀 답');
+  });
+
+  it('표현 정하기: 「다른 부분 표시」가 처음부터 켜짐(세특과 같은 기본값)', async () => {
+    mount(hrToneScreen);
+    await flush();
+    expect($('.pr-list').classList.contains('show-diff')).toBe(true);
+    expect($('[data-act=diff]').getAttribute('aria-pressed')).toBe('true');
   });
 });
