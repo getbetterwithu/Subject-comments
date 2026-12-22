@@ -203,6 +203,70 @@ export async function withTempWorkdir<T>(prefix: string, fn: (dir: string) => Pr
   }
 }
 
+export interface SafeWorkdirResult<T> {
+  hasValue: boolean;
+  value?: T;
+  error?: unknown;
+  /** 아직 지우지 못한 임시 폴더 경로(다 지웠으면 undefined) */
+  remainingDir?: string;
+  /** 첫 삭제 시도 오류 메시지(없으면 undefined) */
+  cleanupError?: string;
+  /** 임시 폴더 삭제를 다시 시도한다. 지워졌으면 true */
+  removeDir: () => boolean;
+}
+
+/**
+ * 격리된 임시 폴더에서 fn을 실행하고, 폴더 삭제가 실패해도 fn의 반환값을 버리지 않고 돌려준다.
+ * 백그라운드 업데이터가 잠시 작업 폴더를 붙잡고 있어도 호출자가 기다렸다가 다시 지울 수 있게 한다.
+ */
+export async function withTempWorkdirSafe<T>(
+  prefix: string,
+  fn: (dir: string) => Promise<T>,
+  tryRemoveDir?: (remove: () => boolean) => boolean,
+): Promise<SafeWorkdirResult<T>> {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.add(dir);
+  let hasValue = false;
+  let value: T | undefined;
+  let error: unknown;
+  try {
+    value = await fn(dir);
+    hasValue = true;
+  } catch (err) {
+    error = err;
+  }
+  const removeDir = (): boolean => {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+      tempDirs.delete(dir);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let cleanupError: string | undefined;
+  if (tryRemoveDir) {
+    try {
+      if (!tryRemoveDir(removeDir)) cleanupError = 'EBUSY: temp dir locked';
+    } catch (err) {
+      cleanupError = err instanceof Error ? err.message : String(err);
+    }
+  } else {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      tempDirs.delete(dir);
+    } catch (err) {
+      cleanupError = err instanceof Error ? err.message : String(err);
+    }
+  }
+  return {
+    hasValue,
+    ...(hasValue ? { value } : { error }),
+    ...(cleanupError !== undefined ? { remainingDir: dir, cleanupError } : {}),
+    removeDir,
+  };
+}
+
 /* ───── 서버 끄기(모든 연결 공통) ───── */
 
 /** 켜지면 뒷정리 명령을 뺀 모든 실행을 끊고, 새 실행을 시작하지 않는다. */
