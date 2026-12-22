@@ -24,9 +24,15 @@ describe('화면 이동', () => {
     setBtn().click();
     expect(state().screen).toBe('settings');
     expect(setBtn().textContent).toBe('닫기');
+    // 닫기는 history.go(-1)로 뒤로 감. jsdom은 이 popstate를 타이머 뒤에 보내므로, 받을 때까지 기다려야
+    // 다음 시험에 건너뛸 popstate 하나가 남지 않음(남으면 다음 시험의 뒤로 가기가 그것으로 먹힘. 느린 CI에서 실패)
+    const back = new Promise<void>((ok) => window.addEventListener('popstate', () => ok(), { once: true }));
     setBtn().click();
     expect(state().screen).toBe('upload');
     expect(setBtn().textContent).toBe('설정');
+    await back;
+    // 앱이 스스로 뒤로 간 것이라 화면은 그대로
+    expect(state().screen).toBe('upload');
   });
 
   it('브라우저 뒤로 가기로 앞 화면에 돌아감', async () => {
