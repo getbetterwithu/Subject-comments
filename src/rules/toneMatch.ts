@@ -160,7 +160,7 @@ export function renderToneProfile(profile: ToneProfile | null): string {
 export type EndingClass = 'act' | 'shown';
 
 const SHOWN_ENDING_RE =
-  /(?:보임|드러남|드러냄|돋보임|나타남|엿보임|두드러짐|인상적임|뛰어남|우수함|탁월함|훌륭함|갖춤|지님|역량이\s*있음|능력이\s*있음|힘이\s*있음|태도가\s*있음)$/;
+  /(?:보임|드러남|드러냄|돋보임|나타남|엿보임|두드러짐|인상적임|뚜렷함|분명함|뛰어남|우수함|탁월함|훌륭함|갖춤|지님|역량이\s*있음|능력이\s*있음|힘이\s*있음|태도가\s*있음|강점이\s*있음|눈이\s*있음)$/;
 
 export const endingClass = (sentence: string): EndingClass => (SHOWN_ENDING_RE.test(stripEnd(sentence)) ? 'shown' : 'act');
 
@@ -208,7 +208,7 @@ export function compareToneTargets(targets: ToneTargets, draftSentences: readonl
       const act = at((s) => endingClass(s) === 'act');
       const lack = Math.max(0, need - shown.length);
       for (const n of lack ? act.slice(-lack) : []) {
-        fix.push(`문장 ${n}: 한 일로만 맺음 — 이 선생님은 한 일 뒤에 판단으로 맺는 쪽을 고름. 이 문장의 판단을 끝으로 옮겨 「~하는 모습이 돋보임」, 「~하는 탐구력을 보임」처럼 맺을 것`);
+        fix.push(`문장 ${n}: 한 일로만 맺음 — 이 선생님은 한 일 뒤에 판단으로 맺는 쪽을 고름. 이 문장의 판단을 끝으로 옮겨 「~하는 점이 뚜렷함」, 「~하는 탐구력을 보임」, 「~에 강점을 지님」처럼 맺을 것(「모습」에 기대지 않기)`);
       }
     }
   }

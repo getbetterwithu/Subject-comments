@@ -8,7 +8,7 @@ import { checkQuality } from '../../src/rules/qualityRules';
 import { draftTask, runTask } from '../../src/ai';
 import { polishTask } from '../../src/ai/tasks/polish';
 import { CACHEABLE_PREFIX, type TaskDef } from '../../src/ai/tasks/common';
-import { readTask, tidy, writeTask } from '../../src/ai/tasks/staged';
+import { readTask, recoverTask, tidy, writeTask } from '../../src/ai/tasks/staged';
 import { tonePairsTask } from '../../src/ai/tasks/tonePairs';
 import { tonePreviewTask } from '../../src/ai/tasks/tonePreview';
 import { TEMPLATES } from '../../src/forms/templates';
@@ -68,9 +68,9 @@ describe('AI가 쓰는 글', () => {
     const count = (s: string): number => s.split(BANNED_NOTE).length - 1;
     expect(count(CACHEABLE_PREFIX)).toBe(1);
     const src = readFileSync('src/ai/tasks/staged.ts', 'utf8');
-    expect(src.split('${BANNED_NOTE}').length - 1).toBe(2);
+    expect(src.split('${BANNED_NOTE}').length - 1).toBe(3);
     // 앞에 붙는 공통 글이 있으면 거기서, 없으면 지시문 안에서
-    for (const t of [writeTask, readTask]) expect(t.prefix).toBe('');
+    for (const t of [writeTask, readTask, recoverTask]) expect(t.prefix).toBe('');
     for (const t of [draftTask, polishTask, tonePairsTask, tonePreviewTask] as { prefix?: string }[]) expect(t.prefix).toBeUndefined();
   });
 

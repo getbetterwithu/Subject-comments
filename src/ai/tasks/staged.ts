@@ -34,10 +34,10 @@ export interface StagedInput {
 
 // ───────── 254-C: 분량을 채울 때 쓸 수 있는 것과 없는 것(글감·쓰기·다시 받기가 같은 기준을 씀) ─────────
 
-/** 학생이 답한 문항의 활동에 참여한 것과 그 활동이 다룬 단원은 수업 맥락으로 쓸 수 있음 */
-export const FILL_ALLOWED = '학생이 고르거나 쓴 답의 내용은 풀어 쓸 수 있다. 학생이 답한 문항의 활동에 참여했다는 것과 그 활동이 다룬 단원 내용은 「~을 다룬 활동에서」처럼 수업 맥락으로 쓸 수 있다.';
+/** 학생이 답한 문항의 활동이나 교사 체크 활동을 다룰 때 쓸 수 있는 범위 */
+export const FILL_ALLOWED = '학생이 고르거나 쓴 답의 내용은 풀어 쓸 수 있다. 교사가 체크한 활동은 학생 반응 없이 활동 이름만 한 번 연결해 쓸 수 있고, 문항 제목의 활동 이름은 학생이 한 일로 바꾸지 않고 단원 맥락 참고로만 쓴다.';
 /** 응답에 없는 것은 분량을 채우려고도 쓰지 않음 */
-export const FILL_FORBIDDEN = '응답에 없는 역할이나 맡은 일, 결과, 수치, 발견, 감정, 태도, 응답에 없는 발표나 보고서 같은 수단, 다른 활동 이름은 쓰지 않는다. 문항 글(질문 문장)을 학생이 한 일처럼 옮기지 않는다.';
+export const FILL_FORBIDDEN = '응답에 없는 역할이나 맡은 일, 결과, 수치, 발견, 감정, 태도, 교사가 고르지 않은 활동 이름, 응답에 없는 발표나 보고서 같은 수단은 쓰지 않는다. 문항 글(질문 문장)이나 문항의 활동 제목을 학생이 한 일처럼 옮기지 않는다.';
 /** 그래도 모자라면 늘리지 않음(분량 부족은 선생님 확인으로 올라감) */
 export const FILL_STOP = '이 범위로 채워지지 않으면 억지로 늘리지 않고 짧게 끝낸다.';
 
@@ -62,7 +62,8 @@ const maxCharsOf = (bytes: number): number => Math.floor(bytes / AVG_BYTES_PER_C
 const SHORT_CONTEXT_CHARS = 16;
 
 const SURVEY_PROMPT_TAIL_RE = /\s*\((?:쓰기|고르기|서술|선택)\)\s*$/;
-const SURVEY_ASK_TAIL_RE = /(?:에서|에 대해|을 통해|를 통해|을 하며|를 하며)\s*(?:가장\s*)?(?:기억에\s*남는|인상\s*깊은|어려웠던|새로\s*알게\s*된|배운|느낀|한\s*일|해\s*본\s*일|했던\s*일|생각한\s*점|바뀐\s*점|고친\s*점)(?:\s*(?:부분|점|것|내용|이유))?(?:은|는|이|가)?(?:\s*(?:무엇인가요|무엇인지|있나요|어떠했나요|어땠나요|써\s*주세요|적어\s*주세요|작성해\s*주세요|골라\s*주세요))?\??\s*$/;
+const SURVEY_ASK_ITEM = '(?:가장\\s*)?(?:기억에\\s*남는|인상\\s*깊은|어려웠던|새로\\s*알게\\s*된|배운|느낀|한\\s*일|해\\s*본\\s*일|했던\\s*일|발견한|알아낸|깨달은|중요하다고\\s*생각한|생각한|바뀐|고친)(?:\\s*(?:부분|점|것|내용|이유))?';
+const SURVEY_ASK_TAIL_RE = new RegExp(`(?:\\s*(?:활동|수업|과제|탐구))?(?:에서|에\\s*대해|을\\s*통해|를\\s*통해|을\\s*하며|를\\s*하며)\\s*${SURVEY_ASK_ITEM}(?:\\s*(?:,|·|과|와|및|또는|혹은)\\s*${SURVEY_ASK_ITEM})*(?:은|는|이|가|을|를)?(?:\\s*(?:무엇인가요|무엇인지|있나요|어떠했나요|어땠나요|써\\s*주세요|적어\\s*주세요|작성해\\s*주세요|골라\\s*주세요|알려\\s*주세요))?[.?!？]*\\s*$`);
 const QUESTION_END_RE = /(?:은|는|이|가)\s*(?:무엇인가요|무엇인지|있나요|어떠했나요|어땠나요)\??\s*$/;
 const CLAUSE_BREAK_RE = /(?:읽고|듣고|보고|찾고|들어|골라|따져|거쳐)\s+/g;
 
@@ -72,7 +73,7 @@ export function shortContextLabel(raw: string): string {
   s = s.replace(SURVEY_PROMPT_TAIL_RE, '').trim();
   s = s.replace(SURVEY_ASK_TAIL_RE, '').trim();
   s = s.replace(QUESTION_END_RE, '').trim();
-  s = s.replace(/[?？]+$/, '').trim();
+  s = s.replace(/[.?!？]+$/, '').trim();
   if ([...s].length > SHORT_CONTEXT_CHARS) {
     const breaks = [...s.matchAll(CLAUSE_BREAK_RE)];
     for (let i = breaks.length - 1; i >= 0; i--) {
@@ -178,7 +179,10 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
   prefix: '',
   build: (input) => {
     const mt = modeTerms(input.mode);
-    const acts = [...groundsOf(input)];
+    const grounds = groundsOf(input);
+    // 268b #1: 교사가 체크한 활동은 학생 답에 안 드러나도 글감 「## 활동 목록」에 넣음
+    const checked = cleanList(input.classActivities);
+    const acts = checked.map((a) => [a, grounds.get(a)] as const);
     const limit = sceneLimit(input.targetBytes);
     return {
       effort: 'low',
@@ -204,14 +208,15 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
 - 「보기에서 고른 답」이 따로 있으면 직접 쓴 답이 적은 학생이다. 고른 답으로 장면을 만들되 구체적인 내용을 보태지 않고, 직접 쓴 답에 구체적인 내용이 있으면 그것을 함께 적고, 무엇을 두고 한 일인지 알 수 없는 것은 뺀다.
 - 「뜻을 알아보는 데만 쓰는 고른 답」은 직접 쓴 답에서 빠진 말을 알아보는 데만 쓰고 글감으로 옮기지 않는다. 횟수와 수치는 무엇을 센 것인지 문항과 고른 답까지 보고 함께 적으며, 그래도 모르면 뺀다.
 - 가족, 뉴스, 영상처럼 ${mt.outside}에서 얻은 것은 이름을 빼고 적는다. 점수와 등급, 학생 이름은 적지 않는다.
-- activity: 그 장면에 붙일 활동. 목록의 글자 그대로 적는다. 목록에는 그 활동이 드러난 문항 번호가 붙어 있다. 학생 응답에 그 활동을 했다는 근거가 뚜렷한 문항의 장면에만 붙이고, 다른 주제의 장면이나 학생이 한 방식과 다른 장면에는 빈 문자열을 둔다. 「한 번만」이라고 적힌 활동(발표, 보고서 제출 등)은 응답에 관련 표현이 없거나 남에게 내보일 구체적인 결과나 의견이 부족하면 붙이지 않고 빈 문자열로 둔다. 어울리는 장면이 없으면 하나도 붙이지 않는다. 붙일 때는 학생이 그 활동에서 맡거나 한 일을 steps에 함께 적는다.
+- activity: 그 장면에 붙일 활동. 목록의 글자 그대로 적는다. 목록에 문항 번호가 붙어 있으면 그 문항의 장면에 붙이고, 「한 번만」이라고 적힌 활동(발표, 보고서 제출 등)은 응답에 관련 표현이 없거나 남에게 내보일 구체적인 결과나 의견이 부족하면 붙이지 않고 빈 문자열로 둔다. 「교사 체크·학생 답에 없음」이라고 적힌 활동은 어울리는 장면에 한 번만 연결하되 학생 반응·역할·결과는 지어내지 않는다. 어울리는 장면이 없으면 하나도 붙이지 않는다. 붙일 때는 교사가 고른 활동 이름만 적는다.
+- 문항 제목에 적힌 활동 이름은 학생이 실제로 한 「한 일」로 옮겨 적지 않는다(예: 문항이 「논설문의 논증 방법을 찾고 근거가 타당한지 따지기」여도 학생 답에 없는 「논증 방법을 찾음」을 steps에 넣지 않음). steps에는 학생 응답에 실제로 적힌 일만 담는다.
 - competency: 그 장면에서 가장 뚜렷이 드러난 역량 하나. 역량 순서 목록의 이름 그대로 적는다.
 - judgment: 교사가 그 장면을 보고 내리는 판단. 그 역량이 이 학생에게서 어떤 모습으로 드러났는지를 이 장면의 알맹이에 기대어 한 구절(15~40자, 명사로 끝남)로 적는다. 글을 쓰는 사람은 이 구절을 문장에 그대로 넣는다. 이름만 붙인 빈말(「뛰어난 탐구력」, 「적극적인 태도」)이 아니라 이 장면을 지켜본 교사만 쓸 수 있는 말이어야 한다. 그렇다고 한 일을 다시 말하지도 않는다. 한 일을 한 단계 위에서 묶어 그 일이 보여 주는 역량의 성질을 말하고, 한 일에 나온 수, 이름, 물건은 판단에 다시 쓰지 않는다(한 일 「홀수인데 지워진 15를 보고 홀수 줄을 통째로 고르면 안 된다고 고침」 → 판단 「반례 하나로 자기 규칙을 되짚어 고치는」, 「15를 보고 홀수 줄 선택을 바로잡는」은 한 일을 되풀이한 것). ${judgmentStyle(input.tone)} 한 장면에서 한 번 본 것이므로 늘, 항상, 꾸준히 같은 말을 쓰지 않고, 탁월함, 매우 뛰어남처럼 근거보다 큰 말을 쓰지 않는다. 판단은 알맹이가 보여 주는 것까지만 말한다.
 - competencies: 역량 순서 목록에서 응답에 근거가 있는 것 모두. 이름은 목록 그대로, reason은 응답 속 장면으로 한 줄(40자 안팎, 명사형 어미).
 - 응답이 한두 개뿐이거나 짧아도 insufficient로 하지 않는다. 있는 답과 활동 목록으로 한 일 장면을 만든다. 답이 모두 비었거나 「없음」, 「모름」뿐일 때만 status를 insufficient로 하고 이유를 한 문장으로 적는다.${hasHanja(input.student) ? `\n- ${HANJA_NOTE}` : ''}${modeFocus(input.mode, 'draft', input.questions)}`,
       user: [
         `## 역량 순서(1위부터)\n${input.competencyOrder.map((c, i) => `${i + 1}. ${compName(c)}`).join('\n')}`,
-        `## 활동 목록\n${acts.map(([a, g]) => `- ${a} (${g.open ? '한 번만' : `${g.nos.join(', ')}번 문항${g.quote ? `. 답: ${g.quote}` : ''}`})`).join('\n') || '(없음)'}`,
+        `## 활동 목록\n${acts.map(([a, g]) => `- ${a} (${!g ? '교사 체크·학생 답에 없음, 어울리는 장면에 한 번만 연결·학생 반응 지어내기 금지' : g.open ? '한 번만' : `${g.nos.join(', ')}번 문항${g.quote ? `. 답: ${g.quote}` : ''}`})`).join('\n') || '(없음)'}`,
         input.meansPlan && acts.length > 1 ? `## 붙일 수 있는 활동이 여럿일 때 고르는 순서\n${renderMeansPlan(input.meansPlan)}` : '',
         `## 문항\n${renderQuestions(input.questions)}`,
         `## 학생 응답\n${renderAnswers(input.questions, input.student)}`,
@@ -224,7 +229,7 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
     const p: string[] = [];
     const nos = new Set(input.student.answers.map((a) => a.no));
     const order = new Set(input.competencyOrder.map(compName));
-    const acts = [...groundsOf(input).keys()];
+    const acts = cleanList(input.classActivities);
     // 254-C: ok인데 장면이 없으면 다시 받지 않고, 내용 있는 답이 있으면 runStaged가 답으로 되메움
     out.scenes.forEach((s, i) => {
       if (!factsOf(s).length) p.push(`장면 ${i + 1}: steps가 비어 있음`);
@@ -243,6 +248,7 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
       ...(order.has(compName(s.competency)) ? [] : [`장면 ${i + 1}: 역량 「${s.competency}」이 역량 순서 목록에 없음. 목록의 이름 그대로 적을 것`]),
       ...judgmentShapeProblems(s.judgment).map((m) => `장면 ${i + 1}: ${m}`),
       ...(s.judgment.trim() && repeatsAction(s.judgment, [s.topic, ...factsOf(s)]) ? [`장면 ${i + 1}: 판단 「${s.judgment.trim()}」이 한 일을 되풀이함. 한 일에 나온 수, 이름, 물건을 빼고 그 일이 보여 주는 역량의 성질로 쓸 것`] : []),
+      ...questionActivityEchoProblems(s, input).map((m) => `장면 ${i + 1}: ${m}`),
     ]));
     return { fix, note: [] };
   },
@@ -251,7 +257,7 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
 /** 판단 구절을 어떻게 맺을지: 선생님이 고른 「한 일과 역량」 말투를 따름 */
 function judgmentStyle(tone: ToneDecision): string {
   const focus = toneTargets(tone).focus;
-  if (focus === 'act') return '역량 이름(분석력, 태도, 능력 같은 말) 대신 어떤 모습이었는지로 맺는다(보기: 장면이 「종이 다리가 내려앉자 접는 모양을 바꾸어 비교하고 물결 모양이 더 버팀을 찾음」이면 「막힌 자리에서 조건을 하나씩 바꾸어 원인을 좁혀 가는 모습」).';
+  if (focus === 'act') return '역량 이름(분석력, 태도, 능력 같은 말) 대신 행동에서 읽히는 특성으로 맺되 「모습」에만 기대지 않는다(보기: 장면이 「종이 다리가 내려앉자 접는 모양을 바꾸어 비교하고 물결 모양이 더 버팀을 찾음」이면 「막힌 자리에서 조건을 하나씩 바꾸어 원인을 좁혀 가는 점」이나 「원인을 좁혀 가는 태도」).';
   if (focus === 'named') return '그 역량의 이름으로 맺는다(보기: 장면이 「종이 다리가 내려앉자 접는 모양을 바꾸어 비교하고 물결 모양이 더 버팀을 찾음」이면 「막힌 자리에서 조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력」).';
   return '보기: 장면이 「종이 다리가 내려앉자 접는 모양을 바꾸어 비교하고 물결 모양이 더 버팀을 찾음」이면 「막힌 자리에서 조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력」.';
 }
@@ -406,10 +412,10 @@ export const writeTask: TaskDef<WriteInput, WriteOutput> = {
 당신은 글을 잘 쓰는 고등학교 교사다. 수업에서 지켜본 학생 한 명을 글감만으로 쓴다. 다른 교사와 입학사정관이 한 번 읽고 그 학생이 어떤 역량을 어떤 모습으로 보였는지 떠올릴 수 있으면 잘 쓴 글이다. 활동을 차례로 늘어놓은 기록은 잘 쓴 글이 아니다.
 
 - 장면마다 세 가지를 잇는다: 학생이 한 일과 알아낸 것(근거) → 그 일에서 드러난 역량 → 그 역량에 대한 교사의 판단. 판단은 글감의 「판단」 구절을 그대로 넣고, 그 판단을 뒷받침하는 한 일과 같은 문장에 둔다. 한 일만 늘어놓고 판단이 없는 장면, 판단만 있고 한 일이 없는 문장은 쓰지 않는다. 다만 글감에 「판단」이 적히지 않은 장면은 판단을 지어 붙이지 않고 한 일만으로 쓴다(judgment는 빈 문자열).
-- 판단은 한 일을 다시 말하지 않고 한 일에 바로 이어 붙인다(「~을 찾아내며 ~하는 모습을 보임」). 판단만 따로 떼어 「~한 모습이 돋보임」으로 새 문장을 시작하지 않는다.
+- 판단은 한 일을 다시 말하지 않고 한 일에 바로 이어 붙인다(「~을 찾아내며 ~하는 점이 뚜렷함」, 「~을 밝혀내며 ~에 강점을 지님」). 한 글에 「모습」은 2번까지만 쓰고, 「~모습을 보임/돋보임/드러남/나타남」 같은 같은 틀을 문장마다 돌려 쓰지 않는다. 판단만 따로 떼어 새 문장으로 시작하지 않는다.
 - 판단을 놓는 자리는 선생님의 말투(문장 끝맺음)를 따른다. 판단을 앞에 두고 한 일로 맺거나(「~하는 탐구력을 바탕으로 ~을 찾아냄」, 「~하는 학생으로, ~을 밝혀냄」), 한 일을 쓴 뒤 판단으로 맺는다(「~을 찾아내며 ~하는 탐구력을 보임」). 정한 것이 없으면 장면마다 어울리는 쪽으로 쓰되 같은 꼴을 잇달아 쓰지 않는다.
 - 장면 1이 역량 순서가 가장 앞선 장면이다. 장면 차례를 바꾸지 않는다. 앞 장면일수록 자세히 쓴다. 장면 1은 두 문장까지 쓸 수 있고, 나머지는 한 문장으로 쓴다(분량 안내가 장면마다 두 문장까지 쓰라고 하면 그것을 따른다). 장면은 분량이 넘치지 않는 한 모두 쓴다.
-- 글감에 있는 사실만 쓴다(「수업 맥락」이 있으면 그 활동에 참여한 것과 그 활동이 다룬 단원은 수업 맥락으로 쓸 수 있다). 글감의 판단 말고는 태도와 정도를 보태지 않고, 글감의 말이 가리키는 범위를 넓히거나 좁히지 않는다(제목은 제목으로, 우리 반은 우리 반으로). 이유와 결과는 글감이 그렇다고 한 것만 쓰고, 두 일을 매끄럽게 이으려고 사정이나 움직임을 지어 넣지 않는다. 학생의 입말은 교사가 쓰는 말로 바꾼다. 문장을 어색하게 만드는 자잘한 사실은 분량이 넘칠 때만 버린다.
+- 글감에 있는 사실만 쓴다. 교사가 고른 활동 목록에 없는 활동 이름을 새로 지어내지 않고, 문항의 활동 제목을 학생이 직접 「한 일」이나 근거처럼 옮겨 쓰지 않는다(「수업 맥락」은 무엇에 관한 단원인지 참고만 하고, 「~을 다룬 활동에서」처럼 맥락으로만 쓰며 학생 반응·과정은 지어내지 않는다). 글감의 판단 말고는 태도와 정도를 보태지 않고, 글감의 말이 가리키는 범위를 넓히거나 좁히지 않는다(제목은 제목으로, 우리 반은 우리 반으로). 이유와 결과는 글감이 그렇다고 한 것만 쓰고, 두 일을 매끄럽게 이으려고 사정이나 움직임을 지어 넣지 않는다. 학생의 입말은 교사가 쓰는 말로 바꾼다. 문장을 어색하게 만드는 자잘한 사실은 분량이 넘칠 때만 버린다.
 - 문장 하나에 무엇을 다루었고, 무엇을 했고, 무엇을 알아냈는지가 함께 있어야 한다. 판단까지 넣어 대개 70~120자다. 다룬 것은 무엇을 했는지 알 만큼만 줄여 학생이 한 일 속에 넣고, 활동 이름이나 문항의 말을 길게 옮긴 첫머리로 문장마다 시작하지 않는다. 한 일과 거기서 알아낸 것을 두 문장으로 끊지 않는다. 120자가 넘을 때만 둘로 나누고, 그때는 두 문장 모두 무엇을 해서 무엇을 알아냈는지 갖추고 판단은 그 근거와 같은 문장에 둔다. 이를 통해, 이 과정에서처럼 앞 문장에 기대어 시작하지 않는다. 서로 다른 장면은 한 문장에 잇지 않는다.
 - 두 자료를 비교함, 결과를 표로 정리함, 토의에 참여함처럼 했다는 말로 끝나는 빈 문장을 두지 않는다. 짧게 끊는 말투라도 그렇다.
 - 글감의 1), 2), 3)은 일이 일어난 차례다. 순서를 바꾸어 써도 되지만 원인과 결과가 뒤집히거나 사실과 다르게 읽히면 안 된다. 이유는 그 판단 바로 앞에 쓴다. 생각이나 방법이 바뀐 장면은 바뀐 뒤까지 쓴다. 처음 생각에서 멈추면 사실과 반대로 읽힌다.
@@ -460,6 +466,7 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
         ...repeatedEndingProblems(textsOf(out).map(tidy)),
         ...unsupportedEmotionFlags(text, input.base),
         ...surveyWordingFlags(text),
+        ...inventedActivityFlags(text, input.base),
         ...repeatedActivityProblems(text, input.base, input.scenes),
         ...(miss ? [miss] : []),
         ...(input.base.meansPlan ? meansProblems(text, acts, input.base.meansPlan.top).block : []),
@@ -839,18 +846,88 @@ export function repeatedActivityProblems(text: string, input: Pick<StagedInput, 
   return hit;
 }
 
-/** 264e #1: 지어내기 제거가 분량 보호보다 앞서는 깃발(감정어·정도/과장·설문 말투·지어낸 수단) */
+/** 268b #2: 교사가 고르지 않은 활동 이름 지어내기 검사(활동 목록·문항·학생 답·선생님 부탁에 없는 것) */
+const EXTRA_ACTIVITY_RE = /발표|보고서|구술|인터뷰|면담|토론|토의|포스터|프레젠테이션|캠페인|역할극|모의재판/g;
+const ACTIVITY_PHRASE_RE = /([가-힣][가-힣\s,·]{3,32}?(?:활동|수업|실습|프로젝트))/g;
+const ACTIVITY_FILLER_STEMS = new Set(['활동', '수업', '실습', '프로', '하는', '보는', '살펴', '이루', '진행', '참여', '다루', '통해', '위해', '대해', '관련', '대한', '있는', '없는', '모둠', '자신', '서로', '여러', '다양', '함께', '직접', '실제', '과정', '내용', '시간', '과목', '국어', '과학', '수학', '사회', '영어', '역사', '도덕', '음악', '미술', '체육', '정보', '한문', '기술', '가정']);
+
+const contentStemsOf = (text: string): string[] =>
+  [...stems(text)].filter((w) => w.length >= 2 && !ACTIVITY_FILLER_STEMS.has(w) && /[가-힣]/.test(w));
+
+/** 268b #2: 장면 단계가 문항의 활동 제목을 학생이 「한 일」로 옮긴 것인지 검사 */
+export function questionActivityEchoProblems(s: Scene, input: Pick<StagedInput, 'questions' | 'student'>): string[] {
+  const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
+  const targetQs = input.questions.filter((q) => s.questionNos.includes(q.no) && !choice.has(q.no));
+  const qPool = targetQs.length ? targetQs : input.questions.filter((q) => !choice.has(q.no));
+  if (!qPool.length) return [];
+  const qCores = qPool.map((q) => q.text.replace(SURVEY_PROMPT_TAIL_RE, '').replace(SURVEY_ASK_TAIL_RE, '').replace(/활동에서.*$/, '').trim()).filter(Boolean);
+  if (!qCores.length) return [];
+  const qStemSet = new Set(qCores.flatMap(contentStemsOf));
+  const ownAnswers = input.student.answers.filter((a) => !choice.has(a.no) && (!s.questionNos.length || s.questionNos.includes(a.no))).map((a) => a.text);
+  const ansStems = contentStemsOf(ownAnswers.join(' ')).filter((w) => !qStemSet.has(w));
+  const ansSet = new Set(ansStems);
+  const p: string[] = [];
+  for (const st of s.steps) {
+    if (st.kind !== '한 일') continue;
+    const wStems = contentStemsOf(st.what);
+    if (wStems.length < 3) continue;
+    const inQ = wStems.filter((w) => qStemSet.has(w)).length;
+    const inOwn = wStems.filter((w) => ansSet.has(w)).length;
+    if (inQ >= 3 && inQ / wStems.length >= 0.65 && inOwn <= 1) {
+      p.push(`「${st.what.trim()}」이 문항의 활동 이름을 학생이 한 일로 옮긴 것임. 문항 제목을 빼고 학생 응답에 실제로 적힌 일만 쓸 것`);
+    }
+  }
+  return p;
+}
+
+/** 268b #2: 초안이 교사가 고르지 않은 활동 이름을 지어냈는지 검사 */
+export function inventedActivityFlags(
+  s: string,
+  input: Pick<StagedInput, 'classActivities' | 'questions' | 'student' | 'instructions'>,
+): string[] {
+  const knownTexts = [
+    ...cleanList(input.classActivities),
+    ...input.questions.map((q) => q.text),
+    ...input.student.answers.map((a) => a.text),
+    ...cleanList(input.instructions),
+  ];
+  const knownJoined = knownTexts.join(' ');
+  const knownStems = new Set(contentStemsOf(knownJoined));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const add = (label: string): void => {
+    if (seen.has(label)) return;
+    seen.add(label);
+    out.push(`교사가 고르지 않은 활동 이름 「${label}」. 활동 이름은 빼거나 교사가 고른 활동·학생이 한 일로만 쓸 것`);
+  };
+  for (const m of s.matchAll(EXTRA_ACTIVITY_RE)) {
+    const word = m[0];
+    if (!knownJoined.includes(word)) add(word);
+  }
+  for (const m of s.matchAll(ACTIVITY_PHRASE_RE)) {
+    const raw = m[1]!.replace(/^(?:이|그|위|해당|다른|새|각|두|세)\s+/, '').trim();
+    const parts = contentStemsOf(raw);
+    if (parts.length < 2) continue;
+    const unknown = parts.filter((w) => !knownStems.has(w));
+    if (unknown.length >= 2 && unknown.length / parts.length >= 0.5) add(raw);
+  }
+  return out;
+}
+
+/** 264e #1·268b #2: 지어내기 제거가 분량 보호보다 앞서는 깃발(감정어·정도/과장·설문 말투·지어낸 수단·지어낸 활동 이름) */
 function fabricationFlags(
   s: string,
-  input: Pick<StagedInput, 'questions' | 'student' | 'instructions'>,
+  input: Pick<StagedInput, 'classActivities' | 'questions' | 'student' | 'instructions'>,
   scenes: readonly Scene[] = [],
   grounds: ReadonlyMap<string, ActivityGround> = new Map(),
 ): string[] {
+  const checked = cleanList(input.classActivities);
   return [
     ...unsupportedEmotionFlags(s, input),
     ...unsupportedDegreeFlags(s, input),
     ...surveyWordingFlags(s),
-    ...(grounds.size ? misplacedActivity(s, scenes, grounds) : []),
+    ...inventedActivityFlags(s, input),
+    ...(grounds.size || checked.length ? misplacedActivity(s, scenes, grounds, checked) : []),
   ];
 }
 
@@ -877,6 +954,7 @@ export function sentenceFlags(s: string, input: StagedInput): string[] {
     ...unsupportedDegreeFlags(s, input),
     ...unsupportedEmotionFlags(s, input),
     ...surveyWordingFlags(s),
+    ...inventedActivityFlags(s, input),
     ...copiedRun(s, chosen),
     ...(onlyChosen(s, input) ? ['문항 보기를 풀어 쓴 데서 끝남. 이 학생이 직접 쓴 내용이 든 이웃 문장과 합치거나 뺄 것'] : []),
   ];
@@ -901,6 +979,7 @@ export function readHints(sentences: readonly string[], input: StagedInput): str
     ...sentences.flatMap((s, i) => at(shortSentenceIssues(s).map((x) => x.reason), i)),
     ...sentences.flatMap((s, i) => at([...sentenceFlags(s, input), ...wordProblems(s)], i)),
     ...splitScenes(sentences),
+    ...repeatedEndingProblems(sentences),
     ...flowProblems(sentences).map((m) => m.replace(/^문장 (\d+)/, '$1번 문장')),
   ];
 }
@@ -913,15 +992,25 @@ const vagueFix = (s: Scene, input: Pick<StagedInput, 'questions' | 'student'>): 
   return wrote.length > 0 && wrote.every((a) => VAGUE_FIX_RE.test(a.text.trim()));
 };
 
-/** 알맹이가 없거나 무엇을 고쳤는지 흐린 장면은 다른 장면이 둘 이상 남을 때 뺌. 활동 이름은 그 활동이 드러난 답으로 만든 장면에만 남김 */
-function usable(scenes: Scene[], grounds: ReadonlyMap<string, ActivityGround>, input: Pick<StagedInput, 'questions' | 'student'>, all = false): Scene[] {
+/** 알맹이가 없거나 무엇을 고쳤는지 흐린 장면은 다른 장면이 둘 이상 남을 때 뺌. 활동 이름은 근거가 맞거나 교사가 체크한 활동(한 번만)일 때 남김 */
+function usable(scenes: Scene[], grounds: ReadonlyMap<string, ActivityGround>, input: Pick<StagedInput, 'questions' | 'student'>, all = false, checked: readonly string[] = []): Scene[] {
   const full = scenes.filter((s) => coreOf(s).length && !vagueFix(s, input));
+  const checkedSet = new Set(cleanList(checked));
+  const usedUnchecked = new Set<string>();
   let opened = false;
   return (full.length >= 2 && !all ? full : scenes).map((s) => {
-    const g = grounds.get(s.activity.trim());
-    const ok = !!g && s.questionNos.some((n) => g.nos.includes(n)) && !(g.open && (opened || !coreOf(s).length));
-    if (ok && g.open) opened = true;
-    return ok ? s : { ...s, activity: '' };
+    const act = s.activity.trim();
+    const g = grounds.get(act);
+    if (g) {
+      const ok = s.questionNos.some((n) => g.nos.includes(n)) && !(g.open && (opened || !coreOf(s).length));
+      if (ok && g.open) opened = true;
+      return ok ? s : { ...s, activity: '' };
+    }
+    if (act && checkedSet.has(act) && !usedUnchecked.has(act) && coreOf(s).length) {
+      usedUnchecked.add(act);
+      return s;
+    }
+    return { ...s, activity: '' };
   });
 }
 
@@ -997,15 +1086,100 @@ export function placed(x: VerifyIssue, sentences: readonly string[]): VerifyIssu
 }
 
 /** 글감에서 정한 짝과 다른 내용에 붙은 활동 이름. 짝이 뚜렷이 다를 때만 */
-export function misplacedActivity(s: string, scenes: readonly Scene[], grounds: ReadonlyMap<string, ActivityGround>): string[] {
-  return usedActivities(s, [...grounds.keys()]).flatMap((a) => {
+export function misplacedActivity(s: string, scenes: readonly Scene[], grounds: ReadonlyMap<string, ActivityGround>, checked: readonly string[] = []): string[] {
+  const list = [...new Set([...grounds.keys(), ...cleanList(checked)])];
+  return usedActivities(s, list).flatMap((a) => {
     const best = scenes.map((c) => ({ c, n: sameWords(`${c.topic} ${factsOf(c).join(' ')}`, s) })).sort((x, y) => y.n - x.n)[0];
-    const g = grounds.get(a)!;
+    const g = grounds.get(a);
     if (!best || best.n < 3 || best.c.activity.trim() === a) return [];
-    if (!g.open && best.c.questionNos.some((n) => g.nos.includes(n))) return [];
+    if (g && !g.open && best.c.questionNos.some((n) => g.nos.includes(n))) return [];
     return [`「${a}」${eunNeun(a)} 이 내용에 붙은 활동이 아님. 활동 이름만 빼고 나머지는 살릴 것`];
   });
 }
+
+// ───────── 268b #3: 하한 회복(안 쓴 글감 사실·교사 체크 활동만 한 번) ─────────
+
+export interface RecoverInput {
+  mode: WritingMode;
+  subjectName: string;
+  sentences: string[];
+  unusedFacts: string[];
+  unusedActivities: string[];
+  missingBytes: number;
+  minBytes: number;
+  maxBytes: number;
+}
+export interface RecoverOutput {
+  additions: { text: string; used: string }[];
+}
+
+/** 현재 초안에 아직 쓰지 않은 글감 사실과 교사 체크 활동을 고름 */
+export function unusedMaterialOf(
+  sentences: readonly string[],
+  scenes: readonly Scene[],
+  checkedActivities: readonly string[],
+): { unusedFacts: string[]; unusedActivities: string[] } {
+  const curText = sentences.join(' ');
+  const curStems = stems(curText);
+  const unusedFacts: string[] = [];
+  const seenFact = new Set<string>();
+  for (const sc of scenes) {
+    for (const st of sc.steps) {
+      const w = st.what.trim();
+      if (!w || seenFact.has(w)) continue;
+      const ws = [...stems(w)];
+      if (!ws.length) continue;
+      const overlap = ws.filter((x) => curStems.has(x)).length / ws.length;
+      if (overlap < 0.5) {
+        seenFact.add(w);
+        unusedFacts.push(w);
+      }
+    }
+  }
+  const checked = cleanList(checkedActivities);
+  const used = usedActivities(curText, checked);
+  const usedRank1 = RANK1.some((a) => used.includes(a));
+  const usedRank2 = RANK2.some((a) => used.includes(a));
+  const unusedActivities = checked.filter((a) => {
+    if (used.includes(a)) return false;
+    if (usedRank1 && (RANK1 as readonly string[]).includes(a)) return false;
+    if (usedRank2 && (RANK2 as readonly string[]).includes(a)) return false;
+    return true;
+  });
+  return { unusedFacts, unusedActivities };
+}
+
+export const recoverTask: TaskDef<RecoverInput, RecoverOutput> = {
+  name: 'recover',
+  retryOnCheck: 0,
+  clean: (o) => ({ additions: o.additions.map((a) => ({ text: plainWords(a.text), used: a.used.trim() })) }),
+  prefix: '',
+  build: (input) => ({
+    effort: 'medium',
+    maxTokens: 3000,
+    schema: obj({
+      additions: { type: 'array', items: obj({ text: str, used: str }) },
+    }),
+    system: `# 작업: 하한 회복(안 쓴 사실·활동만 보태기)
+
+이미 사실 확인까지 끝난 ${modeName(input.mode, input.subjectName)}이 분량 하한(${input.minBytes}바이트)보다 ${input.missingBytes}바이트 짧다.
+아래 「아직 안 쓴 글감 사실」과 「아직 안 쓴 교사 체크 활동」 가운데 실제로 있는 것만 골라, 새 문장(additions)으로 보탠다.
+
+- 기존 문장을 되풀이하거나 같은 뜻을 다시 말하지 않는다. 군말로 채우지 않는다.
+- 제공된 안 쓴 사실·교사 체크 활동에 없는 내용, 감정, 태도, 결과, 수치, 학생 반응은 절대 지어내지 않는다.
+- 보탤 재료가 부족하면 억지로 하한을 채우지 말고 보탤 수 있는 만큼만 낸다(없으면 빈 배열).
+- 한 글이 ${input.maxBytes}바이트를 넘지 않게 짧고 단정하게 쓴다.
+- 모든 문장은 명사형 어미로 맺고, 「모습」 낱말과 「~모습을 보임/돋보임/드러남/나타남」 틀을 쓰지 않는다.
+- ${NAME_QUOTES} 가운뎃점 같은 기호는 쓰지 않는다. ${BANNED_NOTE}
+- used에는 실제로 쓴 안 쓴 사실 또는 활동 이름을 그대로 적는다.`,
+    user: [
+      `## 현재 글(${niceBytes(input.sentences.join(' '))}바이트 / 하한 ${input.minBytes}바이트 / 상한 ${input.maxBytes}바이트)\n${input.sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
+      `## 아직 안 쓴 글감 사실\n${input.unusedFacts.map((f) => `- ${f}`).join('\n') || '(없음)'}`,
+      `## 아직 안 쓴 교사 체크 활동\n${input.unusedActivities.map((a) => `- ${a}`).join('\n') || '(없음)'}`,
+    ].join('\n\n'),
+  }),
+  check: () => [],
+};
 
 /** 「~함. 이를 통해 ~」는 부르지 않고 한 문장으로 이음(120자 안일 때만) */
 export function joinLeaning(sentences: readonly string[]): string[] {
@@ -1050,9 +1224,10 @@ const ownRule = (quote: string, reason: string): VerifyIssue => ({ no: 0, kind: 
  * 보통 네 번 부름. ④까지 하고도 고치지 못한 자리가 있을 때만 그 자리만 추려 한 번 더 부르고, 그래도 남으면 선생님이 봄.
  */
 export async function runStaged(run: StageRunner, given: StagedInput, canRescue: (err: unknown) => boolean = () => false): Promise<StagedResult> {
+  const checked = cleanList(given.classActivities);
   const grounds = groundsOf(given);
-  // 답에 드러나지 않은 활동은 처음부터 없는 것으로 봄
-  const input: StagedInput = { ...given, classActivities: [...grounds.keys()] };
+  // 268b #1: 교사가 체크한 활동은 답에 안 드러나도 글감 「## 활동 목록」에 넣음(학생 반응은 지어내지 않음)
+  const input: StagedInput = { ...given, classActivities: checked };
   const got = await run(materialTask, input, 'light');
   const none = { competencies: got.competencies, picked: [], judged: [], first: '', sentences: [], changes: [], open: [] };
   // 254: 쓸 장면이 없다고 해도 내용 있는 답이 있으면 답마다 한 일 장면으로 씀. 내용 있는 답이 하나도 없을 때만 근거 부족
@@ -1063,7 +1238,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   const mat: MaterialOutput = empty ? { ...got, status: 'ok', scenes: backup } : got;
   // 역량 순서가 글을 정함: 순위대로, 한 역량에 한 장면, 분량에 맞는 수만. 모자라면 걸러 낸 장면을 뒤에 붙임(254)
   const limit = sceneLimit(input.targetBytes);
-  const scenes = widenScenes(rankScenes(inOrder(usable(mat.scenes, grounds, input)), input.competencyOrder, limit), inOrder(usable(mat.scenes, grounds, input, true)), limit);
+  const scenes = widenScenes(rankScenes(inOrder(usable(mat.scenes, grounds, input, false, checked)), input.competencyOrder, limit), inOrder(usable(mat.scenes, grounds, input, true, checked)), limit);
   const { min: minBytes } = sizeRange(input.targetBytes);
   const wrote = await run(writeTask, { base: input, scenes }, 'write');
   const split = (texts: string[]): string[] => joinLeaning(texts.map(tidy).flatMap(splitSentences).map((s) => s.trim()).filter(Boolean));
@@ -1079,12 +1254,12 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   const changes: StagedChange[] = [];
   const blocked: StagedBlocked[] = [];
   const tier = materialTier(input);
-  const softFlags = (s: string): string[] => [...sentenceFlags(s, input), ...misplacedActivity(s, scenes, grounds)];
+  const softFlags = (s: string): string[] => [...sentenceFlags(s, input), ...misplacedActivity(s, scenes, grounds, checked)];
   const flagsOf = (s: string): string[] => [...hardHits(s, input), ...softFlags(s)];
-  /** 264e #1: 사실 확인 힌트에 종류를 붙여 지어내기 제거가 rule로 뭉개지지 않게 함 */
+  /** 264e #1·268b #2: 사실 확인 힌트에 종류를 붙여 지어내기 제거가 rule로 뭉개지지 않게 함 */
   const verifyHintOf = (m: string): string => {
     if (/^학생 답에 없는 정도 /.test(m)) return `${m} (exaggerated)`;
-    if (/^(?:응답에 없는 감정어 |설문 말투 |학생 답에 없는 숫자 )/.test(m) || m.includes('이 내용에 붙은 활동이 아님')) {
+    if (/^(?:응답에 없는 감정어 |설문 말투 |학생 답에 없는 숫자 |교사가 고르지 않은 활동 이름 )/.test(m) || m.includes('이 내용에 붙은 활동이 아님')) {
       return `${m} (not_in_response)`;
     }
     return m;
@@ -1148,9 +1323,11 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       blocked.push({ stage: 'verify', reason: `규칙 고침으로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만에서 크게 줄어 원문 유지`, before: l.text, after: fixed, beforeBytes: niceBytes(l.text), afterBytes: niceBytes(fixed) });
     }
     if (!fixed || fixed === l.text || shrinks || !acceptable(l.text, fixed, input, judgments, loose)) return { line: { ...l, issues: [...l.issues, ...xs] }, total: curTotal };
+    if (xs.some((x) => x.kind === 'not_in_response' || x.kind === 'exaggerated') && niceBytes(fixed) < niceBytes(l.text)) factCut = true;
     changes.push({ before: l.text, after: fixed, reason: xs.map((x) => x.reason.trim()).join(' ') });
     return { line: { text: fixed, issues: [] }, total: nextTotalAfter(curTotal, l.text, fixed, false) };
   };
+  let factCut = false;
   try {
     const read = await run(readTask, { mode: input.mode, subjectName: input.subjectName, sentences: texts(), hints: [...readHints(texts(), input), ...repeatWholeFlags()], instructions: input.instructions, judgments }, 'write');
     const seen = texts();
@@ -1241,6 +1418,47 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     const gone = repeated(texts(), judgments);
     for (const i of gone) changes.push({ before: lines[i]!.text, after: '', reason: '거의 같은 문장이 이 글에 이미 있음' });
     lines = lines.filter((_, i) => !gone.includes(i));
+    // 268b #3: 쓰기에서 하한을 넘겼다가 사실 확인 축소로 하한 밑이 된 경우(매우 짧음 제외), 안 쓴 사실·교사 체크 활동만으로 한 번 회복
+    const curBytes = niceBytes(texts().join(' '));
+    if (tier !== 'veryThin' && minBytes > 0 && niceBytes(first) >= minBytes && curBytes < minBytes && factCut) {
+      const { unusedFacts, unusedActivities } = unusedMaterialOf(texts(), scenes, checked);
+      if (unusedFacts.length || unusedActivities.length) {
+        const rec = await run(recoverTask, {
+          mode: input.mode,
+          subjectName: input.subjectName,
+          sentences: texts(),
+          unusedFacts,
+          unusedActivities,
+          missingBytes: minBytes - curBytes,
+          minBytes,
+          maxBytes: input.maxBytes,
+        }, 'write').catch((err: unknown) => { if (!canRescue(err)) throw err; return { additions: [] }; });
+        let running = curBytes;
+        for (const add of rec.additions) {
+          const text = tidy(add.text);
+          if (!text) continue;
+          const next = running + 1 + niceBytes(text);
+          if (next > input.maxBytes) continue;
+          // 268b #3: recoverTask가 명시적으로 건넨 unusedActivities는 misplacedActivity로 거르지 않음(나머지 지어내기 깃발은 그대로 검사)
+          const badRecover =
+            hardHits(text, input).length > 0 ||
+            unsupportedEmotionFlags(text, input).length > 0 ||
+            unsupportedDegreeFlags(text, input).length > 0 ||
+            surveyWordingFlags(text).length > 0 ||
+            inventedActivityFlags(text, input).length > 0;
+          if (badRecover) continue;
+          const dup = texts().some((t) => {
+            const ws = [...stems(text)];
+            return ws.length > 0 && ws.filter((x) => stems(t).has(x)).length / ws.length >= 0.7;
+          });
+          if (dup) continue;
+          lines.push({ text, issues: [] });
+          changes.push({ before: '', after: text, reason: `하한 회복(안 쓴 사실·활동 보탬${add.used ? `: ${add.used}` : ''})` });
+          running = next;
+          if (running >= minBytes) break;
+        }
+      }
+    }
   } catch (err) {
     if (!canRescue(err)) throw err;
     return done(err);
