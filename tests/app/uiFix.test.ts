@@ -124,7 +124,7 @@ describe('「작업 모두 지우기」는 설정 화면 한 곳', () => {
     show('settings');
     const b = $('[data-act="clearWork"]')!;
     expect(b.textContent).toBe('작업 모두 지우기');
-    expect(b.closest('.line')?.textContent).toContain('과목 세특 2명 · 동아리 특기사항 1명');
+    expect(b.closest('.line')?.textContent).toContain('세부능력 및 특기사항 2명 · 동아리활동 특기사항 1명');
     b.click();
     expect(state().works.subj.survey).not.toBeNull();
     $('[data-act="clearWork"]')!.click();

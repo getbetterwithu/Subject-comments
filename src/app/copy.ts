@@ -35,7 +35,7 @@ export interface ModeCopy {
 export const MODE_COPY: Record<Tab, ModeCopy> = {
   subj: {
     appName: '학생부 작업실',
-    tabName: '과목 세특',
+    tabName: '세부능력 및 특기사항',
     recordShort: '세특',
     competency: '역량',
     cupTitle: '역량 순서 정하기',
@@ -64,7 +64,7 @@ export const MODE_COPY: Record<Tab, ModeCopy> = {
   },
   club: {
     appName: '동아리 작업실',
-    tabName: '동아리 특기사항',
+    tabName: '동아리활동 특기사항',
     recordShort: '특기사항',
     competency: '활동 역량',
     cupTitle: '활동 역량 순서 정하기',

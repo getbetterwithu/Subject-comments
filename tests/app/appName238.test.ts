@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { APP_NAME } from '../../src/app/appName';
 import { DEMO_SHEET, isDemoSheet } from '../../src/app/jobId';
+import { copyOf } from '../../src/app/copy';
 
 const ROOT = join(__dirname, '..', '..');
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
@@ -37,5 +38,9 @@ describe('238 앱 이름 학생부 작업실', () => {
     const sh = read('setup/setup.sh');
     expect(sh).toContain('mv -f "$old_link" "$link"');
     expect(sh).toContain('rm -f "$link" "$old_link"');
+  });
+  it('탭 이름은 정식 명칭(「과목 세특」 줄임말 없음)', () => {
+    expect(copyOf('subj').tabName).toBe('세부능력 및 특기사항');
+    expect(copyOf('club').tabName).toBe('동아리활동 특기사항');
   });
 });

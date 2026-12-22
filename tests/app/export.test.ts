@@ -127,7 +127,7 @@ describe('내보내기', () => {
     ($('#setBtn') as HTMLElement).click();
     expect(state().screen).toBe('settings');
     const pane = $('#screen [data-p="work"]')!;
-    expect(pane.textContent).toContain('과목 세특 6명');
+    expect(pane.textContent).toContain('세부능력 및 특기사항 6명');
     expect(pane.querySelector('[data-act=clearWork]')).toBeNull();
     expect(pane.querySelector('[data-act=clearKeys]')).toBeNull();
     pane.querySelector<HTMLButtonElement>('[data-act=restore]')!.click();
