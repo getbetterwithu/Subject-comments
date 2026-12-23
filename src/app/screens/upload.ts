@@ -115,13 +115,17 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
         s.works[t].activities = presetData.map((p) => p.name);
         s.works[t].commonActivities = presetData.filter((p) => p.common).map((p) => p.name);
       }
-      // 설문을 만들 때 고른 활동 또는 문항 제목(「… 활동에서 …」)에서 뽑은 활동을 목록 뒤에 꺼진 채로 더함(겹치는 이름은 제외)
+      // 설문을 만들 때 고른 활동 또는 문항 제목(「… 활동에서 …」)에서 뽑은 활동을 목록 뒤에 더함(겹치는 이름은 제외).
+      // 접수43: 새로 더한 활동은 「모든 학생 공통」이 켜진 채 들어옴(이미 있던 활동의 공통 여부는 그대로)
       if (t === 'subj') {
         const extraActs = tplMatch?.activities.length ? tplMatch.activities : extractActivityNamesFromQuestions(detected.questions, detected);
         if (extraActs.length) {
           const w = s.works[t];
-          w.commonActivities = commonActivities(w, t);
+          const before = new Set(w.activities ?? []);
+          const common = commonActivities(w, t);
           w.activities = cleanNames([...(w.activities ?? []), ...extraActs]);
+          const added = w.activities.filter((a) => !before.has(a));
+          w.commonActivities = w.activities.filter((a) => common.includes(a) || added.includes(a));
         }
       }
     });
@@ -350,7 +354,7 @@ function dupPanel(sv: SurveySlice): Safe {
   </aside>`;
 }
 
-/** 활동 칸(목록 한 번 입력, 학생별 참여는 작업 표에서 체크) */
+/** 활동 칸(목록 한 번 입력, 과목은 남긴 활동이 모든 학생에게 켜짐. 빠진 학생만 작업 표에서 끔) */
 function activityCard(acts: string[], common: readonly string[], t: Tab): Safe {
   const c = copyOf(t);
   return html`<div class="up-card soft" id="actCard">
@@ -362,7 +366,7 @@ function activityCard(acts: string[], common: readonly string[], t: Tab): Safe {
         })}</div>`
       : html`<p class="up-hint" style="margin:0">${c.activityEmptyHint}</p>`}
     <div class="act-add"><input class="input" id="actIn" aria-label="${c.activityLabel}" placeholder="${c.activityPlaceholder}" autocomplete="off"><button type="button" class="btn" data-act="actAdd">추가</button></div>
-    <p class="up-hint">${t === 'subj' ? '기본 예시 활동과 응답 문항(「… 활동에서 …」)에서 읽은 활동은 모두 꺼진 채로 들어옵니다. 반 전체가 함께 한 활동만 「모든 학생 공통」을 켜고, 하지 않은 활동은 ×로 빼며, 더 한 활동은 위에서 「추가」해 주세요. ' : '하지 않은 활동은 ×로 빼고, 더 한 활동은 위에서 「추가」해 주세요. 「모든 학생 공통」을 켠 활동은 모든 학생이 체크된 채로 시작합니다. '}체크한 활동은 학생이 답에 쓰지 않았어도 ${c.recordShort}에 들어갈 수 있으니 초안을 만들기 전에 확인해 주세요. 학생마다 다르게 하려면 「작업 표」의 각 학생 화면 위 「참여한 활동」에서 칩을 눌러 끄거나 켜고, 초안을 이미 만든 뒤에 활동을 바꾸면 글이 저절로 바뀌지 않으므로 「다시 만들기」를 눌러 반영해 주세요.</p>
+    <p class="up-hint">${t === 'subj' ? '남겨 둔 활동은 모든 학생에게 켜집니다. 하지 않은 활동은 ×로 빼고, 더 한 활동은 「추가」해 주세요. 빠진 학생만 「작업 표」의 「참여한 활동」에서 칩을 끄면 됩니다. 발표·보고서 제출은 학생이 답에 쓰지 않았어도 글에 들어갈 수 있습니다.' : '하지 않은 활동은 ×로 빼고, 더 한 활동은 위에서 「추가」해 주세요. 「모든 학생 공통」을 켠 활동은 모든 학생이 체크된 채로 시작합니다. 체크한 활동은 학생이 답에 쓰지 않았어도 ${c.recordShort}에 들어갈 수 있으니 초안을 만들기 전에 확인해 주세요. 학생마다 다르게 하려면 「작업 표」의 각 학생 화면 위 「참여한 활동」에서 칩을 눌러 끄거나 켜 주세요.'} 초안을 만든 뒤에 활동을 바꾸면 「다시 만들기」를 눌러야 반영됩니다.</p>
   </div>`;
 }
 
@@ -438,7 +442,10 @@ registerScreen({
       const input = root.querySelector('#actIn') as HTMLInputElement | null;
       const v = input?.value.trim() ?? '';
       if (!v) return;
+      const isNew = !(work().activities ?? []).includes(v);
       setActivities(work(), [...(work().activities ?? []), v]);
+      // 접수43: 과목에서 새로 더한 활동은 모든 학생에게 켜진 채 들어옴(동아리는 부원마다 역할이 달라 꺼진 채)
+      if (t === 'subj' && isNew) setActivityCommon(work(), v, true);
       refresh();
       (document.querySelector('#actIn') as HTMLInputElement | null)?.focus();
     };

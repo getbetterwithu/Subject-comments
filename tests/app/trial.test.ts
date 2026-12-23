@@ -6,17 +6,15 @@ import { mountShell } from '../../src/app/router';
 import { setInitial, setMemoryOnly, work } from '../../src/app/store';
 import { batchOf } from '../../src/app/workLogic';
 
-it('시험 중 일괄 작성과 제외 사유는 숨기고 명렬을 열어 학생을 고르면 다시 접는다', () => {
+it('일괄 작성 단추와 제외 사유가 보이고(접수42) 명렬을 열어 학생을 고르면 다시 접는다', () => {
   setMemoryOnly(true);
   setInitial(demoState());
   document.body.innerHTML = '<div id="app"></div>';
   mountShell(document.getElementById('app')!);
   const button = document.querySelector<HTMLButtonElement>('#batchBtn')!;
-  expect(button.closest('[hidden]')).toBeTruthy();
-  expect(button.disabled).toBe(true);
-  expect(document.querySelector('#batchWhy')!.closest('[hidden]')).toBeTruthy();
-  expect(document.querySelector('#todo')!.textContent).not.toContain('전체 초안');
-  button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  expect(button.closest('[hidden], .hide')).toBeNull();
+  expect(document.querySelector('#batchWhy')!.closest('[hidden], .hide')).toBeNull();
+  expect(document.querySelector('#todo')!.textContent).toContain('전체 초안');
   expect(batchOf(work()).running).toBe(false);
 
   const roster = document.querySelector<HTMLDetailsElement>('details.work-strip')!;

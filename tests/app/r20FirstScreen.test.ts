@@ -431,6 +431,10 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect($('#exitDemoBtn')?.classList.contains('hide')).toBe(false);
     show('work');
     expect($('#demoBanner')?.textContent).toContain(`${DEMO_DRAFT_LIMIT}명까지만`);
+    // 접수42: 체험에서도 「전체 초안 만들기」가 보이고, 체험 한도(3명)만큼만 대상으로 잡음
+    expect($('#batchBtn')!.closest('[hidden], .hide')).toBeNull();
+    expect(($('#batchBtn') as HTMLButtonElement).disabled).toBe(false);
+    expect($('#batchBtn')?.textContent).toBe(`전체 초안 만들기 (초안 없는 ${DEMO_DRAFT_LIMIT}명)`);
 
     const rows = work().survey!.detected.students.slice(0, DEMO_DRAFT_LIMIT).map((x) => x.row);
     update((w) => {
@@ -926,7 +930,7 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     expect(css).toMatch(/\.door-stage-foot\s+\.btn\[data-job-qr\]\s*\{[^}]*width:\s*auto/);
   });
 
-  it('171: 다른 설문 작업에서 고른 활동이 응답 올리기 수업 활동에 꺼진 채로 넘어오고, 빈 설문 작업이 쌓이지 않음', async () => {
+  it('171: 다른 설문 작업에서 고른 활동이 응답 올리기 수업 활동에 넘어오고(접수43: 모든 학생 공통으로 켜진 채), 빈 설문 작업이 쌓이지 않음', async () => {
     // 1) 수학 설문 작업 A: 활동 3개를 고른 상태로 설문 저장
     const formJob = await createJob({ subject: '수학' });
     update((_w, s) => {
@@ -960,9 +964,9 @@ describe('직접 시험판 1안 목록 · 날짜차수 · AI/과목 · QR · 체
     await takeFile(file, 'subj');
 
     expect(work().activities).toEqual(expect.arrayContaining(['체로 거르기', '소인수분해 나무', '소인수 카드']));
-    expect(work().commonActivities ?? []).not.toContain('체로 거르기');
-    expect(work().commonActivities ?? []).not.toContain('소인수분해 나무');
-    expect(work().commonActivities ?? []).not.toContain('소인수 카드');
+    expect(work().commonActivities ?? []).toContain('체로 거르기');
+    expect(work().commonActivities ?? []).toContain('소인수분해 나무');
+    expect(work().commonActivities ?? []).toContain('소인수 카드');
     expect(listJobs().some((j) => j.id === formJob.id)).toBe(true);
 
     // 3) 빈 설문 작업 쌓임 방지: 같은 과목으로 「새 설문 만들기」를 3번 눌러도 작성 중 1건만 유지

@@ -310,7 +310,7 @@ describe('설문 올리기 화면', () => {
     expect($('.drop-meta')?.textContent).toContain('응답 2명');
   });
 
-  it('271b #3·#4: 저장된 설문과 맞지 않아도 문항 제목 「… 활동에서 …」를 꺼진 채 목록에 넣고 안내문도 현재 기본값과 맞음', async () => {
+  it('271b #3·#4: 저장된 설문과 맞지 않아도 문항 제목 「… 활동에서 …」를 목록에 넣고(접수43: 공통으로 켜진 채) 안내문도 현재 기본값과 맞음', async () => {
     const qs = [
       { no: 1, col: 2, title: '설명하는 글을 읽고 중심 내용을 골라 요약하기 활동에서 가장 기억에 남는 것은 무엇인가요?', short: false, choice: true, confidence: 'high' as const },
       { no: 2, col: 3, title: '설명하는 글을 읽고 중심 내용을 골라 요약하기 활동에서 배운 점과 느낀 점을 써 주세요.', short: false, choice: false, confidence: 'high' as const },
@@ -333,10 +333,11 @@ describe('설문 올리기 화면', () => {
     expect(acts).toContain('설명하는 글을 읽고 중심 내용을 골라 요약하기');
     expect(acts).toContain('논설문의 논증 방법을 찾고 근거가 타당한지 따지기');
     expect(acts.filter((a) => a === '설명하는 글을 읽고 중심 내용을 골라 요약하기')).toHaveLength(1);
-    expect(work().commonActivities ?? []).toEqual([]);
+    // 접수43: 문항 제목에서 뽑은 활동도 기본 활동과 같이 모든 학생 공통으로 켜진 채 들어옴
+    expect(work().commonActivities ?? []).toEqual(acts);
     const hint = document.getElementById('actCard')?.textContent ?? '';
     expect(hint).not.toContain('미리 체크해 두었습니다');
-    expect(hint).toContain('모두 꺼진 채로 들어옵니다');
+    expect(hint).toContain('남겨 둔 활동은 모든 학생에게 켜집니다');
   });
 
   it('271b3: 이름·앞절·지시어·번호·중간 활동 등 실패 제목 10개는 거르고, 국어·과학 12개 활동은 모두 뽑음', () => {

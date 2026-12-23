@@ -434,19 +434,25 @@ describe('3. 표현 월드컵: 다듬기 실패·요청 지우기·링크 거르
 });
 
 describe('4. 수업 활동 「모든 학생 공통」', () => {
-  it('264: 새 설문은 「모든 학생 공통」이 모두 꺼진 채 시작함(선생님이 실제로 한 활동만 켬)', async () => {
+  it('접수43: 새 설문은 남겨 둔 활동이 모두 「모든 학생 공통」으로 켜진 채 시작함(빠진 학생만 작업 표에서 끔)', async () => {
     show('upload');
     await takeFile(xlsxFile('새.xlsx'), 'subj');
     const w = work();
-    expect(w.commonActivities).toEqual([]);
+    const names = [...(w.activities ?? [])];
+    expect(names.length).toBeGreaterThan(0);
+    expect(w.commonActivities).toEqual(names);
     show('upload');
-    const on = $$('[data-act-common][aria-pressed="true"]').map((b) => b.dataset.actCommon);
-    expect(on).toEqual([]);
-    expect($('[data-act-common="발표"]')?.getAttribute('aria-pressed')).toBe('false');
-    expect($('[data-act-common="인터뷰"]')?.getAttribute('aria-pressed')).toBe('false');
-    // 아무 학생에게도 처음부터 붙지 않음
-    for (const s of w.survey!.detected.students) expect(studentActivities(w, w.students[String(s.row)])).toEqual([]);
+    const off = $$('[data-act-common][aria-pressed="false"]').map((b) => b.dataset.actCommon);
+    expect(off).toEqual([]);
+    expect($('[data-act-common="발표"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect($('[data-act-common="인터뷰"]')?.getAttribute('aria-pressed')).toBe('true');
+    // 모든 학생이 체크된 채로 시작함
+    for (const s of w.survey!.detected.students) expect(studentActivities(w, w.students[String(s.row)])).toEqual(names);
     expect($('[data-act-common="발표"]')?.textContent).toContain('모든 학생 공통');
+    // 「추가」로 더한 활동도 공통으로 켜진 채 들어옴
+    ($('#actIn') as HTMLInputElement).value = '모둠 실험';
+    $('[data-act="actAdd"]')!.click();
+    expect(commonActivities(work())).toContain('모둠 실험');
   });
 
   it('공통 활동은 모든 학생에게 기본 체크, 학생별로 끌 수 있음', () => {

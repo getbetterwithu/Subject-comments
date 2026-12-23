@@ -258,8 +258,13 @@ export interface LoadInfo {
 const loadingInfo = new WeakMap<Work, Map<number, LoadInfo>>();
 export interface Batch {
   running: boolean;
+  /** 차례가 끝난 학생 수(초안을 받았든 오류가 났든) */
   done: number;
   total: number;
+  /** 그 가운데 오류로 초안을 받지 못한 학생 수. 한 학생이 오류여도 나머지는 계속 씀 */
+  failed?: number;
+  /** AI를 더 부를 수 없어(키 없음·사용량 다 씀) 남은 학생을 쓰지 않고 멈췄는지 */
+  stopped?: boolean;
   /** 시작 시각(ms) */
   since?: number;
 }
@@ -1321,7 +1326,7 @@ export async function runBatch(kind: Tab, w: Work): Promise<void> {
     }
   });
   const targets = batchTargets(w);
-  const b: Batch = { running: true, done: 0, total: targets.length, since: Date.now() };
+  const b: Batch = { running: true, done: 0, total: targets.length, failed: 0, since: Date.now() };
   batches.set(w, b);
   listener(w, null);
   if (targets.length) {
@@ -1332,7 +1337,11 @@ export async function runBatch(kind: Tab, w: Work): Promise<void> {
       while (!stop && next < targets.length) {
         const row = targets[next++]!;
         const ok = await runDraft(kind, w, row, { keepExisting: true });
-        if (!ok) stop = true;
+        // 한 학생의 오류(형식이 틀린 답, 이름이 남은 글 등)는 그 학생만 「오류」로 두고 다음 학생으로 넘어감.
+        // AI를 더 부를 수 없을 때만(false) 남은 학생을 부르지 않음(불러도 모두 같은 오류가 남)
+        if (!ok) stop = b.stopped = true;
+        const st = w.students[String(row)];
+        if (!ok || (!!st?.error && !st.draft.trim())) b.failed = (b.failed ?? 0) + 1;
         b.done++;
         listener(w, null);
       }

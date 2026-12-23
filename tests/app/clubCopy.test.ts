@@ -185,8 +185,8 @@ describe('접수12: 동아리 탭 상단 이름·활동 역량·동아리 기본
     expect(state().works.subj.activities).toEqual([
       '발표', '보고서 제출', '구술 수행평가', '인터뷰', '동료평가', '친구에게 설명하기', '교사에게 설명하기', '문제 만들기',
     ]);
-    // 264: 과목 기본 활동도 처음에는 「모든 학생 공통」을 켜지 않음
-    expect(state().works.subj.commonActivities).toEqual([]);
+    // 접수43: 과목 기본 활동은 「모든 학생 공통」이 켜진 채 시작함(동아리 탭은 위에서 본 대로 꺼진 채)
+    expect(state().works.subj.commonActivities).toEqual([...ACTIVITY_PRESETS]);
   });
 
   it('동아리 탭에서는 수단 순위 규칙(meansPlan·meansProblems)이 적용되지 않고 과목 탭은 기존대로 동작함', async () => {

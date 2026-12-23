@@ -89,7 +89,8 @@ export function fillDemo(s: AppState, sample: Sample): AppState {
   w.selected = detected.students[0]?.row ?? null;
   // 활동 네 개를 골라 설문을 만든 뒤 응답을 올린 모습
   w.activities = [...ACTIVITY_PRESET_DATA.map((p) => p.name), ...surveyActivityNames(sample.items)];
-  w.commonActivities = ACTIVITY_PRESET_DATA.filter((p) => p.common).map((p) => p.name);
+  // 접수43: 남겨 둔 활동은 모든 학생에게 켜진 채 시작함(설문 보기 활동 포함)
+  w.commonActivities = [...w.activities];
   s.screen = 'cup';
   return s;
 }

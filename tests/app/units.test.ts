@@ -517,7 +517,7 @@ describe('수업 활동으로 넘기기', () => {
     return f;
   };
 
-  it('그 설문의 응답을 올리면 고른 활동이 목록에 들어가고, 모든 학생 공통으로 켜지 않음', async () => {
+  it('그 설문의 응답을 올리면 고른 활동이 목록에 들어가고, 모든 학생 공통으로 켜진 채 들어옴(접수43)', async () => {
     await begin();
     pick(A, 1, 2);
     pick(B, 1);
@@ -526,9 +526,9 @@ describe('수업 활동으로 넘기기', () => {
     await takeFile(csv(qs), 'subj');
     const w = work();
     expect(w.activities).toEqual([...ACTIVITY_PRESET_DATA.map((p) => p.name), act(A, 1).name, act(A, 2).name, act(B, 1).name]);
-    // 264: 기본 활동도 처음에는 「모든 학생 공통」을 켜지 않음
-    expect(commonActivities(w)).toEqual([]);
-    expect(studentActivities(w, undefined)).toEqual([]);
+    // 접수43(264의 옛 기대값을 바꿈): 남겨 둔 활동은 기본 활동·고른 활동 모두 「모든 학생 공통」으로 켜진 채 시작함
+    expect(commonActivities(w)).toEqual(w.activities);
+    expect(studentActivities(w, undefined)).toEqual(w.activities);
     // 다시 올려도 겹치지 않음
     await takeFile(csv(qs), 'subj');
     expect(work().activities).toHaveLength(ACTIVITY_PRESET_DATA.length + 3);
@@ -593,14 +593,14 @@ describe('저장본과 다른 길', () => {
     expect(lockReason(work(), 'units', 'subj', state())).toContain('단원 자료가 없습니다');
   });
 
-  it('체험의 문항은 단원 3칸 문항이고, 보기 활동이 수업 활동에 들어 있으며 공통으로 켜지 않음', async () => {
+  it('체험의 문항은 단원 3칸 문항이고, 보기 활동이 수업 활동에 들어 있으며 모든 학생 공통으로 켜짐(접수43)', async () => {
     for (const { subject, items, students } of SAMPLES) {
       expect(items.every((x) => x.choice?.other && x.activities.length >= 2), subject).toBe(true);
       for (const s of students) expect(s, subject).toHaveLength(items.length * 2);
     }
     await startDemo('수학');
     for (const a of SAMPLES.find((s) => s.subject === '수학')!.items.flatMap((x) => x.activities)) expect(work().activities).toContain(a);
-    expect(commonActivities(work())).toEqual([]);
+    expect(commonActivities(work())).toEqual(work().activities);
   });
 
   it('체험은 단원 고르기를 거치지 않고 지금 문항과 응답 그대로', async () => {

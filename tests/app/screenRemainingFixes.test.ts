@@ -189,18 +189,18 @@ describe('화면 확인에서 남은 작은 것들', () => {
     show('work');
     expect($('#filters [data-f="rv"]')?.textContent).toContain('확인할 학생');
     const guide = $('#actGuide')?.textContent ?? '';
-    expect(guide).toContain('모두 꺼진 채로 들어옵니다');
+    // 접수43: 과목은 활동이 모든 학생에게 켜져 있고, 빠진 학생만 끈다는 안내. 발표·보고서 제출은 답에 없어도 들어갈 수 있다는 안내
+    expect(guide).toContain('모든 학생에게 켜져 있습니다');
     expect(guide).not.toContain('미리 체크해 두었습니다');
+    expect(guide).toContain('빠진 활동만');
     expect(guide).toContain('답에 쓰지 않았어도');
-    expect(guide).toContain('초안을 만들기 전에 확인해 주세요');
-    expect(guide).toContain('참여한 활동');
     expect(guide).toContain('응답 올리기');
     expect(guide).toContain('다시 만들기');
 
     show('upload');
     const upHint = $('#actCard .up-hint')?.textContent ?? '';
-    expect(upHint).toContain('모두 꺼진 채로 들어옵니다');
-    expect(upHint).toContain('초안을 만들기 전에 확인해 주세요');
+    expect(upHint).toContain('남겨 둔 활동은 모든 학생에게 켜집니다');
+    expect(upHint).toContain('답에 쓰지 않았어도');
     expect(upHint).toContain('다시 만들기');
   });
 });

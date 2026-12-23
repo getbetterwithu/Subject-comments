@@ -39,20 +39,23 @@ describe('수업 활동: 설문 화면 입력 → 작업 표 체크 → 초안 �
     setPolishRunner(null);
   });
 
-  it('체크한 활동만 초안 요청에 가고, 설문 화면에서 지운 활동은 체크에서도 빠짐', async () => {
+  it('켜진 활동만 초안 요청에 가고, 설문 화면에서 지운 활동은 체크에서도 빠짐', async () => {
     show('upload');
     for (const name of ['모둠 발표', '탐구 보고서']) {
       ($('#actIn') as HTMLInputElement).value = name;
       $('[data-act="actAdd"]')!.click();
     }
     expect(state().works.subj.activities).toEqual(['모둠 발표', '탐구 보고서']);
+    // 접수43: 더한 활동은 모든 학생에게 켜진 채 들어옴. 이 학생은 모둠 발표에 빠져 칩을 끔
+    expect(state().works.subj.commonActivities).toEqual(['모둠 발표', '탐구 보고서']);
 
     show('work');
-    const chip = $('[data-activity="탐구 보고서"]')!;
-    expect(chip.getAttribute('aria-pressed')).toBe('false');
-    chip.click();
-    expect(state().works.subj.students['0']!.activityChecks).toEqual(['탐구 보고서']);
     expect($('[data-activity="탐구 보고서"]')!.getAttribute('aria-pressed')).toBe('true');
+    const chip = $('[data-activity="모둠 발표"]')!;
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    chip.click();
+    expect(state().works.subj.students['0']!.activityOff).toEqual(['모둠 발표']);
+    expect($('[data-activity="모둠 발표"]')!.getAttribute('aria-pressed')).toBe('false');
 
     const seen: DraftInput[] = [];
     const stub: AiTasks = {
@@ -71,7 +74,7 @@ describe('수업 활동: 설문 화면 입력 → 작업 표 체크 → 초안 �
     show('upload');
     $('[data-act-del="탐구 보고서"]')!.click();
     expect(state().works.subj.activities).toEqual(['모둠 발표']);
-    expect(state().works.subj.students['0']!.activityChecks).toBeUndefined();
+    expect(state().works.subj.students['0']!.activityOff).toEqual(['모둠 발표']);
     await runDraft('subj', state().works.subj, 0);
     expect(seen[seen.length - 1]!.classActivities).toEqual([]);
   });

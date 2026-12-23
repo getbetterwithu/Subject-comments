@@ -685,35 +685,35 @@
     "presets": [
       {
         "name": "발표",
-        "common": false
+        "common": true
       },
       {
         "name": "보고서 제출",
-        "common": false
+        "common": true
       },
       {
         "name": "구술 수행평가",
-        "common": false
+        "common": true
       },
       {
         "name": "인터뷰",
-        "common": false
+        "common": true
       },
       {
         "name": "동료평가",
-        "common": false
+        "common": true
       },
       {
         "name": "친구에게 설명하기",
-        "common": false
+        "common": true
       },
       {
         "name": "교사에게 설명하기",
-        "common": false
+        "common": true
       },
       {
         "name": "문제 만들기",
-        "common": false
+        "common": true
       }
     ],
     "matchingSummary": "띄어쓰기·조사 차이를 허용하며 활동 첫 어절(및 2어절 이상 「~하기」 끝 어간, 명사형 「만듦」 포함)이 한 문장 안에서 순서대로 20자 안에 있으면 사용된 것으로 판정한다. 학생별로 1순위 후보 순서를 줄 번호 홀짝으로 바꿔 섞는다."

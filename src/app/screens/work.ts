@@ -133,7 +133,8 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
   const why = [drafted ? `이미 초안 있음 ${drafted}명` : '', thin ? `${THIN_LABEL} ${thin}명` : '', limited ? `체험은 ${DEMO_DRAFT_LIMIT}명까지` : ''].filter(Boolean).join(' · ');
   batchBtn.title = skipped > 0 && why ? `제외: ${why}` : '';
   const whyEl = root.querySelector('#batchWhy') as HTMLElement | null;
-  if (whyEl) whyEl.textContent = targets.length > 0 && skipped > 0 && why ? `제외: ${why}` : '';
+  const stoppedNote = !b.running && b.stopped ? `AI를 더 부를 수 없어 ${b.done}/${b.total}명에서 멈췄습니다. 오류 내용을 확인한 뒤 다시 누르세요.` : '';
+  if (whyEl) whyEl.textContent = stoppedNote || (targets.length > 0 && skipped > 0 && why ? `제외: ${why}` : '');
 
   const bar = q('#batchLoad');
   bar.classList.toggle('hide', !b.running && !bulk.running);
@@ -145,7 +146,7 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
     bar.innerHTML = aiParts(
       b.running ? 'AI가 초안을 쓰고 있어요' : 'AI가 초안을 다시 쓰고 있어요',
       since,
-      html`<span class="ai-cnt">${cur.done} / ${cur.total}</span><span class="ai-bar"><i style="width:${pct}%"></i></span>`,
+      html`<span class="ai-cnt">학생 ${cur.done}/${cur.total}명 완료${b.running && b.failed ? ` · 오류 ${b.failed}명` : ''}</span><span class="ai-bar"><i style="width:${pct}%"></i></span>`,
     ).s;
   } else {
     delete bar.dataset.aiSince;
@@ -288,8 +289,10 @@ function activityStripHtml(w: Work, st: StudentInfo['st']): Safe | '' {
 function activityGuideHtml(w: Work): Safe | '' {
   if (!workActivities(w).length) return '';
   const c = copyOf(shownTab);
-  const exampleLead = shownTab === 'subj' ? '기본 예시 활동과 응답 문항(「… 활동에서 …」)에서 읽은 활동은 모두 꺼진 채로 들어옵니다. ' : '';
-  return html`<p class="act-guide" id="actGuide">${exampleLead}위 「참여한 활동」 칩을 누르면 이 학생만 켜거나 끌 수 있고, 활동 목록을 빼거나 더하는 일은 「응답 올리기」의 「${c.activityLabel}」에서 합니다. 체크한 활동은 학생이 답에 쓰지 않았어도 ${c.recordShort}에 들어갈 수 있으니 초안을 만들기 전에 확인해 주세요. 초안을 이미 만든 뒤에 활동을 바꾸면 글이 저절로 바뀌지 않으므로 「다시 만들기」를 눌러야 반영됩니다.</p>`;
+  const lead = shownTab === 'subj'
+    ? '활동은 모든 학생에게 켜져 있습니다. 이 학생이 빠진 활동만 위 칩을 눌러 끄세요. 발표·보고서 제출은 학생이 답에 쓰지 않았어도 글에 들어갈 수 있습니다. '
+    : `위 「참여한 활동」 칩을 누르면 이 학생만 켜거나 끌 수 있습니다. 체크한 활동은 학생이 답에 쓰지 않았어도 ${c.recordShort}에 들어갈 수 있으니 초안을 만들기 전에 확인해 주세요. `;
+  return html`<p class="act-guide" id="actGuide">${lead}활동 목록을 빼거나 더하는 일은 「응답 올리기」의 「${c.activityLabel}」에서 합니다. 초안을 만든 뒤에 활동을 바꾸면 「다시 만들기」를 눌러야 반영됩니다.</p>`;
 }
 
 if (typeof window !== 'undefined') {

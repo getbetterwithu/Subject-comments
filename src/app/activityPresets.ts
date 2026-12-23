@@ -3,17 +3,18 @@
 /**
  * 수업 활동 기본 목록(소유자 지정)과 「모든 학생 공통」 기본값. 활동 이름·공통 여부는 이 데이터로만 정함.
  * 학생별로 체크한 활동(공통 활동은 끈 학생을 뺀 모두)만 초안에 쓰임.
- * 264: 처음부터 켜 둔 공통 활동이 응답에 근거 없는 학생에게도 붙어, 새 작업은 모두 꺼진 채 시작함(선생님이 실제로 한 활동만 켬)
+ * 접수43: 선생님이 목록에 남긴 활동은 모든 학생에게 켜진 채 시작함(평가 방법은 반 전체가 같음). 하지 않은 활동은 목록에서 ×로 빼고,
+ * 빠진 학생만 작업 표에서 칩을 끔. 초안에는 이 가운데 학생 답에 붙일 수 있는 것만 감(workLogic.answeredActivities, rules/activityUse.activityGround)
  */
 export const ACTIVITY_PRESET_DATA: readonly { name: string; common: boolean }[] = [
-  { name: '발표', common: false },
-  { name: '보고서 제출', common: false },
-  { name: '구술 수행평가', common: false },
-  { name: '인터뷰', common: false },
-  { name: '동료평가', common: false },
-  { name: '친구에게 설명하기', common: false },
-  { name: '교사에게 설명하기', common: false },
-  { name: '문제 만들기', common: false },
+  { name: '발표', common: true },
+  { name: '보고서 제출', common: true },
+  { name: '구술 수행평가', common: true },
+  { name: '인터뷰', common: true },
+  { name: '동료평가', common: true },
+  { name: '친구에게 설명하기', common: true },
+  { name: '교사에게 설명하기', common: true },
+  { name: '문제 만들기', common: true },
 ];
 
 /**
