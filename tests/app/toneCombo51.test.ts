@@ -27,7 +27,9 @@ describe('접수51 3축 묶음 조합표와 자료', () => {
     });
   });
 
-  it('자료의 모든 판이 금지어가 없고, 좌우 모두 다른 부분 강조가 있으며 좌우가 섞임', () => {
+  it('14과목 모두 판마다 금지어가 없고, 좌우 모두 다른 부분 강조가 있으며 좌우가 섞일 때 aSides도 반대로 뒤집힘', () => {
+    const subjects = Object.keys(COMBO_SUBJECTS);
+    expect(subjects).toHaveLength(14);
     for (const [subj, rows] of Object.entries(COMBO_SUBJECTS)) {
       expect(rows, subj).toHaveLength(10);
       for (const r of rows) {
@@ -45,6 +47,14 @@ describe('접수51 3축 묶음 조합표와 자료', () => {
       const sameAsRaw = pairs.filter((p, i) => p.a === rows[i]!.a).length;
       expect(sameAsRaw).toBeGreaterThan(0);
       expect(sameAsRaw).toBeLessThan(10);
+      // 뒤집힌 판의 aSides가 원본의 반대쪽인지 확인
+      pairs.forEach((p, i) => {
+        const raw = rows[i]!;
+        const swapped = p.a === raw.b && p.b === raw.a;
+        for (const [axis, rawSide] of Object.entries(raw.aSides) as [ToneAxisId, string][]) {
+          expect(p.aSides?.[axis], `${subj} ${raw.round} ${axis}`).toBe(swapped ? oppositeSide(axis, rawSide) : rawSide);
+        }
+      });
     }
   });
 });
