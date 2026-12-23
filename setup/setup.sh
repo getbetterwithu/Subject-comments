@@ -49,6 +49,58 @@ version=$(field version "$work/version.json"); file=$(field file "$work/version.
 [ -n "$version" ] || fail '판 정보의 모양이 다릅니다.'
 echo "$file" | grep -Eq '^seteuk-studio-[A-Za-z0-9._-]+\.zip$' || fail '판 정보의 모양이 다릅니다.'
 echo "$sha" | grep -Eq '^[0-9a-f]{64}$' || fail '판 정보의 모양이 다릅니다.'
+studio_port=${SETEUK_PORT:-4780}
+# 설치할 판과 다른 판의 학생부 작업실 서버가 떠 있으면 안전하게 끈다. 다른 프로그램은 건드리지 않는다.
+stop_old_studio() {
+  want_ver=$1
+  base="http://127.0.0.1:$studio_port"
+  ver_json=$(curl -fsS --max-time 2 "$base/api/version" 2>/dev/null || true)
+  if printf '%s' "$ver_json" | grep -Eq '"app":[[:space:]]*"seteuk-studio"'; then
+    cur_ver=$(printf '%s' "$ver_json" | sed -n 's/.*"version":[[:space:]]*"\([^"]*\)".*/\1/p')
+    [ -n "$cur_ver" ] && [ "$cur_ver" = "$want_ver" ] && return 0
+    say "학생부 작업실: 켜져 있는 옛 판 서버(${cur_ver:-이전 판})를 끕니다."
+    waited=0
+    while true; do
+      act=$(printf '%s' "$ver_json" | sed -n 's/.*"active":[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+      [ -z "$act" ] && act=0
+      [ "$act" -eq 0 ] && break
+      [ "$waited" -ge 15 ] && fail '진행 중인 AI 요청이 아직 끝나지 않아 실행 중인 학생부 작업실을 끄지 못했습니다. 작업이 끝난 뒤 다시 설치해 주세요.'
+      say "진행 중인 AI 요청(${act}건)이 끝나기를 기다립니다."
+      sleep 1
+      waited=$((waited + 1))
+      ver_json=$(curl -fsS --max-time 2 "$base/api/version" 2>/dev/null || true)
+      printf '%s' "$ver_json" | grep -Eq '"app":[[:space:]]*"seteuk-studio"' || return 0
+    done
+    curl -fsS --max-time 4 -X POST -H 'X-Seteuk-Control: 1' -H 'Content-Type: application/json' -d '{}' "$base/api/stop" >/dev/null 2>&1 || true
+    i=0
+    while [ "$i" -lt 10 ]; do
+      sleep 1
+      curl -fsS --max-time 1 "$base/api/version" >/dev/null 2>&1 || { say '학생부 작업실: 켜져 있던 옛 판 서버를 껐습니다. 작업 자료는 브라우저에 그대로 있습니다.'; return 0; }
+      i=$((i + 1))
+    done
+  else
+    page=$(curl -fsS --max-time 2 "$base/" 2>/dev/null || true)
+    printf '%s' "$page" | grep -Eq '<title>(학생부 작업실|세특 작업실)</title>' || return 0
+    say '학생부 작업실: 켜져 있는 옛 판 서버(이전 판)를 끕니다.'
+  fi
+  if command -v lsof >/dev/null 2>&1; then
+    for pid in $(lsof -nP -iTCP:"$studio_port" -sTCP:LISTEN -t 2>/dev/null || true); do
+      cmdline=$(ps -p "$pid" -o command= 2>/dev/null || true)
+      case "$cmdline" in
+        *node*"$root/app/server.mjs"*) kill -TERM "$pid" 2>/dev/null || true ;;
+      esac
+    done
+    i=0
+    while [ "$i" -lt 5 ]; do
+      sleep 1
+      page=$(curl -fsS --max-time 1 "$base/" 2>/dev/null || true)
+      printf '%s' "$page" | grep -Eq '<title>(학생부 작업실|세특 작업실)</title>' || { say '학생부 작업실: 켜져 있던 옛 판 서버를 껐습니다. 작업 자료는 브라우저에 그대로 있습니다.'; return 0; }
+      i=$((i + 1))
+    done
+  fi
+  fail '켜져 있는 옛 판 학생부 작업실 서버를 끄지 못했습니다. 열려 있는 창을 닫은 뒤 다시 설치해 주세요.'
+}
+stop_old_studio "$version"
 have=''; [ -f "$root/app/version.json" ] && have=$(field version "$root/app/version.json")
 if [ "$have" = "$version" ] && [ -f "$root/app/server.mjs" ]; then say "학생부 작업실: 이미 새 판입니다($have)."
 else

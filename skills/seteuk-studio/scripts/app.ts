@@ -17,6 +17,7 @@ import { mountHomeroom, type HomeroomMount } from '../../../src/homeroom/mount';
 import { busyMessage, installStop, serve } from './serve';
 import { focusAppWindow, resolveTrayIcon, startTray, type TrayHandle } from './tray';
 import { createFarewell } from './farewell';
+import { handleControl, probeStudio, readLocalVersion, replaceOldStudio } from './versionControl';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 const VERSION_URL = 'https://getbetterwithu.github.io/Subject-comments/download/version.json';
@@ -40,19 +41,6 @@ function parseArgs(argv: string[]): Args {
 }
 
 const say = (text: string): void => console.log(text.split('\n').map((l) => `  ${l}`).join('\n'));
-
-/** 이 번호에 이미 학생부 작업실이 켜져 있는지 */
-async function studioAt(url: string): Promise<boolean> {
-  try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(3000) });
-    if (!r.ok) return false;
-    const page = await r.text();
-    // 앞 판(옛 이름 「세특 작업실」)이 켜져 있어도 같은 앱으로 알아봄
-    return page.includes('<title>학생부 작업실</title>') || page.includes('<title>세특 작업실</title>');
-  } catch {
-    return false;
-  }
-}
 
 export type AppBrowserKind = 'chrome' | 'edge' | 'default';
 
@@ -277,7 +265,22 @@ async function main(): Promise<void> {
     say('학생부 작업실이 이미 켜져 있어 그 화면을 다시 엽니다.');
     await bringForwardOrOpen();
   };
-  if (args.port && await studioAt(url)) return await already();
+  const myVersion = readLocalVersion(APP);
+  const appServerPath = fileURLToPath(import.meta.url);
+  if (args.port) {
+    const outcome = await replaceOldStudio(url, args.port, appServerPath, myVersion, { log });
+    if (outcome === 'same') return await already();
+    if (outcome === 'busy') {
+      say('진행 중인 AI 요청이 있어 실행 중인 창을 끄지 않았습니다. 작업이 끝난 뒤 다시 열어 주세요.');
+      await bringForwardOrOpen();
+      return;
+    }
+    if (outcome === 'failed') {
+      say('다른 판 학생부 작업실이 켜져 있어 자동으로 끄지 못했습니다. 알림 영역 아이콘의 「끄기」로 끈 뒤 다시 눌러 주세요.');
+      await bringForwardOrOpen();
+      return;
+    }
+  }
 
   extendCliPath();
   // 「끄기」 전에 열린 화면에 저장을 한 번 시킴(/api/bye)
@@ -310,18 +313,35 @@ async function main(): Promise<void> {
     // 끄는 안내는 창에도 보인다.
     log: (line) => { say(line); log(line); },
   });
+  const stopWithSave = (): void => {
+    // 열린 화면에 저장을 시키고 답을 잠깐 기다림. 답이 없어도 끄기는 이어 감
+    void farewell.askSave(SAVE_WAIT_MS).then(
+      (n) => log(`끄기 전 저장: 화면 ${n.asked}개에 요청, ${n.saved}개 답함`),
+      () => log('끄기 전 저장 요청 실패'),
+    ).finally(() => void stopper.requestStop('SIGTERM'));
+  };
   try {
     running = await serve(['--port', String(args.port)], {
       build: async () => readFileSync(join(APP, 'index.html'), 'utf8'),
       pick: async (p) => (p === 'auto' ? null : pickBackend(p)),
       ai,
       log,
-      extra: (req, res, path) => farewell.handle(req, res, path) || (hr ? hr.handle(req, res, path) : false),
+      extra: (req, res, path) =>
+        handleControl(req, res, path, {
+          version: myVersion,
+          active: () => (running?.bridge.activeCount ?? 0) + (hr?.activeCount() ?? 0),
+          stop: () => {
+            log('새 판 교체를 위한 종료 요청');
+            stopWithSave();
+          },
+        })
+        || farewell.handle(req, res, path)
+        || (hr ? hr.handle(req, res, path) : false),
     });
   } catch (e) {
     if ((e as { name?: unknown } | null)?.name !== 'StudioError') throw e;
     // 아이콘을 잇달아 눌러 먼저 켜진 쪽이 있으면 그 화면을 연다.
-    if (await studioAt(url)) return await already();
+    if ((await probeStudio(url)).running) return await already();
     say(busyMessage(args.port, APP, process.platform));
     log(`켜지 못함: ${args.port}번 자리를 다른 프로그램이 씀`);
     process.exitCode = 1;
@@ -338,11 +358,7 @@ async function main(): Promise<void> {
       onOpen: () => void bringForwardOrOpen(),
       onQuit: () => {
         log('알림 영역 메뉴에서 끄기 요청');
-        // 열린 화면에 저장을 시키고 답을 잠깐 기다림. 답이 없어도 끄기는 이어 감
-        void farewell.askSave(SAVE_WAIT_MS).then(
-          (n) => log(`끄기 전 저장: 화면 ${n.asked}개에 요청, ${n.saved}개 답함`),
-          () => log('끄기 전 저장 요청 실패'),
-        ).finally(() => void stopper.requestStop('SIGTERM'));
+        stopWithSave();
       },
       log,
     });

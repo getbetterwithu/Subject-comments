@@ -24,9 +24,9 @@ describe('238 앱 이름 학생부 작업실', () => {
   });
 
   it('이미 켜진 앞 판(옛 제목)도 같은 앱으로 알아봄', () => {
-    const app = read('skills/seteuk-studio/scripts/app.ts');
-    expect(app).toContain("'<title>학생부 작업실</title>'");
-    expect(app).toContain("'<title>세특 작업실</title>'");
+    const vc = read('skills/seteuk-studio/scripts/versionControl.ts');
+    expect(vc).toContain("'<title>학생부 작업실</title>'");
+    expect(vc).toContain("'<title>세특 작업실</title>'");
   });
 
   it('다시 설치하면 옛 바로가기를 지우지 않고 새 이름으로 옮김(윈도우·맥), 지울 때는 둘 다 지움', () => {

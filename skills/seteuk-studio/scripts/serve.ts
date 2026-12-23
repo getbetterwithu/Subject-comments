@@ -243,6 +243,11 @@ export class LocalBridge {
   private waiters: (() => void)[] = [];
   constructor(private o: BridgeOptions) {}
 
+  /** 지금 AI 도구로 보내 처리 중인 요청 수 */
+  get activeCount(): number {
+    return this.active;
+  }
+
   private async slot(): Promise<void> {
     while (this.active >= (this.o.parallel ?? 3)) await new Promise<void>((r) => this.waiters.push(r));
     this.active++;
