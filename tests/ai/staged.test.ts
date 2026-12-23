@@ -7,7 +7,7 @@ import {
   inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf, recoverActivityActionFlags,
   chosenEcho, hasOwnFact, titleOnly, dropChosenEchoes, judgmentEchoesAction, neighborEcho, RECOVER_REASON, ownAnswers,
   echoWithin, EMPTY_DRAFT_NOTE,
-  recoverFixedAllowed, isEmptyScene,
+  recoverFixedAllowed, isEmptyScene, recoverTask,
 } from '../../src/ai/tasks';
 import { MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { checkQuality } from '../../src/rules/qualityRules';
@@ -2037,6 +2037,7 @@ describe('280c: 짧고 무성의한 답(글감 substance·읽기 hollow)', () =>
     expect(b.system).toMatch(/짧은 감정이나 평가뿐이면 빈약/);
     expect(b.system).toContain('「핵심어에 동그라미 치고 묶음」');
     expect(b.system).not.toContain('고른 답으로 장면을 만들되');
+    expect(b.system).toContain('직접 쓴 답마다 빠짐없이 장면에 넣고');
     expect(JSON.stringify(b.schema)).toContain('substance');
     expect(isEmptyScene({ substance: '없음' })).toBe(true);
     expect(isEmptyScene({ substance: '빈약' })).toBe(false);
@@ -2122,6 +2123,8 @@ describe('280c: 짧고 무성의한 답(글감 substance·읽기 hollow)', () =>
     const v = verifyTask.build({ mode: 'subject', subjectName: '과학', questions: input.questions, student: input.student, classActivities: [], sentences: [S1], hints: [] } as never);
     expect(v.system).toContain('고른 칸이 가리키는 내용');
     expect(v.system).toContain('「지루했음」을 「내용을 차분히 되짚음」으로');
+    const rc = recoverTask.build({ mode: 'subject', subjectName: '과학', sentences: [S1], unusedFacts: ['지도를 봤음'], unusedActivities: [], missingBytes: 100, minBytes: 675, maxBytes: 825 } as never);
+    expect(rc.system).toContain('이 학생의 배움, 생각, 행동을 보여 주지 않는 재료는 보태지 않는다');
     const w = writeTask.build({ base: input, scenes: material.scenes } as WriteInput);
     expect(w.system).toContain('고른 칸 이름을 적극적인 행동으로 바꾸지 않는다');
   });
