@@ -279,6 +279,7 @@ async function draftInStages(a: DraftInput, tone: ToneDecision, deps: RealAiDeps
       classActivities: a.classActivities,
       meansPlan: a.meansPlan,
       instructions: a.instructions,
+      ...(a.unitHints?.length ? { unitHints: a.unitHints } : {}),
     },
     // 키가 모두 막힌 것도 한도이므로 앞 단계의 글을 살림
     (err) => err instanceof AiUnavailable || canRescue(err),
@@ -480,6 +481,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
           tone: a.tone,
           requests: a.requests,
           instructions: a.instructions,
+          ...(a.unitHints?.length ? { unitHints: a.unitHints } : {}),
         },
         'write',
         deps,

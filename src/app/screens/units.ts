@@ -5,6 +5,7 @@ import { OTHER_LABEL, type SurveyItem } from '../../forms/types';
 import { unitsOf } from '../../curriculum';
 import { loadActivityBank, type ActivityBank } from '../../curriculum/activities';
 import { usualGrade } from '../../curriculum/grades';
+import { basisQuote, unitCompetencies } from '../../curriculum/unitCompetency';
 import type { Revision, SubjectUnits, Unit } from '../../curriculum/types';
 import { registerScreen, refreshNav, setStepNext, show, showWithNote, type StepNext } from '../router';
 import { local } from '../safeStorage';
@@ -101,6 +102,17 @@ registerScreen({
     const actRow = (u: Unit, id: string, name: string, on1: boolean, own = false): Safe =>
       html`<li><label class="un-act${on1 ? ' on' : ''}"><input type="checkbox" id="un-c-${id}" data-pick="${u.id}|${id}" ${on1 ? raw('checked') : ''}><span>${name}${own ? html` <span class="un-own">직접 적음</span>` : ''}</span></label></li>`;
 
+    /** 접수44: 단원 이름 아래 작은 글씨로 그 단원과 짝지은 역량(짝이 없으면 안 보임) */
+    const compLine = (subject: string, unitId: string): Safe | string => {
+      const comps = unitCompetencies(subject, unitId);
+      return comps.length ? html`<span class="un-meta un-comp">역량: ${comps.map((c) => c.competency).join(' · ')}</span>` : '';
+    };
+    /** 펼친 단원 안에 그 역량의 근거(교육과정 원문)를 작은 글씨로 */
+    const basisLine = (subject: string, unitId: string): Safe | string => {
+      const comps = unitCompetencies(subject, unitId);
+      return comps.length ? html`<p class="un-q un-acts-note un-basis">근거: ${comps.map((c) => `‘${basisQuote(c.basis)}’`).join(' · ')}</p>` : '';
+    };
+
     const unitRow = (u: Unit, v: View): Safe => {
       const p = v.picks.find((x) => x.unit.id === u.id);
       const acts = p?.acts ?? [];
@@ -111,7 +123,7 @@ registerScreen({
       const stds = openStds.has(u.id);
       return html`<li class="un-unit${acts.length ? ' on' : ''}">
         <button type="button" class="un-unit-top" id="un-u-${u.id}" data-unit="${u.id}" aria-expanded="${String(isOpen)}">
-          <span class="un-unit-text"><span class="un-name">${u.name}</span>${u.area === u.name ? '' : html`<span class="un-meta">${u.area}</span>`}</span>
+          <span class="un-unit-text"><span class="un-name">${u.name}</span>${u.area === u.name ? '' : html`<span class="un-meta">${u.area}</span>`}${compLine(v.f.template.subject, u.id)}</span>
           ${acts.length ? html`<span class="chip acc">활동 ${acts.length}개</span>` : ''}<span class="un-arrow" aria-hidden="true"></span></button>
         ${isOpen ? html`<div class="un-body">
           <p class="un-body-t" id="un-t-${u.id}">이 단원에서 주로 한 활동을 골라 주세요</p>
@@ -120,6 +132,7 @@ registerScreen({
           ${list.length ? '' : html`<p class="un-q un-soon">${v.bank === undefined ? '활동 목록을 불러오는 중입니다' : '활동 목록 준비 중 · 직접 적기'}</p>`}
           <form class="un-add" data-add="${u.id}"><label class="un-add-l" for="un-own-${u.id}">직접 적기</label>
             <input class="input" id="un-own-${u.id}" data-own="${u.id}" maxlength="60" autocomplete="off" placeholder="예: 모둠별로 자료를 찾아 발표하기" value="${typed.get(u.id) ?? ''}"><button type="submit" class="btn un-tap">더하기</button></form>
+          ${basisLine(v.f.template.subject, u.id)}
           ${u.standards.length ? html`<button type="button" class="btn sm un-tap" id="un-s-${u.id}" data-stds="${u.id}" aria-expanded="${String(stds)}">성취기준 ${u.standards.length}개 ${stds ? '접기' : '펼치기'}</button>
             ${stds ? html`<ul class="un-stds">${u.standards.map((s) => html`<li><span class="un-code">${s.code}</span>${s.short}</li>`)}</ul>` : ''}` : ''}
         </div>` : ''}
@@ -139,7 +152,7 @@ registerScreen({
     const itemsHtml = (v: View): Safe => html`<div class="un-head"><h2 class="un-title" id="un-items-t">나올 문항</h2><span class="chip acc">${v.entries.length}개</span></div>
         ${v.entries.length > 6 ? html`<p class="un-lead">문항이 많으면 학생이 답하는 데 오래 걸립니다. 꼭 물을 활동인지 한 번 살펴봐 주세요.</p>` : ''}
         ${v.entries.length
-          ? html`<ol class="un-items">${v.entries.map(({ unit, item, acts }, i) => html`<li class="un-item"><div class="un-tags"><span class="un-no">문항 ${i + 1}</span><span class="chip">${unit.name}</span></div>
+          ? html`<ol class="un-items">${v.entries.map(({ unit, item, acts }, i) => html`<li class="un-item"><div class="un-tags"><span class="un-no">문항 ${i + 1}</span><span class="chip">${unit.name}</span></div>${compLine(v.f.template.subject, unit.id)}
               ${item.choice ? html`<p class="un-q main">${item.choice.question}</p><p class="un-q un-acts-note">보기: ${[...item.choice.options, ...(item.choice.other ? [OTHER_LABEL] : [])].join(', ')}</p><p class="un-q">${item.write.question}</p>` : html`<p class="un-q main">${item.write.question}</p>${acts?.length ? html`<p class="un-q un-acts-note">떠올릴 활동: ${acts.map((a) => a.name).join(', ')}</p>` : ''}`}</li>`)}</ol>`
           : html`<div class="un-empty">활동을 고르면 나올 문항이 여기에 보입니다</div>`}`;
 

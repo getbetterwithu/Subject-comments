@@ -22,6 +22,8 @@ import { ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA, LEGACY_SUBJ_COMMON } f
 import { safeError } from './keyStore';
 import { validOrder } from './screens/cup.logic';
 import { restoreRank, rankedNamesOf } from './screens/rank.logic';
+import { unitHintsFor } from './unitHints.logic';
+import type { UnitHint } from '../ai/tasks/unitHints';
 
 /** 초안 근거로 쓰는 문항(고른 것만. 고른 것이 없으면 전부) */
 export function usedQuestions(w: Work): Question[] {
@@ -96,6 +98,16 @@ export function aiQuestions(w: Work): AiQuestion[] {
 export function maskQuestions(w: Work, qs: AiQuestion[]): AiQuestion[] {
   const t = maskTexts(w, qs.map((q) => q.title)).texts;
   return qs.map((q, i) => ({ ...q, title: t[i] ?? q.title }));
+}
+
+/**
+ * 접수44: 올린 문항이 온 단원(또는 과목 기본 문항)의 역량과 살펴볼 점. 과목 탭만, 찾지 못하면 빈 목록.
+ * AI가 응답 속 장면을 알아보는 단서일 뿐이고 역량 순서(compOrder)는 바꾸지 않음
+ */
+export function unitHintsOf(w: Work, kind: Tab = 'subj'): UnitHint[] {
+  if (kind !== 'subj' || !w.survey) return [];
+  const s = state();
+  return unitHintsFor(usedQuestions(w), s.forms ?? [], s.formId);
 }
 
 /** AI에 보낼 설문 제목(과목·동아리 이름). 가림이 켜져 있으면 이 반 이름을 가림 */
@@ -762,6 +774,7 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
       // 7-9(다): 학생마다 수단이 섞이도록 목록 순서를 줄 번호만큼 돌려 보냄
       classActivities: maskTexts(w, rotateActivities(shownActs, row)).texts,
       meansPlan: plan,
+      unitHints: unitHintsOf(w, kind),
       onPhase: (stage: DraftStage) => setPhase(w, row, stage === 'write' ? (hadDraft ? 'redo' : 'draft') : stage),
     });
 

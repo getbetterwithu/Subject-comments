@@ -7,6 +7,7 @@ import type { ActivityBank, ActivityItem } from '../../curriculum/activities';
 import type { BankItem } from '../../curriculum/bank';
 import type { Revision, SubjectUnits, Unit } from '../../curriculum/types';
 import { templateOf } from '../../forms/templates';
+import { unitCompetencies } from '../../curriculum/unitCompetency';
 
 export type Grade = 1 | 2 | 3;
 
@@ -23,6 +24,13 @@ export const revisionNow = (grade: Grade, now = new Date()): Revision => revisio
 export const hasUnits = (subject: string): boolean => !!(unitsOf(subject, '2022') ?? unitsOf(subject, '2015'));
 
 const basicItems = (subject: string): SurveyItem[] => templateOf(subject)?.items ?? [];
+
+/**
+ * 단원 문항의 역량(접수44): 단원의 성취기준과 짝지은 과목 기본 문항의 역량(unitCompetency.json, 둘이면 앞의 것).
+ * 짝이 없는 단원은 예전처럼 과목 첫 기본 문항의 역량
+ */
+export const unitCompetencyOf = (subject: string, unitId: string): string =>
+  unitCompetencies(subject, unitId)[0]?.competency ?? basicItems(subject)[0]?.competency ?? '수업에서 새로 시도한 점';
 
 /** 이 설문의 단원 고르기 상태. 예전 저장본에는 없으므로 기본 문항으로 시작한 설문으로 봄 */
 export const planOf = (job: FormJob): FormUnits =>
@@ -140,10 +148,9 @@ export function entriesOf(subject: string, plan: FormUnits, picks: readonly Pick
       return { unit, item: { ...item, unitId: unit.id, codes: unit.standards.map((x) => x.code) } };
     });
   }
-  const first = basicItems(subject)[0]?.competency ?? '수업에서 새로 시도한 점';
   return picks.flatMap(({ unit, acts }): Entry[] => {
     if (!acts) return (used?.source ?? []).filter((x) => x.unitId === unit.id).map((x) => ({ unit, item: before(x.id)! }));
-    const fresh = unitItem(unit, subject, first, acts.map((a) => a.name));
+    const fresh = unitItem(unit, subject, unitCompetencyOf(subject, unit.id), acts.map((a) => a.name));
     const old = before(fresh.id);
     const item: BankItem = old?.choice?.other && fresh.choice ? { ...old, choice: { ...old.choice, options: fresh.choice.options }, activities: fresh.activities! } : fresh;
     return [{ unit, acts, item }];

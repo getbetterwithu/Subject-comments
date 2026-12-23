@@ -14,6 +14,7 @@ import {
   NAME_QUOTES, cleanList, clubBodyProblems, compName, int, intArr, modeFocus, modeName, modeTerms, obj, renderQuestions, renderStudent, str, strArr,
 } from './common';
 import { type ToneDecision, renderToneDecision, toneTargets } from './tone';
+import { type UnitHint, renderUnitHints } from './unitHints';
 
 /** 280e: 한 문장 글자 수 상한. 말투 「잇기와 나누기」의 안팎(65~95자, 48~70자, 정하지 않으면 쓰기 지시의 70~120자)을 크게 넘는 자리 */
 export function sentenceCharLimit(tone: ToneDecision): number {
@@ -46,6 +47,8 @@ export interface StagedInput {
   meansPlan?: MeansPlan;
   /** 이 학생 「다시 만들기」에서 선생님이 한 지시(오래된 것 → 최신) */
   instructions?: string[];
+  /** 접수44: 단원의 역량과 살펴볼 점(글감 고르기에서 장면을 알아보는 단서. 역량 순서는 바꾸지 않음) */
+  unitHints?: UnitHint[];
 }
 
 // ───────── 254-C: 분량을 채울 때 쓸 수 있는 것과 없는 것(글감·쓰기·다시 받기가 같은 기준을 씀) ─────────
@@ -270,6 +273,7 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
         input.meansPlan && acts.length > 1 ? `## 붙일 수 있는 활동이 여럿일 때 고르는 순서\n${renderMeansPlan(input.meansPlan)}` : '',
         `## 문항\n${renderQuestions(input.questions)}`,
         `## 학생 응답\n${renderAnswers(input.questions, input.student)}`,
+        renderUnitHints(input.unitHints),
         cleanList(input.instructions).length ? `## 선생님이 이 학생에게 부탁한 것\n${cleanList(input.instructions).map((x) => `- ${x}`).join('\n')}` : '',
       ].filter(Boolean).join('\n\n'),
     };

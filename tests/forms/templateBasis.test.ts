@@ -1,6 +1,6 @@
 // 접수40: 과목 기본 문항을 교육과정 원문에 기대어 다시 씀. 근거는 선생님 화면에만, 구글 설문에는 보내지 않음
 import { describe, expect, it } from 'vitest';
-import { PAST_TEMPLATES, TEMPLATES } from '../../src/forms/templates';
+import { LOOK_FOR, PAST_TEMPLATES, TEMPLATES, lookForOf } from '../../src/forms/templates';
 import past from '../../src/forms/templates/past.json';
 import past966770f from '../../src/forms/templates/past-966770f.json';
 import { buildAppsScript } from '../../src/forms/appsScript';
@@ -54,6 +54,25 @@ describe('과목 기본 문항의 공식 근거(접수40)', () => {
       const quote = t.items[0]!.basis!.slice(t.items[0]!.basis!.indexOf('‘') + 1, -1);
       expect(JSON.stringify(buildFormRequests(t))).not.toContain(quote);
       expect(buildAppsScript(t)).not.toContain(quote);
+    }
+  });
+});
+
+describe('기본 문항의 살펴볼 점(접수44)', () => {
+  it('83문항 모두 그 질문이 노리는 장면 한 줄이 있고, 자료에 없는 문항 id는 없음', () => {
+    for (const it of items) expect([it.id, lookForOf(it.id).length > 0, /\n/.test(lookForOf(it.id))]).toEqual([it.id, true, false]);
+    expect(Object.keys(LOOK_FOR).filter((id) => !items.some((x) => x.id === id))).toEqual([]);
+  });
+
+  it('살펴볼 점은 설문틀 JSON에 넣지 않아 만드는 스크립트가 다시 써도 남음', () => {
+    for (const it of items) expect([it.id, 'lookFor' in it]).toEqual([it.id, false]);
+  });
+
+  it('살펴볼 점은 구글 설문 요청과 앱스 스크립트에 들어가지 않음', () => {
+    for (const t of TEMPLATES) {
+      const look = lookForOf(t.items[0]!.id);
+      expect(JSON.stringify(buildFormRequests(t))).not.toContain(look);
+      expect(buildAppsScript(t)).not.toContain(look);
     }
   });
 });
