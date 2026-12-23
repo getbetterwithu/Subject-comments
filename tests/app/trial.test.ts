@@ -6,7 +6,7 @@ import { mountShell } from '../../src/app/router';
 import { setInitial, setMemoryOnly, work } from '../../src/app/store';
 import { batchOf } from '../../src/app/workLogic';
 
-it('일괄 작성 단추와 제외 사유가 보이고(접수42) 명렬을 열어 학생을 고르면 다시 접는다', () => {
+it('일괄 작성 단추와 제외 사유가 보이고(접수42) 왼쪽 학생 목록에서 학생을 누르면 바로 오른쪽에 그 학생이 나온다(접수53 2안)', () => {
   setMemoryOnly(true);
   setInitial(demoState());
   document.body.innerHTML = '<div id="app"></div>';
@@ -17,18 +17,16 @@ it('일괄 작성 단추와 제외 사유가 보이고(접수42) 명렬을 열�
   expect(document.querySelector('#todo')!.textContent).toContain('전체 초안');
   expect(batchOf(work()).running).toBe(false);
 
-  const roster = document.querySelector<HTMLDetailsElement>('details.work-strip')!;
-  const summary = roster.querySelector('summary')!;
-  expect(roster.open).toBe(false);
-  expect(roster.contains(document.querySelector('#actions'))).toBe(false);
-  summary.click();
-  roster.querySelector<HTMLButtonElement>('[data-sort="todo"]')!.click();
-  expect(roster.open).toBe(true);
-  roster.querySelector<HTMLButtonElement>('[data-row="2"]')!.click();
+  // 열고 닫는 학생 목록이 없고, 왼쪽 목록이 늘 보임
+  expect(document.querySelector('details.work-strip')).toBeNull();
+  const rail = document.querySelector<HTMLElement>('aside.stu-rail')!;
+  expect(rail.contains(document.querySelector('#actions'))).toBe(false);
+  document.querySelector<HTMLButtonElement>('[data-sort="todo"]')!.click();
+  rail.querySelector<HTMLButtonElement>('[data-row="2"]')!.click();
   expect(work().selected).toBe(2);
-  expect(roster.open).toBe(false);
-  expect(summary.textContent).toContain('문제 많은 순');
-  expect(document.activeElement).toBe(summary);
+  expect(document.querySelector('#rosterView')!.textContent).toContain('문제 많은 순');
+  // 누른 학생에 초점이 남아 키보드로 이어서 고를 수 있음
+  expect(document.activeElement).toBe(rail.querySelector('[data-row="2"]'));
   expect(document.querySelector('[data-act="draft"]')).toBeTruthy();
 });
 

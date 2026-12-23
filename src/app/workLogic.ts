@@ -898,7 +898,8 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
       // 7-6: 검수 → 자동 수정 → 재검수를 통과할 때까지(MAX_FIX_ROUNDS 안에서) 되풀이. 못 고친 것만 선생님 확인으로 남김
       const openOf = (): ReviewNote[] =>
         (student(w, row).review ?? []).filter((r) => r.status !== 'dismissed' && r.status !== 'applied');
-      let reviewIssues: ReviewNote[] = [];
+      // 단계를 나누어 쓴 글은 검수까지 끝나 있으므로 그 지적을 그대로 고칠 거리로 씀
+      let reviewIssues: ReviewNote[] = out.staged ? openOf() : [];
       if (!out.staged && callsUsed + REVIEW_CALL_BUDGET <= MAX_AI_CALLS_PER_STUDENT) {
         setPhase(w, row, 'review');
         callsUsed += await runReviewInner(kind, w, row, meNow());
@@ -922,20 +923,20 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
       // 접수42·43 남은 위험 1: 답에 근거 없는 발표·보고서 제출만 있으면 「활동 반영」으로 다시 쓰지 않음
       const actMissing = (t: string): string | null => activityMissingReason(t, requiredActivities(shownActs, optionalActivities(w, row, kind)));
 
-      // 단계를 나누어 쓴 글은 이미 읽고 고쳤으므로 자동 수정으로 보내지 않음. 그래도 남은 것은 선생님 확인에 보임
-      const settled = !!out.staged;
+      // 단계를 나누어 쓴 글도 검수에서 걸린 문장이 있으면 지적을 넣어 한 번 고쳐 씀(접수53). 고친 뒤에도 남는 것만 선생님 확인에 보임
+      const maxRounds = out.staged ? 1 : MAX_FIX_ROUNDS;
       if (out.staged && out.staged.first !== out.draft) {
         changesAll.push(...out.staged.changes);
         fixLog.push({ before: out.staged.first, after: out.draft, changes: out.staged.changes, reasons: out.staged.changes.map((c) => c.reason) });
       }
 
-      while (polishRunner && !settled) {
+      while (polishRunner) {
         const act = actMissing(current);
         const blocking = check.blocks.length > 0 || reviewIssues.length > 0 || !!act;
         // 문장 품질 경고는 첫 교정에서만 함께 다듬게 함(통과를 막지는 않음)
         const warnsNow = rounds === 0 ? check.warns : [];
         if (!blocking && !warnsNow.length) break;
-        if (rounds >= MAX_FIX_ROUNDS) break;
+        if (rounds >= maxRounds) break;
         if (callsUsed + POLISH_CALL_BUDGET > MAX_AI_CALLS_PER_STUDENT) {
           capped = true;
           break;
@@ -1106,12 +1107,30 @@ async function runReviewInner(kind: Tab, w: Work, row: number, me: AiStudent): P
   return callsOf(issues);
 }
 
+/**
+ * 지적의 무게(접수53). 꼭 고칠 것: 지어낸 사실·과장·사실과 다름 / 보면 좋은 것: 어색한 문장·어법·되풀이 /
+ * 안내: 분량·짧은 답처럼 품질 문제가 아닌 것(「확인할 곳」 숫자에 넣지 않음)
+ */
+export type CheckWeight = 'must' | 'should' | 'info';
+export const WEIGHT_ORDER: Record<CheckWeight, number> = { must: 0, should: 1, info: 2 };
+export const WEIGHT_LABEL: Record<CheckWeight, string> = { must: '꼭 고칠 것', should: '보면 좋은 것', info: '안내' };
+
 /** 검수 한 줄 요약에 보일 「선생님 확인」 한 건(어느 문장의 무엇인지) */
 export interface TeacherCheck {
   /** 걸린 문장 또는 구절(전체에 걸린 것이면 빈 문자열) */
   quote: string;
   reason: string;
+  /** 지적의 무게(없으면 보면 좋은 것) */
+  weight?: CheckWeight;
 }
+
+/** 무게 순(꼭 고칠 것 → 보면 좋은 것 → 안내), 같은 무게는 들어온 순서 */
+export function byWeight<T extends { weight?: CheckWeight }>(xs: readonly T[]): T[] {
+  return xs.map((x, i) => ({ x, i })).sort((a, b) => WEIGHT_ORDER[a.x.weight ?? 'should'] - WEIGHT_ORDER[b.x.weight ?? 'should'] || a.i - b.i).map((v) => v.x);
+}
+
+/** 품질 규칙 가운데 지어낸 사실·사실과 다름을 짚는 것(꼭 고칠 것) */
+const MUST_QUALITY = new Set(['fact-suspect-cue', 'activity-outside-list']);
 
 /** 경고 단계지만 선생님 확인으로 올리는 규칙(7-9 결정) */
 const TEACHER_CHECK_WARNS = new Set(['fact-suspect-cue', 'activity-outside-list']);
@@ -1138,7 +1157,10 @@ export interface ReviewSummary {
   state: 'wait' | 'pass' | 'check';
   /** 자동으로 고친 곳 수 */
   autoFixed: number;
+  /** 선생님이 볼 지적(꼭 고칠 것·보면 좋은 것, 무게 순). 「확인할 곳」 숫자는 이것만 셈 */
   items: TeacherCheck[];
+  /** 안내(분량 등). 숫자에 넣지 않고 회색 한 줄로만 보임 */
+  notes: TeacherCheck[];
   /** 학생 응답 자체가 적어 글이 짧은 경우의 안내(경고로 세지 않음) */
   shortNote?: string;
 }
@@ -1179,13 +1201,19 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   const draft = st?.draft ?? '';
   const meta0 = st?.polishMeta;
   const autoFixed = meta0?.autoFixed ?? (meta0?.changes.length || meta0?.fixLog?.length || 0);
-  if (!st || !draft.trim()) return { state: 'wait', autoFixed, items: [] };
+  if (!st || !draft.trim()) return { state: 'wait', autoFixed, items: [], notes: [] };
   const stale = st.review === null || st.reviewedDraft !== draft;
-  if (busy || stale) return { state: 'wait', autoFixed, items: [] };
+  if (busy || stale) return { state: 'wait', autoFixed, items: [], notes: [] };
   const sentences = qualitySplit(draft);
   const head = (n: number): string => sentences[n - 1]?.trim() ?? '';
   const items: TeacherCheck[] = [];
-  for (const i of ruleCheck(kind, w, draft).issues) items.push({ quote: i.kind === 'bytes' ? '' : i.text, reason: i.rule });
+  const notes: TeacherCheck[] = [];
+  // 분량 초과는 품질 문제가 아니므로 안내로만(소유자 기준)
+  for (const i of ruleCheck(kind, w, draft).issues) {
+    if (i.kind === 'bytes') notes.push({ quote: '', reason: i.rule, weight: 'info' });
+    // 기재요령 금지어(대회명·수상·부모 직업 등)와 선생님이 정한 금지어는 학생부에 적으면 안 되므로 꼭 고칠 것
+    else items.push({ quote: i.text, reason: i.rule, weight: i.kind === 'banned' || i.kind === 'custom' ? 'must' : 'should' });
+  }
   const acts = checkedActivities(w, row);
   const questionTexts = usedQuestions(w).map((q) => q.title);
   const src = w.survey?.detected.students.find((s) => s.row === row);
@@ -1197,10 +1225,10 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   ]) {
     // 말투를 고른 선생님에게는 토막 문장만 알림(짧게 끊는 말투일 수 있음)
     // 7-9 결정: 교과 사실 의심·목록 밖 활동(경고)도 선생님 확인으로 올림
-    if (q.level === 'block' || TEACHER_CHECK_WARNS.has(q.id)) items.push({ quote: head(q.sentenceNo), reason: q.reason });
+    if (q.level === 'block' || TEACHER_CHECK_WARNS.has(q.id)) items.push({ quote: head(q.sentenceNo), reason: q.reason, weight: MUST_QUALITY.has(q.id) ? 'must' : 'should' });
   }
   for (const f of meta0?.factSuspects ?? []) {
-    if (f.quote && draft.replace(/\s+/g, '').includes(f.quote.replace(/\s+/g, ''))) items.push({ quote: f.quote, reason: `교과 사실 확인: ${f.reason}` });
+    if (f.quote && draft.replace(/\s+/g, '').includes(f.quote.replace(/\s+/g, ''))) items.push({ quote: f.quote, reason: `교과 사실 확인: ${f.reason}`, weight: 'must' });
   }
   // 254: 범위를 벗어난 글은 응답이 적어 짧아도 「통과」로 두지 않고 선생님 확인(분량)으로 올림.
   // 응답 자체가 적어 짧은 경우는 그 안내를 함께 보임(늘릴 재료가 적다는 것을 알리되 통과로 세지 않음)
@@ -1211,26 +1239,31 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   const size = sizeReason(draftBytes, target, limit);
   let shortNote: string | undefined;
   if (size) {
-    items.push({ quote: '', reason: `분량: ${size}` });
+    // 접수52: 분량은 품질 기준이 아니므로 「확인할 곳」에 세지 않고 안내로만
+    notes.push({ quote: '', reason: `분량: ${size}`, weight: 'info' });
     // 264·265b: 초안이 짧은 것만으로는 붙이지 않고, 직접 쓴 답이 쓰기 단계 기준으로 「매우 짧음」(materialTier veryThin)일 때만 알림
     if (!sizeFixable(draftBytes, target, matBytes, limit) && [...draft].length < 500 && answerTier(w, row, target) === 'veryThin') shortNote = sentences.filter((x) => x.trim()).length <= 2 ? '답이 짧아 글도 짧습니다' : '응답이 적어 글이 짧습니다';
   }
   // 264: 이름으로 보이는 말 때문에 문장을 빼고 받은 글은 선생님이 확인
-  for (const x of st.draftWarnings ?? []) if (x.startsWith(LEAK_DROPPED_HEAD)) items.push({ quote: '', reason: x });
+  // 문장이 통째로 빠진 것이므로 「확인할 곳」에 셈(보면 좋은 것)
+  for (const x of st.draftWarnings ?? []) if (x.startsWith(LEAK_DROPPED_HEAD)) items.push({ quote: '', reason: x, weight: 'should' });
   if (kind !== 'club' && acts.length) {
     const top = isTopStudent(w, row);
-    for (const x of [...meansProblems(draft, acts, top).block, ...(toneOf(w) ? [] : meansProblems(draft, answeredActivities(w, row), top, optionalActivities(w, row)).warn)]) {
-      items.push({ quote: '', reason: `수단 순위: ${x}` });
+    // 막음 수준(block)은 보면 좋은 것으로 셈, 알림 수준(warn)만 안내
+    for (const x of meansProblems(draft, acts, top).block) items.push({ quote: '', reason: `수단 순위: ${x}`, weight: 'should' });
+    for (const x of toneOf(w) ? [] : meansProblems(draft, answeredActivities(w, row), top, optionalActivities(w, row)).warn) {
+      notes.push({ quote: '', reason: `수단 순위: ${x}`, weight: 'info' });
     }
   }
   // 말투를 고른 글은 어울리는 내용이 있을 때만 활동을 붙이므로, 붙이지 않은 것을 묻지 않음
   const act = toneOf(w) ? null : activityMissingReason(draft, requiredActivities(answeredActivities(w, row, kind), optionalActivities(w, row, kind)));
-  if (act) items.push({ quote: '', reason: act });
+  if (act) notes.push({ quote: '', reason: act, weight: 'info' });
   for (const r of st.review ?? []) {
     if (r.status === 'dismissed' || r.status === 'applied') continue;
-    items.push({ quote: r.quote, reason: r.message });
+    // 3단계(응답에 없음·부풀림)는 꼭 고칠 것, 2단계(기재요령·작성 기준)는 보면 좋은 것
+    items.push({ quote: r.quote, reason: r.message, weight: r.stage === 3 ? 'must' : 'should' });
   }
-  return { state: items.length ? 'check' : 'pass', autoFixed, items, ...(shortNote ? { shortNote } : {}) };
+  return { state: items.length ? 'check' : 'pass', autoFixed, items: byWeight(items), notes, ...(shortNote ? { shortNote } : {}) };
 }
 
 /** 고친 초안을 다시 2·3단계 검수 */

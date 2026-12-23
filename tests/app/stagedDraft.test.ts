@@ -6,7 +6,7 @@ import { clearAll, emptyState, replaceState, student, update, work } from '../..
 import { AiUnavailable, type AiTasks, type DraftInput, type DraftOutput, setMock, setRealAi } from '../../src/app/ai';
 import { UNPOLISHED_NOTE } from '../../src/ai';
 import { aiClockStop } from '../../src/app/ui';
-import { loadInfo, runDraft, unsafeToKeep, type LoadWhat } from '../../src/app/workLogic';
+import { loadInfo, runDraft, setPolishRunner, unsafeToKeep, type LoadWhat, type PolishRunner } from '../../src/app/workLogic';
 
 const TEXT = '모래와 진흙에 물을 부어 빠지는 시간을 재고 알갱이가 큰 모래에서 물이 더 빨리 빠진다는 점을 찾아 발표함.';
 const base: DraftOutput = { enough: true, comps: [], picked: ['탐구'], draft: TEXT };
@@ -41,6 +41,26 @@ describe('단계를 나누어 쓴 초안', () => {
     expect(st.polishMeta?.changes).toEqual(changes);
     expect(review).not.toHaveBeenCalled();
     expect(polish).not.toHaveBeenCalled();
+  });
+
+  it('접수53: 검수에서 걸린 문장은 지적을 넣어 한 번 고쳐 쓰고, 고친 뒤에도 남는 것만 남김', async () => {
+    const fixed = '모래와 진흙에 물을 부어 빠지는 시간을 재고 모래에서 물이 빠지는 시간이 짧았음을 찾아 발표함.';
+    use(async () => ({ ...base, staged: { first: TEXT, changes: [], review: [{ stage: 3, quote: '알갱이가 큰 모래에서 물이 더 빨리 빠진다는 점', message: '부풀림: 확인' }] } }));
+    const runner = vi.fn<PolishRunner>(async () => ({ polished: fixed, changes: [{ before: TEXT, after: fixed, reason: '응답에 맞춤' }], factSuspects: [], unresolved: [] }));
+    setPolishRunner(runner);
+    try {
+      await runDraft('subj', work(), 0);
+    } finally {
+      setPolishRunner(null);
+    }
+    // 고쳐 쓰기는 한 번만, 받은 지적을 그대로 넘김
+    expect(runner).toHaveBeenCalledTimes(1);
+    expect(runner.mock.calls[0]![0].reviewIssues.map((r) => r.message)).toEqual(['부풀림: 확인']);
+    const st = student(work(), 0);
+    expect(st.draft).toBe(fixed);
+    // 고친 글을 다시 검수했고 남은 지적이 없음
+    expect(review).toHaveBeenCalledTimes(1);
+    expect((st.review ?? []).filter((r) => !r.status || r.status === 'open')).toEqual([]);
   });
 });
 

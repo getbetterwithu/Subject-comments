@@ -324,7 +324,8 @@ describe('접수12: 동아리 탭 상단 이름·활동 역량·동아리 기본
         st.status = '초안';
       });
       const subjRev = reviewSummary('subj', subjWork, 0);
-      expect(subjRev.items.some((i) => i.reason.includes('수단 순위: 1순위 수단 중복'))).toBe(true);
+      // 407 검토: 수단 순위 막음(block)은 「보면 좋은 것」으로 확인할 곳에 셈
+      expect(subjRev.items.some((i) => i.reason.includes('수단 순위: 1순위 수단 중복') && i.weight === 'should')).toBe(true);
 
       const seenSubjPlans: unknown[] = [];
       setRealAi({

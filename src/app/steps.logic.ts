@@ -87,10 +87,13 @@ export function pairsDone(w: Work): boolean {
   return (w.expr?.chosen.length ?? 0) > 0 && playDone(w.expr?.play);
 }
 
-/** 학생 한 명이 끝났는지: 확인 완료이거나 근거 부족(초안을 만들지 않음) */
+/**
+ * 학생 한 명이 끝났는지: 초안이 있거나 근거 부족(초안을 만들지 않음).
+ * 접수53: 몇백 명을 한 명씩 「확인 완료」로 누를 수 없으므로, 초안을 만들었으면 열어 보지 않아도 끝난 것으로 봄(예전 저장본의 확인 완료도 그대로 인정)
+ */
 const studentFinished = (w: Work, row: number): boolean => {
   const st = w.students[String(row)];
-  return !!st && (st.seen === true || st.status === '근거 부족');
+  return !!st && (!!st.draft.trim() || st.seen === true || st.status === '근거 부족');
 };
 
 /** 이 단계를 실제로 끝냈는지 */

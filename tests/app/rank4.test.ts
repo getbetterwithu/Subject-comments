@@ -175,8 +175,9 @@ describe('작업 표 흐름(workLogic)', () => {
     await runDraft('subj', w, 0);
     expect(polish).not.toHaveBeenCalled();
     const sum = reviewSummary('subj', w, 0, false);
-    expect(sum.items.some((x) => x.reason.includes('분량: 분량 부족'))).toBe(true);
-    expect(sum.state).toBe('check');
+    // 접수52: 분량은 확인할 곳이 아니라 안내로만
+    expect(sum.notes.some((x) => x.reason.includes('분량: 분량 부족'))).toBe(true);
+    expect(sum.items.some((x) => x.reason.includes('분량'))).toBe(false);
     // 264·265b: 직접 쓴 답이 목표의 25%(materialTier veryThin 경계) 이상이면 「답이 짧아서」라고 하지 않음(분량 확인만)
     expect(sum.shortNote).toBeUndefined();
     // 직접 쓴 답이 정말 짧을 때만 붙음: 두 문장까지는 「답이 짧아」, 세 문장부터는 「응답이 적어」
@@ -185,7 +186,7 @@ describe('작업 표 흐름(workLogic)', () => {
     const three = `${ok} 표로 정리하여 산화가 빠른 조건을 찾아냄. 소금물에서 더 빨리 녹슨 결과를 친구와 비교함.`;
     Object.assign(student(w, 0), { draft: three, reviewedDraft: three });
     expect(reviewSummary('subj', w, 0, false).shortNote).toBe('응답이 적어 글이 짧습니다');
-    expect(reviewSummary('subj', w, 0, false).state).not.toBe('pass');
+    expect(reviewSummary('subj', w, 0, false).notes.some((x) => x.reason.includes('분량'))).toBe(true);
   });
 
   it('254: 범위 안의 글은 분량을 짚지 않고, 넘친 글은 응답이 적어도 짚음', async () => {
@@ -196,10 +197,12 @@ describe('작업 표 흐름(workLogic)', () => {
     await runDraft('subj', w, 0);
     const fit = '가'.repeat(250);
     Object.assign(student(w, 0), { draft: fit, reviewedDraft: fit, review: [] });
-    expect(reviewSummary('subj', w, 0, false).items.some((x) => x.reason.startsWith('분량'))).toBe(false);
+    expect(reviewSummary('subj', w, 0, false).notes.some((x) => x.reason.startsWith('분량'))).toBe(false);
     const over = '가'.repeat(300);
     Object.assign(student(w, 0), { draft: over, reviewedDraft: over });
-    expect(reviewSummary('subj', w, 0, false).items.some((x) => x.reason.includes('분량 초과'))).toBe(true);
+    // 접수52: 넘친 글도 안내로만 짚고 확인할 곳 숫자에는 넣지 않음
+    expect(reviewSummary('subj', w, 0, false).notes.some((x) => x.reason.includes('분량 초과'))).toBe(true);
+    expect(reviewSummary('subj', w, 0, false).items.some((x) => x.reason.includes('분량'))).toBe(false);
   });
 
   it('254: 근거 부족으로 초안이 없으면 막힌 이유(warnings)를 남기고, 이유가 없으면 앞 경고를 지움', async () => {

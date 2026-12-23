@@ -156,14 +156,16 @@ describe('2. 작업 표 「확인할 곳 N」', () => {
     expect($('#pills')?.textContent).not.toContain('확인할 곳');
   });
 
-  it('칩을 누르면 그 학생으로 옮기고 검수 칸의 남은 지적 줄을 강조', () => {
+  it('왼쪽 목록에서 학생을 누르고 상세 머리의 「확인할 곳」 칩을 누르면 검수 칸의 남은 지적 줄을 강조', () => {
     seed(['open', 'applied']);
     update((w) => void (w.selected = 1));
     show('work');
-    const chip = $('#rows [data-row="0"] [data-goto="checks"]');
-    expect(chip?.textContent).toBe('확인할 곳 1');
-    chip!.click();
+    // 접수53 2안: 왼쪽 목록은 학번·이름과 점만, 상태 글은 화면 읽기용으로만 둠
+    expect($('#rows [data-row="0"] .stu-st')?.textContent).toBe('확인할 곳 1');
+    expect($('#rows [data-row="0"] [data-goto]')).toBeNull();
+    $('#rows [data-row="0"]')!.click();
     expect(work().selected).toBe(0);
+    $('#pills [data-goto="checks"]')!.click();
     const lit = $$('#checks .row.hl');
     expect(lit.length).toBeGreaterThan(0);
     expect(lit.every((r) => r.querySelector('.st.warn'))).toBe(true);

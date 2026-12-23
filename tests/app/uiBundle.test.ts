@@ -189,11 +189,11 @@ describe('4-28·4-34 작업 표', () => {
     expect($('#batchBtn')!.parentElement!.classList.contains('batch-col')).toBe(true);
     expect($('#batchBtn')!.nextElementSibling?.id).toBe('batchWhy');
   });
-  it('학생 이동·확인 완료는 학생 상세 바로 위(아래 고정 줄 아님)', () => {
+  it('학생 이동 줄은 학생 상세 바로 위(아래 고정 줄 아님), 접수53부터 「확인 완료」 단추는 없음', () => {
     const bar = $('#actions')!;
     expect(bar.classList.contains('student-bar')).toBe(true);
     expect(bar.parentElement!.classList.contains('detail-col')).toBe(true);
-    expect(bar.textContent).toContain('확인 완료');
+    expect(bar.textContent).not.toContain('확인 완료');
     expect(bar.textContent).not.toContain('다음 단계');
   });
   it('다시 만들기 지시 칸은 라벨만 두고 설명 문장은 없음', () => {

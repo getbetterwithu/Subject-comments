@@ -57,9 +57,9 @@ beforeEach(async () => {
 describe('검토 계산', () => {
   it('학생별 확인할 곳: 규칙·검수·겹치는 문장을 함께 셈', () => {
     const info = reviewInfo('subj', work());
-    // 254: 2번은 문장은 깨끗하지만 정한 분량 범위보다 짧아 「통과」가 아니라 분량 확인 1건
-    expect(info.map((i) => i.todo > 0)).toEqual([true, true, true, false]);
-    expect(info[2]!.todo).toBe(1);
+    // 접수52: 2번은 문장이 깨끗하고 분량만 범위보다 짧음 — 분량은 확인할 곳에 세지 않음
+    expect(info.map((i) => i.todo > 0)).toEqual([true, true, false, false]);
+    expect(info[2]!.todo).toBe(0);
     expect(info[0]!.kinds).toEqual([OVERLAP_NAME]);
     expect(info[1]!.kinds).toEqual(['명사형 어미 아님', '응답에 없는 말', OVERLAP_NAME]);
     expect(info[0]!.overlaps[0]!.ids).toEqual(['0', '1']);
@@ -68,9 +68,11 @@ describe('검토 계산', () => {
   it('걸러 보기 수와 문제 많은 순, 같은 지적 묶음', () => {
     const info = reviewInfo('subj', work());
     const n = (id: string): number => info.filter(FILTERS.find((f) => f.id === id)!.test).length;
-    expect([n('all'), n('rv'), n('over'), n('thin'), n('unseen')]).toEqual([4, 2, 0, 1, 4]);
-    // 254: 2번도 분량 확인 1건이 있어 근거 부족(3번)보다 앞
-    expect(visible(info, 'all', 'todo', null).map((i) => i.s.row)).toEqual([1, 0, 2, 3]);
+    // 접수53: 「확인 전」 걸러 보기는 없앰(확인 완료를 누르는 흐름이 없음)
+    expect(FILTERS.some((f) => f.id === 'unseen')).toBe(false);
+    expect([n('all'), n('rv'), n('over'), n('thin')]).toEqual([4, 2, 0, 1]);
+    // 접수52: 2번은 분량만 짧아 확인할 곳 0 — 근거 부족(3번)이 앞
+    expect(visible(info, 'all', 'todo', null).map((i) => i.s.row)).toEqual([1, 0, 3, 2]);
     expect(visible(info, 'all', 'no', OVERLAP_NAME).map((i) => i.s.row)).toEqual([0, 1]);
     expect(groups(info)).toEqual([{ name: OVERLAP_NAME, rows: [0, 1] }]);
     expect(FIX_INSTRUCTION[OVERLAP_NAME]).toBeTruthy();
@@ -91,45 +93,47 @@ describe('검토 화면', () => {
     update((w) => texts.forEach((draft, i) => Object.assign(student(w, i), { draft, status: '초안', review: [], reviewedDraft: draft })));
     const info = reviewInfo('subj', work());
     expect(info.map((i) => i.kinds)).toEqual([[FRAME_NAME], [FRAME_NAME], [FRAME_NAME], []]);
-    // 같은 문장 꼴 1건 + 범위보다 짧은 분량 1건(254)
-    expect(info[0]!.todo).toBe(2);
+    // 같은 문장 꼴 1건(분량은 세지 않음, 접수52)
+    expect(info[0]!.todo).toBe(1);
     expect(FIX_INSTRUCTION[FRAME_NAME]).toContain('없는 내용을 더하지 말 것');
     show('work');
     expect(document.querySelector('#checks')?.textContent).toContain('3명의 초안이 첫 문장에서 「판단하며 … 근거로 … 듦」 틀을 되풀이함');
   });
   it('확인 진행, 왼쪽 학생 목록 표시, 겹치는 문장 경고, 조건부 버튼 자리 고정(비활성)', () => {
-    expect($('#prog')?.textContent).toContain('0 / 4');
+    // 접수53: 진행은 초안을 만든 학생 수(근거 부족 포함)
+    expect($('#prog')?.textContent).toContain('초안 완료');
+    expect($('#prog')?.textContent).toContain('4 / 4');
     const tiles = $$('#rows [data-row]');
     expect(tiles.map((t) => t.querySelector('.stu-nm')?.textContent)).toEqual(['가나다', '라마바', '사아자', '차카타']);
-    expect(tiles.map((t) => t.classList.contains('has'))).toEqual([true, true, true, false]);
+    expect(tiles.map((t) => t.classList.contains('has'))).toEqual([true, true, false, false]);
     expect(tiles[3]!.classList.contains('thin')).toBe(true);
     expect($$('#checks .rv-more .row')[3]!.textContent).toContain('2명에게 같은 문장');
-    // 254: 겹침·문장 끝 3건에 범위보다 짧은 분량 1건을 더함
-    expect($('#pills')?.textContent).toContain('확인할 곳 4');
-    expect($('#checks')?.textContent).toContain('선생님 확인 4건');
-    expect($('#checks')?.textContent).toContain('분량 부족');
+    // 접수52: 겹침·문장 끝 3건만 세고, 분량 부족은 안내로만 보임
+    expect($('#pills')?.textContent).toContain('확인할 곳 3');
+    expect($('#checks')?.textContent).toContain('확인할 곳 3곳');
+    expect($('#shortNote')?.textContent).toContain('분량 부족');
+    // 접수53: 무게 표시와 선생님 말 세 줄(1번 학생: 응답에 없는 말 = 꼭 고칠 것, 문장 끝·겹침 = 보면 좋은 것)
+    $('#rows [data-row="1"]')!.click();
+    expect($$('#checks .wt').map((x) => x.textContent).slice(0, 3)).toEqual(['꼭 고칠 것', '보면 좋은 것', '보면 좋은 것']);
+    expect($('#checks .wt-must')?.textContent).toBe('꼭 고칠 것');
+    expect($('#checks .wt-should')?.textContent).toBe('보면 좋은 것');
+    expect($('#checks .wt-info')?.textContent).toBe('안내');
+    expect($('#reviewSay')?.textContent).toMatch(/꼭 고칠 것 1곳, 보면 좋은 것 \d+곳이 남아 있습니다\./);
+    expect($('#reviewSay')?.textContent).toContain('「꼭 고칠 것」 문장을 학생 답과 맞추어 읽고 고쳐 주세요.');
     // 조건부 버튼(다시 검수·되돌리기)은 자리에 두고 필요 없으면 비활성
     expect(($('[data-act="review"]') as HTMLButtonElement).disabled).toBe(true);
     expect(($('[data-act="restore"]') as HTMLButtonElement).disabled).toBe(true);
   });
-  it('「확인 완료」 토글과 「다음 학생」「다음 단계: 내보내기」가 별도 동작함', () => {
-    expect($('[data-act="seen"]')?.textContent).toContain('확인 완료');
-    $('[data-act="seen"]')!.click();
-    expect(work().students['0']!.seen).toBe(true);
-    // 한 버튼 한 동작: 확인 완료를 눌러도 학생이 바뀌지 않음
-    expect(work().selected).toBe(0);
-    expect($('#prog')?.textContent).toContain('1 / 4');
-    expect($$('#rows [data-row]')[0]!.classList.contains('seen')).toBe(true);
-    expect($('[data-act="seen"]')?.textContent).toBe('확인 취소');
+  it('접수53: 「확인 완료」 단추 없이 「다음 학생」「다음 단계: 내보내기」로 넘어감', () => {
+    expect($('[data-act="seen"]')).toBeNull();
+    expect($('.actionbar-prog')?.textContent).toBe('확인할 곳이 남은 학생 2명');
+    // 예전 저장본의 확인 완료 표시는 그대로 읽힘
+    update((w) => void (student(w, 0).seen = true));
     const text = exportJson();
     replaceState(emptyState());
     importJson(text);
     expect(state().works.subj.students['0']!.seen).toBe(true);
     show('work');
-    expect($('[data-act="seen"]')?.textContent).toBe('확인 취소');
-    $('[data-act="seen"]')!.click();
-    expect(work().students['0']!.seen).toBeUndefined();
-    expect(work().selected).toBe(0);
     // 다음 단계: 내보내기
     expect($('.task-nav [data-nav="next"]')?.textContent).toContain('다음 단계: 내보내기');
     $('.task-nav [data-nav="next"]')!.click();
@@ -145,7 +149,7 @@ describe('검토 화면', () => {
     expect(work().selected).toBe(0);
     $('[data-f="all"]')!.click();
     $('[data-sort="todo"]')!.click();
-    expect($$('#rows [data-row] .stu-nm').map((t) => t.textContent)).toEqual(['라마바', '가나다', '사아자', '차카타']);
+    expect($$('#rows [data-row] .stu-nm').map((t) => t.textContent)).toEqual(['라마바', '가나다', '차카타', '사아자']);
     $('[data-sort="no"]')!.click();
   });
   it('같은 지적 묶음을 고르면 「n명 한 번에 다시 만들기」가 활성화되고 지적 지시가 쌓임', async () => {
