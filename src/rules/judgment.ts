@@ -339,7 +339,7 @@ export function repeatedEndingProblems(
   const consecutive = new Set<number>();
   for (let i = 1; i < ends.length; i++) {
     if (ends[i] && ends[i] === ends[i - 1]) consecutive.add(i);
-    if (ends[i] && ends[i] === ends[i - 1]) p.push(`${i}번과 ${i + 1}번 문장이 모두 「${ends[i]}」으로 끝남. 뒤 문장은 끝말만 바꾸지 말고 문장 짜임을 달리할 것(판단을 앞에 둘 때는 「~하는 탐구력을 지닌 학생으로,」처럼 학생을 가리키는 말로 두고, 판단에 「~으로」나 「~을 바탕으로」를 붙여 한 일의 수단처럼 쓰지 않음)`);
+    if (ends[i] && ends[i] === ends[i - 1]) p.push(`${i}번과 ${i + 1}번 문장이 모두 「${ends[i]}」으로 끝남. 뒤 문장은 끝말만 바꾸지 말고 문장 짜임을 달리할 것(판단을 「~하는 학생으로,」나 「~을 바탕으로」처럼 문장 앞에 세우지 않음)`);
   }
   const moseupCount = texts.join(' ').match(/모습/g)?.length ?? 0;
   if (moseupCount > MAX_MOSEUP_COUNT) {

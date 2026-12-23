@@ -6,7 +6,7 @@ import {
   materialTier, MATERIAL_TIER_LABEL, unsupportedDegreeFlags,
   inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf, recoverActivityActionFlags,
   chosenEcho, hasOwnFact, titleOnly, dropChosenEchoes, judgmentEchoesAction, neighborEcho, RECOVER_REASON, ownAnswers,
-  echoWithin, EMPTY_DRAFT_NOTE, judgmentAsMeans, judgmentMeansProblems, FILL_ALLOWED,
+  echoWithin, EMPTY_DRAFT_NOTE, sceneSplitProblems, TONE_AXES, judgmentAsMeans, judgmentMeansProblems, FILL_ALLOWED,
   recoverFixedAllowed, isEmptyScene, recoverTask,
 } from '../../src/ai/tasks';
 import { MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, judgmentEnding, repeatedEndingProblems } from '../../src/rules/judgment';
@@ -2150,7 +2150,7 @@ describe('280d: 판단을 한 일의 수단처럼 끼우지 않기, 활동 이�
     expect(judgmentAsMeans(`${J}을 바탕으로, 접는 모양을 바꾸어 비교함.`, J)).toBe(true);
     // 한 일 뒤에 판단으로 맺거나, 판단을 학생을 가리키는 말로 앞에 두면 짚지 않음
     expect(judgmentAsMeans(`종이 다리의 접는 모양을 바꾸어 비교하며 ${J}을 보임.`, J)).toBe(false);
-    expect(judgmentAsMeans(`${J}을 지닌 학생으로, 접는 모양을 바꾸어 비교함.`, J)).toBe(false);
+    expect(judgmentAsMeans(`${J}을 지닌 학생으로, 접는 모양을 바꾸어 비교함.`, J)).toBe(true);
     expect(judgmentAsMeans('접는 모양을 바꾸어 비교함.', '')).toBe(false);
     // 끝 명사가 한 글자거나 「시선」이어도 같은 꼴이면 짚음(가상 예문)
     const eye = '처음 생각의 틀린 곳을 걸러 내는 눈';
@@ -2182,7 +2182,8 @@ describe('280d: 판단을 한 일의 수단처럼 끼우지 않기, 활동 이�
     expect(FILL_ALLOWED).not.toContain('활동 이름만 한 번 연결해 쓸 수 있고');
     expect(FILL_ALLOWED).toContain('한 일 없이 활동 이름만 잇는 문장');
     const r = readTask.build({ mode: 'subject', subjectName: '과학', sentences: ['가상 문장.'], hints: [] } as never).system;
-    expect(r).toContain('수단처럼 끼웠다');
+    expect(r).toContain('문장 앞에 끼워 뒤의 한 일을 이끌게 썼다');
+    expect(r).toContain('한 장면을 한 일 문장과 평가 문장으로 나누어');
     expect(r).toContain('활동 이름만 잇고 그 활동에서 한 일이 없는 것');
   });
 
@@ -2194,5 +2195,27 @@ describe('280d: 판단을 한 일의 수단처럼 끼우지 않기, 활동 이�
     expect(v).toContain('어느 활동에 관한 것인지만 알려 준다');
     expect(v).toContain('활동 제목이나 문항 글에서 끌어온 절차');
     expect(v).toContain('아직 못 한 것을 해낸 것처럼');
+  });
+});
+
+describe('280d 추가2: 한 장면은 한 문장, 판단을 문장 앞에 세우지 않기(가상 예문)', () => {
+  it('한 장면을 두 문장으로 나누면 쓰기 단계가 다시 받음', () => {
+    expect(sceneSplitProblems([{ scene: 1, text: '가.', judgment: '' }, { scene: 1, text: '나.', judgment: 'x' }, { scene: 2, text: '다.', judgment: 'y' }])).toEqual([expect.stringContaining('장면 1을 1, 2번 두 문장으로 나눔')]);
+    expect(sceneSplitProblems([{ scene: 1, text: '가.', judgment: '' }, { scene: 2, text: '나.', judgment: '' }])).toEqual([]);
+  });
+
+  it('쓰기와 분량 지시에 장면을 두 문장까지 허락하는 말이 없고, 판단을 앞에 세운 보기가 없음', () => {
+    const w = writeTask.build({ base: input, scenes: material.scenes }).system;
+    expect(w).not.toContain('장면 1은 두 문장까지');
+    expect(w).not.toContain('120자가 넘을 때만 둘로 나누고');
+    expect(w).not.toContain('판단을 앞에 둔 문장');
+    expect(w).toContain('장면마다 한 문장으로 쓴다');
+    expect(lengthNote({ base: input, scenes: material.scenes })).not.toContain('두 문장까지');
+  });
+
+  it('말투 「판단 먼저」를 골라도 판단을 「~하는 학생으로,」처럼 앞에 세우라고 하지 않음', () => {
+    const act = TONE_AXES.ending.sides.find((x) => x.id === 'act')!;
+    expect(act.how).not.toContain('학생으로, ~을');
+    expect(act.how).toContain('한 일 바로 뒤에 이어 맺는다');
   });
 });
