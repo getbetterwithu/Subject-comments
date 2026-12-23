@@ -1,7 +1,7 @@
-/** 단원 고르기 화면(설문 만들기 2단계). 단원마다 주로 한 활동을 고르면 단원마다 서술형 문항 하나가 바로 나옴. 고른 활동은 문항 아래 떠올릴 거리로 보임 */
+/** 단원 고르기 화면(설문 만들기 2단계). 단원마다 활동을 고르면 단원마다 한 묶음(가장 기억에 남는 활동 고르기 + 그 활동에 대한 쓰기)이 바로 나옴. 고른 활동이 고르기 보기가 됨 */
 import './units.css';
 import type { FormJob, FormUnits, UnitPick } from '../../types';
-import type { SurveyItem } from '../../forms/types';
+import { OTHER_LABEL, type SurveyItem } from '../../forms/types';
 import { unitsOf } from '../../curriculum';
 import { loadActivityBank, type ActivityBank } from '../../curriculum/activities';
 import { usualGrade } from '../../curriculum/grades';
@@ -90,7 +90,7 @@ registerScreen({
 
     /** 단추 위 한 줄: 다음으로 가면 무엇이 일어나는지 */
     const hint = (v: View): { text: string } => {
-      if (!v.picks.length) return { text: '활동을 고르면 단원마다 서술형 문항이 하나씩 설문에 들어갑니다.' };
+      if (!v.picks.length) return { text: '활동을 고르면 단원마다 「가장 기억에 남는 활동」 고르기와 그 활동에 대한 쓰기가 설문에 들어갑니다. 고른 활동이 보기가 됩니다.' };
       if (v.bank === undefined) return { text: '활동 목록을 불러오는 중입니다.' };
       if (!changed(v)) return { text: '고른 활동의 문항이 설문에 들어 있습니다. 바꾸지 않고 넘어가면 고친 문항도 그대로 남습니다.' };
       return { text: '기다리지 않고 바로 넘어갑니다.' };
@@ -132,7 +132,7 @@ registerScreen({
         <div class="un-pick-head"><span class="un-name">${p.unit.name}</span><button type="button" class="btn sm un-tap" data-drop="${p.unit.id}" aria-label="${p.unit.name} 단원 빼기">단원 빼기</button></div>
         ${p.acts
           ? html`<ul class="un-pick-acts">${p.acts.map((a) => html`<li><span>${a.name}${a.own ? html` <span class="un-own">직접 적음</span>` : ''}</span><button type="button" class="btn sm un-tap" data-out="${p.unit.id}|${a.id}" aria-label="${a.name} 빼기">빼기</button></li>`)}</ul>`
-          : html`<p class="un-q">${old ? `전에 넣은 문항 ${old}개를 그대로 씁니다. 활동을 고르면 이 단원의 서술형 문항으로 바뀝니다.` : '왼쪽에서 활동을 고르면 이 단원의 서술형 문항이 들어갑니다.'}</p>`}
+          : html`<p class="un-q">${old ? `전에 넣은 문항 ${old}개를 그대로 씁니다. 활동을 고르면 이 단원의 새 문항으로 바뀝니다.` : '왼쪽에서 활동을 고르면 이 단원의 문항이 들어갑니다.'}</p>`}
       </li>`;
     };
 
@@ -140,7 +140,7 @@ registerScreen({
         ${v.entries.length > 6 ? html`<p class="un-lead">문항이 많으면 학생이 답하는 데 오래 걸립니다. 꼭 물을 활동인지 한 번 살펴봐 주세요.</p>` : ''}
         ${v.entries.length
           ? html`<ol class="un-items">${v.entries.map(({ unit, item, acts }, i) => html`<li class="un-item"><div class="un-tags"><span class="un-no">문항 ${i + 1}</span><span class="chip">${unit.name}</span></div>
-              ${item.choice ? html`<p class="un-q"><b>고르기</b> ${item.choice.question}</p>` : ''}<p class="un-q main">${item.write.question}</p>${acts?.length ? html`<p class="un-q un-acts-note">떠올릴 활동: ${acts.map((a) => a.name).join(', ')}</p>` : ''}</li>`)}</ol>`
+              ${item.choice ? html`<p class="un-q main">${item.choice.question}</p><p class="un-q un-acts-note">보기: ${[...item.choice.options, ...(item.choice.other ? [OTHER_LABEL] : [])].join(', ')}</p><p class="un-q">${item.write.question}</p>` : html`<p class="un-q main">${item.write.question}</p>${acts?.length ? html`<p class="un-q un-acts-note">떠올릴 활동: ${acts.map((a) => a.name).join(', ')}</p>` : ''}`}</li>`)}</ol>`
           : html`<div class="un-empty">활동을 고르면 나올 문항이 여기에 보입니다</div>`}`;
 
     const goHtml = (v: View): Safe => {
@@ -170,7 +170,7 @@ registerScreen({
 
     const askHtml = (): Safe => html`<div class="un-ask" role="group" aria-labelledby="un-ask-t">
       <p class="un-ask-t" id="un-ask-t">고친 문항이 새 문항으로 바뀝니다</p>
-      <p>문항 고치기에서 고친 내용은 남지 않습니다. 설문 제목과 학생 안내문은 그대로 둡니다.</p>
+      <p>단원마다 「가장 기억에 남는 활동」 고르기(보기는 고른 활동과 기타)와 그 활동에 대한 쓰기 문항이 들어갑니다. 문항 고치기에서 고친 내용은 남지 않습니다. 설문 제목과 학생 안내문은 그대로 둡니다.</p>
       <div class="un-acts"><button type="button" class="btn primary" data-act="ask-ok">새 문항으로 바꾸기</button><button type="button" class="btn" data-act="ask-keep">고친 문항 그대로 쓰기</button><button type="button" class="btn ghost" data-act="ask-cancel">취소</button></div></div>`;
 
     const setNav = (n: StepNext): void => {
@@ -210,7 +210,7 @@ registerScreen({
           <section class="un-card" aria-labelledby="un-list-t">
             <div class="un-head"><h2 class="un-title" id="un-list-t">이번 학기에 수업한 단원</h2>${units.length ? html`<span class="chip">${units.length}개 단원</span>` : ''}</div>
             ${units.length
-              ? html`<p class="un-lead">수업한 단원을 누르고 주로 한 활동을 골라 주세요. 단원 하나가 서술형 문항 하나가 되고, 고른 활동은 학생이 떠올릴 거리로 문항 아래에 보입니다.</p>${listHtml(seen, v)}`
+              ? html`<p class="un-lead">수업한 단원을 누르고 주로 한 활동을 골라 주세요. 단원마다 학생이 가장 기억에 남는 활동을 고르고 그 활동에 대해 씁니다. 고른 활동이 보기가 되고, 보기에 없는 활동은 학생이 「기타」에 직접 씁니다.</p>${listHtml(seen, v)}`
               : html`<div class="un-empty">${v.grade ? '이 학년의 단원 자료가 없습니다. 기본 문항으로 시작해 주세요.' : '학년을 고르면 그 학년이 배우는 단원이 나옵니다'}</div>`}
           </section>
           <div class="un-side">
@@ -242,7 +242,7 @@ registerScreen({
       else show('questions');
     };
 
-    /** 고른 단원의 서술형 문항을 설문에 넣음. 문항은 코드가 만들므로 기다리지 않음 */
+    /** 고른 단원의 문항을 설문에 넣음. 문항은 코드가 만들므로 기다리지 않음 */
     function go(opt: { sure?: boolean } = {}): void {
       takeTyped();
       const v = look();

@@ -6,7 +6,7 @@
  */
 import { cleanTitle } from '../survey/detect';
 import { STUDENT_ID_TITLE, STUDENT_NAME_TITLE } from './googleForm';
-import type { SurveyTemplate } from './types';
+import { hasChoice, type SurveyTemplate } from './types';
 
 export type MatchPart = 'id' | 'name' | 'choice' | 'write';
 
@@ -42,7 +42,7 @@ interface Slot {
 function slotsOf(template: SurveyTemplate): Slot[] {
   const slots: Slot[] = [];
   for (const item of template.items) {
-    if (item.choice) {
+    if (hasChoice(item)) {
       slots.push({
         itemId: item.id,
         competency: item.competency,

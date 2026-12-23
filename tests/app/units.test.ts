@@ -27,7 +27,7 @@ import { usualGrade } from '../../src/curriculum/grades';
 import { loadActivityBank } from '../../src/curriculum/activities';
 import type { BankItem } from '../../src/curriculum/bank';
 import type { FormJob, UnitPick } from '../../src/types';
-import { unitWriteQuestion } from '../../src/ai/tasks/unitQuestions';
+import { unitPickQuestion, unitReasonQuestion, unitWriteQuestion } from '../../src/ai/tasks/unitQuestions';
 import { templateOf } from '../../src/forms/templates';
 import { buildFormRequests } from '../../src/forms/googleForm';
 
@@ -84,7 +84,7 @@ const type = (sel: string, v: string): void => {
 };
 const next = () => $<HTMLButtonElement>('#todo [data-nav="next"]');
 const itemCount = () => $$('#un-items .un-item').length;
-/** 설문 문항마다 떠올릴 활동 이름들(접수35: 단원마다 서술형 문항 하나) */
+/** 설문 문항마다 고른 활동 이름들(접수39: 단원 고르기의 보기) */
 const actsOf = () => form().template.items.map((x) => x.activities ?? []);
 /** 과목을 고르고 학년을 고름. 문항 파일을 다 읽을 때까지 기다림 */
 async function begin(subject = '수학', grade = 1): Promise<void> {
@@ -203,7 +203,7 @@ describe('활동 고르기', () => {
     expect(next().disabled).toBe(true);
   });
 
-  it.each([[1, 1], [3, 1], [10, 2]])('활동 %i개를 고르면 단원마다 서술형 문항 하나씩, 문항 %i개가 들어감', async (n, m) => {
+  it.each([[1, 1], [3, 1], [10, 2]])('활동 %i개를 고르면 단원마다 한 묶음(고르기 + 쓰기)씩, 문항 %i개가 들어감', async (n, m) => {
     await begin();
     const want = Array.from({ length: n }, (_, i) => (i < 5 ? act(A, i + 1) : act(B, i - 4)));
     // 거꾸로 눌러도 목록 순서대로 들어감
@@ -214,13 +214,19 @@ describe('활동 고르기', () => {
     next().click();
     expect(state().screen).toBe('questions');
     const items = form().template.items;
-    expect(items.every((x) => !x.choice)).toBe(true);
-    expect(items.map((x) => x.write.question)).toEqual([A, B].slice(0, m).map((u) => unitWriteQuestion(unitName(u)!)));
+    const units = [A, B].slice(0, m);
+    expect(items.map((x) => x.group)).toEqual(units.map((u) => unitName(u)));
+    expect(items.map((x) => x.choice!.question)).toEqual(units.map((u) => unitPickQuestion(unitName(u)!)));
+    expect(items.map((x) => x.write.question)).toEqual(units.map((u) => unitReasonQuestion(unitName(u)!)));
+    expect(items.every((x) => x.choice!.other && !x.choice!.multiple)).toBe(true);
+    // 고른 활동이 그 단원 고르기의 보기
+    expect(items.flatMap((x) => x.choice!.options)).toEqual(want.map((a) => a.name));
     expect(actsOf().flat()).toEqual(want.map((a) => a.name));
     expect(items.every((x) => !('focus' in x))).toBe(true);
-    expect($$('.qe-act').map((x) => x.textContent!.replace('떠올릴 활동', '').trim())).toEqual(actsOf().map((a) => a.join(', ')));
-    // 고르기 질문과 보기 칸이 없음
-    expect($$('[data-f$=".pick"], [data-addo], [data-multi]')).toHaveLength(0);
+    expect($$('.qe-act').map((x) => x.textContent!.replace('묶음 제목', '').trim())).toEqual(units.map((u) => unitName(u)));
+    expect($$('[data-f$=".pick"]')).toHaveLength(m);
+    expect($$('.qe-other')).toHaveLength(m);
+    expect($('#qe-pv').textContent).toContain('기타(직접 쓰기)');
     expect($$('.qe-unit')[0]!.textContent).toBe(unitName(A));
     expect(stepState(work(), 'units', state())).toBe('done');
   });
@@ -230,8 +236,9 @@ describe('활동 고르기', () => {
     pick(A, 1, 2);
     pick(B, 1);
     expect($('#un-items').textContent).toContain(act(A, 1).name);
-    expect($('#un-items').textContent).toContain(unitWriteQuestion(unitName(A)!));
-    expect($('#un-items').textContent).not.toContain('고르기');
+    expect($('#un-items').textContent).toContain(unitPickQuestion(unitName(A)!));
+    expect($('#un-items').textContent).toContain(unitReasonQuestion(unitName(A)!));
+    expect($('#un-items').textContent).toContain(`보기: ${act(A, 1).name}, ${act(A, 2).name}, 기타(직접 쓰기)`);
     expect(itemCount()).toBe(2);
     $(`[data-out="${A}|${A}-a1"]`).click();
     expect(chosen()).toEqual([act(A, 2).name, act(B, 1).name]);
@@ -261,15 +268,15 @@ describe('활동 고르기', () => {
     expect(css).not.toContain('position: fixed');
   });
 
-  it('구글 설문에는 쓰기 문항만 가고, 단원·성취기준 부호가 없음', async () => {
+  it('구글 설문에는 묶음 제목·고르기(보기와 기타 칸)·쓰기가 가고, 단원·성취기준 부호가 없음', async () => {
     await begin();
     pick(A, 1);
     next().click();
     const sent = JSON.stringify(buildFormRequests(form().template));
     expect(sent).toContain(form().template.items[0]!.write.question);
-    expect(sent).not.toContain('choiceQuestion');
-    // 고른 활동은 학생이 떠올릴 거리로 쓰기 문항 설명에 작게 들어감
-    expect(sent).toContain(`떠올릴 활동: ${act(A, 1).name}`);
+    expect(sent).toContain(`{"title":"${unitName(A)}","textItem":{}}`);
+    expect(sent).toContain(`"options":[{"value":"${act(A, 1).name}"},{"isOther":true}]`);
+    expect(sent).not.toContain('떠올릴 활동');
     expect(sent).not.toContain(`${A}-a1`);
     expect(sent).not.toMatch(/9수\d\d-\d\d/);
   });
@@ -586,13 +593,13 @@ describe('저장본과 다른 길', () => {
     expect(lockReason(work(), 'units', 'subj', state())).toContain('단원 자료가 없습니다');
   });
 
-  it('체험의 문항은 과목마다 활동 넷을 단원 서술형 문항에 담고, 그 활동이 수업 활동에 들어 있으며 공통으로 켜지 않음', async () => {
+  it('체험의 문항은 단원 3칸 문항이고, 보기 활동이 수업 활동에 들어 있으며 공통으로 켜지 않음', async () => {
     for (const { subject, items, students } of SAMPLES) {
-      expect(items.flatMap((x) => x.activities), subject).toHaveLength(4);
-      for (const s of students) expect(s, subject).toHaveLength(items.length);
+      expect(items.every((x) => x.choice?.other && x.activities.length >= 2), subject).toBe(true);
+      for (const s of students) expect(s, subject).toHaveLength(items.length * 2);
     }
     await startDemo('수학');
-    expect(work().activities!.slice(-3)).toEqual(SAMPLES.find((s) => s.subject === '수학')!.items.flatMap((x) => x.activities).slice(-3));
+    for (const a of SAMPLES.find((s) => s.subject === '수학')!.items.flatMap((x) => x.activities)) expect(work().activities).toContain(a);
     expect(commonActivities(work())).toEqual([]);
   });
 
@@ -644,16 +651,16 @@ describe('문항 고치기 화면 손질', () => {
       next().click();
       await new Promise((r) => setTimeout(r, 0));
       const boxes = $$('.qe-editor textarea');
-      expect(boxes.map((x) => x.id)).toEqual(['qe-intro', 'qe-0.write']);
-      expect(boxes.map((x) => x.style.height)).toEqual(['74px', '74px']);
+      expect(boxes.map((x) => x.id)).toEqual(['qe-intro', 'qe-0.pick', 'qe-0.write']);
+      expect(boxes.map((x) => x.style.height)).toEqual(['74px', '74px', '74px']);
       height = 96;
       type('[data-f="0.write"]', '길게 고친 질문');
-      expect($$('.qe-editor textarea').map((x) => x.style.height)).toEqual(['74px', '96px']);
+      expect($$('.qe-editor textarea').map((x) => x.style.height)).toEqual(['74px', '74px', '96px']);
       type('#qe-intro', '길게 고친 안내문');
-      expect($$('.qe-editor textarea').map((x) => x.style.height)).toEqual(['96px', '96px']);
+      expect($$('.qe-editor textarea').map((x) => x.style.height)).toEqual(['96px', '74px', '96px']);
       height = 118;
       window.dispatchEvent(new Event('resize'));
-      expect($$('.qe-editor textarea').map((x) => x.style.height)).toEqual(['118px', '118px']);
+      expect($$('.qe-editor textarea').map((x) => x.style.height)).toEqual(['118px', '118px', '118px']);
       expect(css).toMatch(/textarea\.qe-ta \{[^}]*overflow-y: hidden/);
     } finally { getter.mockRestore(); }
   });

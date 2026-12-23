@@ -1,7 +1,7 @@
 /** 문항 고치기 화면(설문 만들기 3단계). 고르기 질문·보기·쓰기 질문을 고치고, 학생에게 보일 모습을 곁에서 바로 봄 */
 import './questions.css';
 import type { FormJob } from '../../types';
-import type { SurveyItem, SurveyTemplate } from '../../forms/types';
+import { OTHER_LABEL, type SurveyItem, type SurveyTemplate } from '../../forms/types';
 import { copyTemplate, templateOf } from '../../forms/templates';
 import { registerScreen, show, setStepNext, refreshNav } from '../router';
 import { fitText, html, on, pressTwice, raw, type Safe } from '../ui';
@@ -57,7 +57,8 @@ registerScreen({
         <div class="qe-comp"><label class="qe-label" for="qe-${i}.comp">보는 역량</label>
           <input class="input" id="qe-${i}.comp" data-f="${i}.comp" value="${it.competency}" maxlength="40" autocomplete="off"></div>
         ${it.activity ? html`<p class="qe-act"><span class="qe-label">수업 활동</span> ${it.activity}</p>` : ''}
-        ${it.activities?.length ? html`<p class="qe-act"><span class="qe-label">떠올릴 활동</span> ${it.activities.join(', ')}</p>` : ''}
+        ${it.group ? html`<p class="qe-act"><span class="qe-label">묶음 제목</span> ${it.group}</p>` : ''}
+        ${it.activities?.length && !it.choice ? html`<p class="qe-act"><span class="qe-label">떠올릴 활동</span> ${it.activities.join(', ')}</p>` : ''}
         ${it.teacherHint && !it.activity ? html`<div class="qe-hint"><b>선생님이 바꿀 곳</b> ${it.teacherHint}</div>` : ''}
         ${it.choice ? html`${field(`${i}.pick`, '고르기 질문', html`<textarea class="input qe-ta" id="qe-${i}.pick" data-f="${i}.pick" rows="2" aria-describedby="qe-e-${i}.pick">${it.choice.question}</textarea>`, issues)}
         <div class="qe-seg" role="group" aria-label="문항 ${i + 1} 고르는 방식">
@@ -69,6 +70,7 @@ registerScreen({
             <input class="input" id="qe-${i}.o${j}" data-f="${i}.o${j}" value="${o}" maxlength="60" autocomplete="off" aria-label="문항 ${i + 1} 보기 ${j + 1}" aria-describedby="qe-e-${i}.o${j}">
             <button type="button" class="btn sm" data-rmo="${i}:${j}" aria-label="문항 ${i + 1} 보기 ${j + 1} 삭제">삭제</button>
             <div class="qe-err" data-err="${i}.o${j}" id="qe-e-${i}.o${j}" role="alert">${errOf(issues, `${i}.o${j}`)}</div></div>`)}
+          ${it.choice.other ? html`<p class="qe-other">맨 끝에 「${OTHER_LABEL}」 칸이 붙어, 보기에 없는 활동은 학생이 직접 씁니다.</p>` : ''}
           <div class="qe-err" data-err="${i}.opts" role="alert">${optErr}</div>
           <button type="button" class="btn sm" data-addo="${i}">+ 보기 더하기</button>
         </div>` : ''}
@@ -80,8 +82,9 @@ registerScreen({
     const previewHtml = (t: SurveyTemplate): Safe => html`<div class="qe-pv-title">${t.title}</div>
       <p class="qe-pv-intro">${t.intro}</p>
       ${t.items.map((it, i) => html`<div class="qe-pv-q">
+        ${it.group ? html`<div class="qe-pv-group">${it.group}</div>` : ''}
         ${it.choice ? html`<div class="qe-pv-ask"><b>${i + 1}-1</b> ${it.choice.question}</div>
-        <ul class="qe-pv-opts">${it.choice.options.map((o) => html`<li><span class="qe-mark ${it.choice!.multiple ? 'sq' : 'rd'}" aria-hidden="true"></span>${o}</li>`)}</ul>` : ''}
+        <ul class="qe-pv-opts">${[...it.choice.options, ...(it.choice.other ? [OTHER_LABEL] : [])].map((o) => html`<li><span class="qe-mark ${it.choice!.multiple ? 'sq' : 'rd'}" aria-hidden="true"></span>${o}</li>`)}</ul>` : ''}
         <div class="qe-pv-ask"><b>${it.choice ? `${i + 1}-2` : `${i + 1}`}</b> ${it.write.question}</div>
         ${activityNote(it) ? html`<div class="qe-pv-note">${activityNote(it)}</div>` : ''}
         <div class="qe-pv-box" aria-hidden="true"></div></div>`)}`;

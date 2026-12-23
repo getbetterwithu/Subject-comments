@@ -7,9 +7,11 @@
 import { creationBlocks } from './edit';
 import { activityNote } from './googleForm';
 import { FormError } from './errors';
-import type { SurveyTemplate } from './types';
+import { hasChoice, type SurveyTemplate } from './types';
 
 interface ScriptItem {
+  group: string;
+  other: boolean;
   multiple: boolean;
   choiceQuestion: string;
   options: string[];
@@ -33,9 +35,11 @@ export function buildAppsScript(template: SurveyTemplate): string {
     title: template.title.trim(),
     intro: template.intro,
     items: template.items.map((item): ScriptItem => ({
-      multiple: !!item.choice?.multiple,
-      choiceQuestion: item.choice?.question.trim() ?? '',
-      options: (item.choice?.options ?? []).map((o) => o.trim()).filter((o) => o !== ''),
+      group: item.group?.trim() ?? '',
+      other: hasChoice(item) && !!item.choice.other,
+      multiple: hasChoice(item) && item.choice.multiple,
+      choiceQuestion: hasChoice(item) ? item.choice.question.trim() : '',
+      options: hasChoice(item) ? item.choice.options.map((o) => o.trim()).filter((o) => o !== '') : [],
       writeQuestion: item.write.question.trim(),
       writeNote: activityNote(item),
     })),
@@ -54,9 +58,11 @@ function createSurvey() {
   form.addTextItem().setTitle('학번').setRequired(true);
   form.addTextItem().setTitle('이름').setRequired(true);
   data.items.forEach(function (item) {
+    if (item.group) form.addSectionHeaderItem().setTitle(item.group);
     if (item.choiceQuestion) {
       var choice = item.multiple ? form.addCheckboxItem() : form.addMultipleChoiceItem();
       choice.setTitle(item.choiceQuestion).setChoiceValues(item.options).setRequired(true);
+      if (item.other) choice.showOtherOption(true);
     }
     var write = form.addParagraphTextItem().setTitle(item.writeQuestion).setRequired(false);
     if (item.writeNote) write.setHelpText(item.writeNote);

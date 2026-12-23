@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityGround, activityUsed } from '../../src/rules/activityUse';
+import { activityGround, activityUsed, chosenActivities } from '../../src/rules/activityUse';
 import { checkQuality } from '../../src/rules/qualityRules';
 
 describe('활동이 글에 쓰였는가', () => {
@@ -65,5 +65,36 @@ describe('활동이 글에 쓰였는가', () => {
     const hit = (t: string): boolean => JSON.stringify(checkQuality(t)).includes('되게');
     expect(hit('급한 연락은 되게 하자는 의견을 냄.')).toBe(false);
     expect(hit('물이 되게 빨리 빠지는 모습을 살핌.')).toBe(true);
+  });
+});
+
+describe('접수39 단원 3칸 설문: 학생이 고른 활동', () => {
+  const PICK = '열 단원에서 가장 기억에 남는 활동은 무엇인가요?';
+  const WRITE = '열 단원에서 그 활동을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.';
+  const PICK2 = '물질의 상태 변화 단원에서 가장 기억에 남는 활동은 무엇인가요?';
+  const WRITE2 = '물질의 상태 변화 단원에서 그 활동을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.';
+  const answered = (a1: string, w1: string, a2: string, w2: string, choice = true) => [
+    { no: 1, title: PICK, answer: a1, ...(choice ? { choice: true } : {}) },
+    { no: 2, title: WRITE, answer: w1 },
+    { no: 3, title: PICK2, answer: a2, ...(choice ? { choice: true } : {}) },
+    { no: 4, title: WRITE2, answer: w2 },
+  ];
+
+  it('고른 보기와 기타에 쓴 글을 쓴 그대로 이 학생의 활동으로 넘기고, 빈 답과 해당 없음은 뺌', () => {
+    expect(chosenActivities(answered('보온병 속 물의 온도 재기', '온도가 천천히 내려갔어요.', '컵 바깥에 맺힌 물방울 살피기', '처음엔 컵에서 샌 줄 알았어요.'))).toEqual(['보온병 속 물의 온도 재기', '컵 바깥에 맺힌 물방울 살피기']);
+    // 기타 칸: 학생이 쓴 글 그대로(다듬거나 보기 이름으로 바꾸지 않음)
+    expect(chosenActivities(answered(' 집에서 냉장고 문 열어 두고 온도 재 봄 ', '생각보다 빨리 올랐어요.', '', ''))).toEqual(['집에서 냉장고 문 열어 두고 온도 재 봄']);
+    expect(chosenActivities(answered('해당 없음', '', '  ', ''))).toEqual([]);
+    // 예전 접은 설문의 고르기는 단원 3칸이 아니므로 여기서 넘기지 않음(체크한 활동으로만 읽음)
+    expect(chosenActivities([{ no: 1, title: '이번 수업에서 한 활동 가운데 가장 기억에 남는 활동은 무엇인가요?', answer: '가', choice: true }])).toEqual([]);
+  });
+
+  it('고른 활동의 근거는 그 단원의 쓰기 답이고, 다른 단원의 답에 붙지 않음', () => {
+    const a = answered('보온병 속 물의 온도 재기', '온도가 천천히 내려갔어요.', '컵 바깥에 맺힌 물방울 살피기', '처음엔 컵에서 샌 줄 알았어요.');
+    expect(activityGround('보온병 속 물의 온도 재기', a)).toEqual({ nos: [1, 2], quote: '온도가 천천히 내려갔어요.' });
+    expect(activityGround('컵 바깥에 맺힌 물방울 살피기', a)).toEqual({ nos: [3, 4], quote: '처음엔 컵에서 샌 줄 알았어요.' });
+    // 기타에 쓴 글 때문에 고르기로 잡히지 않은 칸이어도 제목으로 알아봄
+    const b = answered('집에서 냉장고 온도 재 봄', '생각보다 빨리 올랐어요.', '', '', false);
+    expect(activityGround('집에서 냉장고 온도 재 봄', b)).toEqual({ nos: [1, 2], quote: '생각보다 빨리 올랐어요.' });
   });
 });

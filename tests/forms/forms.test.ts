@@ -116,13 +116,13 @@ describe('구글 설문 요청', () => {
     ]);
     const creates = plan.batchBody.requests.filter((req) => 'createItem' in req);
     expect(creates.every((req) => 'createItem' in req && req.createItem.location.index === 0)).toBe(true);
-    const choice = creates.map((req) => ('createItem' in req ? req.createItem.item.questionItem.question : null));
+    const choice = creates.map((req) => ('createItem' in req && 'questionItem' in req.createItem.item ? req.createItem.item.questionItem.question : null));
     const radio = choice.find((q) => q && 'choiceQuestion' in q && q.choiceQuestion?.type === 'RADIO');
     const checks = choice.find((q) => q && 'choiceQuestion' in q && q.choiceQuestion?.type === 'CHECKBOX');
     const paragraph = choice.find((q) => q && 'textQuestion' in q && q.textQuestion?.paragraph === true);
     const short = choice.find((q) => q && 'textQuestion' in q && q.textQuestion?.paragraph === false);
-    expect(radio && 'choiceQuestion' in radio && radio.choiceQuestion.options.map((o) => o.value)).toEqual(['측정', '기록']);
-    expect(checks && 'choiceQuestion' in checks && checks.choiceQuestion.options.map((o) => o.value)).toEqual(['표', '그래프', '글로']);
+    expect(radio && 'choiceQuestion' in radio && radio.choiceQuestion.options.map((o) => ('value' in o ? o.value : '(기타)'))).toEqual(['측정', '기록']);
+    expect(checks && 'choiceQuestion' in checks && checks.choiceQuestion.options.map((o) => ('value' in o ? o.value : '(기타)'))).toEqual(['표', '그래프', '글로']);
     expect(paragraph && 'required' in paragraph && paragraph.required).toBe(false);
     expect(short && 'required' in short && short.required).toBe(true);
     expect(JSON.stringify(plan)).not.toContain('온도가 올라갈 때');
@@ -354,5 +354,42 @@ describe('접수35 단원 서술형 문항(고르기 없음)', () => {
   });
   it('고르기 질문이 없는 문항에서 보기를 고치려 하면 막음', () => {
     expect(() => addOption(tpl, 'u-q', '가')).toThrow('고르기 질문이 없는 문항');
+  });
+});
+
+describe('접수39 단원 3칸 문항(묶음 제목, 고르기와 기타, 쓰기)', () => {
+  const item = {
+    id: 'u-q', competency: '자료로 판단하기', unitId: 'u', group: '일차함수와 그 그래프',
+    choice: { question: '일차함수와 그 그래프 단원에서 가장 기억에 남는 활동은 무엇인가요?', multiple: false, options: ['두 요금제를 그래프로 비교하기'], other: true },
+    write: { question: '일차함수와 그 그래프 단원에서 그 활동을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.' },
+    activities: ['두 요금제를 그래프로 비교하기'],
+  };
+  const tpl = { subject: '수학', title: '수학 설문', intro: '', items: [item] };
+  it('구글 설문: 묶음 제목 칸, 하나만 고르기(보기 + 기타 칸), 쓰기 순서로 가고 떠올릴 활동 설명은 붙지 않음', () => {
+    const reqs = buildFormRequests(tpl).batchBody.requests as { createItem?: { item: Record<string, unknown> & { title: string } } }[];
+    // 요청은 보일 순서의 역순(모두 위치 0)
+    const shown = reqs.flatMap((r) => (r.createItem ? [r.createItem.item] : [])).reverse();
+    expect(shown.map((x) => x.title)).toEqual(['학번', '이름', item.group, item.choice.question, item.write.question]);
+    expect(shown[2]).toEqual({ title: item.group, textItem: {} });
+    const cq = (shown[3] as unknown as { questionItem: { question: { choiceQuestion: unknown } } }).questionItem.question.choiceQuestion;
+    expect(cq).toEqual({ type: 'RADIO', options: [{ value: '두 요금제를 그래프로 비교하기' }, { isOther: true }], shuffle: false });
+    expect(JSON.stringify(reqs)).not.toContain('떠올릴 활동');
+    expect(checkSurvey(tpl)).toEqual([]);
+  });
+  it('Apps Script: 묶음 제목은 섹션 제목, 기타 칸을 켬', () => {
+    const code = buildAppsScript(tpl);
+    expect(code).toContain('if (item.group) form.addSectionHeaderItem().setTitle(item.group);');
+    expect(code).toContain('if (item.other) choice.showOtherOption(true);');
+    expect(code).toContain('\\"other\\":true');
+    expect(code).toContain('\\"group\\":\\"일차함수와 그 그래프\\"');
+  });
+  it('응답 칸 짝짓기: 고르기와 쓰기가 각각 이어짐(기타 칸은 같은 고르기 칸)', () => {
+    const r = matchResponseColumns(tpl, ['타임스탬프', '학번', '이름', item.choice.question, item.write.question]);
+    expect(r.missing).toEqual([]);
+    expect(r.columns.slice(3).map((c) => c.part)).toEqual(['choice', 'write']);
+  });
+  it('기타 칸이 없으면 보기 하나로는 막음', () => {
+    const one = { ...tpl, items: [{ ...item, choice: { ...item.choice, other: false } }] };
+    expect(checkSurvey(one).map((x) => x.code)).toEqual(['few-options']);
   });
 });

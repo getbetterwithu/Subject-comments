@@ -163,7 +163,8 @@ export function checkSurvey(template: SurveyTemplate): SurveyIssue[] {
     }
     if (!item.choice) continue;
     const options = realOptions(item.choice.options);
-    if (options.length < 2) {
+    // 기타 칸도 학생이 고를 수 있는 보기 하나로 셈
+    if (options.length + (item.choice.other ? 1 : 0) < 2) {
       issues.push({
         code: 'few-options',
         itemId: item.id,

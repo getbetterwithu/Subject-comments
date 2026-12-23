@@ -38,7 +38,7 @@ export function issuesOf(t: SurveyTemplate): FormIssue[] {
       if (first !== undefined) out.push({ key: `${i}.o${j}`, text: `보기 ${first + 1}과 같습니다`, why: `문항 ${n}의 보기 ${j + 1}이 보기 ${first + 1}과 같습니다` });
       else seen.set(k, j);
     });
-    if (filled < 2) out.push({ key: `${i}.opts`, text: '보기는 2개 이상 있어야 합니다', why: `문항 ${n}은 보기가 2개 이상 있어야 합니다` });
+    if (filled + (it.choice.other ? 1 : 0) < 2) out.push({ key: `${i}.opts`, text: '보기는 2개 이상 있어야 합니다', why: `문항 ${n}은 보기가 2개 이상 있어야 합니다` });
   });
   return out;
 }

@@ -3,6 +3,7 @@ import type { AppState, Work } from '../types';
 import type { SheetTable } from '../survey/types';
 import { applyColumnRoles, assessFidelity, detectSurvey, shouldSkipDraft } from '../survey';
 import { STUDENT_ID_TITLE, STUDENT_NAME_TITLE } from '../forms/googleForm';
+import { hasChoice } from '../forms/types';
 import { SAMPLES, type Sample } from '../samples';
 import { applyTemplateChoiceKinds, matchSurveyTemplate, surveyActivityNames } from './screens/upload.logic';
 import { ACTIVITY_PRESET_DATA } from './activityPresets';
@@ -36,7 +37,7 @@ export function demoTable(sample: Sample): SheetTable {
   return {
     sheetName: DEMO_SHEET,
     sheetNames: [DEMO_SHEET],
-    headers: ['타임스탬프', STUDENT_ID_TITLE, STUDENT_NAME_TITLE, ...sample.items.map((it) => it.write.question.trim())],
+    headers: ['타임스탬프', STUDENT_ID_TITLE, STUDENT_NAME_TITLE, ...sample.items.flatMap((it) => [...(hasChoice(it) ? [it.choice.question.trim()] : []), it.write.question.trim()])],
     rows: sample.students.map((s, i) => [
       `2026. 12. 18. 오전 10:${String(5 + Math.floor(i / 4)).padStart(2, '0')}:${String((i * 17) % 60).padStart(2, '0')}`,
       String(10101 + i),

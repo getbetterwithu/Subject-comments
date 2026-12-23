@@ -135,6 +135,25 @@ function groundTest(activity: string): (text: string) => boolean {
 
 /** 접은 설문(활동 이름 하나를 고르고 그 활동을 씀)의 고르기 제목. 이 문항의 답은 활동 이름 자체다 */
 const MEMORABLE_CHOICE_RE = /가장 기억에 남는 활동은 무엇인가요/;
+/** 활동 이름을 고르는 문항(접은 설문, 단원 3칸 설문). 기타 칸에 쓴 글 때문에 고르기로 잡히지 않았어도 제목으로 알아봄 */
+const isPick = (q: AnsweredQuestion): boolean => !!q.choice || MEMORABLE_CHOICE_RE.test(q.title);
+/** 단원 3칸 설문의 고르기 제목(「<단원> 단원에서 가장 기억에 남는 활동은 무엇인가요?」) */
+const UNIT_PICK_TITLE_RE = /단원에서 가장 기억에 남는 활동은 무엇인가요/;
+
+/**
+ * 단원 3칸 설문에서 학생이 고른 활동(기타 칸에 쓴 글은 쓴 그대로). 이 학생의 수업 활동으로 초안 근거에 넘김.
+ * 지어 붙이지 않도록 답을 다듬지 않고 앞뒤 공백만 뗌. 빈 답, 해당 없음은 뺌
+ */
+export function chosenActivities(answered: readonly AnsweredQuestion[]): string[] {
+  const out: string[] = [];
+  for (const q of answered) {
+    if (!UNIT_PICK_TITLE_RE.test(q.title)) continue;
+    const a = q.answer.trim();
+    if (!a || /^해당\s*없음$/.test(a) || out.includes(a)) continue;
+    out.push(a);
+  }
+  return out;
+}
 
 /** 고르기 답이 이 활동 이름이면, 바로 뒤의 쓴 글이 그 활동의 근거. 없으면 null */
 function chosenGround(activity: string, answered: readonly AnsweredQuestion[]): ActivityGround | null {
@@ -142,9 +161,9 @@ function chosenGround(activity: string, answered: readonly AnsweredQuestion[]): 
   if (!name) return null;
   for (let i = 0; i < answered.length; i++) {
     const q = answered[i]!;
-    if (!q.choice || q.answer.trim() !== name) continue;
+    if (!isPick(q) || q.answer.trim() !== name) continue;
     const next = answered[i + 1];
-    const write = next && !next.choice ? next : undefined;
+    const write = next && !isPick(next) && !next.choice ? next : undefined;
     return { nos: write ? [q.no, write.no] : [q.no], quote: write?.answer.trim() ?? '' };
   }
   return null;
@@ -162,7 +181,7 @@ export function activityGround(activity: string, answered: readonly AnsweredQues
     const next = answered[i + 1];
     const unit = q.choice && next && !next.choice ? [q, next] : [q];
     // 활동 이름을 고르는 문항은 고른 활동에만 붙임. 다른 활동이 그 이름·쓴 글에 스쳐 붙지 않게 함
-    if (q.choice && MEMORABLE_CHOICE_RE.test(q.title)) {
+    if (MEMORABLE_CHOICE_RE.test(q.title)) {
       i += unit.length - 1;
       continue;
     }

@@ -121,8 +121,10 @@ export const FOLDED_ID = 'memorable-activity';
 export interface Entry { unit: Unit; item: BankItem; acts?: ActivityPick[] }
 
 /**
- * 설문에 들어갈 문항 전부. 접수35 소유자 결정: 단원마다 서술형 문항 하나, 고른 활동은 떠올릴 거리로 문항 아래에 보임.
- * 이미 넣은 단원 문항은 넣은 때의 글을 그대로 씀(선생님이 고친 글을 지킴). 활동 이름만 지금 고른 것으로 맞춤.
+ * 설문에 들어갈 문항 전부. 접수39 소유자 승인: 단원마다 한 묶음(묶음 제목 = 단원 이름, 가장 기억에 남는 활동 고르기, 그 활동에 대한 쓰기).
+ * 고르기 보기는 그 단원에서 고른 활동 이름과 기타(직접 쓰기). 활동을 빼거나 직접 적어 더하면 보기도 따라 바뀜.
+ * 이미 넣은 3칸 문항은 넣은 때의 질문 글을 그대로 씀(선생님이 고친 글을 지킴). 보기만 지금 고른 활동으로 맞춤.
+ * 예전 문항(활동마다 고르기, 접수35의 서술형 하나)은 새 3칸 문항으로 바꿈(고친 글이 있으면 바꾸기 전에 화면이 물음).
  */
 export function entriesOf(subject: string, plan: FormUnits, picks: readonly Picked[], _bank?: ActivityBank | null): Entry[] {
   const used = plan.used;
@@ -141,11 +143,9 @@ export function entriesOf(subject: string, plan: FormUnits, picks: readonly Pick
   const first = basicItems(subject)[0]?.competency ?? '수업에서 새로 시도한 점';
   return picks.flatMap(({ unit, acts }): Entry[] => {
     if (!acts) return (used?.source ?? []).filter((x) => x.unitId === unit.id).map((x) => ({ unit, item: before(x.id)! }));
-    const fresh = unitItem(unit, first, acts.map((a) => a.name));
+    const fresh = unitItem(unit, subject, first, acts.map((a) => a.name));
     const old = before(fresh.id);
-    // 예전 활동 문항(고르기가 있던 것)은 다시 쓰지 않고 새 서술형 문항으로 바꿈
-    const item: BankItem = old && !old.choice ? { ...old, ...(fresh.activities ? { activities: fresh.activities } : {}) } : fresh;
-    if (!fresh.activities) delete item.activities;
+    const item: BankItem = old?.choice?.other && fresh.choice ? { ...old, choice: { ...old.choice, options: fresh.choice.options }, activities: fresh.activities! } : fresh;
     return [{ unit, acts, item }];
   });
 }
@@ -200,13 +200,15 @@ function takeUsed(job: FormJob, keep: (act: ActivityPick) => boolean): void {
 
 /**
  * 설문에 들어 있는 문항에 고른 활동을 맞춤: 문항을 뺐거나, 바꾸던 활동을 그만두었을 때. 고친 문항은 그대로.
- * 단원 문항은 그 문항이 남아 있으면 그 단원의 활동을 모두 고른 것으로 둠. 예전 활동 문항은 id로, 예전 접은 문항은 보기에 남은 활동 이름으로 봄
+ * 단원 3칸 문항과 예전 접은 문항은 고르기 보기에 남은 활동 이름으로, 고르기 없는 단원 서술형 문항은 그 단원의 활동을 모두 고른 것으로,
+ * 예전 활동 문항은 id로 봄
  */
 export const matchPicks = (job: FormJob): void => {
-  const units = new Set(job.template.items.filter((x) => x.activities || x.id.endsWith('-q')).map((x) => x.unitId));
   const unitOf = (a: ActivityPick): string => a.id.replace(/-(?:a|m)\d+$/, '');
-  takeUsed(job, (a) => units.has(unitOf(a)) || job.template.items.some((x) =>
-    x.id === a.id || (x.id === FOLDED_ID && (x.choice?.options ?? []).some((o) => tidy(o) === tidy(a.name))),
+  const inOptions = (x: SurveyItem, a: ActivityPick): boolean => (x.choice?.options ?? []).some((o) => tidy(o) === tidy(a.name));
+  const unitItems = job.template.items.filter((x) => x.activities || x.id.endsWith('-q'));
+  takeUsed(job, (a) => unitItems.some((x) => x.unitId === unitOf(a) && (!x.choice || inOptions(x, a))) || job.template.items.some((x) =>
+    x.id === a.id || (x.id === FOLDED_ID && inOptions(x, a)),
   ));
 };
 

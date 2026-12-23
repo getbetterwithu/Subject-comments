@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { type ActivityDrafts, type ActivityNames, buildActivities, draftOf, main, pickSubjects } from '../../scripts/activity-runner';
-import { unitWriteQuestion } from '../../src/ai/tasks/unitQuestions';
+import { unitPickQuestion, unitReasonQuestion, unitWriteQuestion } from '../../src/ai/tasks/unitQuestions';
 import { unitsOf } from '../../src/curriculum';
 import { type StoredBank, fillBank, loadActivityBank } from '../../src/curriculum/activities';
 import { templateOf } from '../../src/forms/templates';
@@ -42,17 +42,23 @@ describe('활동 문항', () => {
 
 describe('체험 표본', () => {
   // 단원 문항 글을 고치고 표본을 다시 맞추지 않은 일이 없게 함(node scripts/make-samples.mjs)
-  it.each(SAMPLES)('$subject 문항은 단원 서술형 문항이고, 떠올릴 활동은 그 단원의 활동', async ({ subject, items, students }) => {
+  it.each(SAMPLES)('$subject 문항은 단원 3칸 문항이고, 보기는 그 단원의 활동이며 학생은 보기 하나를 고르고 그 활동을 씀', async ({ subject, items, students }) => {
     const bank = (await loadActivityBank(subject, '2022'))!;
     const units = unitsOf(subject, '2022')!.units;
     for (const x of items) {
-      expect(x.choice, x.id).toBeUndefined();
-      expect(x.write.question).toBe(unitWriteQuestion(units.find((u) => u.id === x.unitId)!.name));
+      const unit = units.find((u) => u.id === x.unitId)!;
+      expect(x).toMatchObject({ group: unit.name, choice: { question: unitPickQuestion(unit.name), multiple: false, other: true }, write: { question: unitReasonQuestion(unit.name) } });
+      expect(x.choice!.options).toEqual(x.activities);
+      expect(x.activities.length).toBeGreaterThanOrEqual(2);
       for (const a of x.activities) expect(bank.items.some((b) => b.unitId === x.unitId && b.activity === a), a).toBe(true);
     }
     for (const s of students) {
-      expect(s).toHaveLength(items.length);
-      for (const v of s) expect(typeof v).toBe('string');
+      expect(s).toHaveLength(items.length * 2);
+      items.forEach((x, k) => {
+        const [picked, wrote] = [s[k * 2]!, s[k * 2 + 1]!];
+        if (picked) expect(x.choice!.options).toContain(picked);
+        expect(!!picked).toBe(!!wrote);
+      });
     }
   });
 });

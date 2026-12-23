@@ -9,7 +9,7 @@ import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/
 import { checkText, byteLimit, niceBytes, toleratedMax, type CheckResult, type RecordKind } from '../rules/check';
 import { SHORT_RUN_CHARS } from '../rules/naturalFlow';
 import { checkQuality, shortSentenceIssues, splitSentences as qualitySplit, type QualityIssue } from '../rules/qualityRules';
-import { activityMissingReason, groundedActivities, isTopRich, meansProblems, planMeans, richnessScore, rotateActivities, sizeFixable, sizeReason, type MeansPlan } from '../rules/activityUse';
+import { activityMissingReason, chosenActivities, groundedActivities, isTopRich, meansProblems, planMeans, richnessScore, rotateActivities, sizeFixable, sizeReason, type MeansPlan } from '../rules/activityUse';
 import { fixResponseTypos } from '../rules/typo';
 import { polishTask, type PolishOutput } from '../ai/tasks/polish';
 import type { ToneDecision } from '../ai/tasks/tone';
@@ -426,10 +426,10 @@ export function answeredActivities(w: Work, row: number, kind: Tab = 'subj'): st
   if (kind === 'club') return checkedActivities(w, row);
   const me = w.survey?.detected.students.find((s) => s.row === row);
   if (!me) return [];
-  return groundedActivities(
-    checkedActivities(w, row),
-    usedQuestions(w).map((q) => ({ no: q.no, title: q.title, answer: me.answers[q.no] ?? '', ...(q.choice ? { choice: true } : {}) })),
-  );
+  const answered = usedQuestions(w).map((q) => ({ no: q.no, title: q.title, answer: me.answers[q.no] ?? '', ...(q.choice ? { choice: true } : {}) }));
+  // 접수39: 단원 3칸 설문에서 이 학생이 고른 활동(기타에 쓴 글 포함)은 체크하지 않아도 이 학생의 수업 활동
+  const checked = checkedActivities(w, row);
+  return groundedActivities([...checked, ...chosenActivities(answered).filter((a) => !checked.includes(a))], answered);
 }
 
 /* ───── 교정 단계 연결 및 호출 상한 ───── */

@@ -53,3 +53,5 @@ textarea.qe-ta { display: block; width: 100%; padding: 9px 12px; overflow-y: hid
   .qe-grid { grid-template-columns: minmax(0, 1fr); }
   .qe-preview { position: static; max-height: none; }
 }
+.qe-other { margin: 4px 0 6px; font-size: 13px; color: var(--ink-2); }
+.qe-pv-group { margin: 6px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-weight: 700; }
