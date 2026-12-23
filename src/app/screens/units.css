@@ -51,8 +51,7 @@
 .un-empty { border: 1px dashed var(--line-strong); border-radius: var(--r-in); padding: 20px 16px; background: var(--surface-soft); color: var(--muted); font-size: 14px; text-align: center; }
 .un-go { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .un-hint { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); color: var(--ink-2); font-size: 14px; line-height: 1.5; }
-.un-hint.ai { background: var(--primary-soft); border-color: var(--ok-line); color: var(--primary); font-weight: 600; }
-.un-page .un-go .btn, .un-page .un-wait .btn, .un-page .un-ask .btn { height: auto; min-height: 44px; padding: 8px 16px; white-space: nowrap; max-width: 100%; }
+.un-page .un-go .btn, .un-page .un-ask .btn { height: auto; min-height: 44px; padding: 8px 16px; white-space: nowrap; max-width: 100%; }
 .un-item { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; }
 .un-item:first-child { border-top: 0; padding-top: 0; }
 .un-item .chip { white-space: nowrap; flex: 0 1 auto; }
@@ -65,10 +64,6 @@
 .un-ask p { margin: 0 0 8px; font-size: 14px; line-height: 1.5; }
 .un-ask .un-ask-t { font-size: 15px; font-weight: 700; }
 .un-acts { display: flex; flex-wrap: wrap; gap: 8px; }
-.un-wait { max-width: 680px; margin: 0 auto; }
-.un-wait .un-items { margin: 14px 0; font-size: 14px; color: var(--ink-2); overflow-wrap: break-word; }
-/* 처음부터 1~2분이라고 알렸으므로 공통 「평소보다 오래」 안내는 보이지 않음 */
-.un-wait .ai-late { display: none; }
 .un-page :is(button, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .un-more { width: 100%; margin: 14px 0 10px; }
 .un-title:focus { outline: none; }

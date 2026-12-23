@@ -14,7 +14,8 @@ import '../../src/app/screens/subject';
 import '../../src/app/screens/questions';
 import { state, replaceState, emptyState, clearAll } from '../../src/app/store';
 import { issuesOf } from '../../src/app/screens/questions.logic';
-import { templateOf } from '../../src/forms/templates';
+import { PAST_TEMPLATES, templateOf } from '../../src/forms/templates';
+import type { SurveyTemplate } from '../../src/forms/types';
 
 function open(id: 'subject' | 'questions'): HTMLElement {
   const root = document.createElement('div');
@@ -70,15 +71,30 @@ describe('과목 고르기', () => {
   });
 });
 
-function withForm(subject = '국어'): HTMLElement {
-  const t = templateOf(subject)!;
+/** 고르기 질문이 있던 예전 설문(이미 만들어 둔 작업에 남아 있음) */
+function withChoice(subject = '국어'): SurveyTemplate {
+  const t = structuredClone(templateOf(subject)!);
+  const past = PAST_TEMPLATES.find((x) => x.subject === subject)!;
+  t.items.forEach((it, i) => void (it.choice = structuredClone(past.items[i]!.choice)));
+  return t;
+}
+
+function withForm(subject = '국어', t: SurveyTemplate = templateOf(subject)!): HTMLElement {
   replaceState({ ...emptyState(), forms: [{ id: 'f1', template: structuredClone(t), createdAt: new Date().toISOString() }], formId: 'f1' });
   return open('questions');
 }
 
 describe('문항 고치기', () => {
-  it('글자를 쳐도 칸을 다시 그리지 않고, 곁의 모습이 바로 바뀜', () => {
+  it('새 설문의 기본 문항에는 고르기 칸이 없고 「질문」 칸 하나만 있음', () => {
     const r = withForm();
+    expect(r.querySelector('[data-f="0.pick"]')).toBeNull();
+    expect(r.querySelector('[data-addo="0"]')).toBeNull();
+    expect(q(r, '[data-f="0.write"]')).not.toBeNull();
+    expect(state().forms![0]!.template.items.every((x) => !x.choice)).toBe(true);
+  });
+
+  it('글자를 쳐도 칸을 다시 그리지 않고, 곁의 모습이 바로 바뀜(고르기가 있던 예전 설문)', () => {
+    const r = withForm('국어', withChoice());
     const ta = q<HTMLTextAreaElement>(r, '[data-f="0.pick"]');
     ta.value = '새 질문';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
@@ -113,8 +129,8 @@ describe('문항 고치기', () => {
     expect(ids().length).toBe(n);
   });
 
-  it('보기를 더하면 「해당 없음」 앞에 들어가고, 빈 보기는 다음 단계를 막고 이유를 보임', () => {
-    const r = withForm();
+  it('보기를 더하면 「해당 없음」 앞에 들어가고, 빈 보기는 다음 단계를 막고 이유를 보임(예전 설문)', () => {
+    const r = withForm('국어', withChoice());
     const before = state().forms![0]!.template.items[0]!.choice!.options.length;
     q(r, '[data-addo="0"]').click();
     const opts = state().forms![0]!.template.items[0]!.choice!.options;
@@ -131,7 +147,7 @@ describe('문항 고치기', () => {
   });
 
   it('같은 보기·보기 2개 미만·빈 질문을 잡아냄', () => {
-    const t = structuredClone(templateOf('국어')!);
+    const t = withChoice();
     expect(issuesOf(t)).toEqual([]);
     t.items[0]!.choice!.options = ['가', ' 가 '];
     t.items[1]!.choice!.options = ['가'];

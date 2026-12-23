@@ -14,10 +14,17 @@ import art from './미술.json';
 import pe from './체육.json';
 import moral from './도덕.json';
 import career from './진로.json';
+import past from './past.json';
 
 export const TEMPLATES: readonly SurveyTemplate[] = [
   korean, english, math, social, history, science, techHome, informatics, hanmun, music, art, pe, moral, career,
 ] as SurveyTemplate[];
+
+/**
+ * 고르기 질문이 있던 예전 기본 문항(접수35 앞). 이미 나눠 준 설문의 응답을 올렸을 때 과목과 문항 종류를 알아보는 데만 씀.
+ * 새 설문에는 쓰지 않음
+ */
+export const PAST_TEMPLATES: readonly SurveyTemplate[] = past as SurveyTemplate[];
 
 /** 과목 이름으로 기본 설문틀 찾기(목록에 없으면 null) */
 export const templateOf = (subject: string): SurveyTemplate | null => TEMPLATES.find((t) => t.subject === subject) ?? null;

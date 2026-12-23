@@ -19,7 +19,7 @@ import { replaceState, emptyState, clearAll, update, work, student } from '../..
 import { setMock, setRealAi } from '../../src/app/ai';
 import { mockAi, setMockDelay } from '../../src/app/mockAi';
 import { takeFile } from '../../src/app/screens/upload';
-import { templateOf } from '../../src/forms/templates';
+import { PAST_TEMPLATES } from '../../src/forms/templates';
 import { detectSurvey, applyAiColumnRoles, buildColumnRoleQuery, type SheetTable, type DetectedSurvey } from '../../src/survey';
 import { checkQuality } from '../../src/rules/qualityRules';
 import { reviewSummary } from '../../src/app/workLogic';
@@ -49,7 +49,8 @@ describe('더미 시험 후속 수정 회귀 테스트', () => {
   });
 
   it('1. 과목 이어 주기: 국어 설문 문항과 맞으면 파일명이 달라도 국어를 넣고, 선생님이 고친 제목은 유지함', async () => {
-    const kor = templateOf('국어')!;
+    // 이미 나눠 준 예전 국어 설문(고르기 문항이 있던 틀)
+    const kor = PAST_TEMPLATES.find((t) => t.subject === '국어')!;
     const picked = kor.items.slice(0, 4);
     const headers = ['응답일시', '학번과 이름을 쓰세요', ...picked.flatMap((x) => [x.choice!.question, x.write.question])];
     const mkRow = (id: string, nm: string, extra: string) => [

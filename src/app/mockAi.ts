@@ -1,7 +1,7 @@
 /** 가짜 AI 응답(키 없이 화면을 돌려 보기 위한 것). 받은 응답에서 글을 골라 그럴듯하게 돌려줌 */
 import type { AiTasks, AiStudent } from './ai';
 import type { Competency, VirtualStudent } from '../types';
-import { finalizeToneDecision, finalizeTonePairs, itemOf } from '../ai/tasks';
+import { finalizeToneDecision, finalizeTonePairs } from '../ai/tasks';
 
 let delay = 900;
 /** 시험에서는 0으로 */
@@ -67,17 +67,6 @@ export const mockAi: AiTasks = {
     });
   },
 
-  async unitQuestions({ slots }) {
-    await wait();
-    const items = slots.map((s) => itemOf(s, `demo-unit-${s.no}`, s.activity ? {
-      no: s.no,
-      pick: `${s.activity} 활동에서 내가 한 일은 무엇인가요?`,
-      options: ['먼저 순서를 정하고 하나씩 해 봄', '막힌 자리를 표시하고 다시 해 봄', '친구 것과 내 것을 나란히 놓고 비교함', '한 내용을 표나 그림으로 정리함'],
-      write: `${s.activity} 활동에서 내가 다룬 것은 무엇이었나요? 해 보면서 막혔거나 바꾼 점과, 그 뒤에 어떻게 되었는지도 써 주세요.`,
-      example: '',
-    } : null));
-    return { items, replaced: [], rewritten: 0 };
-  },
   async sentencePair({ student, comp, rejected, base, requests }) {
     const request = requests[requests.length - 1];
     await wait();

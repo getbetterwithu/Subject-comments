@@ -24,7 +24,6 @@ describe('단원마다 서술형 문항', () => {
     const picks = picksOf(unitsOf('과학', '2022'), plan);
     const entries = entriesOf('과학', plan, picks, bank);
     expect(entries).toHaveLength(3);
-    expect(entries.every((e) => !e.needsAi)).toBe(true);
 
     const job = newJob();
     putUnits(job, plan, picks, entries);
@@ -70,7 +69,6 @@ describe('예전에 접어 만든 설문', () => {
     expect(entries).toHaveLength(1);
     expect(entries[0]!.item.id).toBe(FOLDED_ID);
     expect(entries[0]!.item.choice!.question).toBe(MEMORABLE_PICK);
-    expect(entries[0]!.needsAi).toBe(false);
   });
 
   it('문항 고치기에서 고른 활동을 맞출 때 접은 문항 보기에 남은 활동은 그대로 고른 것', async () => {

@@ -20,9 +20,9 @@ it('실제 과목과 문항 화면에서 편집하고 새로 열어도 같은 �
  const field=q('[data-f="0.comp"]') as HTMLInputElement;field.value='관찰 비교';field.dispatchEvent(new Event('input',{bubbles:true}));
  expect(document.querySelectorAll('#todo [data-nav="prev"], #screen [data-go="subject"]')).toHaveLength(1);
  expect(document.querySelectorAll('#todo [data-nav="next"], #screen [data-go="formMake"]')).toHaveLength(1);
- q('[data-addo="0"]').click();expect((q('#todo [data-nav="next"]') as HTMLButtonElement).disabled).toBe(true);
- const options=state().forms![0]!.template.items[0]!.choice!.options;
- const blank=options.indexOf('');const input=q('[data-f="0.o'+blank+'"]') as HTMLInputElement;input.value='새 보기';input.dispatchEvent(new Event('input',{bubbles:true}));
+ expect(document.querySelector('[data-addo="0"]')).toBeNull();
+ const write=q('[data-f="0.write"]') as HTMLTextAreaElement;write.value='  ';write.dispatchEvent(new Event('input',{bubbles:true}));expect((q('#todo [data-nav="next"]') as HTMLButtonElement).disabled).toBe(true);
+ write.value='이번 수업에서 가장 기억에 남는 장면을 써 주세요.';write.dispatchEvent(new Event('input',{bubbles:true}));
  expect((q('#todo [data-nav="next"]') as HTMLButtonElement).disabled).toBe(false);
  const id=state().formId;await saveNow();replaceState(emptyState());expect(await loadSaved()).toBe('loaded');show('questions');
  expect(state().formId).toBe(id);expect(state().forms?.[0]?.template.items[0]?.competency).toBe('관찰 비교');

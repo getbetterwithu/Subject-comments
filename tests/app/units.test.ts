@@ -12,7 +12,7 @@ import '../../src/app/screens/upload';
 import '../../src/app/screens/cup';
 import { canOpen, mountShell, show, stepsFor } from '../../src/app/router';
 import { clearAll, emptyState, exportJson, importJson, loadSaved, replaceState, saveNow, state, update, work } from '../../src/app/store';
-import { AiNotChosen, setMock, setRealAi, type AiTasks } from '../../src/app/ai';
+import { setMock, setRealAi } from '../../src/app/ai';
 import { createJob, isDemo, openJob, startDemo } from '../../src/app/jobs';
 import { lockReason, stepState } from '../../src/app/steps.logic';
 import { addOwn, fixUnits, planKey, picksOf, revisionNow, revisionOf, schoolYearOf } from '../../src/app/screens/units.logic';
@@ -27,7 +27,7 @@ import { usualGrade } from '../../src/curriculum/grades';
 import { loadActivityBank } from '../../src/curriculum/activities';
 import type { BankItem } from '../../src/curriculum/bank';
 import type { FormJob, UnitPick } from '../../src/types';
-import { itemOf, unitWriteQuestion, type UnitQuestionsResult, type UnitSlot } from '../../src/ai/tasks/unitQuestions';
+import { unitWriteQuestion } from '../../src/ai/tasks/unitQuestions';
 import { templateOf } from '../../src/forms/templates';
 import { buildFormRequests } from '../../src/forms/googleForm';
 
@@ -96,18 +96,11 @@ async function begin(subject = '수학', grade = 1): Promise<void> {
   await new Promise((r) => setTimeout(r, 20));
 }
 
-let calls: UnitSlot[][];
-let reply: (slots: UnitSlot[]) => Promise<UnitQuestionsResult>;
-const adapted = (s: UnitSlot) => ({ ...itemOf(s, 'x', null), write: { question: `고친 질문 ${s.no}: ${s.activity}` } });
-
 beforeEach(async () => {
   localStorage.clear();
   await clearAll();
   replaceState(emptyState());
-  calls = [];
-  reply = async (slots) => ({ items: slots.map(adapted), replaced: [], rewritten: 0 });
   setMock(false);
-  setRealAi({ unitQuestions: ({ slots }: { slots: UnitSlot[] }) => { calls.push(slots); return reply(slots); } } as unknown as AiTasks);
   document.body.innerHTML = '<div id="app"></div>';
   mountShell($('#app'));
 });
@@ -220,7 +213,6 @@ describe('활동 고르기', () => {
     expect(itemCount()).toBe(m);
     next().click();
     expect(state().screen).toBe('questions');
-    expect(calls).toHaveLength(0);
     const items = form().template.items;
     expect(items.every((x) => !x.choice)).toBe(true);
     expect(items.map((x) => x.write.question)).toEqual([A, B].slice(0, m).map((u) => unitWriteQuestion(unitName(u)!)));
@@ -334,10 +326,8 @@ describe('직접 적은 활동', () => {
     expect($('#un-hint').textContent).toContain('기다리지 않고 바로 넘어갑니다');
     next().click();
     expect(state().screen).toBe('questions');
-    expect(calls).toHaveLength(0);
     expect(form().template.items.map((x) => [x.id, x.unitId])).toEqual([[`${A}-q`, A], [`${B}-q`, B]]);
     expect(actsOf()).toEqual([[act(A, 1).name, '소수 찾기 놀이'], ['수직선 걷기']]);
-    expect($('.qe-missed')).toBeNull();
     expect(hasBanned(JSON.stringify(form().template.items))).toBeFalsy();
     // 목록의 활동을 더 골라도 문항 수는 단원 수 그대로
     show('units');
@@ -404,7 +394,6 @@ describe('문항 고치기와 고른 활동', () => {
     expect(form().template.items).toEqual(made);
     expect(form().units!.picked).toEqual(picked);
     expect(canOpen('questions')).toBe(true);
-    expect(calls).toHaveLength(0);
   });
 
   it('고친 문항이 있으면 바꾸기 전에 묻고, 「고친 문항 그대로 쓰기」는 문항에 남은 활동으로 돌림', async () => {
@@ -459,7 +448,6 @@ describe('예전 방식으로 만든 설문', () => {
     expect(form().units!.picked).toEqual(picks);
     show('questions');
     expect(state().screen).toBe('questions');
-    expect($('.qe-missed')).toBeNull();
     expect($('.qe-act')).toBeNull();
     show('units');
     expect($('.un-basket').textContent).toContain('전에 넣은 문항 2개를 그대로 씁니다');
@@ -545,7 +533,7 @@ describe('수업 활동으로 넘기기', () => {
     t.items[1]!.activity = '둘째 활동';
     const f = { id: 'a', template: t, createdAt: '' };
     const q = (title: string, no: number) => ({ no, title, choice: false });
-    const two = [t.items[0]!.choice!.question, t.items[0]!.write.question].map((x, i) => q(x, i + 1));
+    const two = [t.items[0]!.write.question, t.items[2]!.write.question].map((x, i) => q(x, i + 1));
     expect(matchSurveyTemplate(two as never, [f], 'a')!.activities).toEqual(['첫 활동']);
     expect(matchSurveyTemplate(two as never, [], null)!.activities).toEqual([]);
   });
@@ -586,7 +574,6 @@ describe('저장본과 다른 길', () => {
     write(u.id, '부수 카드 맞추기');
     next().click();
     await until(() => state().screen === 'questions');
-    expect(calls).toHaveLength(0);
     expect(actsOf()).toEqual([['부수 카드 맞추기']]);
   });
 

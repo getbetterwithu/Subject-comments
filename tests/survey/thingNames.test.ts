@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { detectSurvey, applyAiColumnRoles, maskSurvey } from '../../src/survey';
 import { nameOwner } from '../../src/survey/detect';
-import { TEMPLATES } from '../../src/forms/templates';
+import { PAST_TEMPLATES, TEMPLATES } from '../../src/forms/templates';
 import { STUDENT_ID_TITLE, STUDENT_NAME_TITLE } from '../../src/forms/googleForm';
 import { matchSurveyTemplate, applyTemplateChoiceKinds, needsCheck } from '../../src/app/screens/upload.logic';
 
@@ -33,10 +33,11 @@ describe('우리 틀로 만든 설문은 모든 문항이 잡힘', () => {
     ['빈 답이 많음', (i) => (i % 5 ? '' : LONG[i]!)],
     ['아무도 안 씀', () => ''],
   ];
-  for (const tpl of TEMPLATES) {
-    it.each(answers)(`${tpl.subject}: %s`, (_n, write) => {
+  // 지금 틀(서술형만)과, 이미 나눠 준 예전 틀(고르기 포함) 모두
+  for (const [tpl, when] of [...TEMPLATES.map((t) => [t, '지금'] as const), ...PAST_TEMPLATES.map((t) => [t, '예전'] as const)]) {
+    it.each(answers)(`${when} ${tpl.subject}: %s`, (_n, write) => {
       const t = sheet(tpl.items.flatMap((it): [string, (i: number) => string][] => [
-        [it.choice!.question, (i) => it.choice!.options[i % it.choice!.options.length]!],
+        ...(it.choice ? [[it.choice.question, (i: number) => it.choice!.options[i % it.choice!.options.length]!] as [string, (i: number) => string]] : []),
         [it.write.question, write],
       ]));
       let d = detectSurvey(t);

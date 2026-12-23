@@ -3,7 +3,7 @@ import type { ColumnInfo, DetectedSurvey, Question, SheetTable, StudentResponse 
 import type { FormJob, SurveySlice } from '../../types';
 import type { SurveyTemplate } from '../../forms/types';
 import { NONE_OPTION } from '../../ai/tasks/unitQuestions';
-import { TEMPLATES } from '../../forms/templates';
+import { PAST_TEMPLATES, TEMPLATES } from '../../forms/templates';
 import { plainWords } from '../../rules/bannedWords';
 import { buildSurvey } from '../../survey/detect';
 import { findNameLeaks } from '../../survey/nameGuard';
@@ -103,14 +103,14 @@ export interface TemplateMatchResult {
 }
 
 /**
- * 올린 문항 제목이 고르던 설문(forms)이나 14개 기본 틀과 대부분 맞으면 그 과목명과 문항 종류를 돌려줌.
+ * 올린 문항 제목이 고르던 설문(forms)이나 14개 기본 틀(예전 고르기 문항 틀 포함)과 대부분 맞으면 그 과목명과 문항 종류를 돌려줌.
  * 맞지 않으면 null(호출 쪽이 파일 이름에서 짐작).
  */
 export function matchSurveyTemplate(
   questions: readonly Question[],
   forms?: readonly FormJob[],
   formId?: string | null,
-  templates: readonly SurveyTemplate[] = TEMPLATES,
+  templates: readonly SurveyTemplate[] = [...TEMPLATES, ...PAST_TEMPLATES],
 ): TemplateMatchResult | null {
   if (!questions.length) return null;
   const upSet = new Set(questions.map((q) => normQTitle(q.title)).filter(Boolean));

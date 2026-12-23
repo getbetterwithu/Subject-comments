@@ -15,7 +15,6 @@ import {
   tonePairsTask, finalizeTonePairs, toneDecisionTask, finalizeToneDecision, tonePreviewTask, tonePreviewText,
   sanitizeReviewOutput, reconcileReviewIssues, draftText, obj,
   runStaged, canRescue, UNPOLISHED_NOTE,
-  writeUnitQuestions,
   columnRolesTask, needsColumnRoles, chooseGeminiModels, listGeminiModels, claudeModelFor,
   isAiError,
   type AiError,
@@ -353,14 +352,6 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
       );
     },
 
-    async unitQuestions({ subject, grade, slots }) {
-      // 선생님이 적은 활동에 이 반 이름이 섞였을 수 있어 가려 보냄
-      const w = work();
-      const masked = slots.map((s) => ({ ...s, activity: s.activity ? (maskTexts(w, [s.activity]).texts[0] ?? s.activity) : '' }));
-      return writeUnitQuestions((task, input) => runWithKeys(task, input, 'write', deps), { subject, ...(grade ? { grade } : {}), slots: masked }, {
-        canRescue: (err) => err instanceof AiUnavailable || canRescue(err),
-      });
-    },
     async sentencePair({ questions, student, comp, chosen, carried, rejected, base, requests, globalRequests, trail }) {
       const aiStudent = toAiVirtual(student);
       const aiQs = toQuestions(questions);

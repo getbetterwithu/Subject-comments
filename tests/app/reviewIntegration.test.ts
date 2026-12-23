@@ -7,7 +7,7 @@ import '../../src/app/screens/pairs';
 import '../../src/app/screens/toneCheck';
 import {mountShell,show} from '../../src/app/router';
 import {emptyState,replaceState,clearAll,update,state,hasAnyWork} from '../../src/app/store';
-import {jobFrom} from '../../src/app/screens/subject.logic';import {templateOf} from '../../src/forms/templates';
+import {jobFrom} from '../../src/app/screens/subject.logic';import {PAST_TEMPLATES,templateOf} from '../../src/forms/templates';
 import {newPlay} from '../../src/app/screens/cup.logic';
 const q=(s:string)=>document.querySelector(s) as HTMLElement;
 function form(){const f=jobFrom(templateOf('과학')!);update((_w,s)=>{s.forms=[f];s.formId=f.id});return f}
@@ -29,7 +29,7 @@ it('고치던 설문은 두 번 눌러 지우고 게시한 설문은 남음',()=
  q('[data-delete]').click();expect(state().forms).toHaveLength(2);q('[data-delete]').click();expect(state().forms).toEqual([made]);expect(state().formId).toBeNull();
 });
 it('빈 도움말은 숨기고 보기 삭제 뒤 가까운 보기로 초점을 유지',()=>{
- const f=form();delete f.template.items[0]!.teacherHint;delete f.template.items[0]!.example;show('questions');
+ const f=form();f.template.items[0]!.choice=structuredClone(PAST_TEMPLATES.find(x=>x.subject==='과학')!.items[0]!.choice);delete f.template.items[0]!.teacherHint;delete f.template.items[0]!.example;show('questions');
  const card=q('.qe-card');expect(card.querySelector('.qe-hint')).toBeNull();expect(card.querySelector('.qe-ex')).toBeNull();q('[data-rmo="0:1"]').click();expect((document.activeElement as HTMLElement).dataset.f).toBe('0.o1');
 });
 it('옛 대진은 보기만 해서는 바뀌지 않으며 끌기 위치를 표시하고 취소하면 유지',()=>{

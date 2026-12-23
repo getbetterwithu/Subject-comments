@@ -11,7 +11,7 @@ import { CACHEABLE_PREFIX, type TaskDef } from '../../src/ai/tasks/common';
 import { readTask, recoverTask, tidy, writeTask } from '../../src/ai/tasks/staged';
 import { tonePairsTask } from '../../src/ai/tasks/tonePairs';
 import { tonePreviewTask } from '../../src/ai/tasks/tonePreview';
-import { TEMPLATES } from '../../src/forms/templates';
+import { PAST_TEMPLATES, TEMPLATES } from '../../src/forms/templates';
 import { matchSurveyTemplate } from '../../src/app/screens/upload.logic';
 
 describe('쓰지 않는 말 바꾸기', () => {
@@ -88,7 +88,7 @@ describe('AI가 쓰는 글', () => {
 
 describe('이미 나눠 준 설문', () => {
   it('문항 글자를 바꾸기 전 설문의 응답도 같은 과목으로 알아봄', () => {
-    const t = TEMPLATES.find((x) => x.subject === '미술')!;
+    const t = PAST_TEMPLATES.find((x) => x.subject === '미술')!;
     const old = t.items.flatMap((it) => [it.choice!.question, it.write.question]).map((q) => q.replace(/이유를/g, '까닭을'));
     expect(old.filter((q) => q.includes('까닭')).length).toBeGreaterThan(1);
     const hit = matchSurveyTemplate(old.map((title, i) => ({ no: i + 1, title, col: i } as never)), [], null);

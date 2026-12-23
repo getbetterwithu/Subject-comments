@@ -7,7 +7,7 @@ import { registerScreen, show, setStepNext, refreshNav } from '../router';
 import { fitText, html, on, pressTwice, raw, type Safe } from '../ui';
 import { unitName } from '../../curriculum';
 import { jobFrom } from './subject.logic';
-import { fromUnits, matchPicks, missedOf, restorePicks } from './units.logic';
+import { fromUnits, matchPicks, restorePicks } from './units.logic';
 import { activityNote } from '../../forms/googleForm';
 import { state, update } from '../store';
 import { addOption, issuesOf, moveItem, newItem, nextWhy, type FormIssue } from './questions.logic';
@@ -131,13 +131,11 @@ registerScreen({
       if(root.isConnected) refreshNav({why: nextWhy(issues) ?? undefined});
       const base = templateOf(t.subject);
       const byUnit = fromUnits(f);
-      const missed = missedOf(f);
       root.innerHTML = html`<div class="qe-page">
         <div class="qe-grid">
           <section class="qe-editor" aria-labelledby="qe-h">
             <h2 class="qe-title" id="qe-h">${t.subject} 설문 문항 고치기</h2>
             <p class="qe-lead">질문을 내 수업에 맞게 고치세요. 고친 내용은 오른쪽 모습에 바로 나타납니다.</p>
-            ${missed ? html`<p class="qe-hint qe-missed">직접 적은 활동의 문항 ${missed}개는 활동 이름만 넣은 기본 문항입니다. 「단원 고르기」에서 AI로 다시 만들 수 있습니다.</p>` : ''}
             <div class="qe-meta">
               <div class="qe-field"><label class="qe-label" for="qe-title">설문 제목</label><input class="input" id="qe-title" data-meta="title" value="${t.title}"></div>
               <div class="qe-field"><label class="qe-label" for="qe-intro">학생 안내문</label><textarea class="input qe-ta" id="qe-intro" data-meta="intro" rows="3">${t.intro}</textarea></div>

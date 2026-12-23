@@ -1,7 +1,7 @@
 /** 단원 고르기의 순수 로직(학년→개정, 고른 활동, 나올 문항, 설문틀에 넣기). 화면은 units.ts */
 import type { ActivityPick, FormJob, FormUnits, UnitPick } from '../../types';
 import type { SurveyItem } from '../../forms/types';
-import { unitItem, type PickedUnit, type UnitSlot } from '../../ai/tasks/unitQuestions';
+import { unitItem, type PickedUnit } from '../../ai/tasks/unitQuestions';
 import { revisionFor, unitsOf } from '../../curriculum';
 import type { ActivityBank, ActivityItem } from '../../curriculum/activities';
 import type { BankItem } from '../../curriculum/bank';
@@ -117,8 +117,8 @@ export const MEMORABLE_PICK = '이번 수업에서 한 활동 가운데 가장 �
 export const MEMORABLE_WRITE = '고른 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.';
 export const FOLDED_ID = 'memorable-activity';
 
-/** 단원 하나와 그 문항. acts가 없으면 예전 방식으로 넣어 둔 문항. needsAi는 늘 false(단원 문항은 코드가 만듦) */
-export interface Entry { unit: Unit; item: BankItem; acts?: ActivityPick[]; needsAi: boolean }
+/** 단원 하나와 그 문항. acts가 없으면 예전 방식으로 넣어 둔 문항 */
+export interface Entry { unit: Unit; item: BankItem; acts?: ActivityPick[] }
 
 /**
  * 설문에 들어갈 문항 전부. 접수35 소유자 결정: 단원마다 서술형 문항 하나, 고른 활동은 떠올릴 거리로 문항 아래에 보임.
@@ -135,29 +135,19 @@ export function entriesOf(subject: string, plan: FormUnits, picks: readonly Pick
   if (used && used.items.some((x) => x.id === FOLDED_ID) && used.key === planKey(picks)) {
     return used.items.map((item): Entry => {
       const unit = picks.find((p) => p.unit.id === item.unitId)?.unit ?? picks[0]!.unit;
-      return { unit, item: { ...item, unitId: unit.id, codes: unit.standards.map((x) => x.code) }, needsAi: false };
+      return { unit, item: { ...item, unitId: unit.id, codes: unit.standards.map((x) => x.code) } };
     });
   }
   const first = basicItems(subject)[0]?.competency ?? '수업에서 새로 시도한 점';
   return picks.flatMap(({ unit, acts }): Entry[] => {
-    if (!acts) return (used?.source ?? []).filter((x) => x.unitId === unit.id).map((x) => ({ unit, item: before(x.id)!, needsAi: false }));
+    if (!acts) return (used?.source ?? []).filter((x) => x.unitId === unit.id).map((x) => ({ unit, item: before(x.id)! }));
     const fresh = unitItem(unit, first, acts.map((a) => a.name));
     const old = before(fresh.id);
     // 예전 활동 문항(고르기가 있던 것)은 다시 쓰지 않고 새 서술형 문항으로 바꿈
     const item: BankItem = old && !old.choice ? { ...old, ...(fresh.activities ? { activities: fresh.activities } : {}) } : fresh;
     if (!fresh.activities) delete item.activities;
-    return [{ unit, acts, item, needsAi: false }];
+    return [{ unit, acts, item }];
   });
-}
-
-/** AI가 만들 문항의 짝. 단원 문항은 코드가 만들므로 늘 비어 있음(예전 호출 자리를 지킴) */
-export function slotsFor(_subject: string, _entries: readonly Entry[]): { slots: UnitSlot[]; ids: string[] } {
-  return { slots: [], ids: [] };
-}
-
-/** 직접 적은 활동 가운데 AI가 문항을 만들지 못해 기본 문항으로 넣은 수. 단원 문항은 AI를 쓰지 않으므로 늘 0 */
-export function missedOf(_job: FormJob): number {
-  return 0;
 }
 
 /** 선생님이 문항을 고쳤는지(넣은 때의 문항과 다른지). 활동을 뺀 것은 고친 것으로 보지 않음 */

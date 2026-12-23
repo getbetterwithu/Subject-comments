@@ -12,7 +12,6 @@
 .qe-comp { display: grid; grid-template-columns: auto minmax(0, 320px); align-items: center; gap: 10px; }
 .qe-tools { display: flex; gap: 6px; margin-left: auto; }
 .qe-unit { white-space: normal; flex: 0 1 auto; min-width: 0; }
-.qe-missed { margin: 0 0 14px; }
 .qe-label { font-size: 13px; color: var(--ink-2); font-weight: 600; }
 .qe-meta { display: grid; gap: 12px; margin-bottom: 14px; }
 .qe-field { display: grid; gap: 4px; }

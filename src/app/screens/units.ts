@@ -2,19 +2,17 @@
 import './units.css';
 import type { FormJob, FormUnits, UnitPick } from '../../types';
 import type { SurveyItem } from '../../forms/types';
-import type { UnitQuestionsResult } from '../../ai/tasks/unitQuestions';
 import { unitsOf } from '../../curriculum';
 import { loadActivityBank, type ActivityBank } from '../../curriculum/activities';
 import { usualGrade } from '../../curriculum/grades';
 import type { Revision, SubjectUnits, Unit } from '../../curriculum/types';
-import { ai, AiNotChosen } from '../ai';
 import { registerScreen, refreshNav, setStepNext, show, showWithNote, type StepNext } from '../router';
 import { local } from '../safeStorage';
 import { state, update } from '../store';
-import { aiLoad, html, on, raw, type Safe } from '../ui';
+import { html, on, raw, type Safe } from '../ui';
 import { jobFrom } from './subject.logic';
 import {
-  activitiesOf, addOwn, changePicks, edited, entriesOf, matchPicks, missedOf, picksOf, planKey, planOf, putUnits, revisionNow, revisionOf, settled, slotsFor, tidy, toggleActivity,
+  activitiesOf, addOwn, changePicks, edited, entriesOf, matchPicks, picksOf, planKey, planOf, putUnits, revisionNow, revisionOf, settled, tidy, toggleActivity,
   type Entry, type Grade, type Picked,
 } from './units.logic';
 
@@ -28,11 +26,6 @@ const job = (): FormJob | null => (state().forms ?? []).find((f) => f.id === sta
 
 /** 읽은 활동 목록. null이면 아직 만들지 않은 과목 */
 const banks = new Map<string, ActivityBank | null>();
-/** 보낸 부탁. 기다리다 앞으로 돌아왔다가 그대로 다시 눌러도 AI를 두 번 부르지 않음 */
-let asked: { key: string; since: number; result: Promise<UnitQuestionsResult> } | null = null;
-
-const withPeriod = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`);
-
 registerScreen({
   id: 'units',
   render(root) {
@@ -47,9 +40,7 @@ registerScreen({
     /** 「다른 학년 단원」을 펼쳤는지. 누르기 전(null)에는 담은 단원이 그 안에 있을 때만 펼침 */
     let othersOpen: boolean | null = null;
     /** 고친 문항이 바뀐다고 확인받는 중 */
-    let asking: { retry: boolean; basic: boolean } | null = null;
-    /** 기다리는 중이면 그 차례(멈추면 결과를 화면에 쓰지 않음) */
-    let waiting: object | null = null;
+    let asking: { basic: boolean } | null = null;
 
     interface View { f: FormJob; plan: FormUnits; grade: Grade | null; revision: Revision | null; data: SubjectUnits | null; picks: Picked[]; bank: ActivityBank | null | undefined; entries: Entry[]; acts: number }
     const look = (): View | null => {
@@ -82,7 +73,7 @@ registerScreen({
       const key = `${v.revision}-${v.f.template.subject}`;
       void loadActivityBank(v.f.template.subject, v.revision).catch(() => null).then((b) => {
         banks.set(key, b);
-        if (!root.isConnected || waiting) return;
+        if (!root.isConnected) return;
         const at = root.contains(document.activeElement) ? document.activeElement!.id : '';
         draw(at ? `[id="${at}"]` : undefined);
       });
@@ -90,22 +81,19 @@ registerScreen({
 
     /** 설문에 넣은 것과 달라진 것이 있는지 */
     const changed = (v: View): boolean => !settled(v.f);
-    const slotsNow = (v: View) => slotsFor(v.f.template.subject, v.entries);
 
     const nav = (v: View): StepNext => {
-      if (waiting) return { why: '직접 적은 활동의 문항을 만드는 중입니다' };
-      const onNext = (): void => void go();
+      const onNext = (): void => go();
       if (!v.picks.length) return changed(v) ? { why: '활동을 고르거나 「기본 문항으로 시작」을 눌러 주세요' } : { why: '', onNext };
       return v.bank === undefined ? { why: '활동 목록을 불러오는 중입니다' } : { why: '', onNext };
     };
 
     /** 단추 위 한 줄: 다음으로 가면 무엇이 일어나는지 */
-    const hint = (v: View): { text: string; ai?: boolean } => {
+    const hint = (v: View): { text: string } => {
       if (!v.picks.length) return { text: '활동을 고르면 단원마다 서술형 문항이 하나씩 설문에 들어갑니다.' };
       if (v.bank === undefined) return { text: '활동 목록을 불러오는 중입니다.' };
       if (!changed(v)) return { text: '고른 활동의 문항이 설문에 들어 있습니다. 바꾸지 않고 넘어가면 고친 문항도 그대로 남습니다.' };
-      const n = slotsNow(v).slots.length;
-      return n ? { text: `직접 적은 활동 ${n}개의 문항은 AI가 만듭니다. 1~2분쯤 걸립니다.`, ai: true } : { text: '기다리지 않고 바로 넘어갑니다.' };
+      return { text: '기다리지 않고 바로 넘어갑니다.' };
     };
 
     const countText = (v: View): string => `활동 ${v.acts}개 · 문항 ${v.entries.length}개`;
@@ -151,16 +139,14 @@ registerScreen({
     const itemsHtml = (v: View): Safe => html`<div class="un-head"><h2 class="un-title" id="un-items-t">나올 문항</h2><span class="chip acc">${v.entries.length}개</span></div>
         ${v.entries.length > 6 ? html`<p class="un-lead">문항이 많으면 학생이 답하는 데 오래 걸립니다. 꼭 물을 활동인지 한 번 살펴봐 주세요.</p>` : ''}
         ${v.entries.length
-          ? html`<ol class="un-items">${v.entries.map(({ unit, item, acts, needsAi }, i) => html`<li class="un-item"><div class="un-tags"><span class="un-no">문항 ${i + 1}</span><span class="chip">${unit.name}</span></div>
-              ${needsAi && !(settled(v.f)) ? html`<p class="un-q"><span class="chip warn">AI가 만들 문항</span> 다음으로 넘어갈 때 질문을 만듭니다.</p>` : html`${item.choice ? html`<p class="un-q"><b>고르기</b> ${item.choice.question}</p>` : ''}<p class="un-q main">${item.write.question}</p>${acts?.length ? html`<p class="un-q un-acts-note">떠올릴 활동: ${acts.map((a) => a.name).join(', ')}</p>` : ''}`}</li>`)}</ol>`
+          ? html`<ol class="un-items">${v.entries.map(({ unit, item, acts }, i) => html`<li class="un-item"><div class="un-tags"><span class="un-no">문항 ${i + 1}</span><span class="chip">${unit.name}</span></div>
+              ${item.choice ? html`<p class="un-q"><b>고르기</b> ${item.choice.question}</p>` : ''}<p class="un-q main">${item.write.question}</p>${acts?.length ? html`<p class="un-q un-acts-note">떠올릴 활동: ${acts.map((a) => a.name).join(', ')}</p>` : ''}</li>`)}</ol>`
           : html`<div class="un-empty">활동을 고르면 나올 문항이 여기에 보입니다</div>`}`;
 
     const goHtml = (v: View): Safe => {
       const h = hint(v);
-      const missed = !changed(v) ? missedOf(v.f) : 0;
-      return html`<p class="un-hint${h.ai ? ' ai' : ''}" id="un-hint">${h.text}</p>
+      return html`<p class="un-hint" id="un-hint">${h.text}</p>
         <button type="button" class="btn primary" data-act="go" ${nav(v).why || !v.picks.length ? raw('disabled') : ''}>문항 고치기로</button>
-        ${missed ? html`<p class="un-q">직접 적은 활동 가운데 ${missed}개는 기본 문항입니다.</p><button type="button" class="btn" data-act="retry">AI로 다시 만들기</button>` : ''}
         ${v.picks.length ? '' : html`<button type="button" class="btn" data-act="basic">활동을 고르지 않고 기본 문항으로 시작</button>`}`;
     };
 
@@ -187,15 +173,6 @@ registerScreen({
       <p>문항 고치기에서 고친 내용은 남지 않습니다. 설문 제목과 학생 안내문은 그대로 둡니다.</p>
       <div class="un-acts"><button type="button" class="btn primary" data-act="ask-ok">새 문항으로 바꾸기</button><button type="button" class="btn" data-act="ask-keep">고친 문항 그대로 쓰기</button><button type="button" class="btn ghost" data-act="ask-cancel">취소</button></div></div>`;
 
-    const waitHtml = (v: View): Safe => {
-      const { slots } = slotsNow(v);
-      return html`<section class="un-card un-wait"><h2 class="un-title">직접 적은 활동의 문항을 만들고 있습니다</h2>
-        <p class="un-lead">1~2분쯤 걸립니다. 다 만들면 문항 고치기가 바로 열립니다.</p>
-        ${aiLoad('적은 활동을 읽고 문항을 만드는 중', { count: `문항 ${slots.length}개`, since: asked?.since ?? Date.now() })}
-        <ul class="un-items">${slots.map((s) => html`<li>${s.unit.name}: ${s.activity}</li>`)}</ul>
-        <div class="un-acts"><button type="button" class="btn" data-act="wait-back">단원 고르기로 돌아가기</button><button type="button" class="btn" data-act="wait-skip">기다리지 않고 기본 문항으로</button></div></section>`;
-    };
-
     const setNav = (n: StepNext): void => {
       setStepNext(n);
       if (root.isConnected) refreshNav(n);
@@ -214,11 +191,6 @@ registerScreen({
         return;
       }
       setNav(nav(v));
-      if (waiting) {
-        root.innerHTML = html`<div class="un-page">${waitHtml(v)}</div>`.s;
-        root.querySelector<HTMLElement>('[data-act="wait-back"]')?.focus();
-        return;
-      }
       const units = v.data?.units ?? [];
       const sideTop = root.querySelector('.un-side')?.scrollTop ?? 0;
       const areas = [...new Set(units.map((u) => u.area))];
@@ -270,61 +242,20 @@ registerScreen({
       else show('questions');
     };
 
-    async function go(opt: { sure?: boolean; retry?: boolean } = {}): Promise<void> {
-      if (!waiting) takeTyped();
+    /** 고른 단원의 서술형 문항을 설문에 넣음. 문항은 코드가 만들므로 기다리지 않음 */
+    function go(opt: { sure?: boolean } = {}): void {
+      takeTyped();
       const v = look();
-      if (!v || waiting) return;
-      const n = nav(v);
-      if (n.why) return;
-      if (!changed(v) && !opt.retry) return show('questions');
+      if (!v) return;
+      if (nav(v).why) return;
+      if (!changed(v)) return show('questions');
       if (!v.picks.length) return;
       if (!opt.sure && edited(v.f)) {
-        asking = { retry: !!opt.retry, basic: false };
+        asking = { basic: false };
         return draw('[data-act="ask-ok"]');
       }
       asking = null;
-      const { slots, ids } = slotsNow(v);
-      if (!slots.length) return put(v, []);
-
-      const key = JSON.stringify([v.f.id, planKey(v.picks), ids]);
-      if (asked?.key !== key) {
-        const run = async (): Promise<UnitQuestionsResult> => {
-          const tasks = ai();
-          if (!tasks.unitQuestions) throw new Error('활동의 문항을 만들 수 없습니다');
-          return tasks.unitQuestions({ subject: v.f.template.subject, ...(v.grade ? { grade: v.grade } : {}), slots });
-        };
-        asked = { key, since: Date.now(), result: run() };
-      }
-      const mine = asked;
-      const turn = (waiting = {});
-      draw();
-      let got: UnitQuestionsResult | null = null;
-      let why: unknown;
-      try {
-        got = await mine.result;
-      } catch (err) {
-        why = err;
-        // 실패한 부탁은 남기지 않아 다시 누르면 새로 부름
-        if (asked === mine) asked = null;
-      }
-      // 그사이 멈추었거나 다른 화면·작업으로 갔으면 쓰지 않음. 받은 답은 asked에 남아 같은 것을 다시 누르면 바로 씀
-      if (waiting !== turn || !root.isConnected || job()?.id !== v.f.id) return;
-      waiting = null;
-      if (asked === mine) asked = null;
-      if (!got) {
-        const reason = why instanceof AiNotChosen
-          ? 'AI를 고르지 않아'
-          : 'AI가 문항을 만들지 못해';
-        const more = !(why instanceof AiNotChosen) && why instanceof Error && /[가-힣]/.test(why.message) ? ` (${withPeriod(why.message)})` : '';
-        return put(v, [], `${reason} 직접 적은 활동은 활동 이름을 넣은 기본 문항으로 넣었습니다.${more}`);
-      }
-      const lost = new Set(got.replaced.map((r) => r.no));
-      // 짝을 보낸 순서대로 돌아오므로, 고른 활동의 id를 붙여 그 자리에 넣음
-      const fresh = got.items.flatMap((x, i) => (ids[i] && !lost.has(slots[i]!.no) ? [{ ...x, id: ids[i]! }] : []));
-      const short = ids.length - fresh.length;
-      put(v, fresh, short
-        ? `직접 적은 활동의 문항 ${fresh.length}개를 만들었고, ${short}개는 만들지 못해 활동 이름을 넣은 기본 문항으로 넣었습니다.`
-        : `직접 적은 활동의 문항 ${fresh.length}개를 만들었습니다.`);
+      put(v, []);
     }
 
     /** 단원 없이 과목의 기본 문항으로 시작 */
@@ -333,7 +264,7 @@ registerScreen({
       if (!v || v.picks.length) return;
       if (!changed(v)) return show('questions');
       if (!sure && edited(v.f)) {
-        asking = { retry: false, basic: true };
+        asking = { basic: true };
         return draw('[data-act="ask-ok"]');
       }
       put(v, []);
@@ -419,8 +350,7 @@ registerScreen({
     });
     on(root, 'click', '[data-act]', (b) => {
       const act = b.dataset.act;
-      if (act === 'go') void go();
-      else if (act === 'retry') void go({ retry: true });
+      if (act === 'go') go();
       else if (act === 'basic') basic();
       else if (act === 'others') {
         othersOpen = b.getAttribute('aria-expanded') !== 'true';
@@ -434,20 +364,13 @@ registerScreen({
         draw('[data-act="go"]');
       } else if (act === 'ask-ok' && asking) {
         if (asking.basic) basic(true);
-        else void go({ sure: true, retry: asking.retry });
+        else go({ sure: true });
       } else if (act === 'ask-keep') {
         update((_w, s) => {
           const f = (s.forms ?? []).find((x) => x.id === s.formId);
           if (f) matchPicks(f);
         });
         show('questions');
-      } else if (act === 'wait-back') {
-        waiting = null;
-        draw('[data-act="go"]');
-      } else if (act === 'wait-skip') {
-        waiting = null;
-        const v = look();
-        if (v) put(v, [], '직접 적은 활동은 활동 이름을 넣은 기본 문항으로 넣었습니다.');
       } else if (act === 'copy') {
         const f = job();
         if (!f?.made) return;
