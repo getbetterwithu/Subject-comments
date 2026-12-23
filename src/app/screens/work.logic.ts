@@ -2,10 +2,11 @@
 import type { Work, Tab, StudentWork, ReviewIssue, DraftHistoryEntry, DraftHistoryKind } from '../../types';
 import type { StudentResponse } from '../../survey/types';
 import type { CheckIssue } from '../../rules/check';
-import { findOverlaps, findTemplateRepeats, type Overlap, type TemplateRepeat } from '../../rules/overlap';
+import { findOverlaps, findTemplateRepeats, mergeOverlapsIn, type Overlap, type TemplateRepeat } from '../../rules/overlap';
 import { findClassJudgmentPairRepeats } from '../../rules/judgment';
 import {
   ruleCheck, limitBytes, noRoom, runDraft, BATCH_PARALLEL, studentActivities, toggleActivityCheck, fidelityOf, reviewSummary, isLoading, clearRestoreCursor, isUnpolished,
+  byWeight, type CheckWeight, type TeacherCheck,
 } from '../workLogic';
 import { UNPOLISHED_NOTE } from '../../ai/tasks';
 import { shouldSkipDraft } from '../../survey/fidelity';
@@ -91,6 +92,33 @@ export interface StudentInfo {
 /** 아직 남은 검수 지적인가(상태가 없으면 남은 것으로 봄). 이미 반영됨·넘김은 확인할 곳이 아님 */
 export const isOpenReview = (r: ReviewIssue): boolean => !r.status || r.status === 'open';
 
+/**
+ * 겹침으로 세지 않을 정해진 문구: 선생님이 정한 수업 활동 이름, 설문 문항 글, 고르기 문항의 보기(학생이 고른 답).
+ * 같은 수업을 들은 학생의 초안에 같은 활동 이름이 나오는 것은 고칠 일이 아님
+ */
+export function fixedPhrases(w: Work): string[] {
+  const out = new Set<string>();
+  const add = (t: string | undefined): void => {
+    const x = (t ?? '').trim();
+    if (x) out.add(x);
+  };
+  workActivities(w).forEach(add);
+  (w.commonActivities ?? []).forEach(add);
+  const d = w.survey?.detected;
+  for (const q of d?.questions ?? []) {
+    add(q.title);
+    if (!q.choice) continue;
+    for (const s of d?.students ?? []) {
+      const ans = s.answers[q.no];
+      if (!ans) continue;
+      add(ans);
+      // 여러 개 고른 답은 「, 」로 이어 옴: 보기 하나하나도 넣음
+      ans.split(/[,\n]/).forEach(add);
+    }
+  }
+  return [...out];
+}
+
 /** 학생 전체의 검토 정보(설문 순서) */
 export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
   const list = w.survey?.detected.students ?? [];
@@ -99,7 +127,7 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
   const docs = list
     .map((s) => ({ id: String(s.row), text: w.students[String(s.row)]?.draft ?? '' }))
     .filter((d) => d.text.trim());
-  const overlaps = docs.length > 1 ? findOverlaps(docs, { minWords: overlapWords(list.length) }) : [];
+  const overlaps = docs.length > 1 ? findOverlaps(docs, { minWords: overlapWords(list.length), ignore: fixedPhrases(w) }) : [];
   const pairFrames: TemplateRepeat[] = docs.length > 1
     ? findClassJudgmentPairRepeats(docs).map((r) => ({
         level: r.level,
@@ -117,7 +145,8 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
     const stale = !!st && st.review !== null && st.reviewedDraft !== draft;
     const review = draft && st?.review && !stale ? st.review : [];
     const openReview = review.filter(isOpenReview);
-    const mine = draft ? overlaps.filter((o) => o.ids.includes(String(s.row))) : [];
+    // 한 학생 글 안에서 이어지거나 겹친 조각은 한 건으로
+    const mine = draft ? mergeOverlapsIn(draft, overlaps.filter((o) => o.ids.includes(String(s.row)))) : [];
     const myFrames = draft ? frames.filter((f) => f.ids.includes(String(s.row))) : [];
     const kinds: string[] = [];
     const add = (k: string): void => void (kinds.includes(k) || kinds.push(k));
@@ -133,7 +162,8 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
     const status = !draft && !room ? '한도 없음' : !draft && saved === '대기' && shouldSkipDraft(fidelityOf(w, s)) ? '근거 부족' : saved;
     const sum = reviewSummary(kind, w, s.row, isLoading(w, s.row));
     const reviewDone = !isLoading(w, s.row) && sum.state !== 'wait';
-    const todo = (reviewDone ? sum.items.length : issues.length) + mine.length + myFrames.length + (unpolished ? 1 : 0);
+    // 분량(초과·부족)은 안내로만 보이고 「확인할 곳」 숫자에 넣지 않음(접수52)
+    const todo = (reviewDone ? sum.items.length : issues.filter((x) => x.kind !== 'bytes').length) + mine.length + myFrames.length + (unpolished ? 1 : 0);
     return {
       s, st, status, draft,
       bytes: res?.bytes ?? 0,
@@ -153,13 +183,58 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
 
 export const THIN_LABEL = '답이 모자람';
 
+/** 검수 지적 한 건(화면용): 무게와 선생님이 읽을 글 */
+export interface WeightedCheck { quote: string; reason: string; weight: CheckWeight }
+
+/**
+ * 화면에 내보내는 지적 글에서 내부 말과 기호를 걷어 냄(접수53).
+ * 「quote」「reason」 같은 칸 이름, 규칙 id 괄호, 중괄호·대괄호 묶음을 빼고 공백을 정리
+ */
+export function teacherText(s: string): string {
+  return s
+    .replace(/[{}[\]]/g, ' ')
+    .replace(/"/g, '')
+    .replace(/["']?\b(?:quote|reason|message|kind|clause|basis|stage|sentenceNo|id|level|weight)\b["']?\s*[:=]\s*/gi, '')
+    .replace(/\((?:[a-z]+(?:[-_][a-z0-9]+)+|not_in_response|exaggerated|rule|ending|symbol|numbering|banned|custom|bytes)\)/gi, '')
+    .replace(/\b(?:not_in_response|exaggerated)\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,)」])/g, '$1')
+    .trim();
+}
+
+/** 학생 한 명의 검수 지적을 모두 무게 순으로: 검수 요약 + 겹치는 구절 + 비슷한 문장 꼴 + 다듬지 못한 글 */
+export function weightedChecks(i: Pick<StudentInfo, 'overlaps' | 'frames' | 'st'>, items: readonly TeacherCheck[]): WeightedCheck[] {
+  const all: WeightedCheck[] = [
+    ...items.map((t) => ({ quote: t.quote, reason: teacherText(t.reason), weight: t.weight ?? ('should' as const) })),
+    ...i.overlaps.map((o) => ({ quote: o.phrase, reason: `다른 학생 ${o.ids.length - 1}명의 초안에도 같은 구절이 있습니다`, weight: 'should' as const })),
+    ...i.frames.map((f) => ({ quote: '', reason: teacherText(f.reason), weight: 'should' as const })),
+    ...(isUnpolished(i.st) ? [{ quote: '', reason: '다듬기를 끝내지 못한 글입니다. 문장을 한 번 읽어 봐 주세요', weight: 'should' as const }] : []),
+  ];
+  return byWeight(all);
+}
+
+/** 검수 칸 맨 위 세 줄(선생님 말): 무엇이 문제인지 · 고쳤는지 · 선생님이 할 일 */
+export function reviewLines(checks: readonly WeightedCheck[], autoFixed: number): { problem: string; fixed: string; todo: string } {
+  const must = checks.filter((c) => c.weight === 'must').length;
+  const should = checks.filter((c) => c.weight === 'should').length;
+  const parts = [must ? `꼭 고칠 것 ${must}곳` : '', should ? `보면 좋은 것 ${should}곳` : ''].filter(Boolean);
+  return {
+    problem: parts.length ? `${parts.join(', ')}이 남아 있습니다.` : '걸린 곳이 없습니다.',
+    fixed: autoFixed ? `AI가 걸린 문장 ${autoFixed}곳을 고쳐 다시 썼습니다.` : 'AI가 고쳐 쓴 문장은 없습니다.',
+    todo: must
+      ? '「꼭 고칠 것」 문장을 학생 답과 맞추어 읽고 고쳐 주세요.'
+      : should
+        ? '「보면 좋은 것」은 읽어 보고 필요할 때만 고치세요.'
+        : '따로 할 일은 없습니다.',
+  };
+}
+
 export type FilterId = 'all' | 'rv' | 'over' | 'thin' | 'unseen';
 export const FILTERS: { id: FilterId; label: string; test: (i: StudentInfo) => boolean }[] = [
   { id: 'all', label: '전체', test: () => true },
   { id: 'rv', label: '확인할 학생', test: (i) => i.kinds.some((k) => k !== ISSUE_NAME.bytes) },
   { id: 'over', label: '바이트 초과', test: (i) => i.over },
   { id: 'thin', label: THIN_LABEL, test: (i) => i.thin },
-  { id: 'unseen', label: '확인 전', test: (i) => !i.seen },
 ];
 
 /* ───── 수업 활동 데이터 계약(Work.activities / StudentWork.activityChecks) ───── */

@@ -50,6 +50,67 @@ export interface OverlapOptions {
   minWords?: number;
   /** 몇 개 글에 나와야 겹침으로 보나. 기본 2. */
   minDocs?: number;
+  /**
+   * 겹침으로 세지 않을 정해진 문구(선생님이 정한 수업 활동 이름, 설문 문항·보기 글).
+   * 같은 수업을 들은 학생의 초안에 같은 활동 이름이 나오는 것은 당연하므로,
+   * 이 문구 안에 통째로 들어가는 조각은 겹침에서 뺌. 초안이 활동 이름 끝말을 바꿔 쓰거나
+   * (「요약하기」→「요약하는」, 「글」→「글을」) 뒤에 「활동에서」를 붙인 것도 같은 문구로 봄.
+   */
+  ignore?: readonly string[];
+}
+
+/** 첫 글자가 같고, 짧은 쪽에서 끝 글자 하나만 달라도 같은 낱말로 봄(「요약하기」·「요약하는」, 「글」·「글을」) */
+function looseSame(a: string, b: string): boolean {
+  if (a === b) return true;
+  let p = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  return p >= 1 && p >= Math.min(a.length, b.length) - 1;
+}
+
+/**
+ * 글의 어절마다 정해진 문구 안에 드는지 표시.
+ * 문구와 2어절 이상 이어서 맞아야 하고(가운데 어절은 똑같아야 함, 처음과 끝 어절만 끝말이 달라도 됨),
+ * 그 가운데 하나는 똑같아야 함. 이어서 바로 뒤의 「활동…」 어절도 문구에 붙은 말로 봄.
+ */
+export function coveredWords(ws: readonly string[], phrases: readonly (readonly string[])[]): boolean[] {
+  const covered = ws.map(() => false);
+  if (!phrases.length) return covered;
+  const byHead = new Map<string, { p: readonly string[]; k: number }[]>();
+  for (const p of phrases) {
+    p.forEach((w, k) => {
+      const head = w[0] ?? '';
+      let list = byHead.get(head);
+      if (!list) byHead.set(head, (list = []));
+      list.push({ p, k });
+    });
+  }
+  for (let i = 0; i < ws.length; i++) {
+    for (const { p, k } of byHead.get(ws[i]![0] ?? '') ?? []) {
+      let t = 0;
+      let exact = 0;
+      while (i + t < ws.length && k + t < p.length) {
+        const a = ws[i + t]!;
+        const b = p[k + t]!;
+        if (a === b) {
+          exact++;
+          t++;
+          continue;
+        }
+        if (looseSame(a, b)) {
+          t++;
+          // 처음 어절은 끝말이 달라도 이어 가고, 그 뒤에서 다르면 거기서 끝(끝 어절)
+          if (t > 1) break;
+          continue;
+        }
+        break;
+      }
+      if (t < 2 || exact < 1) continue;
+      for (let x = i; x < i + t; x++) covered[x] = true;
+      const next = ws[i + t];
+      if (next && next.startsWith('활동')) covered[i + t] = true;
+    }
+  }
+  return covered;
 }
 
 export const DEFAULT_OVERLAP_MIN_WORDS = 4;
@@ -64,11 +125,15 @@ export function findOverlaps(docs: OverlapDoc[], opts: OverlapOptions = {}): Ove
   const n = Math.max(1, opts.minWords ?? DEFAULT_OVERLAP_MIN_WORDS);
   const minDocs = Math.max(2, opts.minDocs ?? 2);
   const tokens = docs.map((d) => words(d.text));
+  const fixed = (opts.ignore ?? []).map((t) => words(t)).filter((p) => p.length >= 2);
+  const covers = tokens.map((ws) => coveredWords(ws, fixed));
 
-  // n-그램 → 나온 글 번호들
+  // n-그램 → 나온 글 번호들(정해진 문구 안에 통째로 드는 조각은 셈에 넣지 않음)
   const where = new Map<string, Set<number>>();
   tokens.forEach((ws, di) => {
+    const cov = covers[di]!;
     for (let i = 0; i + n <= ws.length; i++) {
+      if (fixed.length && cov.slice(i, i + n).every(Boolean)) continue;
       const key = ws.slice(i, i + n).join(' ');
       let set = where.get(key);
       if (!set) where.set(key, (set = new Set()));
@@ -77,11 +142,12 @@ export function findOverlaps(docs: OverlapDoc[], opts: OverlapOptions = {}): Ove
   });
 
   const found = new Map<string, Set<number>>();
-  tokens.forEach((ws) => {
+  tokens.forEach((ws, di) => {
     let i = 0;
     while (i + n <= ws.length) {
-      const set = where.get(ws.slice(i, i + n).join(' '))!;
-      if (set.size < minDocs) {
+      const set = where.get(ws.slice(i, i + n).join(' '));
+      // 이 글에서는 정해진 문구 안이라 빠진 조각이면 건너뜀
+      if (!set || !set.has(di) || set.size < minDocs) {
         i++;
         continue;
       }
@@ -89,8 +155,8 @@ export function findOverlaps(docs: OverlapDoc[], opts: OverlapOptions = {}): Ove
       const sig = [...set].sort((x, y) => x - y).join(',');
       let j = i;
       while (j + 1 + n <= ws.length) {
-        const next = where.get(ws.slice(j + 1, j + 1 + n).join(' '))!;
-        if ([...next].sort((x, y) => x - y).join(',') !== sig) break;
+        const next = where.get(ws.slice(j + 1, j + 1 + n).join(' '));
+        if (!next || !next.has(di) || [...next].sort((x, y) => x - y).join(',') !== sig) break;
         j++;
       }
       const phrase = ws.slice(i, j + n).join(' ');
@@ -113,6 +179,47 @@ export function findOverlaps(docs: OverlapDoc[], opts: OverlapOptions = {}): Ove
 /** 한 글에 대해: 이 글과 다른 글이 겹치는 구절만. */
 export function overlapsFor(id: string, docs: OverlapDoc[], opts: OverlapOptions = {}): Overlap[] {
   return findOverlaps(docs, opts).filter((o) => o.ids.includes(id));
+}
+
+/**
+ * 한 학생 글에 붙은 겹침 구절 가운데 글 안에서 서로 이어지거나 겹친 것은 한 건으로 합침.
+ * 합친 구절은 글에 나온 어절 그대로, 나온 글 id는 모두 모음. 글에서 찾지 못한 구절은 그대로 둠.
+ */
+export function mergeOverlapsIn(text: string, list: readonly Overlap[]): Overlap[] {
+  if (list.length < 2) return [...list];
+  const ws = words(text);
+  const spans: { s: number; e: number; ids: Set<string> }[] = [];
+  const rest: Overlap[] = [];
+  for (const o of list) {
+    const p = o.phrase.split(' ');
+    let hit = false;
+    for (let i = 0; i + p.length <= ws.length; i++) {
+      if (p.every((w, k) => ws[i + k] === w)) {
+        spans.push({ s: i, e: i + p.length - 1, ids: new Set(o.ids) });
+        hit = true;
+      }
+    }
+    if (!hit) rest.push(o);
+  }
+  spans.sort((a, b) => a.s - b.s || a.e - b.e);
+  const merged: { s: number; e: number; ids: Set<string> }[] = [];
+  for (const sp of spans) {
+    const last = merged[merged.length - 1];
+    if (last && sp.s <= last.e + 1) {
+      last.e = Math.max(last.e, sp.e);
+      sp.ids.forEach((x) => last.ids.add(x));
+    } else merged.push({ s: sp.s, e: sp.e, ids: new Set(sp.ids) });
+  }
+  const out = new Map<string, Set<string>>();
+  for (const m of merged) {
+    const phrase = ws.slice(m.s, m.e + 1).join(' ');
+    const prev = out.get(phrase);
+    out.set(phrase, prev ? new Set([...prev, ...m.ids]) : m.ids);
+  }
+  return [
+    ...[...out.entries()].map(([phrase, ids]) => ({ phrase, ids: [...ids].sort((a, b) => Number(a) - Number(b) || a.localeCompare(b)) })),
+    ...rest,
+  ];
 }
 
 // ───────── 반 전체 띄어쓰기 불일치 탐지 (C3) ─────────

@@ -128,16 +128,12 @@ describe('화면 확인에서 남은 작은 것들', () => {
     expect($('.ai-time')?.textContent).toBe('0:45');
     expect($('.ai-late')).not.toBeNull();
 
-    // 검수 중에는 「확인 완료」 단추가 꺼져 있고 눌리지 않음
-    const seenBtn = $('[data-act="seen"]') as HTMLButtonElement;
-    expect(seenBtn.disabled).toBe(true);
-    expect($('#seenWhy')?.textContent).toContain('검수가 끝나면');
-    seenBtn.click();
-    expect(work().students['0']?.seen).toBeUndefined();
+    // 접수53: 「확인 완료」 단추는 없음(검수 중에도 끝난 뒤에도)
+    expect($('[data-act="seen"]')).toBeNull();
 
     resolveReview([]);
     await running;
-    expect(($('[data-act="seen"]') as HTMLButtonElement).disabled).toBe(false);
+    expect($('[data-act="seen"]')).toBeNull();
   });
 
   it('4·5. 내보내기 안내에 근거 부족·초안 없음·다시 검수 수를 적고, 엑셀 시트 이름은 과목명으로(금지어·31자 처리) 함', async () => {

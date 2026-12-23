@@ -172,7 +172,7 @@ describe('더미 시험 후속 수정 회귀 테스트', () => {
     const listChip = $$('#rows [data-row]')[1]!.textContent ?? '';
     const detailChecks = $('#checks')?.textContent ?? '';
     expect(listChip).toContain(`확인할 곳 ${info[1]!.todo}`);
-    expect(detailChecks).toContain(`선생님 확인 ${info[1]!.todo}건`);
+    expect(detailChecks).toContain(`확인할 곳 ${info[1]!.todo}곳`);
   });
 
   it('4. 헛경고 제거: 질문·응답에 있는 활동(토의)은 제외하고, 짧은 응답 학생은 분량 경고 대신 차분한 안내를 띄움', () => {
@@ -202,9 +202,9 @@ describe('더미 시험 후속 수정 회귀 테스트', () => {
     });
 
     const sum = reviewSummary('subj', work(), 0, false);
-    // 254: 범위 밑의 글은 응답이 적어도 「통과」로 두지 않고 분량 확인으로 올리며, 짧은 응답 안내를 함께 띄움
-    expect(sum.items.some((x) => x.reason.includes('분량: 분량 부족'))).toBe(true);
-    expect(sum.state).toBe('check');
+    // 접수52: 분량은 품질 기준이 아니므로 확인할 곳이 아니라 안내로만 보이고, 짧은 응답 안내를 함께 띄움
+    expect(sum.notes.some((x) => x.reason.includes('분량: 분량 부족'))).toBe(true);
+    expect(sum.items.some((x) => x.reason.includes('분량'))).toBe(false);
     expect(sum.shortNote).toBe('답이 짧아 글도 짧습니다');
 
     show('work');
@@ -310,8 +310,9 @@ describe('더미 시험 후속 수정 회귀 테스트', () => {
     });
     expect(reviewSummary('subj', work(), 1, false).shortNote).toBeUndefined();
     show('work');
-    expect($('#shortNote')).toBeNull();
-    expect($('#reviewGuide')?.textContent).toContain('규칙·기재요령·응답 근거');
+    // 짧은 답 안내는 없고(분량 안내만 남을 수 있음)
+    expect($('#shortNote')?.textContent ?? '').not.toContain('답이 짧아');
+    expect($('#reviewGuide')?.textContent).toContain('학생 답과 기재요령');
     expect($('#checks')?.textContent).toContain('여러 학생의 초안에 같은 문장이 되풀이되는지 확인합니다');
 
     show('export');

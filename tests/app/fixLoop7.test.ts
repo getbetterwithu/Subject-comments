@@ -177,7 +177,7 @@ describe('7-6 자동 수정 → 재검수 순환(workLogic)', () => {
     expect(meta.rounds).toBe(1);
     expect(meta.fixLog).toHaveLength(1);
     expect(meta.fixLog![0]).toMatchObject({ before: NO_ACT, after: WITH_ACT });
-    expect(reviewSummaryNoSize('subj', w, 0, false)).toEqual({ state: 'pass', autoFixed: 1, items: [] });
+    expect(reviewSummaryNoSize('subj', w, 0, false)).toMatchObject({ state: 'pass', autoFixed: 1, items: [] });
   });
 
   it('활동을 이미 쓴 깨끗한 초안은 교정을 부르지 않고 「검수 통과」', async () => {
@@ -187,7 +187,7 @@ describe('7-6 자동 수정 → 재검수 순환(workLogic)', () => {
     setPolishRunner(polish);
     await runDraft('subj', w, 0);
     expect(polish).not.toHaveBeenCalled();
-    expect(reviewSummaryNoSize('subj', w, 0, false)).toEqual({ state: 'pass', autoFixed: 0, items: [] });
+    expect(reviewSummaryNoSize('subj', w, 0, false)).toMatchObject({ state: 'pass', autoFixed: 0, items: [] });
   });
 
   it('재검수에서 새 지적이 나오면 한 번 더 고쳐 통과할 때까지 되풀이(상한 안)', async () => {

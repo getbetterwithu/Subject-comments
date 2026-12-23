@@ -94,24 +94,10 @@ describe('작업 표 2안 배치', () => {
     expect(CSS).toMatch(/\.work-stack \.student-bar\{position:sticky;top:8px/);
   });
 
-  it('초안이 없는 학생은 「확인 완료」가 꺼지고 이유를 보임, 눌러도 수가 오르지 않음', () => {
+  it('접수53: 「확인 완료」 단추가 없고, 확인할 곳이 남은 학생 수만 보임', () => {
     $('#rows [data-row="1"]')!.click();
-    const btn = $('#actions [data-act="seen"]') as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
-    expect($('#seenWhy')?.textContent).toBe('초안이 없어 확인할 수 없습니다');
-    expect(btn.getAttribute('aria-describedby')).toBe('seenWhy');
-    btn.disabled = false; // 꺼진 단추를 억지로 눌러도
-    btn.click();
-    expect(student(work(), 1).seen).toBeUndefined();
-    expect($('.actionbar-prog')?.textContent).toContain('확인 완료 0 /');
-    // 초안이 있는 학생은 그대로 켜고 끔
-    $('#rows [data-row="0"]')!.click();
-    const on = $('#actions [data-act="seen"]') as HTMLButtonElement;
-    expect(on.disabled).toBe(false);
-    expect($('#seenWhy')).toBeNull();
-    on.click();
-    expect(student(work(), 0).seen).toBe(true);
-    expect($('.actionbar-prog')?.textContent).toContain('확인 완료 1 /');
+    expect($('#actions [data-act="seen"]')).toBeNull();
+    expect($('.actionbar-prog')?.textContent).toMatch(/^확인할 곳이 남은 학생/);
   });
 
   it('기존 기능 그대로: 걸러 보기·정렬·키보드 이전·다음·칩 눌러 이동', () => {

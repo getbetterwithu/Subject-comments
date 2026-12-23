@@ -47,7 +47,7 @@ describe('1. 근거 부족 학생은 어디서나 「답이 모자람」', () =>
     const infos = reviewInfo('subj', state().works.subj);
     expect(infos.map((i) => i.status)).toEqual(['대기', '대기', '대기', '근거 부족']);
     expect($('#batchWhy')!.textContent).toBe('제외: 답이 모자람 1명');
-    expect(FILTERS.map((f) => f.label)).toEqual(['전체', '확인할 학생', '바이트 초과', '답이 모자람', '확인 전']);
+    expect(FILTERS.map((f) => f.label)).toEqual(['전체', '확인할 학생', '바이트 초과', '답이 모자람']);
     const thinBtn = $('#filters [data-f="thin"]')!;
     expect(thinBtn.querySelector('.c')!.textContent).toBe('1');
     const tiles = $$('#rows [data-row]');

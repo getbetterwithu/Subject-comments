@@ -919,6 +919,15 @@ mark.hot { background: var(--todo-line); }
 .checks .d { color: var(--muted); }
 .checks .row:has(.st.warn) .d { color: var(--ink); }
 .checks .d s { text-decoration: none; background: var(--warn-soft); border-bottom: 2px solid var(--warn); padding: 1px 2px; }
+/* 접수53: 검수 지적의 무게 — 꼭 고칠 것(빨강) · 보면 좋은 것(주황) · 안내(회색, 숫자에 넣지 않음) */
+.wt { display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.4; padding: 0 6px; border-radius: 999px; border: 1px solid; margin-right: 2px; white-space: nowrap; }
+.wt-must { color: var(--danger); background: var(--danger-soft); border-color: #F1C0BA; }
+.wt-should { color: var(--warn); background: var(--warn-soft); border-color: #EBD3A5; }
+.wt-info { color: var(--muted); background: var(--active); border-color: var(--rule); font-weight: 600; }
+.rv-say { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--active); font-size: 14px; line-height: 1.6; }
+.rv-say p { margin: 0; }
+.rv-notes { margin: 6px 0 0; }
+.rv-note { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .empty { border: 1px dashed var(--line-strong); border-radius: 8px; padding: 16px; font-size: 14px; color: var(--muted); }
 .redo { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .redo .memo { flex: 1 1 200px; }

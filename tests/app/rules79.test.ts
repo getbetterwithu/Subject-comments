@@ -147,6 +147,9 @@ describe('7-9 자동 수정 순환·선생님 확인', () => {
     const sum = reviewSummary('subj', w, 0, false);
     expect(sum.state).toBe('check');
     expect(sum.items.some((x) => x.reason.includes('체크된 활동 목록에 없는 활동 이름(포스터)'))).toBe(true);
-    expect(sum.items.some((x) => x.reason.includes('분량 초과'))).toBe(true);
+    // 접수52: 분량 초과는 안내로만
+    expect(sum.notes.some((x) => x.reason.includes('분량 초과'))).toBe(true);
+    // 접수53: 목록 밖 활동은 「꼭 고칠 것」
+    expect(sum.items.find((x) => x.reason.includes('체크된 활동 목록에 없는 활동 이름(포스터)'))?.weight).toBe('must');
   });
 });

@@ -13,12 +13,13 @@ import { fitText, html, on, raw, aiLoad, aiParts, ICON, type Safe } from '../ui'
 import {
   usedQuestions, fidelityOf, compOrder, isLoading, loadInfo, batchOf, onWorkChange, type LoadWhat,
   runDraft, runReview, runBatch, batchTargets, demoBlocked, restoreDraft, canRestoreDraft, clearRestoreCursor,
-  clubNameMissing, commonActivities, reviewSummary, toneOf, isDraftStale, isUnpolished, clearUnpolished,
+  clubNameMissing, commonActivities, reviewSummary, toneOf, isDraftStale, isUnpolished, clearUnpolished, WEIGHT_LABEL,
   KEPT_DRAFT_NOTE, keptAfterThin, baseBytes,
 } from '../workLogic';
 import { toleratedMax, toleratedMin } from '../../rules/check';
 import {
   reviewInfo, visible, groups, FILTERS, ISSUE_NAME, FRAME_NAME, THIN_LABEL, bulkOf, runBulk, clearCommitted,
+  weightedChecks, reviewLines, teacherText,
   workActivities, studentActivityChecks, toggleStudentActivity,
   HISTORY_KIND_LABEL, draftHistoryOf, syncHistoryAfterRun, reviewName,
   type StudentInfo, type FilterId, type SortId,
@@ -87,8 +88,9 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
   const noDraft = infos.filter((i) => !i.draft && i.status === '대기').length;
   q('#meta').innerHTML = html`<span>${infos.length}명</span><span class="stat-sep">·</span><span>초안 ${count('초안')}</span>${noDraft ? html`<span class="stat-sep">·</span><span>초안 없음 ${noDraft}</span>` : ''}${stat(THIN_LABEL, count('근거 부족'))}${stat('오류', count('오류'))}${stat('한도 없음', count('한도 없음'))}`.s;
 
-  const seen = infos.filter((i) => i.seen).length;
-  q('#prog').innerHTML = html`<span class="lab">확인 완료</span><span class="fig">${seen} <span>/ ${infos.length}</span></span><span class="bar" role="img" aria-label="${infos.length}명 가운데 ${seen}명 확인 완료"><i style="width:${infos.length ? ((seen / infos.length) * 100).toFixed(1) : 0}%"></i></span>`.s;
+  // 접수53: 학생마다 「확인 완료」를 누르는 흐름을 없앰. 초안을 만든 학생(근거 부족 포함) 수로 진행을 보임
+  const done = infos.filter((i) => !!i.draft || i.thin).length;
+  q('#prog').innerHTML = html`<span class="lab">초안 완료</span><span class="fig">${done} <span>/ ${infos.length}</span></span><span class="bar" role="img" aria-label="${infos.length}명 가운데 ${done}명 초안 완료"><i style="width:${infos.length ? ((done / infos.length) * 100).toFixed(1) : 0}%"></i></span>`.s;
 
   const noName = clubNameMissing(shownTab, w);
   q('#clubName').classList.toggle('hide', !noName);
@@ -253,23 +255,22 @@ function checksHtml(i: StudentInfo, busy: boolean, load: Safe | '' = ''): Safe {
   // 7-6: 검수 결과는 한 줄로, 자세한 것은 접어 둠(검수 중이거나 다시 검수가 필요할 때는 그대로 펼침)
   const sum = shownWork ? reviewSummary(shownTab, shownWork, i.s.row, busy) : null;
   if (!sum || sum.state === 'wait') return html`${busy ? load : ''}${rows}`;
-  const allItems = [
-    ...sum.items,
-    ...i.overlaps.map((o) => ({ quote: o.phrase, reason: `${o.ids.length}명의 초안과 같은 문장이 겹침` })),
-    ...i.frames.map((f) => ({ quote: '', reason: f.reason })),
-  ];
-  const fixed = sum.autoFixed ? `(${sum.autoFixed}건 자동 수정)` : '';
+  // 접수53: 지적은 무게 순(꼭 고칠 것 → 보면 좋은 것)으로, 무게마다 글자 표시와 색을 달리함. 안내(분량 등)는 숫자에 넣지 않고 회색 줄로
+  const allItems = weightedChecks(i, sum.items);
+  const lines = reviewLines(allItems, sum.autoFixed);
+  const say = html`<div class="rv-say" id="reviewSay"><p>${lines.problem}</p><p>${lines.fixed}</p><p>${lines.todo}</p></div>`;
   const head = !allItems.length
-    ? row('ok', `검수 통과${fixed}`, '')
-    : row('warn', `선생님 확인 ${allItems.length}건${fixed}`, allItems.map((t, k) => html`${k ? raw('<br>') : ''}${t.quote ? html`<s>${t.quote}</s> ` : ''}${t.reason}`));
-  const shortRow = sum.shortNote
-    ? html`<p class="batch-why" id="shortNote" style="margin:6px 0 0">${sum.shortNote} (있는 내용만 담았습니다)</p>`
+    ? row('ok', '검수 통과', '')
+    : row('warn', `확인할 곳 ${allItems.length}곳`, allItems.map((t, k) => html`${k ? raw('<br>') : ''}<span class="wt wt-${t.weight}">${WEIGHT_LABEL[t.weight]}</span> ${t.quote ? html`<s>${t.quote}</s> ` : ''}${t.reason}`));
+  const noteTexts = [...sum.notes.map((n) => teacherText(n.reason)), ...(sum.shortNote ? [`${sum.shortNote} (있는 내용만 담았습니다)`] : [])];
+  const shortRow = noteTexts.length
+    ? html`<div class="rv-notes" id="shortNote">${noteTexts.map((t) => html`<p class="rv-note"><span class="wt wt-info">${WEIGHT_LABEL.info}</span> ${t}</p>`)}</div>`
     : '';
   const changes = st.polishMeta?.changes ?? [];
   const fixRow = changes.length
     ? row('ok', '자동 수정', changes.map((c, k) => html`${k ? raw('<br>') : ''}<s>${c.before}</s> → ${c.after || '(뺌)'}${c.reason ? html` <span class="dim">${c.reason}</span>` : ''}`))
     : '';
-  return html`${head}${shortRow}<details class="rv-more"><summary>상세</summary>${rows}${fixRow}</details>`;
+  return html`${say}${head}${shortRow}<details class="rv-more"><summary>자세히 보기</summary>${rows}${fixRow}</details>`;
 }
 
 function activityStripHtml(w: Work, st: StudentInfo['st']): Safe | '' {
@@ -405,7 +406,7 @@ function drawDetail(w: Work, infos: StudentInfo[]): void {
         <div class="redo"><input class="memo" id="inst" placeholder="예: 300자로, 문장을 더 짧게" value="${st.instruction}">
         <button type="button" class="btn" data-act="restore" ${off(busy || !canRestoreDraft(st))}>되돌리기</button><button type="button" class="btn" data-act="draft" ${off(busy || running || noName)}>다시 만들기</button></div></div>
       ${historySec}`;
-    below = html`<div class="below"><div class="sec"><div class="label"><span>검수</span><button type="button" class="btn sm" data-act="review" ${off(!stale || busy)}>다시 검수</button></div><p class="batch-why" id="reviewGuide" style="margin:0 0 8px">규칙·기재요령·응답 근거를 확인한 결과입니다.</p><div class="checks" id="checks">${checksHtml(i, busy, busy ? rowLoad(w, s.row, true) : '')}</div></div></div>`;
+    below = html`<div class="below"><div class="sec"><div class="label"><span>검수</span><button type="button" class="btn sm" data-act="review" ${off(!stale || busy)}>다시 검수</button></div><p class="batch-why" id="reviewGuide" style="margin:0 0 8px">AI가 초안을 학생 답과 기재요령에 맞추어 읽어 본 결과입니다.</p><div class="checks" id="checks">${checksHtml(i, busy, busy ? rowLoad(w, s.row, true) : '')}</div></div></div>`;
   }
   el.innerHTML = html`<div class="work-detail-card">
     <div class="s-head"><span class="nm">${nameOf(i)}</span>${s.name ? html`<span class="id">${s.studentId}</span>` : ''}<span class="chips" id="pills">${pills(i, busy, isDraftStale(w, st))}</span>${activityStripHtml(w, st)}</div>
@@ -427,20 +428,12 @@ function drawActions(w: Work, infos: StudentInfo[]): void {
   const at = sel !== null ? rows.indexOf(sel) : -1;
   const noPrev = rows.length === 0 || at <= 0;
   const noNext = rows.length === 0 || at < 0 || at >= rows.length - 1;
-  const seen = infos.filter((x) => x.seen).length;
-  const busy = i ? isLoading(w, i.s.row) : false;
-  const seenWhy = busy
-    ? i?.draft
-      ? '검수가 끝나면 확인할 수 있습니다'
-      : '작성이 끝나면 확인할 수 있습니다'
-    : '초안이 없어 확인할 수 없습니다';
+  // 접수53: 「확인 완료」 단추를 없앰. 확인할 곳이 남은 학생 수만 알려 줌(누르지 않아도 내보내기로 넘어갈 수 있음)
+  const left = infos.filter((x) => x.todo > 0).length;
   el.innerHTML = i
     ? html`<span class="who">${nameOf(i)}</span><button type="button" class="btn" data-act="prev" ${noPrev ? raw('disabled') : ''}>${raw(ICON.left)}이전 학생</button>
         <button type="button" class="btn" data-act="next" ${noNext ? raw('disabled') : ''}>다음 학생${raw(ICON.right)}</button>
-        ${busy || (!i.draft && !i.seen)
-          ? html`<button type="button" class="btn" data-act="seen" aria-pressed="${i.seen ? 'true' : 'false'}" disabled aria-describedby="seenWhy">${i.seen ? '확인 취소' : html`${raw(ICON.check)}확인 완료`}</button><span class="seen-why" id="seenWhy">${seenWhy}</span>`
-          : html`<button type="button" class="btn ${i.seen ? '' : 'primary'}" data-act="seen" aria-pressed="${i.seen ? 'true' : 'false'}">${i.seen ? '확인 취소' : html`${raw(ICON.check)}확인 완료`}</button>`}
-        <span class="actionbar-prog push">확인 완료 ${seen} / ${infos.length}명</span>`.s
+        <span class="actionbar-prog push">${left ? `확인할 곳이 남은 학생 ${left}명` : '확인할 곳이 남은 학생이 없습니다'}</span>`.s
     : '';
 }
 
