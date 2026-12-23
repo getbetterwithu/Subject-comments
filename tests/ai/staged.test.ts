@@ -211,7 +211,7 @@ describe('단계마다 받는 것', () => {
     expect(user).not.toContain('궁금해서');
     expect(user).toMatch(/쓰지 않을 활동 말\n보고서 제출/);
     expect(writeTask.build({ base: input, scenes: material.scenes }).user).not.toContain('쓰지 않을 활동 말');
-    expect(writeTask.softCheck!(W(['시간을 비교함.']), { base: input, scenes: material.scenes }).fix.join()).toContain('발표');
+    expect(writeTask.softCheck!(W(['시간을 비교함.']), { base: input, scenes: material.scenes }).note.join()).toContain('발표');
   });
 
   it('읽기: 문장마다 걸리는 자리를 적지 않으면 돌려보냄', () => {
@@ -1436,8 +1436,8 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
         { ...material.scenes[1]!, judgment: j2 },
       ],
     };
-    const matFix = materialTask.softCheck!(matDup, input).fix;
-    expect(matFix.some((m) => m.includes('「~하는 감각」으로 끝남'))).toBe(true);
+    const matNote = materialTask.softCheck!(matDup, input).note;
+    expect(matNote.some((m) => m.includes('「~하는 감각」으로 끝남'))).toBe(true);
 
     // 글감 판단 두 개가 이미 「감각」이고 쓰기가 글감 그대로 옮겼으면 fix가 아니라 note로 내림
     const wDup: WriteInput = { base: input, scenes: matDup.scenes };
@@ -1476,7 +1476,7 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
     expect(judgmentEchoesAction(echo, j)).toBe(true);
     expect(judgmentEchoesAction('용수철 길이를 세 번 재어 평균을 구하며 오차를 줄이려는 태도를 보임.', '오차를 줄이려는 태도')).toBe(false);
     const w: WriteInput = { base: input, scenes: material.scenes };
-    expect(writeTask.softCheck!(W([echo], j), w).fix.join()).toContain('같은 문장의 한 일을 다시 말함');
+    expect(writeTask.softCheck!(W([echo], j), w).note.join()).toContain('같은 문장의 한 일을 다시 말함');
   });
 
   it('7. 이웃 문장과 같은 장면을 되풀이한 문장은 하한 밑이어도 read 삭제를 받음', async () => {
@@ -1836,7 +1836,7 @@ describe('276b 쓰기·읽기·회복 지어내기 막기', () => {
       }],
     };
     const first: WriteOutput = {
-      parts: [{ scene: 1, text: '종이 다리의 접는 모양을 바꾸어 버팀을 잼.', judgment: '' }],
+      parts: [{ scene: 1, text: '종이 다리의 접는 모양을 바꾸어 버팀을 쟀다고 답함.', judgment: '' }],
     };
     const badRetry: WriteOutput = {
       parts: [{ scene: 1, text: '스스로 세운 기준에 따라 종이 다리의 접는 모양을 바꾸어 버팀을 발표함.', judgment: '' }],
@@ -2228,12 +2228,12 @@ describe('280e: 평가어 끝맺음 되풀이 줄이기, 문장 길이 검사(�
     expect(nounJudgment('')).toBe(false);
   });
 
-  it('글감의 판단이 둘 넘게 명사로 끝나면 하나만 두고 동사로 맺게 다시 받음', () => {
+  it('글감의 판단이 둘 넘게 명사로 끝나면 note로 알리고 하나만 있을 때는 비움', () => {
     const base = material.scenes[0]!;
     const out = (js: string[]): MaterialOutput => ({ ...material, scenes: js.map((judgment, i) => ({ ...base, topic: `t${i}`, judgment, competency: input.competencyOrder[i % 2]! })) });
-    const two = materialTask.softCheck!(out(['원인을 좁혀 가는 탐구력', '자료를 나누어 읽는 신중함']), input).fix.join('\n');
+    const two = materialTask.softCheck!(out(['원인을 좁혀 가는 탐구력', '자료를 나누어 읽는 신중함']), input).note.join('\n');
     expect(two).toContain('명사로 맺는 판단은 1개까지만');
-    const one = materialTask.softCheck!(out(['원인을 좁혀 가는 탐구력', '자료를 나누어 다시 읽어 차이를 찾음']), input).fix.join('\n');
+    const one = materialTask.softCheck!(out(['원인을 좁혀 가는 탐구력', '자료를 나누어 다시 읽어 차이를 찾음']), input).note.join('\n');
     expect(one).not.toContain('명사로 맺는 판단은');
   });
 
