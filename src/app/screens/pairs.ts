@@ -5,7 +5,7 @@ import { copyOf } from '../copy';
 import { registerScreen, refresh, refreshNav, setStepNext, show, type StepNext } from '../router';
 import { state, tab, update, work } from '../store';
 import {
-  PAIRS_BUSY, TONE_BUSY, allPicked, decideTone, diffWords, ensureFixedPairs, makePairs, pickPair, takeReadyPairs, toneError, toneStale, type WordPart,
+  PAIRS_BUSY, TONE_BUSY, allPicked, decideTone, diffWords, ensureFixedPairs, isPairPicked, makePairs, pickPair, takeReadyPairs, toneError, toneStale, type WordPart,
 } from '../toneFlow';
 import { aiLoad, fitText, html, isBusy, on, CONFIRM_MS, sizeText, type Safe } from '../ui';
 import { mergeIntoSamples, pasteCells, pasteNote, sortCells } from './tone.logic';
@@ -13,6 +13,8 @@ import { mergeIntoSamples, pasteCells, pasteNote, sortCells } from './tone.logic
 let showDiff = true;
 let pastOpen = false;
 let pasteMsg = '';
+let ownOpenNo: number | null = null;
+const ownDraft = new Map<number, string>();
 let freshFor: Work | null = null;
 let freshTimer: ReturnType<typeof setTimeout> | undefined;
 function cancelFresh(): void {
@@ -26,8 +28,9 @@ const redraw = (): void => {
   if (state().screen === 'pairs' || state().screen === 'toneCheck') refresh();
 };
 
-const leftOf = (tw: ToneWork): number => tw.pairs.length - tw.picks.length;
-const percent = (tw: ToneWork): number => Math.round((tw.picks.length / tw.pairs.length) * 100);
+const doneCount = (tw: ToneWork): number => tw.pairs.filter((p) => isPairPicked(tw.picks.find((x) => x.no === p.no))).length;
+const leftOf = (tw: ToneWork): number => tw.pairs.length - doneCount(tw);
+const percent = (tw: ToneWork): number => Math.round((doneCount(tw) / tw.pairs.length) * 100);
 const progressText = (tw: ToneWork): string => (leftOf(tw) ? `남은 문제 ${leftOf(tw)}개` : `${tw.pairs.length}문제를 모두 골랐습니다`);
 
 function goCheck(): void {
@@ -65,11 +68,19 @@ const footText = (picked: boolean): string => (picked ? '이 문장을 골랐습
 
 function card(tw: ToneWork, i: number): Safe {
   const p = tw.pairs[i]!;
-  const picked = tw.picks.find((x) => x.no === p.no)?.picked;
+  const pick = tw.picks.find((x) => x.no === p.no);
+  const picked = pick?.picked;
   const [a, b] = diffWords(p.a, p.b);
-  const opt = (side: 'a' | 'b', parts: WordPart[]): Safe =>
-    html`<button type="button" class="pr-opt${picked === side ? ' on' : picked ? ' off' : ''}" data-no="${p.no}" data-side="${side}" aria-pressed="${picked === side ? 'true' : 'false'}"><span class="pick-mark" aria-hidden="true">✓</span><span class="pr-text">${sentence(parts)}</span><span class="pr-foot">${footText(picked === side)}</span></button>`;
-  return html`<article class="pr-card" role="group" aria-label="문제 ${i + 1}"><div class="pr-no">문제 ${i + 1} / ${tw.pairs.length}</div><div class="pr-opts">${opt('a', a)}${opt('b', b)}</div></article>`;
+  const aHas = a.some((x) => x.diff);
+  const bHas = b.some((x) => x.diff);
+  const opt = (side: 'a' | 'b', parts: WordPart[], emptyOtherSide: boolean): Safe =>
+    html`<button type="button" class="pr-opt${picked === side ? ' on' : picked ? ' off' : ''}" data-no="${p.no}" data-side="${side}" aria-pressed="${picked === side ? 'true' : 'false'}"><span class="pick-mark" aria-hidden="true">✓</span><span class="pr-text">${sentence(parts)}</span>${emptyOtherSide ? html`<span class="pr-diff-note">표시한 부분을 뺀 문장입니다</span>` : ''}<span class="pr-foot">${footText(picked === side)}</span></button>`;
+  const ownOpen = ownOpenNo === p.no;
+  const ownVal = ownDraft.get(p.no) ?? (picked === 'own' ? (pick?.text ?? '') : '');
+  return html`<article class="pr-card" role="group" aria-label="문제 ${i + 1}"><div class="pr-no">문제 ${i + 1} / ${tw.pairs.length}${picked === 'own' ? html` <span class="chip">직접 씀 · 집계 제외</span>` : ''}</div><div class="pr-opts">${opt('a', a, !aHas && bHas)}${opt('b', b, !bHas && aHas)}</div>
+    <div class="pr-own-row">${ownOpen
+      ? html`<div class="pr-own-box"><label class="pr-help" for="pr-own-${p.no}">마음에 드는 한 문장을 직접 써 주세요. 이 판은 집계에서 빼고 말투 예시로 넘깁니다.</label><textarea class="big" id="pr-own-${p.no}" data-own="${p.no}" rows="2" placeholder="예: 직접 쓴 한 문장을 입력하세요">${ownVal}</textarea><div class="pr-own-btns"><button type="button" class="btn sm primary" data-own-save="${p.no}">이 문장으로 저장</button><button type="button" class="btn sm" data-own-cancel="${p.no}">취소</button></div></div>`
+      : html`<button type="button" class="btn sm ghost pr-own-btn" data-act="own" data-no="${p.no}" aria-expanded="false">${picked === 'own' ? '직접 쓴 문장 고치기' : '둘 다 어색해요 · 직접 쓰기'}</button>${picked === 'own' && pick?.text ? html`<p class="pr-own-saved">${pick.text}</p>` : ''}`}</div></article>`;
 }
 
 function pastBox(w: Work): Safe {
@@ -103,7 +114,7 @@ registerScreen({
           <div class="pr-tools"><button type="button" class="btn sm" data-act="diff" aria-pressed="${showDiff ? 'true' : 'false'}" title="두 문장에서 달라진 부분에 색으로 표시합니다">다른 부분 표시</button><button type="button" class="btn sm" data-act="fresh" ${busy ? 'disabled' : ''} title="현재 문제 대신 AI가 다른 문장 쌍 10문제를 새로 만듭니다(1~2분)">${freshFor === w ? '고른 문장을 지우고 새로 받기' : '새 문제 받기'}</button><button type="button" class="btn primary" data-act="check" ${busy || !allPicked(tw) ? 'disabled' : ''}>고른 결과로 표현 정하기</button></div>
           <p class="pr-help pr-bar-note">「다른 부분 표시」는 두 문장에서 달라진 곳을 색으로 짚어 주며, 「새 문제 받기」는 AI가 다른 보기 10문제를 새로 만듭니다(1~2분).</p></div>
         ${freshFor === w ? html`<div class="pr-confirm" role="status"><p>현재 10문제에서 고른 결과가 지워집니다. 고친 말과 확정한 표현은 남습니다.</p><button type="button" class="btn sm" data-act="cancel-fresh">취소</button></div>` : ''}
-        ${err}${pastBox(w)}<p class="pr-sample-note" id="pairsSampleNote">아래 보기는 표현을 고르기 위한 샘플 문장이며 우리 반 학생의 실제 기록이 아닙니다.</p><div aria-busy="${making ? 'true' : 'false'}" class="pr-list${showDiff ? ' show-diff' : ''}">${making ? load : tw.pairs.map((_, i) => card(tw, i))}</div>`
+        ${err}${pastBox(w)}<p class="pr-sample-note" id="pairsSampleNote">빠르게 읽고 덜 어색한 쪽을 고르세요. 정답은 없습니다. 아래 보기는 표현을 고르기 위한 샘플 문장이며 우리 반 학생의 실제 기록이 아닙니다.</p><div aria-busy="${making ? 'true' : 'false'}" class="pr-list${showDiff ? ' show-diff' : ''}">${making ? load : tw.pairs.map((_, i) => card(tw, i))}</div>`
       : html`<div class="card pr-start"><h2 class="h2">비슷한 두 문장 가운데 하나를 열 번 고릅니다</h2>
           <p class="lead">고른 문장을 보고 선생님이 쓰시는 표현을 정합니다. 정답은 없으니 더 마음에 드는 쪽을 고르세요.</p>
           <p class="pr-help">예전 방식으로 정해 둔 표현이 있어 그대로 두었습니다. 시작하면 10문제에서 고른 결과로 표현을 다시 정합니다.</p>
@@ -134,11 +145,53 @@ registerScreen({
       b.setAttribute('aria-pressed', String(showDiff));
       root.querySelector('.pr-list')?.classList.toggle('show-diff', showDiff);
     });
+    on(root, 'click', '[data-act="own"]', (b) => {
+      if (isBusy(PAIRS_BUSY)) return;
+      const no = Number(b.dataset.no);
+      const existing = work().pairs?.picks.find((x) => x.no === no);
+      if (!ownDraft.has(no) && existing?.picked === 'own' && existing.text) ownDraft.set(no, existing.text);
+      ownOpenNo = no;
+      refresh();
+      root.querySelector<HTMLTextAreaElement>(`textarea[data-own="${no}"]`)?.focus();
+    });
+    on(root, 'input', 'textarea[data-own]', (el) => {
+      const ta = el as HTMLTextAreaElement;
+      ownDraft.set(Number(ta.dataset.own), ta.value);
+      fitText(ta);
+    });
+    on(root, 'click', '[data-own-cancel]', (b) => {
+      ownDraft.delete(Number(b.dataset.ownCancel));
+      ownOpenNo = null;
+      refresh();
+    });
+    on(root, 'click', '[data-own-save]', (b) => {
+      const cur = work();
+      if (!cur.pairs || isBusy(PAIRS_BUSY)) return;
+      const no = Number(b.dataset.ownSave);
+      const ta = root.querySelector<HTMLTextAreaElement>(`textarea[data-own="${no}"]`);
+      const text = (ta?.value ?? ownDraft.get(no) ?? '').trim();
+      if (!text) {
+        ta?.focus();
+        return;
+      }
+      pickPair(cur, no, 'own', text);
+      ownDraft.delete(no);
+      ownOpenNo = null;
+      refresh();
+    });
     // 고를 때마다 화면을 다시 그리지 않음(보던 자리와 키보드 위치 유지)
     on(root, 'click', '.pr-opt', (b) => {
       const cur = work();
       if (!cur.pairs || isBusy(PAIRS_BUSY)) return;
-      pickPair(cur, Number(b.dataset.no), b.dataset.side === 'b' ? 'b' : 'a');
+      const no = Number(b.dataset.no);
+      const wasOwnOpen = ownOpenNo === no;
+      pickPair(cur, no, b.dataset.side === 'b' ? 'b' : 'a');
+      if (wasOwnOpen) ownOpenNo = null;
+      ownDraft.delete(no);
+      if (wasOwnOpen) {
+        refresh();
+        return;
+      }
       b.parentElement!.querySelectorAll<HTMLElement>('.pr-opt').forEach((x) => {
         const me = x === b;
         x.classList.toggle('on', me);
@@ -146,6 +199,11 @@ registerScreen({
         x.setAttribute('aria-pressed', String(me));
         x.querySelector('.pr-foot')!.textContent = footText(me);
       });
+      const cardEl = b.closest('.pr-card');
+      cardEl?.querySelector('.pr-own-saved')?.remove();
+      cardEl?.querySelector('.pr-no .chip')?.remove();
+      const ownBtn = cardEl?.querySelector('.pr-own-btn');
+      if (ownBtn) ownBtn.textContent = '둘 다 어색해요 · 직접 쓰기';
       root.querySelector('[data-left]')!.textContent = progressText(cur.pairs);
       (root.querySelector('.pr-meter i') as HTMLElement).style.width = `${percent(cur.pairs)}%`;
       (root.querySelector('[data-act="check"]') as HTMLButtonElement).disabled = isBusy(TONE_BUSY) || !allPicked(cur.pairs);

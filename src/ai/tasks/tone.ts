@@ -9,9 +9,13 @@ import {
 } from '../../rules/toneMatch';
 import { cleanList, normalize } from './common';
 
-/** 한 문제. axis는 선생님에게 보이지 않음. 앱이 만든 문제는 「축|a쪽|b쪽」 꼴이고, 다른 꼴이어도 판단할 수 있음 */
-export interface TonePair { no: number; axis: string; a: string; b: string }
-export interface TonePick { no: number; picked: 'a' | 'b' }
+/**
+ * 한 문제. axis는 선생님에게 보이지 않음.
+ * - 단일 축 문제: 「축|a쪽|b쪽」 꼴
+ * - 3축 묶음 문제(접수51): aSides에 그 판에서 다른 3축과 a 문장의 쪽 id를 담음
+ */
+export interface TonePair { no: number; axis: string; a: string; b: string; aSides?: Partial<Record<ToneAxisId, string>> }
+export interface TonePick { no: number; picked: 'a' | 'b' | 'own'; text?: string }
 
 export type ToneAxisId = 'opening' | 'join' | 'ending' | 'focus' | 'wording' | 'modifier';
 
@@ -104,27 +108,61 @@ export interface ToneReading {
 
 export interface AnsweredPair { no: number; axis: string; chosen: string; rejected: string }
 
-/** 답한 문제만, 번호순으로. 같은 번호를 두 번 골랐으면 나중 것 */
+export const oppositeSide = (axis: ToneAxisId, side: string): string | null => {
+  const pair = TONE_AXES[axis].sides;
+  if (pair[0].id === side) return pair[1].id;
+  if (pair[1].id === side) return pair[0].id;
+  return null;
+};
+
+/** 3축 묶음 문제(접수51)의 a 문장 쪽 목록. 없거나 잘못된 모양이면 null */
+export function parseComboSides(p: Pick<TonePair, 'aSides'>): [ToneAxisId, string][] | null {
+  if (!p.aSides || typeof p.aSides !== 'object') return null;
+  const entries = Object.entries(p.aSides).flatMap(([k, v]): [ToneAxisId, string][] =>
+    isToneAxisId(k) && typeof v === 'string' && oppositeSide(k, v) !== null ? [[k, v]] : []);
+  return entries.length ? entries : null;
+}
+
+/** 선생님이 「둘 다 어색해요 · 직접 쓰기」로 쓴 문장(집계 제외, 말투 예시로 전달) */
+export function ownToneSamples(picks: readonly TonePick[]): { no: number; text: string }[] {
+  return picks
+    .filter((p) => p.picked === 'own' && !!p.text?.trim())
+    .map((p) => ({ no: p.no, text: normalize(p.text!) }))
+    .sort((a, b) => a.no - b.no);
+}
+
+/** 답한 문제만, 번호순으로. 같은 번호를 두 번 골랐으면 나중 것. 직접 쓰기('own') 판은 집계에서 뺌 */
 export function answeredPairs(pairs: readonly TonePair[], picks: readonly TonePick[]): AnsweredPair[] {
-  const byNo = new Map(picks.map((p) => [p.no, p.picked] as const));
+  const byNo = new Map(picks.map((p) => [p.no, p] as const));
   return pairs
-    .filter((p) => byNo.has(p.no))
+    .filter((p) => {
+      const pk = byNo.get(p.no)?.picked;
+      return pk === 'a' || pk === 'b';
+    })
     .map((p) => {
-      const a = byNo.get(p.no) === 'a';
+      const a = byNo.get(p.no)!.picked === 'a';
       return { no: p.no, axis: p.axis.trim(), chosen: normalize(a ? p.a : p.b), rejected: normalize(a ? p.b : p.a) };
     })
     .sort((x, y) => x.no - y.no);
 }
 
-/** 앱이 만든 문제는 코드가 바로 읽음 */
+/** 앱이 만든 문제는 코드가 바로 읽음(단일 축 1표, 3축 묶음 3표). 직접 쓰기('own') 판은 뺌 */
 export function codeReadings(pairs: readonly TonePair[], picks: readonly TonePick[]): ToneReading[] {
-  const byNo = new Map(picks.map((p) => [p.no, p.picked] as const));
-  return pairs.flatMap((p) => {
+  const byNo = new Map(picks.map((p) => [p.no, p] as const));
+  return pairs.flatMap((p): ToneReading[] => {
+    const pick = byNo.get(p.no)?.picked;
+    if (pick !== 'a' && pick !== 'b') return [];
+    const combo = parseComboSides(p);
+    if (combo) {
+      return combo.map(([axis, aSide]) => {
+        const bSide = oppositeSide(axis, aSide)!;
+        return { no: p.no, axis, picked: pick === 'a' ? aSide : bSide, other: pick === 'a' ? bSide : aSide };
+      });
+    }
     const ax = parseAxis(p.axis.trim());
-    const pick = byNo.get(p.no);
-    if (!ax || !pick) return [];
+    if (!ax) return [];
     return [{ no: p.no, axis: ax.axis, picked: pick === 'a' ? ax.a : ax.b, other: pick === 'a' ? ax.b : ax.a }];
-  }).sort((x, y) => x.no - y.no);
+  }).sort((x, y) => x.no - y.no || x.axis.localeCompare(y.axis));
 }
 
 /** agree: 두 번 넘게 물어 모두 같음 / lean: 네 번 가운데 세 번 넘게 같음 / once: 한 번만 물음 / split: 엇갈림 */

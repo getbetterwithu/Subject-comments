@@ -9,7 +9,7 @@ import { clearAll, emptyState, replaceState, state, update, work } from '../../s
 import { setMock, setRealAi, type AiTasks, type DraftInput, type ToneTasks } from '../../src/app/ai';
 import { mockAi, setMockDelay } from '../../src/app/mockAi';
 import { decideTone, diffWords, readToneWork, toneError, toneMaterials, toneStale } from '../../src/app/toneFlow';
-import { FIXED_SEED, fixedTonePairs } from '../../src/app/tonePairsFixed';
+import { FIXED_SEED, defaultTonePairs, fixedTonePairs } from '../../src/app/tonePairsFixed';
 import { stepState } from '../../src/app/steps.logic';
 import { pressTwice, CONFIRM_MS } from '../../src/app/ui';
 import { runDraft, toneForAi, toneOf } from '../../src/app/workLogic';
@@ -142,8 +142,8 @@ describe('문장 고르기', () => {
     expect($('[data-act="make"]')).toBeNull();
     expect($$('.pr-card')).toHaveLength(10);
     expect(work().pairs!.seed).toBe(FIXED_SEED);
-    // 과목 이름이 「통합과학」이므로 과학 소재의 쌍
-    expect(work().pairs!.pairs.map((p) => [p.a, p.b])).toEqual(fixedTonePairs('과학').map((p) => [p.a, p.b]));
+    // 과목 이름이 「통합과학」이므로 과학 소재의 3축 묶음 10판
+    expect(work().pairs!.pairs.map((p) => [p.a, p.b])).toEqual(defaultTonePairs('통합과학').map((p) => [p.a, p.b]));
     expect($('.pr-list')!.textContent).not.toMatch(/opening|ending|문장 끝맺음|잇기와 나누기|문장을 여는 순서|꾸미는 말|판단의 자리/);
     $('[data-act="fresh"]')!.click();
     await flush();
@@ -220,11 +220,11 @@ describe('문장 고르기', () => {
     await readyPairs();
     update((w) => void (w.survey!.title = '2학년 수학'));
     refresh();
-    expect(work().pairs!.pairs.map((p) => p.a)).toEqual(fixedTonePairs('수학').map((p) => p.a));
+    expect(work().pairs!.pairs.map((p) => p.a)).toEqual(defaultTonePairs('2학년 수학').map((p) => p.a));
     $$('.pr-opt')[0]!.click();
     update((w) => void (w.survey!.title = '음악'));
     refresh();
-    expect(work().pairs!.pairs.map((p) => p.a)).toEqual(fixedTonePairs('수학').map((p) => p.a));
+    expect(work().pairs!.pairs.map((p) => p.a)).toEqual(defaultTonePairs('2학년 수학').map((p) => p.a));
     expect(work().pairs!.picks).toHaveLength(1);
   });
 
@@ -279,9 +279,11 @@ describe('말투 확인', () => {
     await decideTone('subj', refresh);
     expect(seen.calls).toEqual(['decide', 'preview']);
     open('toneCheck');
-    // 모두 왼쪽만 고르면 자리를 바꿔 물은 네 축은 엇갈림 → 정하지 않음
-    expect($$('.tc-rules.open > li')).toHaveLength(4);
-    expect($$('.tc-rules:not(.open) > li')).toHaveLength(2);
+    // 새 3축 묶음 10판에서 모두 왼쪽만 고르면, 3:2로 갈린 축(undecided)과 4:1·5:0 확정 축(rules)을 합쳐 6축 모두 표시됨
+    const d = work().pairs!.decision!;
+    expect($$('.tc-rules.open > li')).toHaveLength(d.undecided.length);
+    expect($$('.tc-rules:not(.open) > li')).toHaveLength(d.rules.length);
+    expect(d.undecided.length + d.rules.length).toBe(6);
     expect($('.tc-ev')!.textContent).toMatch(/번에서 고른 문장/);
     expect($('.tc-sample p')!.textContent!.length).toBeGreaterThan(20);
     // 다시 열어도 또 부르지 않음
