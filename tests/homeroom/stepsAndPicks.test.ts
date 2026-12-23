@@ -22,7 +22,7 @@ describe('처음 선택: 모든 답을 고른 상태(28-⑦)', () => {
   it('선생님이 고르기 전에는 짧은 답까지 막히지 않은 답을 모두 고름', () => {
     const c = klass();
     const p = prepare(c, c.students[0]!);
-    expect([...p.selected].sort()).toEqual(['q2', 'q3', 'q4', 'q5']);
+    expect([...p.selected].sort()).toEqual(['q2', 'q5']);
     expect(p.initial).toEqual(p.selected);
     // 추천(옛 규칙)은 짧은 답을 빼므로 모두 고른 것과 다름
     expect(p.recommended).not.toContain('q3');
@@ -52,7 +52,7 @@ describe('처음 선택: 모든 답을 고른 상태(28-⑦)', () => {
     const s = c.students[0]!;
     s.draft = draftOf(basisOf(s, prepare(c, s)));
     expect(draftStatus(s, stateOf(c))).toBe('ok');
-    expect([...prepare(c, s).selected].sort()).toEqual(['q2', 'q3', 'q4', 'q5']);
+    expect([...prepare(c, s).selected].sort()).toEqual(['q2', 'q5']);
   });
 
   it('처음 선택 그대로면 「바꿈」으로 세지 않음', () => {

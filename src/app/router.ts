@@ -16,7 +16,9 @@ import {
 import { mountManage } from './screens/manage';
 import schoolMarkUrl from './assets/school-mark.png';
 import { fitText, html, on, pressTwice, raw, ICON, type Safe } from './ui';
-import { hrView } from '../homeroom/session';
+import { hrView, isPracticeView, setHrView } from '../homeroom/session';
+import { hrApi } from '../homeroom/api';
+import fakePracticeAnswers from '../homeroom/practice/fake-answers.csv?raw';
 import { HR_STEPS, hrGroupOf, isHrScreen } from '../homeroom/steps';
 import { APP_NAME, appDef, ownerOf, type AppKind } from './appDef';
 import { closeTopModal, skipNextPop, takeSkip, trackModal } from './navHistory';
@@ -227,11 +229,18 @@ export function mountShell(el: HTMLElement): void {
   });
 
   on(el, 'click', '[data-act="exit-demo"]', (b) => {
+    if (isPracticeView(hrView())) { setHrView(null); show('home'); return; }
     exitDemoToPreviousJob(b, show);
   });
 
   // 체험에서 쓴 것이 지워지므로 두 번 눌러야 함
   on(el, 'click', '[data-act="demo-restart"]', (b) => {
+    if (isPracticeView(hrView())) {
+      if (!pressTwice(b, '한 번 더 누르면 연습 반을 처음부터')) return;
+      const v = hrView()!;
+      void hrApi.uploadResponses(v.id, new File([fakePracticeAnswers], '연습반_샘플응답.csv', { type: 'text/csv' }), true).then(next => { setHrView(next); show('hrRank'); }).catch(() => { b.textContent = '연습 반을 다시 열지 못했습니다. 다시 눌러 주세요.'; });
+      return;
+    }
     if (pressTwice(b, '한 번 더 누르면 모두 지우고 처음부터')) restartOpenDemo(b, show);
   });
 
@@ -445,7 +454,7 @@ function drawChrome(): void {
     : '';
   todo.innerHTML = line
     ? html`${flashNote ? html`<p class="stage-note" role="status">${raw(ICON.check)}${flashNote}</p>` : ''}<div class="task-row"><div class="task-main"><div class="task-top"><span class="task-eyebrow">지금 할 일 · ${here + 1} / ${list.length}</span>${
-        !hr && isDemo() ? html`<button type="button" class="demo-restart" data-act="demo-restart">체험 처음부터</button>` : ''
+        ((!hr && isDemo()) || (hr && isPracticeView(hrView()))) ? html`<button type="button" class="demo-restart" data-act="demo-restart">체험 처음부터</button>` : ''
       }</div><h1 class="task-headline">${line}</h1></div>${navHtml(s.screen, quickUpload)}</div>${
         notes.length ? html`<p class="lock-note">${notes.join(' · ')}</p>` : ''
       }`.s
@@ -478,7 +487,7 @@ function drawChrome(): void {
     subjBtn.title = jobSubj ? '이 작업의 과목 · 누르면 내 과목을 바꿉니다' : '내 과목 바꾸기';
   }
 
-  const demo = !hr && isDemo() && !noStage(s.screen);
+  const demo = ((!hr && isDemo()) || (hr && isPracticeView(hrView()))) && !noStage(s.screen);
   host.querySelector('#demoTopBadge')?.classList.toggle('hide', !demo);
   host.querySelector('#exitDemoBtn')?.classList.toggle('hide', !demo);
   host.querySelector('#topbarMeta')?.classList.toggle('hide', onHome);

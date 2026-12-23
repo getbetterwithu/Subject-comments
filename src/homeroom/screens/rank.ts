@@ -3,7 +3,7 @@
  * 바꿀 때마다 서버(putRanks)에 저장한다. 모양은 세특 역량 순서(rank.css의 rk-*)를 그대로 쓴다.
  */
 import '../../app/screens/rank.css';
-import { registerScreen, setStepNext, type Screen } from '../../app/router';
+import { registerScreen, setStepNext, show, type Screen } from '../../app/router';
 import { html, on, type Safe } from '../../app/ui';
 import type { ClassView } from '../api';
 import { act, banner, hr, hrCall, notReady, redrawer } from './hrState';
@@ -61,7 +61,7 @@ function render(root: HTMLElement): void {
   hr.draftsAuto = false;
   const title = html`<h2 class="h2">생활역량 순서 정하기</h2>`;
   const wait = notReady(view.redraw);
-  setStepNext({});
+  setStepNext({ onNext: () => { if (!hr.cv) return; const c = hr.cv; void act('생활역량 순서를 확인하는 중입니다…', () => hrCall().putRanks(c.id, c.ranks.map(r => r.name), c.cutoff), view.redraw).then(v => { if (v) show('hrTone'); }); } });
   if (wait) {
     root.innerHTML = html`${title}${wait}`.s;
     return;

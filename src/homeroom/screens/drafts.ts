@@ -79,6 +79,8 @@ function poll(): void {
     try {
       // 요약 줄이 바뀐 학생은 모두 자세히를 버림(take가 함) → 한 명 보기도 새 글을 읽음
       take(await hrCall().getSummary(id));
+      const c = hr.cv?.summary.counts7;
+      if (c && c.writing === 0) hr.notice = `초안 만들기를 마쳤습니다. 완료 ${c.ok}명 · 실패 ${hr.cv!.summary.students.filter(s => ['error', 'rejected', 'fix-source'].includes(s.draft)).length}명 · 미작성 ${c.total - c.ok - hr.cv!.summary.students.filter(s => ['error', 'rejected', 'fix-source'].includes(s.draft)).length}명`;
     } catch {
       /* 다음에 다시 받음 */
     }
@@ -192,10 +194,10 @@ function okCard(s: StudentView): Safe {
       <section class="work-detail-card">
         <div class="title-row"><h3 class="h3">선생님 확인 및 직접 고치기</h3><span style="flex:1"></span>
           <span class="chip ${d.overLimit ? 'warn' : 'acc'} num" id="hrChars">${d.chars} / ${d.charLimit}자</span>
-          <span class="chip num">학년 합계 ${d.totalBytes} / ${d.limitBytes}바이트</span></div>
+          <span class="chip num">이 학생 합계 ${d.totalBytes} / ${d.limitBytes}바이트</span></div>
         <p class="rk-note">글을 고치면 「읽고 확인함」 표시가 풀리니 다시 확인해 주세요.</p>
         <textarea class="big" id="hrDraftText" rows="6" aria-label="초안">${d.text}</textarea>
-        ${d.overLimit ? html`<p class="err">글자 수(${d.charLimit}자) 또는 학년 합계(${d.limitBytes}바이트)를 넘어 「읽고 확인함」과 내보내기에서 빠집니다. 글자를 줄여 주세요.</p>` : d.exportProblem ? html`<p class="err">${d.exportProblem}</p>` : ''}
+        ${d.overLimit ? html`<p class="err">글자 수(${d.charLimit}자) 또는 이 학생 합계(${d.limitBytes}바이트)를 넘어 「읽고 확인함」과 내보내기에서 빠집니다. 글자를 줄여 주세요.</p>` : d.exportProblem ? html`<p class="err">${d.exportProblem}</p>` : ''}
         ${problems.map(({ p, i }) => html`<div class="title-row"><span class="${p.level === 'block' && !p.dismissed ? 'err' : 'dim'}">${p.dismissed ? '[해제됨] ' : ''}${p.text}</span>${p.key ? html`<span style="flex:1"></span><button type="button" class="btn sm" data-dismiss="${i}">${p.dismissed ? '다시 켜기' : '잘못 걸림'}</button>` : ''}</div>`)}
         ${d.previousText ? html`<div class="card soft"><strong>다시 만들기 전 글</strong><p>${d.previousText}</p></div>` : ''}
         <div class="btns" style="margin-top:12px">
@@ -267,7 +269,7 @@ function render(root: HTMLElement): void {
   const s = detailOpen ? hr.students.get(activeId) : undefined;
   if (detailOpen && !s) void loadStudent(activeId, view.redraw);
   const idx = list.findIndex((x) => x.id === activeId);
-  const pct = c7.ok ? Math.round((c7.checked / c7.ok) * 100) : 0;
+  const pct = c7.total ? Math.round((c7.checked / c7.total) * 100) : 0;
   const seg = (id: Filter, label: string, n: number): Safe =>
     html`<button type="button" class="${filter === id ? 'on' : ''}" data-filter="${id}" aria-pressed="${filter === id ? 'true' : 'false'}">${label} ${n}</button>`;
   // 점 색은 세특 작업 표와 같은 뜻: 초록 통과(초안 있음), 주황 확인할 곳, 회색 초안 없음
@@ -293,11 +295,11 @@ function render(root: HTMLElement): void {
   root.innerHTML = html`${title}${banner()}
     <div class="title-row" style="flex-wrap:wrap;gap:10px;margin-bottom:12px">
       ${detailOpen ? html`<button type="button" class="btn sm" data-act="back">← 반 전체 초안</button>` : ''}
-      <span class="prog"><span class="lab">읽고 확인</span><span class="fig">${c7.checked}<span>/${c7.ok}</span></span><span class="bar"><i style="width:${pct}%"></i></span></span>
-      <div class="seg" role="group" aria-label="걸러 보기">${seg('all', '전체', c7.total)}${seg('issue', '겹침·근거 부족·미통과', c7.issue)}${seg('unchecked', '읽고 확인 전', c7.unchecked)}${seg('checked', '읽고 확인함', c7.checked)}${seg('pending', '아직 없음', c7.pending)}</div>
+      <span class="prog"><span class="lab">읽고 확인</span><span class="fig">${c7.checked}<span>/${c7.total}</span></span><span class="bar"><i style="width:${pct}%"></i></span></span>
+      <span class="chip">현재 검사 통과 ${c7.ok}명</span><div class="seg" role="group" aria-label="걸러 보기">${seg('all', '전체', c7.total)}${seg('issue', '겹침·근거 부족·미통과', c7.issue)}${seg('unchecked', '읽고 확인 전', c7.unchecked)}${seg('checked', '읽고 확인함', c7.checked)}${seg('pending', '아직 없음', c7.pending)}</div>
       <span style="flex:1"></span>
       <input type="search" class="input" id="hrDraftsSearch" style="max-width:180px" value="${search}" placeholder="학번·이름 찾기" aria-label="학번·이름 찾기">
-      <button type="button" class="btn sm" data-act="batch" ${c7.writing > 0 || hr.busy ? 'disabled' : ''}>남은 초안 모두 만들기</button>
+      <button type="button" class="btn sm" data-act="batch" ${c7.writing > 0 || hr.busy || !cv.summary.students.some(s => ['none', 'error'].includes(s.draft) || s.hadEdited) ? 'disabled' : ''}>남은 초안 모두 만들기</button>
       <button type="button" class="btn primary" data-act="export">엑셀용 파일(CSV) 내보내기 (${c7.checked}명 / 전체 ${c7.total}명)</button>
     </div>
     ${exportPanel(c7.total)}${main}`.s;
