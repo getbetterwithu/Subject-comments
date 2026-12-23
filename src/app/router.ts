@@ -157,15 +157,16 @@ export function mountShell(el: HTMLElement): void {
       </div>
       <div class="tabs group-tabs phase-switch" id="tabs" role="group" aria-label="단계 이동"></div>
       <div class="topbar-right top-actions">
+        <button type="button" class="ai-pill hide" id="aiBadge" data-go="settings" data-pane="ai" title="쓰고 있는 AI 바꾸기"><span class="ai-dot" aria-hidden="true"></span><span id="aiBadgeText"></span></button>
+        <button type="button" class="btn" id="setBtn" data-go="settings" data-pane="work">설정</button>
+        <button type="button" class="btn btn-quit hide" id="quitBtn" data-act="open-quit" aria-label="학생부 작업실 종료">${ICON_POWER}<span>종료</span></button>
+      </div>
+      <div class="topbar-meta hide" id="topbarMeta">
         <span class="chip demo hide" id="demoTopBadge">체험</span>
         <button type="button" class="btn sm hide" id="exitDemoBtn" data-act="exit-demo" aria-label="내 작업으로 돌아가기"><span class="exit-long">내 작업으로&nbsp;</span>돌아가기</button>
         <button type="button" class="subj-pill hide" id="mySubjectBtn" data-act="pick-my-subject" title="내 과목 바꾸기"></button>
         <div class="manage-slot" id="manage"></div>
         <span class="saved hide" id="saved" aria-hidden="true"></span>
-        <span class="topbar-div" aria-hidden="true"></span>
-        <button type="button" class="ai-pill hide" id="aiBadge" data-go="settings" data-pane="ai" title="쓰고 있는 AI 바꾸기"><span class="ai-dot" aria-hidden="true"></span><span id="aiBadgeText"></span></button>
-        <button type="button" class="btn" id="setBtn" data-go="settings" data-pane="work">설정</button>
-        <button type="button" class="btn btn-quit hide" id="quitBtn" data-act="open-quit" aria-label="학생부 작업실 종료">${ICON_POWER}<span>종료</span></button>
       </div>
     </header>
     <div class="stage" id="stage">
@@ -480,6 +481,7 @@ function drawChrome(): void {
   const demo = !hr && isDemo() && !noStage(s.screen);
   host.querySelector('#demoTopBadge')?.classList.toggle('hide', !demo);
   host.querySelector('#exitDemoBtn')?.classList.toggle('hide', !demo);
+  host.querySelector('#topbarMeta')?.classList.toggle('hide', onHome);
 
   const aiLabel = activeAiLabel();
   const aiBadge = host.querySelector('#aiBadge') as HTMLElement | null;

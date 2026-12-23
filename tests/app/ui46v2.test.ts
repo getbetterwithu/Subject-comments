@@ -67,7 +67,10 @@ describe('작업군46 2안 실제 화면', () => {
     const studio = readFileSync(resolve('src/app/styles.studio.css'), 'utf8');
     expect(studio).toContain('.app[data-stage="form"] { background: var(--s1-bg); }');
     expect(studio).toContain('.app[data-stage="write"] { background: var(--s2-bg); }');
+    expect(studio).toMatch(/"left phase actions"\s*"meta meta meta"/);
     expect(studio).toMatch(/"brand actions"\s*"phase phase"/);
+    expect(css).toContain('#D8E9E1');
+    expect(css).toContain('#F4DFCC');
 
     const mainTs = readFileSync(resolve('src/app/main.ts'), 'utf8');
     expect(mainTs).not.toContain('CLOSE_NOTICE');
@@ -90,6 +93,14 @@ describe('작업군46 2안 실제 화면', () => {
     show('home');
     expect($('.app')?.getAttribute('data-stage')).toBe('home');
     expect($('#tabs')?.classList.contains('hide')).toBe(true);
+    expect($('#topbarMeta')?.classList.contains('hide')).toBe(true);
+
+    show('subject');
+    expect($('#topbarMeta')?.classList.contains('hide')).toBe(false);
+    expect([...document.querySelectorAll('.topbar-right > *')].map((el) => el.id)).toEqual(['aiBadge', 'setBtn', 'quitBtn']);
+    expect([...document.querySelectorAll('.topbar-meta > *')].map((el) => el.id)).toEqual([
+      'demoTopBadge', 'exitDemoBtn', 'mySubjectBtn', 'manage', 'saved',
+    ]);
   });
 
   it('설문 완료 칸에 「1단계를 마쳤습니다」 알림과 「2단계 시작하기 →」 단추 표시', () => {

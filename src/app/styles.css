@@ -20,9 +20,9 @@
   --shadow-lg: 0 18px 40px rgba(31, 34, 31, 0.16);
   --ctl: 40px;
 
-  /* 2안 단계별 배경 · 강조 · 제목 글꼴 */
-  --s1-bg: linear-gradient(180deg, #ECE8DC 0%, #F5F2EA 58%, #FAF8F3 100%);
-  --s2-bg: linear-gradient(180deg, #EFE5DA 0%, #F6F0E8 58%, #FAF7F2 100%);
+  /* 2안 단계별 배경 · 강조 · 제목 글꼴 (1단계: 맑은 세이지 그린 / 2단계: 따뜻한 살구빛) */
+  --s1-bg: linear-gradient(180deg, #D8E9E1 0%, #E6F0EB 45%, #F2F7F4 100%);
+  --s2-bg: linear-gradient(180deg, #F4DFCC 0%, #F8EADF 45%, #FCF5EE 100%);
   --s2-accent: #7A4B2A;
   --s2-soft: #F4E6DA;
   --s2-line: #DEC2AA;

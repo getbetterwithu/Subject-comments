@@ -1860,26 +1860,37 @@ button, textarea, input, select { font-size: 14.5px; }
 .app[data-stage="write"] { background: var(--s2-bg); }
 .app[data-stage="form"] .sheet,
 .app[data-stage="write"] .sheet { background: transparent; }
-.app[data-stage="form"] .stage,
-.app[data-stage="write"] .stage {
-  background: rgba(255, 254, 250, 0.62);
-  border-bottom: 1px solid var(--line);
+.app[data-stage="form"] .stage {
+  background: rgba(246, 251, 248, 0.72);
+  border-bottom: 1px solid #BFD4C9;
 }
-.app[data-stage="write"] .stage { border-bottom-color: var(--s2-line); }
+.app[data-stage="write"] .stage {
+  background: rgba(255, 249, 243, 0.72);
+  border-bottom: 1px solid var(--s2-line);
+}
 
 .app .topbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  grid-template-areas:
+    "left phase actions"
+    "meta meta meta";
   align-items: center;
-  gap: 12px;
-  padding: 10px 24px;
+  gap: 8px 16px;
+  padding: 10px 24px 8px;
   background: var(--topbar-bg);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
   box-shadow: var(--shadow-sm);
 }
+.app[data-stage="home"] .topbar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "left actions";
+  padding-bottom: 10px;
+}
 .app .topbar .topbar-left {
+  grid-area: left;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1888,6 +1899,7 @@ button, textarea, input, select { font-size: 14.5px; }
 }
 .app .topbar .topbar-right,
 .app .topbar .top-actions {
+  grid-area: actions;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -1896,10 +1908,40 @@ button, textarea, input, select { font-size: 14.5px; }
   justify-self: end;
 }
 .app .topbar .topbar-right > * { flex: none; }
-.app .topbar .topbar-right .manage-slot { flex: 0 1 auto; min-width: 0; }
+.app .topbar .topbar-meta {
+  grid-area: meta;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.app .topbar .topbar-meta.hide { display: none; }
+.app .topbar .topbar-meta > * { flex: none; }
+.app .topbar .topbar-meta .manage-slot { flex: 0 1 auto; min-width: 0; }
+.app .topbar .topbar-meta .sc-trigger.sc-status {
+  padding: 0 2px;
+  font-size: 12.5px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.app .topbar .topbar-meta .btn.sm {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+.app .topbar .topbar-meta .subj-pill {
+  height: 26px;
+  font-size: 12.5px;
+}
 
 /* 가운데 큰 1단계 / 2단계 전환 막대 */
 .app .topbar .group-tabs.phase-switch {
+  grid-area: phase;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1946,7 +1988,7 @@ button, textarea, input, select { font-size: 14.5px; }
 .app .topbar .group-tabs.phase-switch .phase-tab.on.s1 {
   background: var(--phase-active-bg);
   color: var(--primary);
-  box-shadow: 0 3px 12px rgba(31, 34, 31, 0.08), inset 0 0 0 1px var(--line);
+  box-shadow: 0 3px 12px rgba(31, 78, 70, 0.10), inset 0 0 0 1px #8EB3A7;
 }
 .app .topbar .group-tabs.phase-switch .phase-tab.on.s1 .phase-num {
   background: var(--primary);
@@ -1955,7 +1997,7 @@ button, textarea, input, select { font-size: 14.5px; }
 .app .topbar .group-tabs.phase-switch .phase-tab.on.s2 {
   background: var(--phase-active-bg);
   color: var(--s2-accent);
-  box-shadow: 0 3px 12px rgba(31, 34, 31, 0.08), inset 0 0 0 1px var(--s2-line);
+  box-shadow: 0 3px 12px rgba(122, 75, 42, 0.12), inset 0 0 0 1px #C99A72;
 }
 .app .topbar .group-tabs.phase-switch .phase-tab.on.s2 .phase-num {
   background: var(--s2-accent);
@@ -2049,6 +2091,20 @@ button, textarea, input, select { font-size: 14.5px; }
   filter: brightness(0.92);
 }
 
+/* 1220px 이하(1100px 포함): 윗줄 왼쪽 꼬리표를 접고 전환 단추 여백을 줄여 겹침을 막음 */
+@media (max-width: 1220px) {
+  .app .topbar {
+    gap: 8px 12px;
+    padding: 10px 16px 8px;
+  }
+  .app .topbar .app-kind { display: none; }
+  .app .topbar .group-tabs.phase-switch .phase-tab {
+    padding: 6px 14px;
+    font-size: 15.5px;
+    gap: 6px;
+  }
+}
+
 /* 좁은 화면(980px 이하, 390px 포함): 「설정」·「종료」를 오른쪽 위 한 줄에 고정 */
 @media (max-width: 980px) {
   .app .topbar {
@@ -2072,11 +2128,7 @@ button, textarea, input, select { font-size: 14.5px; }
     align-items: center;
     gap: 6px;
   }
-  .app .topbar .topbar-right .manage-slot,
-  .app .topbar .topbar-right #saved,
-  .app .topbar .topbar-right #mySubjectBtn,
-  .app .topbar .topbar-right #demoTopBadge,
-  .app .topbar .topbar-right .topbar-div {
+  .app .topbar .topbar-meta {
     display: none;
   }
   .app .topbar .topbar-right #aiBadge {
