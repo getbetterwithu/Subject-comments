@@ -10,6 +10,13 @@ import { download, flash, html, on, pickFile, pressTwice } from '../ui';
 
 const lastSteps = new WeakMap<Work, ScreenId>();
 
+export const driveResumeNote = (t: Tab): string => `나중에 이어서 하려면: ${t === 'subj' ? '「세특 작성」 첫 화면 또는 ' : `「${copyOf(t).appName}」의 `}「설정」의 「드라이브에서 불러오기」 칸에 이 주소를 넣으세요. 같은 작업을 다시 저장하면 같은 스프레드시트에 덮어씁니다.`;
+export async function copyDriveAddress(button: HTMLButtonElement, url: string): Promise<void> {
+  try { await navigator.clipboard.writeText(url); button.textContent = '복사했습니다'; }
+  catch { button.textContent = '주소를 직접 복사해 주세요'; }
+  setTimeout(() => { button.textContent = '주소 복사'; }, 2000);
+}
+
 export function rememberStep(): void {
   const { screen } = state();
   if (work().survey && STEPS.some((step) => step.id === screen)) lastSteps.set(work(), screen);
@@ -110,8 +117,8 @@ export function bindArchive(root: HTMLElement, close = () => {}): void {
           link.href = saved.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
           link.textContent = saved.title ? `${saved.title} 바로 열기` : '저장한 스프레드시트 바로 열기';
           const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'btn sm'; copy.textContent = '주소 복사';
-          copy.onclick = () => { void navigator.clipboard.writeText(saved.url).then(() => { copy.textContent = '복사했습니다'; }, () => { copy.textContent = '주소를 직접 복사해 주세요'; }); };
-          status.append(document.createTextNode('드라이브에 저장했습니다. '), link, document.createTextNode(' '), copy, document.createTextNode(' 나중에 이어서 하려면: 「세특 작성」 첫 화면 또는 「설정」의 「드라이브에서 불러오기」 칸에 이 주소를 넣으세요. 같은 작업을 다시 저장하면 같은 스프레드시트에 덮어씁니다.'));
+          copy.onclick = () => { void copyDriveAddress(copy, saved.url); };
+          status.append(document.createTextNode('드라이브에 저장했습니다. '), link, document.createTextNode(' '), copy, document.createTextNode(` ${driveResumeNote(tab())}`));
         }
       }
     } catch (e) {
