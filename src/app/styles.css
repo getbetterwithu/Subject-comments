@@ -53,7 +53,7 @@
   --todo: var(--warn);
   --todo-bg: var(--warn-soft);
   --todo-line: #E3CCA0;
-  --ok: var(--primary);
+  --ok: #3F7652;
   --ok-bg: var(--primary-soft);
   --ok-line: #BDD4CC;
   --neg: var(--danger);
@@ -936,8 +936,8 @@ mark.hot { background: var(--todo-line); }
 .checks .d s { text-decoration: none; background: var(--warn-soft); border-bottom: 2px solid var(--warn); padding: 1px 2px; }
 /* 접수53: 검수 지적의 무게 — 꼭 고칠 것(빨강) · 보면 좋은 것(주황) · 안내(회색, 숫자에 넣지 않음) */
 .wt { display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.4; padding: 0 6px; border-radius: 999px; border: 1px solid; margin-right: 2px; white-space: nowrap; }
-.wt-must { color: var(--danger); background: var(--danger-soft); border-color: #F1C0BA; }
-.wt-should { color: var(--warn); background: var(--warn-soft); border-color: #EBD3A5; }
+.wt-must { color: var(--danger); background: var(--danger-soft); border-color: var(--danger); }
+.wt-should { color: var(--warn); background: var(--warn-soft); border-color: var(--warn); }
 .wt-info { color: var(--muted); background: var(--active); border-color: var(--rule); font-weight: 600; }
 .rv-say { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--active); font-size: 14px; line-height: 1.6; }
 .rv-say p { margin: 0; }
