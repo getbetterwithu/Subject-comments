@@ -14,6 +14,15 @@ export interface QuitSaveDeps {
 const RETRY_MS = 10_000;
 const MAX_FAILS = 30;
 
+/** 화면의 끄기 단추에서 부를 공통 동작. 저장 실패 시 서버에 종료를 요청하지 않음. */
+export async function quitApp(d: Pick<QuitSaveDeps, 'fetch' | 'isDirty' | 'saveNow'>): Promise<void> {
+  if (d.isDirty()) await d.saveNow();
+  const r = await d.fetch('/api/quit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  if (!r.ok) throw new Error('작업실을 끄지 못했습니다. 알림 영역의 「끄기」를 눌러 주세요.');
+}
+
+export const CLOSE_NOTICE = '작업실은 계속 켜져 있습니다. 끄려면 「끄기」를 누르세요';
+
 /** 저장을 시켜 받았으면 'saved', 서버가 이 길을 모르거나 계속 닿지 않으면 'stopped' */
 export async function listenForQuit(d: QuitSaveDeps): Promise<'saved' | 'stopped'> {
   let fails = 0;

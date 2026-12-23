@@ -11,6 +11,7 @@ import {
   loadLatest,
   parseSpreadsheetId,
   spreadsheetUrl,
+  spreadsheetTitle,
   rememberSpreadsheet,
   rememberedSpreadsheet,
   readResponseSheet,
@@ -40,6 +41,7 @@ export interface DriveFlowDeps {
 }
 
 export interface DriveSaved {
+  title?: string;
   url: string;
   savedAt: string;
   /** 이번에 새 스프레드시트를 만들었는지 */
@@ -125,7 +127,8 @@ export async function saveToDrive(deps: DriveFlowDeps = {}): Promise<DriveSaved>
       if (ref) {
         try {
           const r = await save(ref);
-          return { url: ref.url, savedAt: r.savedAt, created };
+          const title = await spreadsheetTitle(c, ref.spreadsheetId).catch(() => undefined);
+          return { url: ref.url, savedAt: r.savedAt, created, title };
         } catch (e) {
           if (!(e instanceof DriveError && (e.kind === 'notFound' || e.kind === 'forbidden'))) throw e;
           ref = null;
@@ -135,7 +138,7 @@ export async function saveToDrive(deps: DriveFlowDeps = {}): Promise<DriveSaved>
       created = true;
       rememberSpreadsheet(ref, storage);
       const r = await save(ref);
-      return { url: ref.url, savedAt: r.savedAt, created };
+      return { url: ref.url, savedAt: r.savedAt, created, title: sheetTitle(s) };
     });
   } catch (e) {
     throw plain(e, '드라이브에 저장하지 못했습니다.');

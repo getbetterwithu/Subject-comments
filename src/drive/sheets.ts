@@ -69,6 +69,11 @@ export function parseSpreadsheetId(input: string): string | null {
 
 export const spreadsheetUrl = (id: string): string => `https://docs.google.com/spreadsheets/d/${id}/edit`;
 
+export async function spreadsheetTitle(c: SheetsClient, id: string): Promise<string> {
+  const r = await call<{ properties: { title: string } }>(c, 'GET', `/${enc(id)}?fields=properties.title`);
+  return r.properties.title;
+}
+
 /** 과목 설문 없이 동아리 탭으로 하는 작업이면 첫 시트 이름은 「동아리」 */
 export function humanSheetFor(state: AppState): string {
   return !state.works.subj.survey && (state.works.club.survey || state.tab === 'club') ? CLUB_HUMAN_SHEET : HUMAN_SHEET;
