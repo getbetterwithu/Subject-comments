@@ -7,6 +7,8 @@ import type { Competency, ReviewIssue, Tab, VirtualStudent } from '../types';
 import { setRealAi, setKeyTester, chooseAiNow, AiNotChosen, AiUnavailable, noteCalls, noteWarnings, type AiTasks, type ToneTasks, type AiQuestion, type AiStudent, type DraftInput, type DraftOutput } from './ai';
 import { listKeys, setKeyStatus, last4, type KeyEntry, type KeyKind } from './keyStore';
 import { work, tab, state } from './store';
+import { currentModelMode, type ModelMode } from './aiChoice';
+import { fixSpelling } from '../rules/spelling';
 import { schoolOf } from './schoolInfo';
 import {
   KeyRing, KEY_STATUS_LABEL, runTask, maxAttempts, createAnthropicProvider, createGeminiProvider, classifyAnthropicError, classifyGeminiError,
@@ -252,13 +254,32 @@ export function setStagedDraft(on: boolean): void {
   stagedDraft = on;
 }
 
-/** 접수41 시험판: 생성 1번 + 검증 1번 경로(기본 꺼짐). 기존 앱 경로(runStaged)는 건드리지 않음 */
-let twoCallDraft = false;
-export function setTwoCallDraft(on: boolean): void {
+/**
+ * 생성 1번 + 검증 1번 경로(접수41 시험판 → 접수45 가벼운 모델 기본).
+ * null(기본) = 자동: 이 컴퓨터의 학생부 작업실에서 모델 방식이 「빠르게(기본)」이면 이 경로, 「꼼꼼하게」이거나 모르면 단계 쓰기(runStaged).
+ * true/false는 방식과 상관없이 켜고 끔(시험·비교용)
+ */
+let twoCallDraft: boolean | null = null;
+export function setTwoCallDraft(on: boolean | null): void {
   twoCallDraft = on;
 }
-export function isTwoCallDraft(): boolean {
+/** 지금 설정(null이면 자동) */
+export function isTwoCallDraft(): boolean | null {
   return twoCallDraft;
+}
+let modelModeProbe: () => Promise<ModelMode | null> = currentModelMode;
+/** 시험용: 모델 방식을 알아내는 함수를 바꿈(null이면 원래대로) */
+export function setModelModeProbe(fn: (() => Promise<ModelMode | null>) | null): void {
+  modelModeProbe = fn ?? currentModelMode;
+}
+/** 이번 초안을 생성 1번 + 검증 1번으로 쓸지 */
+export async function useTwoCallDraft(): Promise<boolean> {
+  if (twoCallDraft !== null) return twoCallDraft;
+  try {
+    return (await modelModeProbe()) === 'fast';
+  } catch {
+    return false;
+  }
 }
 
 /** 시험판(생성 1번 + 검증 1번)으로 초안을 씀 */
@@ -285,6 +306,7 @@ async function draftInTwoCalls(a: DraftInput, tone: ToneDecision, deps: RealAiDe
       classActivities: a.classActivities,
       meansPlan: a.meansPlan,
       instructions: a.instructions,
+      ...(a.unitHints?.length ? { unitHints: a.unitHints } : {}),
     },
     (err) => err instanceof AiUnavailable || canRescue(err),
   );
@@ -359,6 +381,18 @@ async function draftInStages(a: DraftInput, tone: ToneDecision, deps: RealAiDeps
 
 /** AiTasks 구현 */
 export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
+  const impl = makeRealAiInner(deps);
+  const inner = impl.draft.bind(impl);
+  // 접수45: 어느 쓰기 경로든 비표준 표기(대표값 등)는 초안에서 바로 고침(뜻이 바뀌지 않는 말만. rules/spelling.ts)
+  impl.draft = async (a) => {
+    const out = await inner(a);
+    if (out.draft) out.draft = fixSpelling(out.draft);
+    return out;
+  };
+  return impl;
+}
+
+function makeRealAiInner(deps: RealAiDeps): AiTasks & ToneTasks {
   return {
     async keywords({ kind, questions, students }) {
       const out = await runWithKeys(
@@ -510,7 +544,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
     },
 
     async draft(a) {
-      if (twoCallDraft && a.tone) return draftInTwoCalls(a, a.tone, deps);
+      if (a.tone && (await useTwoCallDraft())) return draftInTwoCalls(a, a.tone, deps);
       if (stagedDraft && a.tone) return draftInStages(a, a.tone, deps);
       const { data: out, warnings, calls, rescued } = await runWithKeysFull(
         draftTask,

@@ -38,12 +38,14 @@ const okSent2 = 'a를 키우면 직선이 위로 간다고 예상했으나 슬�
 const okSent3 = '두 식의 차이를 이용해 펜 값을 먼저 없앤 뒤 공책과 펜 값을 각각 찾아내며, 같은 조건을 비교하고 필요한 정보를 가려내어 연립방정식의 해를 단계별로 정리하는 계산 과정을 보임.';
 
 describe('접수41 twoCall (생성 1번 + 검증 1번)', () => {
-  it('기본 설정값은 꺼져 있고(false), setTwoCallDraft로 켜고 끌 수 있음', () => {
-    expect(isTwoCallDraft()).toBe(false);
+  it('기본 설정값은 자동(null, 접수45: 「빠르게」 방식이면 켜짐), setTwoCallDraft로 켜고 끌 수 있음', () => {
+    expect(isTwoCallDraft()).toBeNull();
     setTwoCallDraft(true);
     expect(isTwoCallDraft()).toBe(true);
     setTwoCallDraft(false);
     expect(isTwoCallDraft()).toBe(false);
+    setTwoCallDraft(null);
+    expect(isTwoCallDraft()).toBeNull();
   });
 
   it('한 바퀴 정상 통과 시 생성 1회 + 검증 1회(총 2회)로 끝남', async () => {

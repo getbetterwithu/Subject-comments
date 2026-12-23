@@ -6,6 +6,7 @@
  */
 import { BANNED_BASIS, BANNED_EXAMPLE, BANNED_REASON, hasBanned } from './bannedWords';
 import { findRatioColons, sentenceSpans } from './check';
+import { spellingIssues } from './spelling';
 import {
   findConceptConflicts,
   findSpacingInconsistencies,
@@ -756,6 +757,23 @@ export const QUALITY_RULES: readonly QualityRule[] = [
       '산성 용액과 염기성 용액을 섞으며 온도 변화를 측정함. 반응열이 최대가 되는 지점을 찾아 중화점의 의미를 설명함.',
     ],
     detect: (sentences) => detectDifficultyEcho(sentences),
+  },
+  {
+    id: 'spelling',
+    category: '표기·특수문자',
+    method: 'dictionary',
+    level: 'warn',
+    basis: '접수45: 사이시옷 등 표준 표기(대푯값·최댓값·최솟값·절댓값 등)를 쓴다. 초안 단계에서 바로 고치고, 남은 것은 경고로 보인다.',
+    badExample: '자료에 큰 값을 넣어 대표값의 차이를 확인함.',
+    goodExamples: [
+      '자료에 큰 값을 넣어 대푯값의 차이를 확인함.',
+      '함수의 최댓값과 최솟값을 그래프에서 찾아 비교함.',
+      '대표 사례를 골라 값의 변화를 표로 정리함.',
+    ],
+    detect: (sentences) => sentences.flatMap((s, idx) => {
+      const hits = spellingIssues(s);
+      return hits.length ? [{ sentenceNo: idx + 1, reason: `표기 ${hits.map((h) => `「${h.wrong}」→「${h.right}」`).join(', ')}` }] : [];
+    }),
   },
   {
     id: 'adjacent-2word-repeat',

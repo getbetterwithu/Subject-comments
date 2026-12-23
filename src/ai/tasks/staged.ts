@@ -211,8 +211,10 @@ export function renderAnswers(questions: readonly Question[], student: StudentRe
 /** 체크된 활동 가운데 학생 답에 드러난 것과 그 자리. 드러나지 않은 활동은 쓰지 않음 */
 export function groundsOf(input: Pick<StagedInput, 'classActivities' | 'questions' | 'student'>): Map<string, ActivityGround> {
   const answered = input.questions.map((q) => ({ no: q.no, title: q.text, answer: input.student.answers.find((a) => a.no === q.no)?.text ?? '', ...(q.choice ? { choice: true } : {}) }));
-  return new Map(cleanList(input.classActivities).flatMap((a) => {
-    const g = activityGround(a, answered);
+  // 접수45: 반 활동 목록을 알려진 보기로 넘겨, 쉼표가 든 활동 이름이 고른 답에서 깨지지 않게 함
+  const acts = cleanList(input.classActivities);
+  return new Map(acts.flatMap((a) => {
+    const g = activityGround(a, answered, acts);
     return g ? [[a, g] as const] : [];
   }));
 }

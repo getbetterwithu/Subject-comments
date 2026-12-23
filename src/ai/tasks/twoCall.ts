@@ -9,6 +9,7 @@ import { BANNED_NOTE, plainWords } from '../../rules/bannedWords';
 import { checkText, niceBytes } from '../../rules/check';
 import { checkQuality } from '../../rules/qualityRules';
 import { sizeRange } from '../../rules/activityUse';
+import { fixSpelling } from '../../rules/spelling';
 import {
   NAME_QUOTES, type Question, type SchoolInfo, type StudentResponses, type TaskDef, type WritingMode,
   cleanList, compName, int, intArr, modeName, obj, renderQuestions, str,
@@ -16,8 +17,9 @@ import {
 import { type ToneDecision, renderToneDecision } from './tone';
 import {
   AVG_BYTES_PER_CHAR, MATERIAL_TIER_LABEL, type StagedInput, type VerifyIssue,
-  inventedActivityFlags, materialTier, renderAnswers, sceneLimit, surveyWordingFlags,
+  inventedActivityFlags, materialTier, renderAnswers, sceneLimit, surveyWordingFlags, writtenBytesOf,
 } from './staged';
+import { type UnitHint, renderUnitHints } from './unitHints';
 
 export interface TwoCallSentence {
   text: string;
@@ -51,6 +53,10 @@ export interface TwoCallVerifyInput {
   sentences: string[];
   /** 코드 검사가 먼저 잡은 힌트(문장 번호 포함) */
   hints?: string[];
+  /** 접수45: 학생이 직접 쓴 답의 나이스 바이트(짧을수록 판단 구절을 엄격히 봄) */
+  writtenBytes?: number;
+  /** 접수45: 직접 쓴 답이 짧은 학생인가(목표 분량의 절반 미만) */
+  shortAnswer?: boolean;
 }
 
 export interface TwoCallVerdict {
@@ -91,6 +97,44 @@ export interface TwoCallResult {
 export type TwoCallRunner = <In, Out>(task: TaskDef<In, Out>, input: In, weight: 'write' | 'light') => Promise<Out>;
 
 const tidy = (s: string): string => s.replace(/\s+/g, ' ').trim();
+/**
+ * 접수45: 문장 끝 마침표. 모델이 명사형 어미로 끝내고 마침표를 빼면(claude-sonnet-5-5 실측) 문장을 이어 붙였을 때
+ * 「…드러남 가위바위보를…」처럼 경계가 사라지므로, 문장부호가 없으면 마침표를 붙임
+ */
+export const withPeriod = (s: string): string => {
+  const t = tidy(s);
+  return !t || /[.!?。]["'」』)]*$/.test(t) ? t : `${t}.`;
+};
+/** 접수45: 직접 쓴 답이 목표 분량의 이 비율보다 짧으면 「짧은 답」(판단 구절을 더 엄격히 봄) */
+const SHORT_ANSWER_RATIO = 0.5;
+/** 짧은 답에서 응답보다 넓은 이해·능력을 말하는 판단 구절(검증 힌트로만 씀. 문장을 바로 빼지는 않음) */
+const BROAD_CLAIM_RE = /(?:이해함|이해가\s*드러남|이해를\s*보임|이해하는|원리를\s*(?:파악|이해)|영향을\s*(?:이해|파악)|성질을\s*(?:이해|파악)|(?:능력|역량)(?:이|을)\s*(?:보임|드러남|갖춤|기름))/;
+export function broadClaimHints(sentences: readonly string[], shortAnswer: boolean): string[] {
+  if (!shortAnswer) return [];
+  return sentences.flatMap((s, i) => (BROAD_CLAIM_RE.test(s) ? [`${i + 1}번 문장: 답이 짧은데 판단 구절이 응답보다 넓은 이해·능력을 말하는지 확인(응답에 적힌 말 안에서만 통과)`] : []));
+}
+/**
+ * 접수45: 상한을 넘으면 문장을 하나씩 뺀다. 예전에는 늘 마지막 문장을 빼서 949B가 609B로 줄기도 했음(claude-sonnet-5-5 학생 B 실측).
+ * 첫 문장(역량 순서 1순위)은 남기고, 빼고 나서 상한 안에 드는 경우 가운데 가장 많이 남는 문장을 뺌. 그런 문장이 없으면 가장 긴 문장(첫 문장 제외)을 뺌
+ */
+export function trimToMax<T extends { text: string }>(items: readonly T[], maxBytes: number): T[] {
+  let out = [...items];
+  const total = (xs: readonly T[]): number => niceBytes(xs.map((x) => x.text).join(' '));
+  while (maxBytes > 0 && out.length > 1 && total(out) > maxBytes) {
+    let pick = -1;
+    let best = -1;
+    for (let i = 1; i < out.length; i++) {
+      const left = total(out.filter((_, j) => j !== i));
+      if (left <= maxBytes && left > best) { best = left; pick = i; }
+    }
+    if (pick < 0) {
+      let longest = 0;
+      for (let i = 1; i < out.length; i++) if (niceBytes(out[i]!.text) > longest) { longest = niceBytes(out[i]!.text); pick = i; }
+    }
+    out = out.filter((_, j) => j !== pick);
+  }
+  return out;
+}
 const minCharsOf = (bytes: number): number => Math.ceil(bytes / AVG_BYTES_PER_CHAR);
 const maxCharsOf = (bytes: number): number => Math.floor(bytes / AVG_BYTES_PER_CHAR);
 
@@ -114,7 +158,7 @@ export const twoCallGenerateTask: TaskDef<TwoCallGenerateInput, TwoCallGenerateO
     enough: !!o.enough,
     reason: plainWords(o.reason ?? ''),
     sentences: (o.sentences ?? []).map((s) => ({
-      text: plainWords(tidy(s.text)),
+      text: withPeriod(fixSpelling(plainWords(tidy(s.text)))),
       competency: plainWords(tidy(s.competency)),
       judgment: plainWords(tidy(s.judgment)),
       questionNos: Array.isArray(s.questionNos) ? s.questionNos : [],
@@ -158,7 +202,8 @@ export const twoCallGenerateTask: TaskDef<TwoCallGenerateInput, TwoCallGenerateO
 - 문항 제목의 활동 이름을 학생이 한 일처럼 옮겨 쓰지 않는다.
 - 역량 순서 상위부터 장면 ${limit}개까지 고르고 장면마다 한 문장으로 쓴다(총 ${limit}문장 안팎). 응답이 짧아 쓸 거리가 적으면 억지로 늘리지 말고 있는 만큼만 짧게 쓴다.
 - 문장마다 [학생이 한 일과 알아낸 것 → 드러난 역량/교사의 판단]을 한 문장에 담는다. 판단 구절(judgment)은 한 일의 숫자·물건을 복창하지 않고 그 일이 보여 준 성질로 맺는다.
-- 모든 문장은 명사형 어미(~함, ~임, ~음, ~보임, ~드러남 등)로 끝내고 문장마다 끝말을 달리한다. 주어(학생 A 등)·가운뎃점·번호·특수문자 금지. ${NAME_QUOTES}
+- 판단 구절은 응답에 적힌 말이 보여 주는 만큼만 쓴다. 학생이 무엇이 변했다고만 적었으면 「~을 알아챔」「~에 주목함」까지 쓰고, 왜 그런지나 원리를 이해했다(「~의 영향을 이해함」「~에 관한 이해가 드러남」)고 넓히지 않는다. 답이 짧을수록 더 좁게 쓴다.
+- 모든 문장은 명사형 어미(~함, ~임, ~음, ~보임, ~드러남 등)로 끝내고 끝에 마침표(.)를 찍으며, 문장마다 끝말을 달리한다. 주어(학생 A 등)·가운뎃점·번호·특수문자 금지. ${NAME_QUOTES}
 - 설문 말투(‘~라고 답함’, ‘~라고 적음’) 금지. ${BANNED_NOTE}
 - 쓸 만한 배움·행동·생각이 전혀 없을 때만 enough=false와 reason을 적고 sentences는 비운다. 짧아도 쓸 내용이 하나라도 있으면 enough=true.`,
       user: [
@@ -168,6 +213,7 @@ export const twoCallGenerateTask: TaskDef<TwoCallGenerateInput, TwoCallGenerateO
         toneText ? `## 말투\n${toneText}` : '',
         `## 문항\n${renderQuestions(base.questions)}`,
         `## 학생 응답\n${renderAnswers(base.questions, base.student)}`,
+        renderUnitHints(base.unitHints),
         cleanList(base.instructions).length ? `## 선생님 지시\n${cleanList(base.instructions).map((x) => `- ${x}`).join('\n')}` : '',
         kept?.length ? `## 앞 바퀴에서 통과한 문장(유지해도 됨)\n${kept.map((s, i) => `${i + 1}. ${s}`).join('\n')}` : '',
         feedback?.length ? `## 앞 바퀴에서 걸린 점(반드시 고칠 것)\n${feedback.map((x) => `- ${x}`).join('\n')}` : '',
@@ -210,9 +256,10 @@ export const twoCallVerifyTask: TaskDef<TwoCallVerifyInput, TwoCallVerifyOutput>
 
 불합격 기준
 - not_in_response: 응답에 없는 사실·수치·횟수·역할·결과·활동·발표·보고서·감정이 하나라도 들어감. 문항 제목의 활동을 학생이 한 일처럼 옮김.
-- exaggerated: 응답보다 정도·범위를 부풀림, 한 번 한 일을 습관·성향(꾸준함·늘·항상)으로 키움, 근거 없는 최상급(탁월함·매우 뛰어남).
+- exaggerated: 응답보다 정도·범위를 부풀림, 한 번 한 일을 습관·성향(꾸준함·늘·항상)으로 키움, 근거 없는 최상급(탁월함·매우 뛰어남). 판단 구절이 응답에 적힌 말보다 넓은 이해·원리·능력을 말함(예: 응답은 「평균이 커짐」뿐인데 「자료의 값이 평균에 미치는 영향을 이해함」, 응답은 「기울기가 변함」뿐인데 「직선의 변화에 관한 이해가 드러남」). 「기초적인」처럼 정도를 낮춰도 응답에 없는 이해면 불합격.
 - rule: 명사형 어미 아님, 설문 말투(‘~라고 답함/적음’), 특수문자·금지어(대회·수상·학교명·학생 이름 등), 문법이 깨져 뜻이 통하지 않음.
-- 위 문제가 없으면 ok=true, kind='ok', reason=''. (표현을 바꾼 것·자연스러운 해석 요약은 통과.)
+- 위 문제가 없으면 ok=true, kind='ok', reason=''. (표현을 바꾼 것은 통과. 응답에 적힌 행동을 그대로 옮기고 짧은 역량 이름만 붙인 것도 통과.)${input.shortAnswer ? `
+- 이 학생은 직접 쓴 답이 짧다(약 ${input.writtenBytes ?? 0}바이트). 판단 구절 하나하나를 응답의 낱말과 맞대어 보고, 응답에 없는 이해·원리·능력을 말하면 exaggerated로 판정한다.` : ''}
 - 모든 문장 번호(1~${input.sentences.length})를 빠짐없이 한 번씩 낸다.`,
     user: [
       `## 교사 체크 활동\n${cleanList(input.classActivities).join(', ') || '(없음)'}`,
@@ -243,6 +290,8 @@ export async function runTwoCall(
   const input: StagedInput = { ...given, classActivities: cleanList(given.classActivities) };
   const { min: minBytes } = sizeRange(input.targetBytes, input.maxBytes);
   const tier = materialTier(input);
+  const writtenBytes = writtenBytesOf(input);
+  const shortAnswer = tier === 'veryThin' || writtenBytes < input.targetBytes * SHORT_ANSWER_RATIO;
   const roundLogs: TwoCallRoundLog[] = [];
   let feedback: string[] = [];
   let keptItems: TwoCallSentence[] = [];
@@ -288,6 +337,7 @@ export async function runTwoCall(
     const candidates = gen.sentences.map((s) => ({ ...s, text: tidy(s.text) })).filter((s) => s.text);
     const codePerSent = candidates.map((s) => twoCallCodeIssues(s.text, input));
     const codeHints = codePerSent.flatMap((msgs, i) => msgs.map((m) => `${i + 1}번 문장: ${m}`));
+    const claimHints = broadClaimHints(candidates.map((c) => c.text), shortAnswer);
 
     const tVer = Date.now();
     let ver: TwoCallVerifyOutput;
@@ -300,7 +350,9 @@ export async function runTwoCall(
         student: input.student,
         classActivities: input.classActivities,
         sentences: candidates.map((c) => c.text),
-        hints: codeHints,
+        hints: [...codeHints, ...claimHints],
+        writtenBytes,
+        shortAnswer,
       }, 'light');
     } catch (err) {
       if (!canRescue(err)) throw err;
@@ -364,12 +416,8 @@ export async function runTwoCall(
     feedback = nextFeedback;
   }
 
-  // 상한 초과 시 뒤 문장부터 제거
-  if (input.maxBytes > 0) {
-    while (finalItems.length > 1 && niceBytes(finalItems.map((s) => s.text).join(' ')) > input.maxBytes) {
-      finalItems.pop();
-    }
-  }
+  // 상한 초과 시 문장을 덜어 냄(첫 문장은 남기고, 상한 안에서 가장 많이 남게)
+  finalItems = trimToMax(finalItems, input.maxBytes);
 
   if (!finalItems.length) {
     return {

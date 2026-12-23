@@ -12,6 +12,13 @@ export interface AiInfo { id: AiId; label: string; state: AiState; hint: string;
 /** local=false: 이 컴퓨터에 설치한 것이 아닌 공개 웹사이트(list는 빈 목록) */
 export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[]; modelMode?: ModelMode }
 
+/** 접수45: 마지막으로 본 모델 방식(초안을 생성 1번 + 검증 1번으로 쓸지 정할 때 씀) */
+let knownMode: ModelMode | null = null;
+function remember(s: AiStatus): AiStatus {
+  if (s.local && (s.modelMode === 'fast' || s.modelMode === 'careful')) knownMode = s.modelMode;
+  return s;
+}
+
 const OFF_MESSAGE = `${APP_NAME}이 꺼져 있습니다. 바탕화면의 「${APP_NAME}」을 다시 눌러 주세요.`;
 /** 도구 확인이 끝나기를 기다리는 상한. 넘기면 'checking'이 남은 채로 돌려준다 */
 const CHECK_LIMIT_MS = 70_000;
@@ -48,7 +55,7 @@ export async function getAiStatus(refresh = false): Promise<AiStatus> {
     await new Promise((r) => setTimeout(r, POLL_MS));
     status = (await call('/api/status')) as AiStatus;
   }
-  return status;
+  return remember(status);
 }
 
 /** 쓸 AI를 바꾼다. 다음 요청부터 바뀐다. 준비되지 않았으면 이유를 담아 던진다 */
@@ -58,7 +65,18 @@ export async function chooseAi(id: AiId): Promise<AiStatus> {
 
 /** 모델 방식을 바꾼다(fast: 빠르게/기본, careful: 꼼꼼하게). 다음 요청부터 바뀐다. */
 export async function chooseModelMode(mode: ModelMode): Promise<AiStatus> {
-  return (await call('/api/model-mode', { mode })) as AiStatus;
+  return remember((await call('/api/model-mode', { mode })) as AiStatus);
+}
+
+/**
+ * 지금 모델 방식. 이 컴퓨터의 학생부 작업실이 아니면 null. 한 번 본 값은 기억하고, 처음이면 상태를 한 번만 물음(도구 확인을 기다리지 않음).
+ * 서버가 방식을 알려 주지 않는 예전 판은 기본값(fast)으로 봄
+ */
+export async function currentModelMode(): Promise<ModelMode | null> {
+  if (!isLocalApp()) return null;
+  if (knownMode) return knownMode;
+  const s = remember((await call('/api/status')) as AiStatus);
+  return s.local ? (knownMode ?? 'fast') : null;
 }
 
 /** 그 AI의 공식 로그인 창을 새 창으로 띄운다. 로그인을 마친 뒤 getAiStatus(true)로 다시 확인한다 */
