@@ -13,6 +13,12 @@ export interface SurveyIssue {
   option?: string;
 }
 
+/** 고르기 질문이 있는 문항(예전 설문·기본 문항)만 고르기를 고칠 수 있음 */
+function choiceOf(item: SurveyItem): NonNullable<SurveyItem['choice']> {
+  if (!item.choice) throw new Error('고르기 질문이 없는 문항입니다.');
+  return item.choice;
+}
+
 function cloneTemplate(template: SurveyTemplate): SurveyTemplate {
   return structuredClone(template);
 }
@@ -42,7 +48,7 @@ export function editIntro(template: SurveyTemplate, intro: string): SurveyTempla
 /** 고르기 질문만 바꿈. 문항 이름과 역량은 따라감 */
 export function editChoiceQuestion(template: SurveyTemplate, itemId: string, question: string): SurveyTemplate {
   return withItem(template, itemId, (item) => {
-    item.choice.question = question;
+    choiceOf(item).question = question;
   });
 }
 
@@ -56,7 +62,7 @@ export function editWriteQuestion(template: SurveyTemplate, itemId: string, ques
 /** 고르기를 하나(false) 또는 여러 개(true)로 바꿈 */
 export function setChoiceMultiple(template: SurveyTemplate, itemId: string, multiple: boolean): SurveyTemplate {
   return withItem(template, itemId, (item) => {
-    item.choice.multiple = multiple;
+    choiceOf(item).multiple = multiple;
   });
 }
 
@@ -79,17 +85,19 @@ export function editTeacherHint(template: SurveyTemplate, itemId: string, hint: 
 /** 보기 추가. at를 생략하면 맨 뒤. 원본은 그대로 */
 export function addOption(template: SurveyTemplate, itemId: string, option: string, at?: number): SurveyTemplate {
   return withItem(template, itemId, (item) => {
-    const i = at === undefined ? item.choice.options.length : at;
-    if (!Number.isInteger(i) || i < 0 || i > item.choice.options.length) throw new Error('보기를 넣을 위치가 범위를 벗어났습니다.');
-    item.choice.options.splice(i, 0, option);
+    const choice = choiceOf(item);
+    const i = at === undefined ? choice.options.length : at;
+    if (!Number.isInteger(i) || i < 0 || i > choice.options.length) throw new Error('보기를 넣을 위치가 범위를 벗어났습니다.');
+    choice.options.splice(i, 0, option);
   });
 }
 
 /** 보기 빼기(0부터 센 위치) */
 export function removeOption(template: SurveyTemplate, itemId: string, index: number): SurveyTemplate {
   return withItem(template, itemId, (item) => {
-    if (!Number.isInteger(index) || index < 0 || index >= item.choice.options.length) throw new Error('빼려는 보기가 없습니다.');
-    item.choice.options.splice(index, 1);
+    const choice = choiceOf(item);
+    if (!Number.isInteger(index) || index < 0 || index >= choice.options.length) throw new Error('빼려는 보기가 없습니다.');
+    choice.options.splice(index, 1);
   });
 }
 
@@ -131,13 +139,13 @@ function realOptions(options: string[]): string[] {
 }
 
 /**
- * 빈 질문, 보기가 2개보다 적은 문항, 같은 보기가 겹친 문항을 찾음.
+ * 빈 질문, 보기가 2개보다 적은 문항, 같은 보기가 겹친 문항을 찾음. 고르기 질문이 없는 문항(서술형)은 쓰기 질문만 봄.
  * 문제를 고치지 않고 목록만 돌려줌.
  */
 export function checkSurvey(template: SurveyTemplate): SurveyIssue[] {
   const issues: SurveyIssue[] = [];
   for (const item of template.items) {
-    if (item.choice.question.trim() === '') {
+    if (item.choice && item.choice.question.trim() === '') {
       issues.push({
         code: 'empty-question',
         itemId: item.id,
@@ -153,6 +161,7 @@ export function checkSurvey(template: SurveyTemplate): SurveyIssue[] {
         message: `「${item.competency}」 쓰기 질문이 비어 있습니다.`,
       });
     }
+    if (!item.choice) continue;
     const options = realOptions(item.choice.options);
     if (options.length < 2) {
       issues.push({

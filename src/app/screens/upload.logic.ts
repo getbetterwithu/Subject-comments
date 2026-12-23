@@ -34,8 +34,8 @@ const normQTitle = (s: string): string =>
   // 이미 나눠 준 설문에는 바꾸기 전 말이 남아 있을 수 있어 같은 말로 맞춘 뒤 비교
   plainWords(s, true).replace(/^\s*\d{1,2}\s*[.)]\s*/, '').replace(/\s+/g, '').replace(/[?？.!()[\]「」'"*]/g, '');
 
-/** 설문 문항이 드러내는 수업 활동. 활동마다 문항이 있으면 그 활동 이름, 접은 문항이면 보기(해당 없음 제외) */
-export function surveyActivityNames(items: readonly { id: string; activity?: string; choice: { question: string; options: readonly string[] } }[]): string[] {
+/** 설문 문항이 드러내는 수업 활동. 단원 서술형 문항이면 떠올릴 활동들, 예전 활동 문항이면 그 활동 이름, 접은 문항이면 보기(해당 없음 제외) */
+export function surveyActivityNames(items: readonly { id: string; activity?: string; activities?: readonly string[]; choice?: { question: string; options: readonly string[] } }[]): string[] {
   const out: string[] = [];
   const add = (s: string | undefined): void => {
     const t = (s ?? '').trim();
@@ -43,9 +43,10 @@ export function surveyActivityNames(items: readonly { id: string; activity?: str
     out.push(t);
   };
   for (const it of items) {
-    const folded = it.id === FOLDED_ID || normQTitle(it.choice.question) === normQTitle(MEMORABLE_PICK);
-    if (folded) for (const o of it.choice.options) add(o);
+    const folded = !!it.choice && (it.id === FOLDED_ID || normQTitle(it.choice.question) === normQTitle(MEMORABLE_PICK));
+    if (folded) for (const o of it.choice!.options) add(o);
     else add(it.activity);
+    for (const a of it.activities ?? []) add(a);
   }
   return out;
 }
@@ -125,7 +126,7 @@ export function matchSurveyTemplate(
   for (const tpl of pool) {
     if (!tpl.subject.trim() || !tpl.items.length) continue;
     const qs = tpl.items.flatMap((it) => [
-      { key: normQTitle(it.choice.question), choice: true },
+      { key: normQTitle(it.choice?.question ?? ''), choice: true },
       { key: normQTitle(it.write.question), choice: false },
     ]).filter((x) => x.key);
     if (!qs.length) continue;
@@ -138,7 +139,7 @@ export function matchSurveyTemplate(
   if (!best) return null;
   const kindByKey = new Map<string, boolean>();
   for (const it of best.tpl.items) {
-    const ck = normQTitle(it.choice.question);
+    const ck = normQTitle(it.choice?.question ?? '');
     const wk = normQTitle(it.write.question);
     if (ck) kindByKey.set(ck, true);
     if (wk) kindByKey.set(wk, false);
@@ -149,7 +150,7 @@ export function matchSurveyTemplate(
     if (kindByKey.has(k)) choiceMap.set(q.no, kindByKey.get(k)!);
   }
   const activities = surveyActivityNames(best.tpl.items.filter((it) =>
-    [it.choice.question, it.write.question].some((q) => upSet.has(normQTitle(q)))));
+    [it.choice?.question ?? '', it.write.question].filter(Boolean).some((q) => upSet.has(normQTitle(q)))));
   return { subject: best.tpl.subject.trim(), choiceMap, activities };
 }
 

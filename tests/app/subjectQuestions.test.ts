@@ -83,7 +83,7 @@ describe('문항 고치기', () => {
     ta.value = '새 질문';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     expect(q(r, '[data-f="0.pick"]')).toBe(ta);
-    expect(state().forms![0]!.template.items[0]!.choice.question).toBe('새 질문');
+    expect(state().forms![0]!.template.items[0]!.choice!.question).toBe('새 질문');
     expect(q(r, '#qe-pv').textContent).toContain('새 질문');
   });
 
@@ -115,9 +115,9 @@ describe('문항 고치기', () => {
 
   it('보기를 더하면 「해당 없음」 앞에 들어가고, 빈 보기는 다음 단계를 막고 이유를 보임', () => {
     const r = withForm();
-    const before = state().forms![0]!.template.items[0]!.choice.options.length;
+    const before = state().forms![0]!.template.items[0]!.choice!.options.length;
     q(r, '[data-addo="0"]').click();
-    const opts = state().forms![0]!.template.items[0]!.choice.options;
+    const opts = state().forms![0]!.template.items[0]!.choice!.options;
     expect(opts.length).toBe(before + 1);
     expect(opts[opts.length - 1]).toBe('해당 없음');
     expect(opts[opts.length - 2]).toBe('');
@@ -133,8 +133,8 @@ describe('문항 고치기', () => {
   it('같은 보기·보기 2개 미만·빈 질문을 잡아냄', () => {
     const t = structuredClone(templateOf('국어')!);
     expect(issuesOf(t)).toEqual([]);
-    t.items[0]!.choice.options = ['가', ' 가 '];
-    t.items[1]!.choice.options = ['가'];
+    t.items[0]!.choice!.options = ['가', ' 가 '];
+    t.items[1]!.choice!.options = ['가'];
     t.items[2]!.write.question = '  ';
     const keys = issuesOf(t).map((x) => x.key);
     expect(keys).toEqual(expect.arrayContaining(['0.o1', '1.opts', '2.write']));

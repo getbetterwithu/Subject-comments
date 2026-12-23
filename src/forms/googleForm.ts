@@ -64,6 +64,7 @@ interface TextRequest {
   createItem: {
     item: {
       title: string;
+      description?: string;
       questionItem: {
         question: {
           required: boolean;
@@ -84,6 +85,12 @@ interface InfoRequest {
 
 export type FormBatchRequest = InfoRequest | ChoiceRequest | TextRequest;
 
+/** 단원 문항 아래에 작게 보일 떠올릴 활동 */
+export function activityNote(item: Pick<SurveyItem, 'activities'>): string {
+  const names = (item.activities ?? []).map((a) => a.trim()).filter(Boolean);
+  return names.length ? `떠올릴 활동: ${names.join(', ')}` : '';
+}
+
 export function editUrlOf(formId: string): string {
   return `https://docs.google.com/forms/d/${encodeURIComponent(formId)}/edit`;
 }
@@ -92,11 +99,12 @@ export function responderUrlOf(formId: string): string {
   return `https://docs.google.com/forms/d/${encodeURIComponent(formId)}/viewform`;
 }
 
-function textRequest(title: string, paragraph: boolean, required: boolean): TextRequest {
+function textRequest(title: string, paragraph: boolean, required: boolean, description = ''): TextRequest {
   return {
     createItem: {
       item: {
         title,
+        ...(description ? { description } : {}),
         questionItem: { question: { required, textQuestion: { paragraph } } },
       },
       location: { index: 0 },
@@ -104,17 +112,17 @@ function textRequest(title: string, paragraph: boolean, required: boolean): Text
   };
 }
 
-function choiceRequest(item: SurveyItem): ChoiceRequest {
+function choiceRequest(choice: NonNullable<SurveyItem['choice']>): ChoiceRequest {
   return {
     createItem: {
       item: {
-        title: item.choice.question.trim(),
+        title: choice.question.trim(),
         questionItem: {
           question: {
             required: true,
             choiceQuestion: {
-              type: item.choice.multiple ? 'CHECKBOX' : 'RADIO',
-              options: item.choice.options.map((value) => ({ value: value.trim() })).filter((o) => o.value !== ''),
+              type: choice.multiple ? 'CHECKBOX' : 'RADIO',
+              options: choice.options.map((value) => ({ value: value.trim() })).filter((o) => o.value !== ''),
               shuffle: false,
             },
           },
@@ -126,7 +134,8 @@ function choiceRequest(item: SurveyItem): ChoiceRequest {
 }
 
 /**
- * 학번·이름 다음에, 문항마다 고르기(하나면 RADIO, 여러 개면 CHECKBOX)와 쓰기(장문)를 넣는 요청.
+ * 학번·이름 다음에, 문항마다 쓰기(장문)를 넣는 요청. 고르기 질문이 있는 예전 문항은 그 앞에 고르기(하나면 RADIO, 여러 개면 CHECKBOX)를 넣는다.
+ * 단원 문항에 떠올릴 활동이 있으면 쓰기 문항의 설명으로 작게 보인다.
  * 빈 설문은 맨 앞(위치 0)에 끼워 넣는 것만 문서와 예시가 같다.
  * 요청은 적힌 순서대로 적용되므로, 화면에 보일 순서의 역으로 넣어 학번이 맨 위에 오게 한다.
  */
@@ -137,8 +146,8 @@ export function buildFormRequests(template: SurveyTemplate): FormRequests {
     textRequest(STUDENT_NAME_TITLE, false, true),
   ];
   for (const item of template.items) {
-    visible.push(choiceRequest(item));
-    visible.push(textRequest(item.write.question.trim(), true, false));
+    if (item.choice?.question.trim()) visible.push(choiceRequest(item.choice));
+    visible.push(textRequest(item.write.question.trim(), true, false, activityNote(item)));
   }
   const requests: FormBatchRequest[] = [];
   if (template.intro.trim() !== '') {

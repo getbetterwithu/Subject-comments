@@ -36,10 +36,10 @@ describe('기본판 복제', () => {
     const base = sample();
     const next = editChoiceQuestion(base, 'observe', '실험에서 맡은 일은 무엇이었나요');
     expect(next.items[0]).toMatchObject({ id: 'observe', competency: '관찰' });
-    expect(next.items[0].choice.question).toBe('실험에서 맡은 일은 무엇이었나요');
-    expect(base.items[0].choice.question).toBe('실험에서 무엇을 주로 했나요');
-    next.items[0].choice.options.push('토의');
-    expect(base.items[0].choice.options).toEqual(['측정', '기록']);
+    expect(next.items[0].choice!.question).toBe('실험에서 맡은 일은 무엇이었나요');
+    expect(base.items[0].choice!.question).toBe('실험에서 무엇을 주로 했나요');
+    next.items[0].choice!.options.push('토의');
+    expect(base.items[0].choice!.options).toEqual(['측정', '기록']);
   });
 
   it('제목·안내·쓰기·보기·여러 개 고르기·순서를 고쳐도 역량은 문항을 따라감', () => {
@@ -53,11 +53,11 @@ describe('기본판 복제', () => {
     next = moveItem(next, 'explain', 0);
     expect(base.title).toBe('과학 수업 돌아보기');
     expect(base.items.map((item) => item.id)).toEqual(['observe', 'explain']);
-    expect(base.items[1].choice.options).toEqual(['표', '그래프', '글로']);
+    expect(base.items[1].choice!.options).toEqual(['표', '그래프', '글로']);
     expect(next.items.map((item) => `${item.id}:${item.competency}`)).toEqual(['explain:설명', 'observe:관찰']);
     expect(next.items[1].choice).toMatchObject({ multiple: true, options: ['발표', '측정', '기록'] });
     expect(next.items[0].write.question).toBe('이유를 한 문장으로');
-    expect(next.items[0].choice.options).toEqual(['표', '그래프']);
+    expect(next.items[0].choice!.options).toEqual(['표', '그래프']);
   });
 
   it('문항을 더하고 빼도 남은 문항의 역량은 그대로', () => {
@@ -83,10 +83,10 @@ describe('기본판 복제', () => {
 
   it('빈 질문, 보기 2개 미만, 같은 보기를 알려 줌', () => {
     const bad = sample();
-    bad.items[0].choice.question = '  ';
+    bad.items[0].choice!.question = '  ';
     bad.items[0].write.question = '';
-    bad.items[0].choice.options = ['측정', ' 측정 ', ' '];
-    bad.items[1].choice.options = ['표'];
+    bad.items[0].choice!.options = ['측정', ' 측정 ', ' '];
+    bad.items[1].choice!.options = ['표'];
     const issues = checkSurvey(bad);
     expect(issues.map((issue) => issue.code)).toEqual([
       'empty-question', 'empty-question', 'duplicate-option', 'few-options',
@@ -171,7 +171,7 @@ describe('가짜 fetch로 설문 만들기', () => {
   it('빈 질문이면 구글에 보내지 않음', async () => {
     const fetchImpl = fakeFetch(() => { throw new Error('호출되면 안 됨'); });
     const bad = sample();
-    bad.items[0].choice.question = '';
+    bad.items[0].choice!.question = '';
     await expect(createGoogleForm(bad, TOKEN, fetchImpl)).rejects.toMatchObject({ kind: 'invalid' });
   });
 
@@ -247,8 +247,8 @@ describe('Apps Script', () => {
     const base = sample();
     base.title = '과학 "수업"';
     base.intro = '첫째 줄\n둘째 줄 \\ 끝';
-    base.items[0].choice.question = `그는 "안녕" 이라고\n말했다 \\ '끝' \u2028끝`;
-    base.items[0].choice.options = ['A"B', 'C\\D'];
+    base.items[0].choice!.question = `그는 "안녕" 이라고\n말했다 \\ '끝' \u2028끝`;
+    base.items[0].choice!.options = ['A"B', 'C\\D'];
     const script = buildAppsScript(base);
     expect(script).not.toContain('온도가 올라갈 때');
     expect(script).not.toContain('관찰한 사실을');
@@ -290,7 +290,7 @@ describe('Apps Script', () => {
     expect(items.map((item) => item.title)).toEqual([
       '학번',
       '이름',
-      base.items[0].choice.question,
+      base.items[0].choice!.question,
       base.items[0].write.question,
       '결과를 어떻게 말했나요',
       '그렇게 말한 이유를 적어 주세요',
@@ -329,9 +329,30 @@ describe('응답 칸 짝짓기', () => {
 
   it('같은 질문이 두 번이면 역량을 단정하지 않음', () => {
     const base = sample();
-    base.items[1].choice.question = base.items[0].choice.question;
-    const linked = matchResponseColumns(base, [base.items[0].choice.question]);
+    base.items[1].choice!.question = base.items[0].choice!.question;
+    const linked = matchResponseColumns(base, [base.items[0].choice!.question]);
     expect(linked.columns[0].found).toBe(false);
     expect(linked.missing.map((row) => row.part)).toEqual(['choice', 'write', 'choice', 'write']);
+  });
+});
+
+describe('접수35 단원 서술형 문항(고르기 없음)', () => {
+  const item = { id: 'u-q', competency: '자료로 판단하기', unitId: 'u', write: { question: '일차함수 단원을 통해 배운 것 중 가장 기억에 남는 것을 써 주세요.' }, activities: ['두 요금제를 그래프로 비교하기'] };
+  const tpl = { subject: '수학', title: '수학 설문', intro: '', items: [item] };
+  it('구글 설문에는 쓰기 문항 하나만 가고, 떠올릴 활동은 그 문항 설명으로 붙음', () => {
+    const reqs = buildFormRequests(tpl).batchBody.requests;
+    const sent = JSON.stringify(reqs);
+    expect(sent).not.toContain('choiceQuestion');
+    expect(sent).toContain('"description":"떠올릴 활동: 두 요금제를 그래프로 비교하기"');
+    expect(reqs).toHaveLength(3);
+    expect(checkSurvey(tpl)).toEqual([]);
+  });
+  it('Apps Script 글도 고르기 없이 쓰기 문항과 설명만 만듦', () => {
+    const code = buildAppsScript(tpl);
+    expect(code).toContain('setHelpText');
+    expect(code).toContain('if (item.choiceQuestion)');
+  });
+  it('고르기 질문이 없는 문항에서 보기를 고치려 하면 막음', () => {
+    expect(() => addOption(tpl, 'u-q', '가')).toThrow('고르기 질문이 없는 문항');
   });
 });

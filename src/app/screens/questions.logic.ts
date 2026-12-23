@@ -1,5 +1,6 @@
 /** 문항 고치기 화면의 순수 로직(검사·문항 더하기·순서 바꾸기). 화면은 questions.ts */
 import type { SurveyItem, SurveyTemplate } from '../../forms/types';
+import { UNIT_WRITE_EXAMPLE } from '../../ai/tasks/unitQuestions';
 
 export const NA = '해당 없음';
 
@@ -21,8 +22,9 @@ export function issuesOf(t: SurveyTemplate): FormIssue[] {
   if (!t.items.length) out.push({ key: 'items', text: '문항이 없습니다', why: '문항을 하나 이상 더해 주세요' });
   t.items.forEach((it, i) => {
     const n = i + 1;
-    if (!it.choice.question.trim()) out.push({ key: `${i}.pick`, text: '고르기 질문이 비어 있습니다', why: `문항 ${n}의 고르기 질문이 비어 있습니다` });
+    if (it.choice && !it.choice.question.trim()) out.push({ key: `${i}.pick`, text: '고르기 질문이 비어 있습니다', why: `문항 ${n}의 고르기 질문이 비어 있습니다` });
     if (!it.write.question.trim()) out.push({ key: `${i}.write`, text: '쓰기 질문이 비어 있습니다', why: `문항 ${n}의 쓰기 질문이 비어 있습니다` });
+    if (!it.choice) return;
     const seen = new Map<string, number>();
     let filled = 0;
     it.choice.options.forEach((o, j) => {
@@ -61,24 +63,20 @@ function nextId(items: SurveyItem[]): string {
   return id;
 }
 
-/** 「문항 더하기」로 들어오는 문항 */
+/** 「문항 더하기」로 들어오는 문항. 접수35: 고르기 없이 서술형 하나 */
 export function newItem(items: SurveyItem[]): SurveyItem {
   return {
     id: nextId(items),
     competency: '수업에서 새로 시도한 점',
-    choice: {
-      question: '수업 활동 중 내가 스스로 시도한 일은?',
-      multiple: true,
-      options: ['질문을 만들어 봄', '다른 방법으로 다시 해 봄', '친구 의견을 참고해 고침', '관련 자료를 더 찾아봄', NA],
-    },
-    write: { question: '시도한 활동 이름과 해 보고 느낀 변화를 쓰세요.' },
-    example: '모둠 발표에서 내용 순서를 바꿔 봤더니 친구들이 더 잘 이해했어요.',
-    teacherHint: '수업 활동 이름이나 단원. 예) 「모둠 발표」',
+    write: { question: '이번 수업에서 배운 것 중 가장 기억에 남는 것을 써 주세요.' },
+    example: UNIT_WRITE_EXAMPLE,
+    teacherHint: '단원 이름을 넣으면 학생이 떠올리기 쉽습니다. 예) 「일차함수 단원을 통해 배운 것 중」',
   };
 }
 
-/** 보기 하나를 더함. 마지막이 「해당 없음」이면 그 앞에 넣고, 넣은 자리를 돌려줌 */
+/** 보기 하나를 더함. 마지막이 「해당 없음」이면 그 앞에 넣고, 넣은 자리를 돌려줌. 고르기 질문이 없는 문항이면 -1 */
 export function addOption(item: SurveyItem): number {
+  if (!item.choice) return -1;
   const opts = item.choice.options;
   const at = opts.length && opts[opts.length - 1] === NA ? opts.length - 1 : opts.length;
   opts.splice(at, 0, '');

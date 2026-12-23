@@ -7,7 +7,8 @@ import { registerScreen, show, setStepNext, refreshNav } from '../router';
 import { fitText, html, on, pressTwice, raw, type Safe } from '../ui';
 import { unitName } from '../../curriculum';
 import { jobFrom } from './subject.logic';
-import { PLAIN_HINT, fromUnits, matchPicks, missedOf, restorePicks } from './units.logic';
+import { fromUnits, matchPicks, missedOf, restorePicks } from './units.logic';
+import { activityNote } from '../../forms/googleForm';
 import { state, update } from '../store';
 import { addOption, issuesOf, moveItem, newItem, nextWhy, type FormIssue } from './questions.logic';
 
@@ -56,8 +57,9 @@ registerScreen({
         <div class="qe-comp"><label class="qe-label" for="qe-${i}.comp">보는 역량</label>
           <input class="input" id="qe-${i}.comp" data-f="${i}.comp" value="${it.competency}" maxlength="40" autocomplete="off"></div>
         ${it.activity ? html`<p class="qe-act"><span class="qe-label">수업 활동</span> ${it.activity}</p>` : ''}
-        ${it.teacherHint && (!it.activity || it.teacherHint === PLAIN_HINT) ? html`<div class="qe-hint"><b>선생님이 바꿀 곳</b> ${it.teacherHint}</div>` : ''}
-        ${field(`${i}.pick`, '고르기 질문', html`<textarea class="input qe-ta" id="qe-${i}.pick" data-f="${i}.pick" rows="2" aria-describedby="qe-e-${i}.pick">${it.choice.question}</textarea>`, issues)}
+        ${it.activities?.length ? html`<p class="qe-act"><span class="qe-label">떠올릴 활동</span> ${it.activities.join(', ')}</p>` : ''}
+        ${it.teacherHint && !it.activity ? html`<div class="qe-hint"><b>선생님이 바꿀 곳</b> ${it.teacherHint}</div>` : ''}
+        ${it.choice ? html`${field(`${i}.pick`, '고르기 질문', html`<textarea class="input qe-ta" id="qe-${i}.pick" data-f="${i}.pick" rows="2" aria-describedby="qe-e-${i}.pick">${it.choice.question}</textarea>`, issues)}
         <div class="qe-seg" role="group" aria-label="문항 ${i + 1} 고르는 방식">
           <button type="button" class="${it.choice.multiple ? '' : 'on'}" data-multi="${i}:0" aria-pressed="${String(!it.choice.multiple)}">하나만</button>
           <button type="button" class="${it.choice.multiple ? 'on' : ''}" data-multi="${i}:1" aria-pressed="${String(it.choice.multiple)}">여러 개</button>
@@ -69,8 +71,8 @@ registerScreen({
             <div class="qe-err" data-err="${i}.o${j}" id="qe-e-${i}.o${j}" role="alert">${errOf(issues, `${i}.o${j}`)}</div></div>`)}
           <div class="qe-err" data-err="${i}.opts" role="alert">${optErr}</div>
           <button type="button" class="btn sm" data-addo="${i}">+ 보기 더하기</button>
-        </div>
-        ${field(`${i}.write`, '쓰기 질문', html`<textarea class="input qe-ta" id="qe-${i}.write" data-f="${i}.write" rows="2" aria-describedby="qe-e-${i}.write">${it.write.question}</textarea>`, issues)}
+        </div>` : ''}
+        ${field(`${i}.write`, it.choice ? '쓰기 질문' : '질문', html`<textarea class="input qe-ta" id="qe-${i}.write" data-f="${i}.write" rows="2" aria-describedby="qe-e-${i}.write">${it.write.question}</textarea>`, issues)}
         ${it.example ? html`<div class="qe-ex"><b>답의 예</b> ${it.example}</div>` : ''}
       </article>`;
     };
@@ -78,9 +80,10 @@ registerScreen({
     const previewHtml = (t: SurveyTemplate): Safe => html`<div class="qe-pv-title">${t.title}</div>
       <p class="qe-pv-intro">${t.intro}</p>
       ${t.items.map((it, i) => html`<div class="qe-pv-q">
-        <div class="qe-pv-ask"><b>${i + 1}-1</b> ${it.choice.question}</div>
-        <ul class="qe-pv-opts">${it.choice.options.map((o) => html`<li><span class="qe-mark ${it.choice.multiple ? 'sq' : 'rd'}" aria-hidden="true"></span>${o}</li>`)}</ul>
-        <div class="qe-pv-ask"><b>${i + 1}-2</b> ${it.write.question}</div>
+        ${it.choice ? html`<div class="qe-pv-ask"><b>${i + 1}-1</b> ${it.choice.question}</div>
+        <ul class="qe-pv-opts">${it.choice.options.map((o) => html`<li><span class="qe-mark ${it.choice!.multiple ? 'sq' : 'rd'}" aria-hidden="true"></span>${o}</li>`)}</ul>` : ''}
+        <div class="qe-pv-ask"><b>${it.choice ? `${i + 1}-2` : `${i + 1}`}</b> ${it.write.question}</div>
+        ${activityNote(it) ? html`<div class="qe-pv-note">${activityNote(it)}</div>` : ''}
         <div class="qe-pv-box" aria-hidden="true"></div></div>`)}`;
 
     /** 칸을 글 길이만큼 늘림 */
@@ -133,7 +136,7 @@ registerScreen({
         <div class="qe-grid">
           <section class="qe-editor" aria-labelledby="qe-h">
             <h2 class="qe-title" id="qe-h">${t.subject} 설문 문항 고치기</h2>
-            <p class="qe-lead">질문과 보기를 내 수업에 맞게 고치세요. 고친 내용은 오른쪽 모습에 바로 나타납니다.</p>
+            <p class="qe-lead">질문을 내 수업에 맞게 고치세요. 고친 내용은 오른쪽 모습에 바로 나타납니다.</p>
             ${missed ? html`<p class="qe-hint qe-missed">직접 적은 활동의 문항 ${missed}개는 활동 이름만 넣은 기본 문항입니다. 「단원 고르기」에서 AI로 다시 만들 수 있습니다.</p>` : ''}
             <div class="qe-meta">
               <div class="qe-field"><label class="qe-label" for="qe-title">설문 제목</label><input class="input" id="qe-title" data-meta="title" value="${t.title}"></div>
@@ -174,9 +177,9 @@ registerScreen({
         const it = t.items[i];
         if (!it) return;
         if (b === 'comp') it.competency = v;
-        else if (b === 'pick') it.choice.question = v;
+        else if (b === 'pick' && it.choice) it.choice.question = v;
         else if (b === 'write') it.write.question = v;
-        else if (b.startsWith('o')) it.choice.options[Number(b.slice(1))] = v;
+        else if (b.startsWith('o') && it.choice) it.choice.options[Number(b.slice(1))] = v;
       });
       fitText(el);
       refreshLive();
@@ -188,7 +191,7 @@ registerScreen({
     });
     on(root, 'click', '[data-multi]', (b) => {
       const [i, m] = b.dataset.multi!.split(':').map(Number) as [number, number];
-      edit((t) => void (t.items[i] && (t.items[i]!.choice.multiple = m === 1)));
+      edit((t) => void (t.items[i]?.choice && (t.items[i]!.choice!.multiple = m === 1)));
       focusKey = null;
       draw();
       root.querySelector<HTMLElement>(`[data-multi="${i}:${m}"]`)?.focus();
@@ -205,9 +208,9 @@ registerScreen({
       edit((t, f) => {
         if (t.items.length <= 1) return;
         const [gone] = t.items.splice(i, 1);
-        if (gone?.activity) matchPicks(f);
+        if (gone?.activity || gone?.activities || gone?.unitId) matchPicks(f);
       });
-      focusKey = `${Math.max(0, i - 1)}.pick`;
+      focusKey = `${Math.max(0, i - 1)}.${job()?.template.items[Math.max(0, i - 1)]?.choice ? 'pick' : 'write'}`;
       draw();
     });
     on(root, 'click', '[data-addo]', (b) => {
@@ -219,8 +222,8 @@ registerScreen({
     });
     on(root, 'click', '[data-rmo]', (b) => {
       const [i, j] = b.dataset.rmo!.split(':').map(Number) as [number, number];
-      edit((t) => void t.items[i]?.choice.options.splice(j, 1));
-      const count=job()?.template.items[i]?.choice.options.length??0;
+      edit((t) => void t.items[i]?.choice?.options.splice(j, 1));
+      const count=job()?.template.items[i]?.choice?.options.length??0;
       focusKey=count?`${i}.o${Math.max(0,Math.min(j,count-1))}`:null;
       draw();
       if(!count)root.querySelector<HTMLElement>(`[data-addo="${i}"]`)?.focus();
@@ -231,7 +234,7 @@ registerScreen({
         t.items.push(newItem(t.items));
         at = t.items.length - 1;
       });
-      focusKey = `${at}.pick`;
+      focusKey = `${at}.write`;
       draw();
     });
     on(root, 'click', '[data-reset]', (b) => {

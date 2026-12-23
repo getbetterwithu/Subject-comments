@@ -42,12 +42,14 @@ interface Slot {
 function slotsOf(template: SurveyTemplate): Slot[] {
   const slots: Slot[] = [];
   for (const item of template.items) {
-    slots.push({
-      itemId: item.id,
-      competency: item.competency,
-      part: 'choice',
-      question: item.choice.question.trim(),
-    });
+    if (item.choice) {
+      slots.push({
+        itemId: item.id,
+        competency: item.competency,
+        part: 'choice',
+        question: item.choice.question.trim(),
+      });
+    }
     slots.push({
       itemId: item.id,
       competency: item.competency,

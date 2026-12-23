@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NONE_OPTION, type UnitQuestionDraft, type UnitQuestionsTaskInput, type UnitSlot, activityFrame, isActivityFrame, makeUnitQuestions, pairScore, planUnitSlots, reviewProblems, unitQuestionProblems,
+  NONE_OPTION, type UnitQuestionDraft, type UnitQuestionsTaskInput, type UnitSlot, UNIT_WRITE_EXAMPLE, makeUnitQuestions, unitItem, unitWriteQuestion, pairScore, planUnitSlots, reviewProblems, unitQuestionProblems,
   unitQuestionReviewTask, unitQuestionsTask, writeUnitQuestions,
 } from '../../src/ai/tasks';
 import type { SubjectUnits, Unit } from '../../src/curriculum/types';
 import { checkSurvey } from '../../src/forms/edit';
+import { splitSentences } from '../../src/rules/toneMatch';
 import { TEMPLATES, templateOf } from '../../src/forms/templates';
 
 const std = (code: string, text: string) => ({ code, text, short: text.slice(0, 18) });
@@ -92,19 +93,18 @@ describe('문항 검사', () => {
     expect(only({ write: '기울기가 음수인 일차함수의 그래프를 처음에는 어떤 모양으로 생각했나요? 무엇을 보고 생각이 달라졌고 지금은 어떻게 설명하는지 써 주세요.' }, slot({ focus: 'change' }))).toBe('');
   });
   it('다른 문항과 질문이 같으면 걸린다', () => expect(unitQuestionProblems(good({ no: 2 }), slot({ no: 2 }), [good()]).join()).toMatch(/1번 문항과/));
-  it('활동 이름의 공통 틀은 느낀 점을 물어도 걸리지 않고, 같은 뼈대여도 활동이 다르면 겹침이 아님', () => {
-    const name = '일차함수 그래프로 두 요금제 비교하기';
-    const other = '수직선 위를 걸으며 정수의 덧셈과 뺄셈 해 보기';
-    const frame = activityFrame(name);
-    expect(frame.pick.length).toBeLessThanOrEqual(85);
-    expect(frame.write.length).toBeGreaterThanOrEqual(40);
-    expect(frame.write.length).toBeLessThanOrEqual(150);
-    expect(isActivityFrame(frame, name)).toBe(true);
-    expect(unitQuestionProblems({ no: 1, ...frame }, slot({ activity: name, focus: 'choice' }))).toEqual([]);
-    expect(unitQuestionProblems({ no: 2, ...activityFrame(other) }, slot({ no: 2, activity: other }), [{ no: 1, ...frame }])).toEqual([]);
-    expect(unitQuestionProblems({ no: 1, ...activityFrame('3·1 운동을 같은 시기 세계의 사건과 잇기') }, slot({ activity: '3·1 운동을 같은 시기 세계의 사건과 잇기' }))).toEqual([]);
-    expect(frame.options).toEqual(['새로 배운 점', '그때 느낀 점', '새로 발견한 것', '중요하다고 생각한 것']);
-    expect(`${frame.pick} ${frame.write}`).not.toMatch(/한 일/);
+  it('단원 서술형 문항: 고르기와 보기 없이 단원 이름이 든 쓰기 질문 하나, 활동은 떠올릴 거리로만 남음', () => {
+    const it0 = unitItem(LINEAR, '수학 도구 쓰기', ['일차함수 그래프로 두 요금제 비교하기', ' ']);
+    expect(it0.choice).toBeUndefined();
+    expect(it0.write.question).toBe(`${LINEAR.name} 단원을 통해 배운 것 중 가장 기억에 남는 것을 써 주세요.`);
+    expect(it0.write.question).toBe(unitWriteQuestion(LINEAR.name));
+    expect(it0.activities).toEqual(['일차함수 그래프로 두 요금제 비교하기']);
+    expect(it0).toMatchObject({ id: `${LINEAR.id}-q`, unitId: LINEAR.id, codes: LINEAR.standards.map((x) => x.code) });
+    expect(unitItem(LINEAR, '수학 도구 쓰기', [])).not.toHaveProperty('activities');
+    // 답의 예는 한 가지를 구체적으로 쓴 예 하나. 「배웠어요·느꼈어요·알았어요·중요하다고 생각했어요」를 줄줄이 채우지 않음
+    expect(splitSentences(UNIT_WRITE_EXAMPLE)).toHaveLength(1);
+    expect(UNIT_WRITE_EXAMPLE).not.toMatch(/느꼈|중요하다고 생각했/);
+    expect(checkSurvey({ subject: '수학', title: '설문', intro: '', items: [it0] })).toEqual([]);
   });
 });
 
@@ -127,13 +127,13 @@ describe('만들기', () => {
     expect(res.rewritten).toBe(1);
     expect(res.replaced).toEqual([]);
     expect(res.items[0]).toMatchObject({ unitId: LINEAR.id, choice: { multiple: true } });
-    expect(res.items[0]!.choice.options.at(-1)).toBe(NONE_OPTION);
+    expect(res.items[0]!.choice!.options.at(-1)).toBe(NONE_OPTION);
     expect(checkSurvey({ subject: '수학', title: '설문', intro: '', items: res.items })).toEqual([]);
   });
   it('다시 써도 걸리면 과목 틀의 문항으로 채우고 알린다', async () => {
     const res = await makeUnitQuestions(async () => ({ items: [good(), good({ no: 2, pick: '느낀 점은?' })] }), input);
     expect(res.replaced).toMatchObject([{ no: 2, unitName: LINEAR.name }]);
-    expect(math.some((m) => m.choice.question === res.items[1]!.choice.question)).toBe(true);
+    expect(math.some((m) => m.choice?.question === res.items[1]!.choice!.question)).toBe(true);
     expect(res.items[1]).not.toHaveProperty('common');
   });
   it('첫 호출의 실패는 던지고, 다시 쓰기의 한도 실패는 살릴 수 있다', async () => {
@@ -143,16 +143,6 @@ describe('만들기', () => {
     expect((await makeUnitQuestions(run, input, { canRescue: () => true })).replaced).toHaveLength(1);
     n = 0;
     await expect(makeUnitQuestions(run, input)).rejects.toThrow('한도');
-  });
-  it('활동 이름이 있으면 모델을 부르지 않고 공통 틀을 넣는다', async () => {
-    const name = '일차함수 그래프로 두 요금제 비교하기';
-    let calls = 0;
-    const res = await writeUnitQuestions(async () => { calls += 1; return { items: [] }; }, { subject: '수학', slots: [slot({ activity: name, focus: 'choice' })] });
-    expect(calls).toBe(0);
-    expect(res.replaced).toEqual([]);
-    expect(res.items[0]!.choice).toMatchObject({ question: activityFrame(name).pick, multiple: false });
-    expect(res.items[0]!.write.question).toBe(activityFrame(name).write);
-    expect(res.items[0]!.choice.options.at(-1)).toBe(NONE_OPTION);
   });
   it('사실 확인은 마지막 회차에 틀린 사실만 막는다', async () => {
     const out = { items: [{ no: 1, facts: '', problems: [{ kind: 'fit' as const, text: '어색함' }] }] };

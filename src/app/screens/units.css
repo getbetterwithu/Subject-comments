@@ -60,6 +60,7 @@
 .un-no { font-size: 14px; font-weight: 800; color: var(--primary); }
 .un-q { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
 .un-q.main { color: var(--ink); font-size: 15px; font-weight: 700; }
+.un-q.un-acts-note { font-size: 13px; color: var(--ink-3, var(--ink-2)); }
 .un-ask { margin: 0 0 16px; padding: 14px; background: var(--warn-soft); border: 1px solid var(--warn); border-radius: var(--radius); color: var(--ink); }
 .un-ask p { margin: 0 0 8px; font-size: 14px; line-height: 1.5; }
 .un-ask .un-ask-t { font-size: 15px; font-weight: 700; }

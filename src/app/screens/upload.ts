@@ -54,7 +54,7 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
     stage = 'detect';
     const otherForms = await readSavedForms();
     const knownForms = [...(curState.forms ?? []), ...otherForms];
-    const madeHere = knownForms.flatMap((f) => f.template.items.flatMap((it) => [it.choice.question, it.write.question]));
+    const madeHere = knownForms.flatMap((f) => f.template.items.flatMap((it) => [...(it.choice ? [it.choice.question] : []), it.write.question]));
     let detected = detectSurvey(table, undefined, madeHere);
     if (!detected.questions.length || !detected.students.length) throw new Error('empty');
     const tplMatch = matchSurveyTemplate(detected.questions, knownForms, curState.formId);

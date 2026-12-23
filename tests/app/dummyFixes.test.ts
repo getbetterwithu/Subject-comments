@@ -51,11 +51,11 @@ describe('더미 시험 후속 수정 회귀 테스트', () => {
   it('1. 과목 이어 주기: 국어 설문 문항과 맞으면 파일명이 달라도 국어를 넣고, 선생님이 고친 제목은 유지함', async () => {
     const kor = templateOf('국어')!;
     const picked = kor.items.slice(0, 4);
-    const headers = ['응답일시', '학번과 이름을 쓰세요', ...picked.flatMap((x) => [x.choice.question, x.write.question])];
+    const headers = ['응답일시', '학번과 이름을 쓰세요', ...picked.flatMap((x) => [x.choice!.question, x.write.question])];
     const mkRow = (id: string, nm: string, extra: string) => [
       '2026-12-21',
       `${id} ${nm}`,
-      ...picked.flatMap((x) => [x.choice.options[0] ?? '예', `${extra} 근거를 찾아 정리하며 토론에 참여함`]),
+      ...picked.flatMap((x) => [x.choice!.options[0] ?? '예', `${extra} 근거를 찾아 정리하며 토론에 참여함`]),
     ];
     const aoa = [
       headers,

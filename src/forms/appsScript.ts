@@ -5,6 +5,7 @@
  * 답의 예·선생님 메모는 넣지 않음.
  */
 import { creationBlocks } from './edit';
+import { activityNote } from './googleForm';
 import { FormError } from './errors';
 import type { SurveyTemplate } from './types';
 
@@ -13,6 +14,7 @@ interface ScriptItem {
   choiceQuestion: string;
   options: string[];
   writeQuestion: string;
+  writeNote: string;
 }
 
 /** Apps Script 소스에 그대로 넣어도 되는 자바스크립트 문자열 리터럴 */
@@ -31,10 +33,11 @@ export function buildAppsScript(template: SurveyTemplate): string {
     title: template.title.trim(),
     intro: template.intro,
     items: template.items.map((item): ScriptItem => ({
-      multiple: item.choice.multiple,
-      choiceQuestion: item.choice.question.trim(),
-      options: item.choice.options.map((o) => o.trim()).filter((o) => o !== ''),
+      multiple: !!item.choice?.multiple,
+      choiceQuestion: item.choice?.question.trim() ?? '',
+      options: (item.choice?.options ?? []).map((o) => o.trim()).filter((o) => o !== ''),
       writeQuestion: item.write.question.trim(),
+      writeNote: activityNote(item),
     })),
   };
   const literal = jsStringLiteral(JSON.stringify(data));
@@ -51,9 +54,12 @@ function createSurvey() {
   form.addTextItem().setTitle('학번').setRequired(true);
   form.addTextItem().setTitle('이름').setRequired(true);
   data.items.forEach(function (item) {
-    var choice = item.multiple ? form.addCheckboxItem() : form.addMultipleChoiceItem();
-    choice.setTitle(item.choiceQuestion).setChoiceValues(item.options).setRequired(true);
-    form.addParagraphTextItem().setTitle(item.writeQuestion).setRequired(false);
+    if (item.choiceQuestion) {
+      var choice = item.multiple ? form.addCheckboxItem() : form.addMultipleChoiceItem();
+      choice.setTitle(item.choiceQuestion).setChoiceValues(item.options).setRequired(true);
+    }
+    var write = form.addParagraphTextItem().setTitle(item.writeQuestion).setRequired(false);
+    if (item.writeNote) write.setHelpText(item.writeNote);
   });
   form.setPublished(true);
   form.setAcceptingResponses(true);

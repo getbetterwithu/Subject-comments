@@ -219,6 +219,7 @@ function draw(root: HTMLElement, env: FormMakeEnv, session: Session, paint: () =
 
 function preview(job: FormJob, account: string): ReturnType<typeof html> {
   const n = job.template.items.length;
+  const picks = job.template.items.filter((it) => it.choice).length;
   return html`<p class="fm-lead">아래 내용으로 선생님 구글 계정에 설문 하나를 만듭니다. 단추를 누르기 전에는 만들지 않습니다.</p>
     <div class="fm-acct"><b>만들어지는 구글 계정</b><p>${account}</p></div>
     <label class="fm-label"><span>구글 설문 제목</span>
@@ -226,12 +227,12 @@ function preview(job: FormJob, account: string): ReturnType<typeof html> {
     </label>
     <div class="fm-chips">
       <span class="fm-chip">과목: ${job.template.subject}</span>
-      <span class="fm-chip">학번 · 이름 · 고르기 ${n}개 · 쓰기 ${n}개</span>
+      <span class="fm-chip">학번 · 이름 · ${picks ? `고르기 ${picks}개 · ` : ''}쓰기 ${n}개</span>
     </div>`;
 }
 
 function itemList(job: FormJob): ReturnType<typeof html> {
-  const rows = job.template.items.map((item) => html`<li><b>${item.competency}</b><div>고르기: ${item.choice.question}</div><div>쓰기: ${item.write.question}</div></li>`);
+  const rows = job.template.items.map((item) => html`<li><b>${item.competency}</b>${item.choice ? html`<div>고르기: ${item.choice.question}</div>` : ''}<div>쓰기: ${item.write.question}</div></li>`);
   return html`<ol class="fm-list">${rows}</ol>`;
 }
 

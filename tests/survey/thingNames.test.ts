@@ -36,7 +36,7 @@ describe('우리 틀로 만든 설문은 모든 문항이 잡힘', () => {
   for (const tpl of TEMPLATES) {
     it.each(answers)(`${tpl.subject}: %s`, (_n, write) => {
       const t = sheet(tpl.items.flatMap((it): [string, (i: number) => string][] => [
-        [it.choice.question, (i) => it.choice.options[i % it.choice.options.length]!],
+        [it.choice!.question, (i) => it.choice!.options[i % it.choice!.options.length]!],
         [it.write.question, write],
       ]));
       let d = detectSurvey(t);

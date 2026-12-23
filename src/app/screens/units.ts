@@ -1,4 +1,4 @@
-/** 단원 고르기 화면(설문 만들기 2단계). 단원마다 주로 한 활동을 고르면 활동 하나에 문항 하나가 바로 나오고, 직접 적은 활동의 문항만 AI가 만듦 */
+/** 단원 고르기 화면(설문 만들기 2단계). 단원마다 주로 한 활동을 고르면 단원마다 서술형 문항 하나가 바로 나옴. 고른 활동은 문항 아래 떠올릴 거리로 보임 */
 import './units.css';
 import type { FormJob, FormUnits, UnitPick } from '../../types';
 import type { SurveyItem } from '../../forms/types';
@@ -101,7 +101,7 @@ registerScreen({
 
     /** 단추 위 한 줄: 다음으로 가면 무엇이 일어나는지 */
     const hint = (v: View): { text: string; ai?: boolean } => {
-      if (!v.picks.length) return { text: '활동을 고르면 활동마다 문항이 하나씩 설문에 들어갑니다.' };
+      if (!v.picks.length) return { text: '활동을 고르면 단원마다 서술형 문항이 하나씩 설문에 들어갑니다.' };
       if (v.bank === undefined) return { text: '활동 목록을 불러오는 중입니다.' };
       if (!changed(v)) return { text: '고른 활동의 문항이 설문에 들어 있습니다. 바꾸지 않고 넘어가면 고친 문항도 그대로 남습니다.' };
       const n = slotsNow(v).slots.length;
@@ -144,16 +144,15 @@ registerScreen({
         <div class="un-pick-head"><span class="un-name">${p.unit.name}</span><button type="button" class="btn sm un-tap" data-drop="${p.unit.id}" aria-label="${p.unit.name} 단원 빼기">단원 빼기</button></div>
         ${p.acts
           ? html`<ul class="un-pick-acts">${p.acts.map((a) => html`<li><span>${a.name}${a.own ? html` <span class="un-own">직접 적음</span>` : ''}</span><button type="button" class="btn sm un-tap" data-out="${p.unit.id}|${a.id}" aria-label="${a.name} 빼기">빼기</button></li>`)}</ul>`
-          : html`<p class="un-q">${old ? `전에 넣은 문항 ${old}개를 그대로 씁니다. 활동을 고르면 그 활동의 문항으로 바뀝니다.` : '왼쪽에서 활동을 고르면 그 활동의 문항이 들어갑니다.'}</p>`}
+          : html`<p class="un-q">${old ? `전에 넣은 문항 ${old}개를 그대로 씁니다. 활동을 고르면 이 단원의 서술형 문항으로 바뀝니다.` : '왼쪽에서 활동을 고르면 이 단원의 서술형 문항이 들어갑니다.'}</p>`}
       </li>`;
     };
 
     const itemsHtml = (v: View): Safe => html`<div class="un-head"><h2 class="un-title" id="un-items-t">나올 문항</h2><span class="chip acc">${v.entries.length}개</span></div>
         ${v.entries.length > 6 ? html`<p class="un-lead">문항이 많으면 학생이 답하는 데 오래 걸립니다. 꼭 물을 활동인지 한 번 살펴봐 주세요.</p>` : ''}
         ${v.entries.length
-          ? html`<ol class="un-items">${v.entries.map(({ unit, item, act, needsAi }, i) => html`<li class="un-item"><div class="un-tags"><span class="un-no">문항 ${i + 1}</span><span class="chip">${unit.name}</span></div>
-              ${act ? html`<p class="un-q main">${act.name}</p>` : ''}
-              ${needsAi && !(settled(v.f)) ? html`<p class="un-q"><span class="chip warn">AI가 만들 문항</span> 다음으로 넘어갈 때 이 활동을 묻는 질문을 만듭니다.</p>` : html`<p class="un-q"><b>고르기</b> ${item.choice.question}</p><p class="un-q"><b>쓰기</b> ${item.write.question}</p>`}</li>`)}</ol>`
+          ? html`<ol class="un-items">${v.entries.map(({ unit, item, acts, needsAi }, i) => html`<li class="un-item"><div class="un-tags"><span class="un-no">문항 ${i + 1}</span><span class="chip">${unit.name}</span></div>
+              ${needsAi && !(settled(v.f)) ? html`<p class="un-q"><span class="chip warn">AI가 만들 문항</span> 다음으로 넘어갈 때 질문을 만듭니다.</p>` : html`${item.choice ? html`<p class="un-q"><b>고르기</b> ${item.choice.question}</p>` : ''}<p class="un-q main">${item.write.question}</p>${acts?.length ? html`<p class="un-q un-acts-note">떠올릴 활동: ${acts.map((a) => a.name).join(', ')}</p>` : ''}`}</li>`)}</ol>`
           : html`<div class="un-empty">활동을 고르면 나올 문항이 여기에 보입니다</div>`}`;
 
     const goHtml = (v: View): Safe => {
@@ -239,7 +238,7 @@ registerScreen({
           <section class="un-card" aria-labelledby="un-list-t">
             <div class="un-head"><h2 class="un-title" id="un-list-t">이번 학기에 수업한 단원</h2>${units.length ? html`<span class="chip">${units.length}개 단원</span>` : ''}</div>
             ${units.length
-              ? html`<p class="un-lead">수업한 단원을 누르고 주로 한 활동을 골라 주세요. 활동 하나가 설문 문항 하나가 됩니다.</p>${listHtml(seen, v)}`
+              ? html`<p class="un-lead">수업한 단원을 누르고 주로 한 활동을 골라 주세요. 단원 하나가 서술형 문항 하나가 되고, 고른 활동은 학생이 떠올릴 거리로 문항 아래에 보입니다.</p>${listHtml(seen, v)}`
               : html`<div class="un-empty">${v.grade ? '이 학년의 단원 자료가 없습니다. 기본 문항으로 시작해 주세요.' : '학년을 고르면 그 학년이 배우는 단원이 나옵니다'}</div>`}
           </section>
           <div class="un-side">

@@ -1,7 +1,7 @@
 // activity-build.mjs의 본체. 이름 파일이 역량, 부호, 묻는 일을 정하고 문항 파일은 내용만 가짐.
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type CompetencyItem, type Focus, NONE_OPTION, type UnitQuestionDraft, type UnitSlot, activityFrame, itemOf, unitQuestionProblems } from '../src/ai/tasks/unitQuestions';
+import { type CompetencyItem, type Focus, NONE_OPTION, type UnitSlot, unitWriteQuestion } from '../src/ai/tasks/unitQuestions';
 import { unitsOf } from '../src/curriculum';
 import { type ActivityItem, type StoredActivity, type StoredBank, activityId } from '../src/curriculum/activities';
 import type { Revision, SubjectUnits } from '../src/curriculum/types';
@@ -29,8 +29,8 @@ function slotOf(data: SubjectUnits, competencies: readonly CompetencyItem[], uni
 
 /** 이미 만든 활동 문항을 검사할 때 문항 꼴로 되돌림 */
 export const draftOf = (item: ActivityItem): ActivityDraft => ({
-  unitId: item.unitId, activity: item.activity, pick: item.choice.question,
-  options: item.choice.options.filter((o) => o !== NONE_OPTION), write: item.write.question, example: item.example ?? '',
+  unitId: item.unitId, activity: item.activity, pick: item.choice?.question ?? '',
+  options: (item.choice?.options ?? []).filter((o) => o !== NONE_OPTION), write: item.write.question, example: item.example ?? '',
 });
 
 /** 이름과 문항을 합침. 걸린 곳이 하나라도 있으면 problems에 담음 */
@@ -55,18 +55,14 @@ export function buildActivities(names: ActivityNames, drafts: ActivityDrafts, da
   }
 
   for (const { unitId, activities } of names.units) {
-    const done: UnitQuestionDraft[] = [];
     activities.forEach((a, i) => {
       const own = byKey.get(keyOf(unitId, a.activity));
       const d = own ?? (a.from ? fromKey.get(keyOf(a.from, a.activity)) : undefined);
-      // 문항 파일은 활동을 썼다는 표시만 한다. 학생에게 나가는 글은 활동 이름의 공통 틀이다.
+      // 문항 파일은 활동을 썼다는 표시만 한다. 접수35: 학생에게 나가는 글은 단원 서술형 문항 하나이고(앱의 unitItem), 활동은 떠올릴 거리로만 쓴다.
       if (!d) return told(unitId, a.activity, '문항이 없음');
       const slot = slotOf(data, competencies, unitId, a, i + 1);
       if (typeof slot === 'string') return told(unitId, a.activity, slot);
-      const draft: UnitQuestionDraft = { no: i + 1, ...activityFrame(a.activity) };
-      told(unitId, a.activity, ...unitQuestionProblems(draft, slot, done));
-      done.push(draft);
-      items.push({ ...itemOf(slot, activityId(unitId, i + 1), draft), unitId, codes: a.codes, activity: a.activity, focus: a.focus });
+      items.push({ id: activityId(unitId, i + 1), competency: slot.competency.competency, unitId, codes: a.codes, activity: a.activity, focus: a.focus, write: { question: unitWriteQuestion(slot.unit.name) } });
     });
   }
   return { items, problems };

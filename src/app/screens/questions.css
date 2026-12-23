@@ -48,6 +48,7 @@ textarea.qe-ta { display: block; width: 100%; padding: 9px 12px; overflow-y: hid
 .qe-mark.rd { border-radius: 50%; }
 .qe-mark.sq { border-radius: 3px; }
 .qe-pv-box { height: 56px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-soft); }
+.qe-pv-note { margin: 2px 0 6px; color: var(--ink-2); font-size: 12.5px; }
 .qe-card .btn:focus-visible, .qe-seg button:focus-visible, .qe-bar .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (max-width: 1160px) {
   .qe-grid { grid-template-columns: minmax(0, 1fr); }

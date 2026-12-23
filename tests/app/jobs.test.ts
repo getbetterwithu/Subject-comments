@@ -564,7 +564,7 @@ describe('체험', () => {
       expect(m).toMatchObject({ kind: 'demo', name: `체험 · ${subject}`, subject, students: 10, stage: 'order', screen: 'cup', classLabel: '1학년 1반' });
       const w = state().works.subj;
       const sv = w.survey!;
-      expect(sv.detected.questions).toHaveLength(t.items.length * 2);
+      expect(sv.detected.questions).toHaveLength(t.items.length);
       expect(sv.detected.columns.filter(needsCheck)).toEqual([]);
       expect(new Set(sv.detected.students.map((s) => s.name)).size).toBe(10);
       expect(new Set(sv.detected.students.map((s) => s.studentId)).size).toBe(10);
@@ -574,13 +574,9 @@ describe('체험', () => {
       for (const st of sv.detected.students.slice(0, 3)) {
         expect(shouldSkipDraft(assessFidelity(st.answers, usedQs))).toBe(false);
       }
-      // 고르기 답은 활동 문항의 보기 그대로
-      t.items.forEach((it, i) => {
-        for (const r of sv.table.rows) {
-          const v = r[3 + i * 2]!;
-          expect(it.choice.options.reduce((rest, o) => rest.replace(o, ''), v).replace(/[, ]/g, '')).toBe('');
-        }
-      });
+      // 접수35: 고르기 칸 없이 단원 서술형 문항만
+      expect(t.items.every((it) => !it.choice)).toBe(true);
+      expect(sv.detected.questions.every((q) => !q.choice)).toBe(true);
     }
     expect(jobs.listJobs()).toHaveLength(14);
   }, 60_000);

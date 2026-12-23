@@ -36,12 +36,12 @@ export function demoTable(sample: Sample): SheetTable {
   return {
     sheetName: DEMO_SHEET,
     sheetNames: [DEMO_SHEET],
-    headers: ['타임스탬프', STUDENT_ID_TITLE, STUDENT_NAME_TITLE, ...sample.items.flatMap((it) => [it.choice.question.trim(), it.write.question.trim()])],
+    headers: ['타임스탬프', STUDENT_ID_TITLE, STUDENT_NAME_TITLE, ...sample.items.map((it) => it.write.question.trim())],
     rows: sample.students.map((s, i) => [
       `2026. 12. 18. 오전 10:${String(5 + Math.floor(i / 4)).padStart(2, '0')}:${String((i * 17) % 60).padStart(2, '0')}`,
       String(10101 + i),
       `${family[i % family.length]}${given[i % given.length]}`,
-      ...s.map((v, k) => (typeof v === 'string' ? v : v.map((n) => sample.items[k / 2]!.choice.options[n] ?? '').join(', '))),
+      ...s,
     ]),
   };
 }
@@ -51,7 +51,7 @@ function detectDemo(table: SheetTable, sample: Sample) {
   // 「지역 이름」을 묻는 문항의 답(「제주도 한라산」)이 사람 이름 꼴이라 확인이 필요하다고 나옴.
   // 표를 우리가 만들었으므로 어느 칸이 문항인지 이미 앎
   const unsure = detected.columns.filter((c) => c.col >= 3 && c.role !== 'question');
-  if (unsure.length) detected = applyColumnRoles(table, detected, Object.fromEntries(unsure.map((c) => [c.col, { role: 'question' as const, choice: c.col % 2 === 1 }])), 'teacher');
+  if (unsure.length) detected = applyColumnRoles(table, detected, Object.fromEntries(unsure.map((c) => [c.col, { role: 'question' as const, choice: false }])), 'teacher');
   const match = matchSurveyTemplate(detected.questions, [], null, [{ subject: sample.subject, title: '', intro: '', items: sample.items }]);
   if (match) detected = applyTemplateChoiceKinds(table, detected, match.choiceMap);
   return detected;

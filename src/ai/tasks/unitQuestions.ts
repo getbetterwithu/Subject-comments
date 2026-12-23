@@ -236,36 +236,34 @@ export interface UnitQuestionsTaskInput {
 export const NONE_OPTION = '해당 없음';
 const OPTION_COUNT = 4;
 
-/** 활동 문항의 공통 보기. 한 일 체크 대신, 그 활동에서 가장 기억에 남는 쪽을 하나 고른다. */
-const FRAME_OPTIONS = ['새로 배운 점', '그때 느낀 점', '새로 발견한 것', '중요하다고 생각한 것'] as const;
-
 /**
- * 모든 과목이 쓰는 활동 문항 틀. 과목 내용은 활동 이름에서 오고, 문항 글은 과목마다 따로 쓰지 않는다.
- * 고르기는 그 활동에서 가장 기억에 남는 쪽 하나, 쓰기는 배운 점·느낀 점·발견한 것·중요하다고 생각한 것이다.
+ * 단원 문항(서술형). 소유자 결정(접수35): 고르기 질문과 보기 없이, 단원마다 쓰기 문항 하나만 둔다.
+ * 고른 수업 활동은 학생이 떠올릴 거리로 문항 아래에 작게 보인다(activities). 문항 수는 늘리지 않는다.
  */
-export function activityFrame(activity: string): Omit<UnitQuestionDraft, 'no'> {
-  const name = activity.trim();
-  return {
-    pick: `${name} 활동에서 가장 기억에 남는 것은 무엇인가요?`,
-    options: [...FRAME_OPTIONS],
-    write: `${name} 활동에서 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.`,
-    example: `${name}에서는 표를 만들어 순서를 적는 법을 배웠어요. 중간에는 잘 모르겠다고 느꼈고, 친구와 다른 칸이 하나 있다는 걸 알았어요. 그 칸을 다시 보는 일이 중요하다고 생각했어요.`,
-  };
-}
+export const unitWriteQuestion = (unitName: string): string => `${unitName.trim()} 단원을 통해 배운 것 중 가장 기억에 남는 것을 써 주세요.`;
 
-/** 쓴 내용이 그 활동의 공통 틀과 같은지. 활동 이름이 없으면 틀이 아님 */
-export function isActivityFrame(d: Pick<UnitQuestionDraft, 'pick' | 'options' | 'write' | 'example'>, activity: string): boolean {
-  if (!activity.trim()) return false;
-  const f = activityFrame(activity);
-  return d.pick === f.pick && d.write === f.write && d.example === f.example
-    && d.options.length === f.options.length && d.options.every((o, i) => o === f.options[i]);
+/** 답의 예: 한 가지를 구체적으로 쓴 예 하나. 선생님만 봄 */
+export const UNIT_WRITE_EXAMPLE = '친구와 서로 다른 결과가 나와서 과정을 하나씩 다시 짚어 보니, 내가 한 단계를 건너뛰었다는 것을 알게 된 일이 가장 기억에 남아요.';
+
+/** 단원 하나의 서술형 문항 */
+export function unitItem(unit: Pick<Unit, 'id' | 'name' | 'standards'>, competency: string, activities: readonly string[]): SurveyItem & { unitId: string; codes: string[] } {
+  const names = activities.map((a) => a.trim()).filter(Boolean);
+  return {
+    id: `${unit.id}-q`,
+    competency,
+    unitId: unit.id,
+    codes: unit.standards.map((x) => x.code),
+    write: { question: unitWriteQuestion(unit.name) },
+    example: UNIT_WRITE_EXAMPLE,
+    ...(names.length ? { activities: names } : {}),
+  };
 }
 
 /** 해설은 배우는 내용이 더 드러나는 데까지만 보냄 */
 const NOTE_CHARS = 350;
 const renderSlot = (s: UnitSlot): string => [
   `### ${s.no}번 문항: ${s.competency.competency} × ${s.unit.name}`,
-  `- 이 역량이 보이는 행동의 예: ${s.competency.choice.options.filter((o) => o !== NONE_OPTION).join(' / ')}`,
+  `- 이 역량이 보이는 행동의 예: ${(s.competency.choice?.options ?? []).filter((o) => o !== NONE_OPTION).join(' / ')}`,
   `- 쓰기 질문이 묻는 일: ${FOCUS_TEXT[s.focus]}`,
   `- 단원에서 배우는 것: ${s.standards.map((x) => x.text).join(' ')}`,
   ...s.standards.filter((x) => x.note).map((x) => `- 해설: ${x.note!.slice(0, NOTE_CHARS)}`),
@@ -303,8 +301,7 @@ export const unitQuestionsTask: TaskDef<UnitQuestionsTaskInput, UnitQuestionsOut
 - example(답의 예): 중학생이 쓴 듯한 두세 문장, 「~했어요」 말투, 60~140자. 그 단원의 실제 내용(식과 값, 물질과 변화, 글자와 뜻)을 넣고 세 가지에 모두 답한다. 내용은 교과서에 비추어 틀림이 없어야 한다. 쓰기 전에 값과 뜻을 하나씩 확인하고, 확실하지 않거나 교과서마다 답이 갈리는 예(짜임이나 갈래를 다르게 보는 낱말, 해석이 나뉘는 사건)는 버리고 누구나 같은 답을 하는 예를 쓴다. 질문의 말을 되풀이하지 않는다.
 
 지킬 것
-- 활동 이름이 있는 문항은 여기서 만들지 않는다. 그 문항은 활동 이름이 들어간 공통 틀로 코드가 넣는다. 학생은 그 활동에서 가장 기억에 남는 쪽을 하나 고르고, 배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 쓴다.
-- 지식을 시험하는 문제(뜻을 쓰시오, 값을 구하시오)와 소감을 묻는 질문(느낀 점, 재미있었던 점)을 내지 않는다. 이 금지는 활동 이름이 없어 여기서 만드는 문항에만 해당한다.
+- 지식을 시험하는 문제(뜻을 쓰시오, 값을 구하시오)와 소감을 묻는 질문(느낀 점, 재미있었던 점)을 내지 않는다.
 - 활동을 적지 않은 단원은 어떤 실험이나 발표, 모둠 활동을 했다고 단정하지 않는다. 누구나 했을 일(문제를 풂, 그려 봄, 읽고 풀이함)로 묻고, 있었는지 모르는 활동은 「했다면」으로 연다. 활동을 적은 단원은 그 활동의 장면으로 묻는다.
 - 학교 수업 안에서 한 일만 묻는다. 집, 가족, 뉴스, 영상에서 본 일은 묻지 않는다. 이름, 연락처, 점수를 적게 하지 않는다.
 - 여러 개 고를 수 있다는 안내는 화면에 따로 나오므로 쓰지 않는다.
@@ -374,41 +371,8 @@ const FOCUS_CHECK: Record<Focus, [RegExp, string][]> = {
   change: [[/처음|원래|전에는|예전|배우기 전|하기 전/, '처음 생각을(「처음에는 어떻게 생각했는지」)'], [/달라|바뀌|바꾸|바꿨|바뀐|고쳤|고치|지금은|이제/, '생각이 어떻게 달라졌는지를']],
 };
 
-const MARK = /[·･→*#「」]/;
-
-/** 공통 틀은 느낀 점을 묻고 단원마다 같은 뼈대라, 한 일·초점·비슷함 검사는 건너뛴다. 금지어·학교 밖·개인 정보·이름에 없는 기호는 그대로 본다. */
-function frameProblems(d: UnitQuestionDraft, activity: string): string[] {
-  const p: string[] = [];
-  const all: [string, string][] = [['고르기 질문', d.pick], ...d.options.map((o, i): [string, string] => [`보기 ${i + 1}`, o]), ['쓰기 질문', d.write], ['답의 예', d.example]];
-  for (const [name, s] of all) {
-    if (!s.trim()) p.push(`${name}이 비어 있음`);
-    if (hasBanned(s)) p.push(`${name}에 쓰지 않는 말이 있음`);
-    const outside = s.match(OUTSIDE)?.find((w) => !activity.includes(w));
-    if (outside) p.push(`${name}: 학교 밖의 일(「${outside}」)은 묻지 않음`);
-    if (s.match(PRIVATE)?.some((w) => !activity.includes(w))) p.push(`${name}: 개인 정보나 점수를 적게 하지 않음`);
-    const sym = s.match(MARK)?.[0];
-    if (sym && !activity.includes(sym)) p.push(`${name}: 기호 「${sym}」를 쓰지 않음`);
-  }
-  for (const [name, s] of [['고르기 질문', d.pick], ['쓰기 질문', d.write]] as const) {
-    if (QUIZ.test(s)) p.push(`${name}: 지식을 시험하는 문제가 아니라 수업을 돌아보게 물을 것`);
-  }
-  const options = d.options.filter((o) => o.trim());
-  if (options.length !== OPTION_COUNT) p.push(`보기는 ${OPTION_COUNT}개여야 함`);
-  options.forEach((o, i) => {
-    if (flat(o) === flat(NONE_OPTION)) p.push(`「${NONE_OPTION}」은 쓰지 않음(따로 붙음)`);
-    if (o.length > 42) p.push(`보기 ${i + 1}이 김(${o.length}자, 35자 안으로)`);
-  });
-  if (d.pick.length > 85) p.push(`고르기 질문이 김(${d.pick.length}자, 70자 안으로)`);
-  if (d.write.length < 40 || d.write.length > 150) p.push(`쓰기 질문 길이 ${d.write.length}자(50~120자로)`);
-  if (d.example.length < 50 || d.example.length > 180) p.push(`답의 예 길이 ${d.example.length}자(60~140자로)`);
-  const n = splitSentences(d.example).length;
-  if (n < 2 || n > 4) p.push(`답의 예는 두세 문장으로(지금 ${n}문장)`);
-  return p;
-}
-
 /** 문항 하나에서 걸린 곳. 없으면 빈 목록 */
 export function unitQuestionProblems(d: UnitQuestionDraft, slot: UnitSlot, others: readonly UnitQuestionDraft[] = []): string[] {
-  if (slot.activity && isActivityFrame(d, slot.activity)) return frameProblems(d, slot.activity);
   const p: string[] = [];
   const terms = unitTerms(slot);
   const some = terms.slice(0, 6).join(', ');
@@ -479,8 +443,7 @@ export const itemOf = (slot: UnitSlot, id: string, d: UnitQuestionDraft | null):
   }
   return {
     ...link,
-    // 공통 틀은 가장 기억에 남는 쪽을 하나만 고른다. 한 일 체크(여러 개)가 아니다.
-    choice: { question: d.pick, multiple: !isActivityFrame(d, slot.activity), options: [...d.options, NONE_OPTION] },
+    choice: { question: d.pick, multiple: true, options: [...d.options, NONE_OPTION] },
     write: { question: d.write },
     example: d.example,
     teacherHint: slot.activity ? `「${slot.unit.name}」 수업에서 실제로 한 활동에 맞춘 문항입니다.` : `「${slot.unit.name}」 단원에 맞춘 문항입니다. 수업에서 실제로 한 활동에 맞게 고쳐 주세요.`,
@@ -506,11 +469,7 @@ export async function writeUnitQuestions(
   const common = { subject: input.subject, ...(input.grade ? { grade: input.grade } : {}) };
   const got = new Map<number, UnitQuestionDraft>();
   const bad = new Map<number, string[]>();
-  // 활동 이름이 있으면 모델을 부르지 않고 공통 틀을 넣는다. 이름이 없는 단원만 예전처럼 만든다.
-  for (const s of slots) {
-    if (s.activity.trim()) got.set(s.no, { no: s.no, ...activityFrame(s.activity) });
-    else bad.set(s.no, ['문항이 오지 않음']);
-  }
+  for (const s of slots) bad.set(s.no, ['문항이 오지 않음']);
   const take = async (out: UnitQuestionsOutput, asked: readonly UnitSlot[], last: boolean): Promise<void> => {
     for (const s of asked) {
       const d = out.items.find((x) => x.no === s.no);
