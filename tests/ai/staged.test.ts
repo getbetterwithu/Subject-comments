@@ -6,7 +6,7 @@ import {
   materialTier, MATERIAL_TIER_LABEL, unsupportedDegreeFlags,
   inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf, recoverActivityActionFlags,
   chosenEcho, hasOwnFact, titleOnly, dropChosenEchoes, judgmentEchoesAction, neighborEcho, RECOVER_REASON, ownAnswers,
-  echoWithin, EMPTY_DRAFT_NOTE, sentenceCharLimit, longSentenceProblems, sceneSplitProblems, TONE_AXES, judgmentAsMeans, judgmentMeansProblems, FILL_ALLOWED,
+  echoWithin, EMPTY_DRAFT_NOTE, sentenceCharLimit, effectiveSentenceCharLimit, longSentenceProblems, sceneSplitProblems, TONE_AXES, judgmentAsMeans, judgmentMeansProblems, FILL_ALLOWED,
   recoverFixedAllowed, isEmptyScene, recoverTask,
 } from '../../src/ai/tasks';
 import { MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, judgmentEnding, nounJudgment, repeatedEndingProblems } from '../../src/rules/judgment';
@@ -122,17 +122,16 @@ describe('단계를 나누어 쓰기', () => {
     await expect(runStaged(runner({ read: refused }).run, input, canRescue)).rejects.toBe(refused);
   });
 
-  it('알맹이가 없는 장면은 다른 장면이 넉넉할 때만 뺌(254: 분량에 맞는 수보다 모자라면 뒤에 다시 붙임)', async () => {
+  it('알맹이가 없는 장면은 다른 장면이 넉넉할 때만 뺌(접수38: 좋은 장면이 둘 이상이면 보충하지 않음)', async () => {
     const empty: MaterialOutput['scenes'][number] = { topic: '토의', steps: [{ kind: '한 일', what: '토의에 참여함' }], questionNos: [3], competency: '해석', judgment: '', activity: '' };
-    // 500바이트(장면 두 개 자리)면 알맹이 없는 장면을 빼고, 750바이트(세 개 자리) 이상에서는 뒤에 붙임
     const scenesOf = async (scenes: MaterialOutput['scenes'], targetBytes = 500): Promise<number> => {
       const { run, calls } = runner({ material: { ...material, scenes } });
       await runStaged(run, { ...input, targetBytes, maxBytes: Math.floor(targetBytes * 1.1) });
       return (calls[1]!.input as { scenes: unknown[] }).scenes.length;
     };
     expect(await scenesOf([...material.scenes, empty])).toBe(2);
-    // 1500바이트(장면 네 개 자리)에서는 알맹이 없는 장면도 버리지 않고 뒤에 붙임
-    expect(await scenesOf([...material.scenes, empty], 1500)).toBe(3);
+    // 접수38 검토 반영: 좋은 장면이 2개 이상이면 1500바이트에서도 알맹이 없는 장면은 다시 붙이지 않음
+    expect(await scenesOf([...material.scenes, empty], 1500)).toBe(2);
     expect(await scenesOf([material.scenes[0]!, empty])).toBe(2);
     // 「한 일」로만 적혀도 왜 골랐는지, 무엇을 같게 두었는지가 있으면 남김
     const steps = (...what: string[]): typeof empty => ({ ...empty, steps: what.map((x) => ({ kind: '한 일' as const, what: x })) });
@@ -153,8 +152,8 @@ describe('단계를 나누어 쓰기', () => {
     for (const t of ['직렬을 병렬로 해서 고쳤어요.', '순서를 바꿔서 해결했다']) expect(await count(t)).toBe(2);
     expect(await count('직렬을 병렬로 해서 고쳤어요.', [material.scenes[0]!])).toBe(2);
     for (const t of ['전압계를 직렬로 이어서 바늘이 안 움직였고 병렬로 고쳤어요.', '따지는 말투를 부탁하는 말투로 고침', '음을 고쳤어요. 앱으로 들어 봤어요.']) expect(await count(t, material.scenes, 1500)).toBe(3);
-    // 254: 장면 자리가 남으면(1500바이트) 흐린 답의 장면도 버리지 않고 뒤에 붙임
-    expect(await count('직렬을 병렬로 해서 고쳤어요.', material.scenes, 1500)).toBe(3);
+    // 접수38 검토 반영: 좋은 장면이 2개 이상이면 흐린 답의 장면도 다시 붙이지 않음
+    expect(await count('직렬을 병렬로 해서 고쳤어요.', material.scenes, 1500)).toBe(2);
   });
   it('답에 없는 정도 말을 붙이면 짚고, 답에 있으면 그대로 둠', () => {
     const flag = (s: string, text: string): string => sentenceFlags(s, { ...input, student: { ...input.student, answers: [{ no: 2, text }] } }).join();
@@ -2263,5 +2262,79 @@ describe('280e: 평가어 끝맺음 되풀이 줄이기, 문장 길이 검사(�
     expect(twoSceneSplit.fix.some((m) => m.includes('너무 김'))).toBe(false);
     const fix = writeTask.softCheck!({ parts: [{ scene: 1, text: long, judgment: '' }] }, { base: { ...input, tone: rule('joined') }, scenes: material.scenes.slice(0, 1) }).fix.join('\n');
     expect(fix).toContain('너무 김(130자 넘음)');
+  });
+
+  it('접수38 검토1: widenScenes는 좋은 장면이 2개 이상이면 약한 장면을 보충하지 않고, 1개 이하일 때만 2개까지 채움', () => {
+    const [a, b, c] = [material.scenes[0]!, material.scenes[1]!, { ...material.scenes[0]!, topic: '약한 장면', questionNos: [4] }];
+    const weak = (s: (typeof material.scenes)[number]) => s.topic.startsWith('약한 장면');
+    expect(widenScenes([a, b], [a, b, c], 3, weak)).toEqual([a, b]);
+    expect(widenScenes([a], [c, b], 3, weak)).toEqual([a, b]);
+    expect(widenScenes([a], [c, { ...c, topic: '약한 장면2', questionNos: [5] }], 3, weak)).toEqual([a, c]);
+  });
+
+  it('접수38 검토2: 읽기 단계가 형식 오류 등으로 실패해도 원문을 유지하고 사실 확인(verify)을 반드시 거침', async () => {
+    let verifyCalls = 0;
+    const fakeRun: StageRunner = async (task) => {
+      if (task.name === 'material') return material as never;
+      if (task.name === 'write') {
+        return { parts: [{ scene: 1, text: '실험에서 조건을 바꾸어 원인을 확인함.', judgment: '' }] } as never;
+      }
+      if (task.name === 'read') throw new AiError('schema', '형식 오류');
+      if (task.name === 'verify') {
+        verifyCalls++;
+        return { issues: [] } as never;
+      }
+      return { additions: [] } as never;
+    };
+    const res = await runStaged(fakeRun, { ...input, targetBytes: 750, maxBytes: 825 }, canRescue);
+    expect(verifyCalls).toBeGreaterThanOrEqual(1);
+    expect(res.enough).toBe(true);
+    expect(res.rescued).toBeUndefined();
+    expect(res.blocked?.some((b) => b.stage === 'read' && b.reason.includes('사실 확인으로 넘김'))).toBe(true);
+  });
+
+  it('접수38 검토3: effectiveSentenceCharLimit으로 쓰기·읽기·재확인 지시의 문장 상한을 한 기준으로 맞춤', () => {
+    const splitTone = { ...tone, rules: [{ axis: 'join', axisName: '', side: 'split', sideName: '', rule: '', evidenceNos: [], requestNos: [], confidence: 'high' }] } as unknown as ToneDecision;
+    const base750 = { ...input, targetBytes: 750, maxBytes: 825, tone: splitTone };
+    const twoScenes = [
+      { topic: 't1', steps: [{ kind: '한 일' as const, what: 'w1' }], questionNos: [1], competency: '', judgment: '', activity: '' },
+      { topic: 't2', steps: [{ kind: '한 일' as const, what: 'w2' }], questionNos: [2], competency: '', judgment: '', activity: '' },
+    ];
+    const limit = effectiveSentenceCharLimit(base750, 2);
+    expect(limit).toBe(138);
+    const s135 = '가'.repeat(134) + '함.';
+    expect(readHints([s135], base750, limit).some((m) => m.includes('너무 김'))).toBe(false);
+    expect(writeTask.build({ base: base750, scenes: twoScenes }).system).toContain(`최대 ${limit}자까지`);
+    expect(writeTask.build({ base: base750, scenes: twoScenes }).system).toContain(`문장 상한(${limit}자)`);
+    expect(readTask.build({ mode: 'subject', subjectName: '과학', sentences: [s135], hints: [], charLimit: limit }).system).toContain(`${limit}자를 넘으면`);
+  });
+
+  it('접수38 검토4: 다시 쓴 문장의 사실 확인(ver2)이 실패하면 확인 없이 통과시키지 않고 거절함', async () => {
+    let verifyCount = 0;
+    let writeCount = 0;
+    const badText = '학생 답에 없는 실험을 진행함.';
+    const fakeRun: StageRunner = async (task) => {
+      if (task.name === 'material') return material as never;
+      if (task.name === 'write') {
+        writeCount++;
+        return { parts: [{ scene: 1, text: badText, judgment: '' }] } as never;
+      }
+      if (task.name === 'read') {
+        return { whole: '없음', parts: [{ nos: [1], snag: '없음', verdict: 'keep', rewrite: '' }] } as never;
+      }
+      if (task.name === 'verify') {
+        verifyCount++;
+        if (verifyCount === 1) {
+          return { issues: [{ no: 1, kind: 'not_in_response', quote: badText, reason: '응답에 없음', clause: '', fixed: '' }] } as never;
+        }
+        throw new AiError('rate_limit', '한도 초과');
+      }
+      return { additions: [] } as never;
+    };
+    const res = await runStaged(fakeRun, { ...input, targetBytes: 750, maxBytes: 825 }, canRescue);
+    expect(writeCount).toBe(2);
+    expect(verifyCount).toBe(2);
+    expect(res.enough).toBe(false);
+    expect(res.sentences).toEqual([]);
   });
 });

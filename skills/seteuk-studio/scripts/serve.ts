@@ -48,7 +48,7 @@ export interface Adapter {
   mapModel?(appModel?: string): string | undefined;
 }
 
-  /** 화면에서 AI 고르기(backends/choice.ts의 AiChoice) 중 이 서버가 쓰는 부분 */
+/** 화면에서 AI 고르기(backends/choice.ts의 AiChoice) 중 이 서버가 쓰는 부분 */
 export interface Chooser {
   current(): Adapter | null;
   preset(adapter: Adapter): void;

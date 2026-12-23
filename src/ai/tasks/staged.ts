@@ -21,6 +21,18 @@ export function sentenceCharLimit(tone: ToneDecision): number {
   return join === 'joined' ? 130 : join === 'split' ? 95 : 160;
 }
 
+/**
+ * 280e·접수38: 장면 수와 하한(minBytes)을 반영한 유효 문장 글자 수 상한.
+ * 쓰기 지시·쓰기 검사·읽기 지시·읽기 힌트가 모두 같은 기준을 쓴다.
+ */
+export function effectiveSentenceCharLimit(base: Pick<StagedInput, 'tone' | 'targetBytes' | 'maxBytes'>, sceneCount: number): number {
+  const baseLimit = sentenceCharLimit(base.tone);
+  if (sceneCount < 2) return baseLimit;
+  const { min } = sizeRange(base.targetBytes, base.maxBytes);
+  const minNeededPerScene = Math.min(160, Math.ceil(minCharsOf(min) / sceneCount));
+  return Math.max(baseLimit, minNeededPerScene);
+}
+
 /** 280e: 정한 길이를 크게 넘는 문장(모든 AI 공통 코드 검사) */
 export function longSentenceProblems(sentences: readonly string[], limit: number): string[] {
   return sentences.flatMap((t, i) => {
@@ -509,6 +521,7 @@ export const writeTask: TaskDef<WriteInput, WriteOutput> = {
   build: (input) => {
     const b = input.base;
     const mt = modeTerms(b.mode);
+    const charLimit = effectiveSentenceCharLimit(b, input.scenes.length);
     return {
       effort: 'medium',
       maxTokens: 6000,
@@ -523,7 +536,7 @@ export const writeTask: TaskDef<WriteInput, WriteOutput> = {
 - 장면 1이 역량 순서가 가장 앞선 장면이다. 장면 차례를 바꾸지 않는다. 앞 장면일수록 자세히 쓴다. 장면마다 한 문장으로 쓴다. 한 일, 알아낸 것, 판단을 그 한 문장에 묶고, 한 장면을 한 일 문장과 평가 문장으로 나누거나 같은 뜻을 두 문장에 되풀이하지 않는다. 장면은 분량이 넘치지 않는 한 모두 쓴다.
 - 글감에 있는 사실만 쓴다. 교사가 고른 활동 목록에 없는 활동 이름을 새로 지어내지 않고, 문항의 활동 제목을 학생이 직접 「한 일」이나 근거처럼 옮겨 쓰지 않는다(「수업 맥락」은 무엇에 관한 단원인지 참고만 하고, 「~을 다룬 활동에서」처럼 맥락으로만 쓰며 학생 반응·과정은 지어내지 않는다). 글감의 판단 말고는 태도와 정도를 보태지 않고, 글감의 말이 가리키는 범위를 넓히거나 좁히지 않는다(제목은 제목으로, 우리 반은 우리 반으로). 이유와 결과는 글감이 그렇다고 한 것만 쓰고, 두 일을 매끄럽게 이으려고 사정이나 움직임을 지어 넣지 않는다. 학생이 한 일 뒤에 따로 적은 말(들은 말, 놀란 일, 알게 된 것)을 그 일의 이유나 계기로 앞에 끌어오지 않는다(「종이를 반으로 접었음. 더 튼튼하다고 해서 놀람」을 「더 튼튼하다는 말을 듣고 반으로 접음」으로 쓰지 않는다). 차례가 분명하지 않으면 「~을 듣고」, 「~하자」로 엮지 않고 두 일을 나란히 쓴다. 학생의 입말은 교사가 쓰는 말로 바꾼다. 문장을 어색하게 만드는 자잘한 사실은 분량이 넘칠 때만 버린다.
 - ${NO_PUFF}
-- 문장 하나에 무엇을 다루었고, 무엇을 했고, 무엇을 알아냈는지가 함께 있어야 한다. 판단까지 넣어 대개 70~120자다(장면 수가 적어 「## 분량」을 채우기 어렵다면 그 문장 길이를 맞춘다). 다룬 것은 무엇을 했는지 알 만큼만 줄여 학생이 한 일 속에 넣고, 활동 이름이나 문항의 말을 길게 옮긴 첫머리로 문장을 시작하지 않는다(첫 문장도 같다. 활동 제목은 통째로 옮기지 않고 「~ 활동에서」처럼 무엇을 다뤘는지 알 만큼만 줄인다). 한 일과 거기서 알아낸 것을 두 문장으로 끊지 않는다. 문장 상한을 넘으면 둘로 나누지 말고 같은 뜻의 말과 군말을 덜어 한 문장에 담는다. 이를 통해, 이 과정에서처럼 앞 문장에 기대어 시작하지 않는다. 서로 다른 장면은 한 문장에 잇지 않는다.
+- 문장 하나에 무엇을 다루었고, 무엇을 했고, 무엇을 알아냈는지가 함께 있어야 한다. 판단까지 넣어 대개 70~120자다(장면 수가 적어 「## 분량」을 채우기 어렵다면 최대 ${charLimit}자까지 맞춘다). 다룬 것은 무엇을 했는지 알 만큼만 줄여 학생이 한 일 속에 넣고, 활동 이름이나 문항의 말을 길게 옮긴 첫머리로 문장을 시작하지 않는다(첫 문장도 같다. 활동 제목은 통째로 옮기지 않고 「~ 활동에서」처럼 무엇을 다뤘는지 알 만큼만 줄인다). 한 일과 거기서 알아낸 것을 두 문장으로 끊지 않는다. 문장 상한(${charLimit}자)을 넘으면 둘로 나누지 말고 같은 뜻의 말과 군말을 덜어 한 문장에 담는다. 이를 통해, 이 과정에서처럼 앞 문장에 기대어 시작하지 않는다. 서로 다른 장면은 한 문장에 잇지 않는다.
 - 두 자료를 비교함, 결과를 표로 정리함, 토의에 참여함처럼 했다는 말로 끝나는 빈 문장을 두지 않는다. 짧게 끊는 말투라도 그렇다.
 - 글감의 1), 2), 3)은 일이 일어난 차례다. 순서를 바꾸어 써도 되지만 원인과 결과가 뒤집히거나 사실과 다르게 읽히면 안 된다. 이유는 그 판단 바로 앞에 쓴다. 생각이나 방법이 바뀐 장면은 바뀐 뒤까지 쓴다. 처음 생각에서 멈추면 사실과 반대로 읽힌다.
 - 교사가 곁에서 본 일을 쓴다. 속마음만으로 문장을 맺지 않는다. 학생을 가리키는 주어는 쓰지 않는다. 문장 끝에는 이 학생이 한 일, 알아낸 것, 또는 교사의 판단이 온다. 친구나 물건이 어떻게 되었다는 말로 끝내지 않는다.
@@ -574,10 +587,8 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
       },
       deferredNounNotes,
     );
-    // 280e·접수38: 장면이 2개 이상인데 장면 수가 적어 하한(minBytes)을 맞추려면 문장당 글자 수가 말투 상한을 넘어야 할 때,
-    // 쓰기 재시도가 글을 줄여 하한 회복(+recover·verify)까지 연쇄 호출하지 않도록 하한/장면 수(최대 160자)로 상한을 맞춘다.
-    const minNeededPerScene = input.scenes.length >= 2 ? Math.min(160, Math.ceil(minCharsOf(writeMinBytes(input)) / input.scenes.length)) : 0;
-    const effectiveCharLimit = Math.max(sentenceCharLimit(input.base.tone), minNeededPerScene);
+    // 280e·접수38: 쓰기·읽기·재확인 지시가 같은 유효 문장 글자 수 상한(effectiveSentenceCharLimit)을 쓴다.
+    const effectiveCharLimit = effectiveSentenceCharLimit(input.base, input.scenes.length);
     return {
       fix: [
         ...linkProblems(units, input.scenes.length).filter((m) => !input.scenes.some((s, i) => !s.judgment.trim() && m.startsWith(`장면 ${i + 1}: 교사의 판단이 없음`))),
@@ -616,6 +627,8 @@ export interface ReadInput {
   instructions?: string[];
   /** 글의 뼈대인 교사의 판단 구절(장면 차례). 고쳐 쓸 때도 빼지 않음 */
   judgments?: string[];
+  /** 쓰기와 맞춘 문장 글자 수 상한(없으면 말투 기본 상한) */
+  charLimit?: number;
 }
 export interface ReadOutput {
   /** 글 한 편으로 읽었을 때 걸리는 점 */
@@ -652,7 +665,7 @@ export const readTask: TaskDef<ReadInput, ReadOutput> = {
 - 주어, 목적어, 서술어가 서로 맞지 않는다. 꾸미는 말이 무엇을 꾸미는지 헷갈린다.
 - 사람이 실제로 쓰지 않는 말이나 번역한 듯한 말이 있다. 말을 일부러 꼬거나 줄인 티가 난다.
 - 원인과 결과가 뒤집혀 읽힌다. 앞 문장과 일의 차례가 다르기만 한 것은 걸리는 것이 아니다.
-- 서로 다른 활동을 한 문장에 이었다. 한 문장이 120자를 넘으면 그런지부터 본다.
+- 서로 다른 활동을 한 문장에 이었다. 한 문장이 ${input.charLimit ?? 120}자를 넘으면 그런지부터 본다.
 - 판단(학생이 보인 성질을 가리키는 말)을 문장 앞에 끼워 뒤의 한 일을 이끌게 썼다(「~하는 탐구력으로 ~을 찾아냄」, 「~하는 학생으로, ~함」, 「~을 바탕으로 ~함」, 「~에 비추어 ~함」). 한 일을 먼저 쓰고 판단으로 맺게 고친다.
 - 한 장면을 한 일 문장과 평가 문장으로 나누어 같은 뜻을 되풀이했다. 한 문장으로 합친다.
 - 학생의 입말(줄임말, 구어)을 그대로 옮겼다. 교사가 쓰는 말로 바꾼다.
@@ -1285,12 +1298,12 @@ function splitScenes(sentences: readonly string[]): string[] {
 }
 
 /** ③에 넘길 짚은 곳(문장 번호를 붙임) */
-export function readHints(sentences: readonly string[], input: StagedInput): string[] {
+export function readHints(sentences: readonly string[], input: StagedInput, charLimit?: number): string[] {
   const at = (msgs: string[], i: number): string[] => msgs.map((m) => `${i + 1}번 문장: ${m}`);
   return [
     ...sentences.flatMap((s, i) => at(hardHits(s, input), i)),
     ...sentences.flatMap((s, i) => at(shortSentenceIssues(s).map((x) => x.reason), i)),
-    ...longSentenceProblems(sentences, sentenceCharLimit(input.tone)),
+    ...longSentenceProblems(sentences, charLimit ?? sentenceCharLimit(input.tone)),
     ...sentences.flatMap((s, i) => at([...sentenceFlags(s, input), ...wordProblems(s)], i)),
     ...splitScenes(sentences),
     ...repeatedEndingProblems(sentences),
@@ -1306,9 +1319,12 @@ const vagueFix = (s: Scene, input: Pick<StagedInput, 'questions' | 'student'>): 
   return wrote.length > 0 && wrote.every((a) => VAGUE_FIX_RE.test(a.text.trim()));
 };
 
+/** 알맹이가 없거나 무엇을 고쳤는지 흐린 약한 장면인지 */
+const isWeakScene = (s: Scene, input: Pick<StagedInput, 'questions' | 'student'>): boolean => !coreOf(s).length || vagueFix(s, input);
+
 /** 알맹이가 없거나 무엇을 고쳤는지 흐린 장면은 다른 장면이 둘 이상 남을 때 뺌. 활동 이름은 근거가 맞거나 교사가 체크한 활동(한 번만)일 때 남김 */
 function usable(scenes: Scene[], grounds: ReadonlyMap<string, ActivityGround>, input: Pick<StagedInput, 'questions' | 'student'>, all = false, checked: readonly string[] = []): Scene[] {
-  const full = scenes.filter((s) => coreOf(s).length && !vagueFix(s, input));
+  const full = scenes.filter((s) => !isWeakScene(s, input));
   const checkedSet = new Set(cleanList(checked));
   const usedUnchecked = new Set<string>();
   let opened = false;
@@ -1329,14 +1345,23 @@ function usable(scenes: Scene[], grounds: ReadonlyMap<string, ActivityGround>, i
 }
 
 /**
- * 254: 고른 장면이 분량에 맞는 수보다 적으면 걸러 낸 장면(알맹이가 없거나 판단이 빈 장면)을 뒤에 다시 붙임.
- * 응답이 적은 학생의 글이 장면 하나로 줄어 분량의 절반도 못 채우던 것을 막음. 응답에 있는 장면만 붙이므로 지어내지 않음
+ * 254·접수38: 고른 장면이 분량에 맞는 수보다 적으면 보충 목록에서 뒤에 붙임.
+ * 약한 장면(isWeak: 알맹이 없음·흐린 고침)은 장면이 하나만 남을 때(2개 미만)만 1개 보충해 지어낼 압박을 막음.
+ * 응답에 있는 장면만 붙이므로 지어내지 않음
  */
-export function widenScenes(picked: readonly Scene[], pool: readonly Scene[], limit: number): Scene[] {
+export function widenScenes(picked: readonly Scene[], pool: readonly Scene[], limit: number, isWeak?: (s: Scene) => boolean): Scene[] {
   const out = [...picked];
+  const has = (s: Scene): boolean => out.some((x) => x === s || (x.topic === s.topic && x.questionNos.join() === s.questionNos.join()));
   for (const s of pool) {
     if (out.length >= limit) break;
-    if (!out.some((x) => x === s || (x.topic === s.topic && x.questionNos.join() === s.questionNos.join()))) out.push(s);
+    if (isWeak && isWeak(s)) continue;
+    if (!has(s)) out.push(s);
+  }
+  if (isWeak && out.length < Math.min(limit, 2)) {
+    for (const s of pool) {
+      if (out.length >= Math.min(limit, 2)) break;
+      if (!has(s)) out.push(s);
+    }
   }
   return out;
 }
@@ -1650,7 +1675,12 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   const mat: MaterialOutput = empty ? { ...got, status: 'ok', scenes: backup } : { ...got, scenes: echoFree };
   // 역량 순서가 글을 정함: 순위대로, 한 역량에 한 장면, 분량에 맞는 수만. 모자라면 걸러 낸 장면을 뒤에 붙임(254)
   const limit = sceneLimit(input.targetBytes);
-  const scenes = widenScenes(rankScenes(inOrder(usable(mat.scenes, grounds, input, false, checked)), input.competencyOrder, limit), inOrder(usable(mat.scenes, grounds, input, true, checked)), limit);
+  const scenes = widenScenes(
+    rankScenes(inOrder(usable(mat.scenes, grounds, input, false, checked)), input.competencyOrder, limit),
+    inOrder(usable(mat.scenes, grounds, input, true, checked)),
+    limit,
+    (s) => isWeakScene(s, input),
+  );
   // 268a·268b: 하한은 나이스 한도로 묶은 sizeRange 기준(쓰기 하한·분량 보호·하한 회복이 같은 숫자를 씀)
   const { min: minBytes } = sizeRange(input.targetBytes, input.maxBytes);
   const wrote = await run(writeTask, { base: input, scenes }, 'write');
@@ -1759,12 +1789,31 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     return { line: { text: fixed, issues: [] }, total: nextTotalAfter(curTotal, l.text, fixed, false) };
   };
   try {
-    const read = await run(readTask, { mode: input.mode, subjectName: input.subjectName, ...(input.school ? { school: input.school } : {}), sentences: texts(), hints: [...readHints(texts(), input), ...judgmentMeansProblems(texts(), judgments), ...repeatWholeFlags()], instructions: input.instructions, judgments }, 'light');
+    const charLimit = effectiveSentenceCharLimit(input, scenes.length);
+    const read = await run(
+      readTask,
+      {
+        mode: input.mode,
+        subjectName: input.subjectName,
+        ...(input.school ? { school: input.school } : {}),
+        sentences: texts(),
+        hints: [...readHints(texts(), input, charLimit), ...judgmentMeansProblems(texts(), judgments), ...repeatWholeFlags()],
+        instructions: input.instructions,
+        judgments,
+        charLimit,
+      },
+      'light',
+    ).catch((err: unknown) => {
+      // 접수38 검토 반영: 읽기 단계만 실패(형식 오류·한도 등)해도 사실 확인(verify)을 건너뛰지 않도록 모든 문장을 keep으로 두고 넘김
+      if (!canRescue(err)) throw err;
+      blocked.push({ stage: 'read', reason: '읽기 단계 실패로 문장을 그대로 두고 사실 확인으로 넘김', before: '', after: '', beforeBytes: 0, afterBytes: 0 });
+      return null;
+    });
     const seen = texts();
     let readTotal = niceBytes(seen.join(' '));
     /** 280c: 「빈약」 장면을 쓴 문장(쓰기 결과에서 장면 번호로 찾음) */
     const thinTexts = new Set(wrote.parts.filter((p) => scenes[p.scene - 1]?.substance === '빈약').flatMap((p) => split([p.text])));
-    lines = read.parts.flatMap((r): Line[] => {
+    if (read) lines = read.parts.flatMap((r): Line[] => {
       const own = r.nos.map((n) => seen[n - 1]!);
       const keep = own.map((text) => ({ text, issues: [] }));
       const s = own.join(' ');
@@ -1859,7 +1908,11 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       if (lines.length) {
         const seenRe = texts();
         const ver2 = await verify(seenRe, seenRe.flatMap((t, i) => [...flagsOf(t), ...wordProblems(t)].map((m) => `${i + 1}번 문장: ${verifyHintOf(m)}`)))
-          .catch((err: unknown) => { if (!canRescue(err)) throw err; return { issues: [] }; });
+          .catch((err: unknown) => {
+            // 접수38 검토 반영: 다시 쓴 문장의 사실 확인(ver2) 실패 시 확인 없이 통과시키지 않고 거절(회복 문장 쪽과 같은 기준)
+            if (!canRescue(err)) throw err;
+            return { issues: seenRe.map((t, i) => ({ no: i + 1, kind: 'not_in_response' as const, quote: t, reason: '다시 쓴 문장 사실 확인 실패', clause: '', fixed: '' })) };
+          });
         const found2 = ver2.issues.map((x) => placed(x, seenRe));
         let reTotal = niceBytes(seenRe.join(' '));
         lines = lines.map((l, i) => {
