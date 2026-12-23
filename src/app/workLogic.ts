@@ -285,12 +285,11 @@ const batches = new WeakMap<Work, Batch>();
 export const isLoading = (w: Work, row: number): boolean => loadingRows.get(w)?.has(row) ?? false;
 export const batchOf = (w: Work): Batch => batches.get(w) ?? { running: false, done: 0, total: 0 };
 export const loadInfo = (w: Work, row: number): LoadInfo | undefined => loadingInfo.get(w)?.get(row);
-/** 같은 일 안에서 단계가 바뀜(쓰기 → 검수 → 다듬기). 지난 시간은 처음부터 셈 */
+/** 같은 일 안에서 단계가 바뀜(쓰기 → 검수 → 다듬기). 지난 시간은 0으로 되돌리지 않고 이어 셈 */
 function setPhase(w: Work, row: number, what: LoadWhat): void {
   const info = loadingInfo.get(w)?.get(row);
   if (info && info.what !== what) {
     info.what = what;
-    info.since = Date.now();
     listener(w, row);
   }
 }

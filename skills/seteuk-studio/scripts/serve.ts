@@ -57,6 +57,9 @@ export interface Chooser {
   login(id: 'codex' | 'claude' | 'antigravity'): Promise<void>;
   /** 설치 창 열기(설정 화면의 「설치하기」). 없으면 화면에서 설치할 수 없음 */
   install?(id: 'codex' | 'claude' | 'antigravity'): Promise<void>;
+  /** 모델 방식(fast: 모든 단계 가벼운 모델, careful: 쓰기 단계만 상위 모델) */
+  modelMode?(): 'fast' | 'careful';
+  chooseModelMode?(mode: 'fast' | 'careful'): Promise<unknown>;
 }
 
 /* ───── 빌드본 고치기 ───── */
@@ -220,6 +223,8 @@ export interface BridgeOptions {
   rosterWaitMs?: number;
   /** 한 줄 기록(학생 글은 넣지 않음) */
   log?: (line: string) => void;
+  /** 모델 방식(fast면 모든 단계를 가벼운 모델로 보냄, careful이면 원래 단계별 모델 유지) */
+  modelMode?: () => 'fast' | 'careful';
 }
 
 const CLOSING_MESSAGE = '작업실 서버를 끄는 중이라 보내지 않았습니다. 서버를 다시 켜 주세요.';
@@ -304,7 +309,8 @@ export class LocalBridge {
       return fail(400, 'invalid_request_error', '보낼 글에서 학생 식별 정보가 감지되어 보내지 않고 멈췄습니다.');
     }
     const name = adapter.name;
-    const model = adapter.mapModel?.(input.model) ?? '기본 모델';
+    const effectiveModel = this.o.modelMode?.() === 'fast' ? 'light' : input.model;
+    const model = adapter.mapModel?.(effectiveModel) ?? '기본 모델';
     await this.slot();
     // 기다리는 사이 다른 요청이 멈췄으면 보내지 않음
     if (this.stopped) {
@@ -326,7 +332,7 @@ export class LocalBridge {
     const task = /^#\s*작업:\s*([^\r\n]{1,40})/.exec(input.system)?.[1]?.trim() || 'seteuk';
     let text: string;
     try {
-      text = await adapter.run({ ...input, app: 'seteuk', task });
+      text = await adapter.run({ ...input, model: effectiveModel, app: 'seteuk', task });
       this.calls++;
     } catch (e) {
       // 다시 부르면 대화가 더 남거나 막힌 도구를 또 부를 수 있는 실패와 일반 CLI 실패 모두 400으로 실제 갈래 문구를 그대로 보인다.
@@ -506,7 +512,7 @@ export function startServer(html: string, bridge: LocalBridge, roster: Roster, p
       const [status, body] = await bridge.handle(raw);
       return send(res, status, 'application/json', JSON.stringify(body));
     }
-    const aiCall = ai && { '/api/status': 'GET', '/api/choose': 'POST', '/api/login': 'POST', '/api/install': 'POST' }[path!];
+    const aiCall = ai && { '/api/status': 'GET', '/api/choose': 'POST', '/api/login': 'POST', '/api/install': 'POST', '/api/model-mode': 'POST' }[path!];
     if (aiCall && req.method === aiCall) {
       // 같은 화면의 GET에는 브라우저가 Origin을 붙이지 않으므로, 붙어 있으면 맞는지 보고 브라우저가 알려 주는 출처(sec-fetch-site)도 봄.
       // JSON 형식을 요구해 다른 사이트의 요청은 사전 확인(preflight)에서 막힘
@@ -519,6 +525,17 @@ export function startServer(html: string, bridge: LocalBridge, roster: Roster, p
         if (aiCall === 'GET') return send(res, 200, 'application/json', JSON.stringify(await ai!.status(/[?&]refresh=1\b/.test(req.url ?? ''))));
         const raw = await readBody(req);
         if (raw === null) return send(res, 413, 'text/plain; charset=utf-8', '');
+        if (path === '/api/model-mode') {
+          let mode: unknown;
+          try {
+            mode = (JSON.parse(raw) as { mode?: unknown } | null)?.mode;
+          } catch {
+            /* 아래에서 거절 */
+          }
+          if (mode !== 'fast' && mode !== 'careful') return send(res, 400, 'application/json', JSON.stringify({ error: '고를 수 없는 모델 방식입니다.' }));
+          if (!ai!.chooseModelMode) return send(res, 409, 'application/json', JSON.stringify({ error: '이 화면에서는 모델 방식을 바꿀 수 없습니다.' }));
+          return send(res, 200, 'application/json', JSON.stringify(await ai!.chooseModelMode(mode)));
+        }
         let id: unknown;
         try {
           id = (JSON.parse(raw) as { id?: unknown } | null)?.id;
@@ -640,7 +657,7 @@ export async function serve(argv: string[], deps: ServeDeps) {
   if (adapter) deps.ai?.preset(adapter);
   const html = localizeHtml(await deps.build());
   const roster = new Roster();
-  const bridge = new LocalBridge({ adapter: deps.ai ? () => deps.ai!.current() : adapter!, roster, parallel: o.parallel, log, rosterWaitMs: deps.rosterWaitMs });
+  const bridge = new LocalBridge({ adapter: deps.ai ? () => deps.ai!.current() : adapter!, roster, parallel: o.parallel, log, rosterWaitMs: deps.rosterWaitMs, ...(deps.ai?.modelMode ? { modelMode: () => deps.ai!.modelMode!() } : {}) });
   const { server, url } = await startServer(html, bridge, roster, o.port, log, deps.ai, deps.extra);
   return { server, url, backend: adapter?.name ?? null, bridge, roster };
 }

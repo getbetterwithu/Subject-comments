@@ -1169,6 +1169,27 @@ body,
   margin-top: 14px;
 }
 
+.app .ai-model-mode {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line, #d9e1df);
+  border-radius: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.app .ai-mode-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.app .ai-mode-opt input[type='radio'] {
+  margin: 0;
+}
+
 .app .ai-picker > .ai-required-foot {
   margin-top: 10px;
 }

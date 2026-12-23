@@ -99,7 +99,7 @@ export function claudeAnswerer(): Answerer {
         '--tools', '', '--setting-sources', '', '--no-session-persistence', '--strict-mcp-config', '--disable-slash-commands',
         '--effort', req.effort, '--output-format', 'json', '--json-schema', JSON.stringify(req.schema),
       ];
-      const child = execFile('claude', args, { cwd, maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 }, (err, stdout) => {
+      const child = execFile('claude', args, { cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 }, (err, stdout) => {
         rmSync(cwd, { recursive: true, force: true });
         // 오류 원문(학생 글이 섞일 수 있음)은 넘기지 않음
         if (err) return reject(new StudioError('claude -p 실행 실패'));

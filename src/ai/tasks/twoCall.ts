@@ -1,0 +1,406 @@
+/**
+ * 접수41 시험판: 「생성 1번 + 검증 1번」 초안 작성 경로.
+ * - 기본 앱 경로(runStaged)는 건드리지 않고, 설정값(setTwoCallDraft(true))으로만 켠다.
+ * - 생성(글감 고르기+쓰기 1회) → AI 없는 코드 검사 → 검증(문장마다 통과/불합격 판정만 1회, 재작성 없음).
+ * - 불합격 문장은 빼고, 0문장이거나 분량이 하한 미만이면 한 바퀴만 더(최대 2바퀴).
+ * - 지어낸 사실·과장·학생 답에 없는 활동·기재요령 금지어는 코드 검사+검증으로 그대로 막는다.
+ */
+import { BANNED_NOTE, plainWords } from '../../rules/bannedWords';
+import { checkText, niceBytes } from '../../rules/check';
+import { checkQuality } from '../../rules/qualityRules';
+import { sizeRange } from '../../rules/activityUse';
+import {
+  NAME_QUOTES, type Question, type SchoolInfo, type StudentResponses, type TaskDef, type WritingMode,
+  cleanList, compName, int, intArr, modeName, obj, renderQuestions, str,
+} from './common';
+import { type ToneDecision, renderToneDecision } from './tone';
+import {
+  AVG_BYTES_PER_CHAR, MATERIAL_TIER_LABEL, type StagedInput, type VerifyIssue,
+  inventedActivityFlags, materialTier, renderAnswers, sceneLimit, surveyWordingFlags,
+} from './staged';
+
+export interface TwoCallSentence {
+  text: string;
+  competency: string;
+  judgment: string;
+  questionNos: number[];
+  activity: string;
+}
+
+export interface TwoCallGenerateInput {
+  base: StagedInput;
+  /** 앞 바퀴에서 떨어진 이유나 분량 부족 안내(2바퀴째에만 채움) */
+  feedback?: string[];
+  /** 앞 바퀴에서 이미 통과한 문장(참고용) */
+  kept?: string[];
+}
+
+export interface TwoCallGenerateOutput {
+  enough: boolean;
+  reason: string;
+  sentences: TwoCallSentence[];
+}
+
+export interface TwoCallVerifyInput {
+  mode: WritingMode;
+  subjectName: string;
+  school?: SchoolInfo;
+  questions: Question[];
+  student: StudentResponses;
+  classActivities?: string[];
+  sentences: string[];
+  /** 코드 검사가 먼저 잡은 힌트(문장 번호 포함) */
+  hints?: string[];
+}
+
+export interface TwoCallVerdict {
+  no: number;
+  ok: boolean;
+  kind: 'ok' | 'not_in_response' | 'exaggerated' | 'rule';
+  reason: string;
+}
+
+export interface TwoCallVerifyOutput {
+  verdicts: TwoCallVerdict[];
+}
+
+export interface TwoCallRoundLog {
+  round: number;
+  genMs: number;
+  verifyMs: number;
+  genCount: number;
+  droppedCount: number;
+  bytesAfter: number;
+  codeIssues: string[];
+  verifyIssues: { no: number; kind: string; reason: string }[];
+}
+
+export interface TwoCallResult {
+  enough: boolean;
+  insufficientReason: string;
+  sentences: string[];
+  picked: string[];
+  judged: { competency: string; judgment: string; questionNos: number[]; kept: boolean }[];
+  rounds: number;
+  roundLogs: TwoCallRoundLog[];
+  open: VerifyIssue[];
+  materialTier: string;
+  materialTierLabel: string;
+}
+
+export type TwoCallRunner = <In, Out>(task: TaskDef<In, Out>, input: In, weight: 'write' | 'light') => Promise<Out>;
+
+const tidy = (s: string): string => s.replace(/\s+/g, ' ').trim();
+const minCharsOf = (bytes: number): number => Math.ceil(bytes / AVG_BYTES_PER_CHAR);
+const maxCharsOf = (bytes: number): number => Math.floor(bytes / AVG_BYTES_PER_CHAR);
+
+/** AI를 부르지 않는 코드 검사(기재요령·금지어·문장 품질 막음·설문 말투·지어낸 활동) */
+export function twoCallCodeIssues(text: string, input: StagedInput): string[] {
+  const acts = cleanList(input.classActivities);
+  const kind = input.recordKind ?? (input.mode === 'club' ? 'club' : 'subject');
+  return [
+    ...checkText(text, { kind }).issues.filter((i) => i.kind !== 'bytes').map((i) => `「${i.text}」 ${i.rule}`),
+    ...checkQuality(text, { activities: acts, questionTexts: input.questions.map((q) => q.text) }).filter((q) => q.level === 'block').map((q) => q.reason),
+    ...surveyWordingFlags(text),
+    ...inventedActivityFlags(text, input),
+  ];
+}
+
+export const twoCallGenerateTask: TaskDef<TwoCallGenerateInput, TwoCallGenerateOutput> = {
+  name: 'twoCallGenerate',
+  prefix: '',
+  retryOnCheck: 0,
+  clean: (o) => ({
+    enough: !!o.enough,
+    reason: plainWords(o.reason ?? ''),
+    sentences: (o.sentences ?? []).map((s) => ({
+      text: plainWords(tidy(s.text)),
+      competency: plainWords(tidy(s.competency)),
+      judgment: plainWords(tidy(s.judgment)),
+      questionNos: Array.isArray(s.questionNos) ? s.questionNos : [],
+      activity: tidy(s.activity ?? ''),
+    })),
+  }),
+  build: ({ base, feedback, kept }) => {
+    const { min, max } = sizeRange(base.targetBytes, base.maxBytes);
+    const upperBytes = Math.min(max, base.maxBytes);
+    const limit = sceneLimit(base.targetBytes);
+    const tier = materialTier(base);
+    const acts = cleanList(base.classActivities);
+    const toneText = renderToneDecision(base.tone);
+    const goalChars = maxCharsOf(Math.min(base.targetBytes, upperBytes));
+    const minChars = Math.min(minCharsOf(min), maxCharsOf(upperBytes));
+    const maxChars = maxCharsOf(upperBytes);
+    return {
+      effort: 'low',
+      maxTokens: 1600,
+      schema: obj({
+        enough: { type: 'boolean' },
+        reason: str,
+        sentences: {
+          type: 'array',
+          items: obj({
+            text: str,
+            competency: str,
+            judgment: str,
+            questionNos: intArr,
+            activity: str,
+          }),
+        },
+      }),
+      system: `# 작업: ${modeName(base.mode, base.subjectName, base.school)} 생성 (1회 완성)
+학생 응답만 근거로 ${modeName(base.mode, base.subjectName, base.school)} 문장을 바로 쓴다. 짧은 JSON 하나만 낸다.
+
+필수 규칙
+- 학생 응답에 실제로 적힌 사실·수치·행동·생각만 쓴다. 응답에 없는 역할·결과·수치·감정·태도·활동·발표·보고서를 지어내지 않는다.
+- 부풀리지 않는다. 한 번 한 일을 습관·성향(꾸준함, 늘, 항상)으로 키우지 않고, 근거 없는 최상급(탁월함, 매우 뛰어남)을 붙이지 않는다.
+- 활동 이름은 「활동 목록」에 있고 응답으로 뒷받침될 때만 activity에 적고 문장에 짧게 한 번 녹인다. 근거 없는 활동은 붙이지 않는다.
+- 문항 제목의 활동 이름을 학생이 한 일처럼 옮겨 쓰지 않는다.
+- 역량 순서 상위부터 장면 ${limit}개까지 고르고 장면마다 한 문장으로 쓴다(총 ${limit}문장 안팎). 응답이 짧아 쓸 거리가 적으면 억지로 늘리지 말고 있는 만큼만 짧게 쓴다.
+- 문장마다 [학생이 한 일과 알아낸 것 → 드러난 역량/교사의 판단]을 한 문장에 담는다. 판단 구절(judgment)은 한 일의 숫자·물건을 복창하지 않고 그 일이 보여 준 성질로 맺는다.
+- 모든 문장은 명사형 어미(~함, ~임, ~음, ~보임, ~드러남 등)로 끝내고 문장마다 끝말을 달리한다. 주어(학생 A 등)·가운뎃점·번호·특수문자 금지. ${NAME_QUOTES}
+- 설문 말투(‘~라고 답함’, ‘~라고 적음’) 금지. ${BANNED_NOTE}
+- 쓸 만한 배움·행동·생각이 전혀 없을 때만 enough=false와 reason을 적고 sentences는 비운다. 짧아도 쓸 내용이 하나라도 있으면 enough=true.`,
+      user: [
+        `## 분량\n${goalChars}자 안팎(${minChars}~${maxChars}자, 나이스 ${min}~${upperBytes}바이트, 최대 ${base.maxBytes}바이트). 판정: ${MATERIAL_TIER_LABEL[tier]}`,
+        `## 역량 순서\n${base.competencyOrder.map((c, i) => `${i + 1}. ${compName(c)}`).join('\n') || '(지정 없음)'}`,
+        `## 활동 목록\n${acts.length ? acts.map((a) => `- ${a}`).join('\n') : '(없음)'}`,
+        toneText ? `## 말투\n${toneText}` : '',
+        `## 문항\n${renderQuestions(base.questions)}`,
+        `## 학생 응답\n${renderAnswers(base.questions, base.student)}`,
+        cleanList(base.instructions).length ? `## 선생님 지시\n${cleanList(base.instructions).map((x) => `- ${x}`).join('\n')}` : '',
+        kept?.length ? `## 앞 바퀴에서 통과한 문장(유지해도 됨)\n${kept.map((s, i) => `${i + 1}. ${s}`).join('\n')}` : '',
+        feedback?.length ? `## 앞 바퀴에서 걸린 점(반드시 고칠 것)\n${feedback.map((x) => `- ${x}`).join('\n')}` : '',
+      ].filter(Boolean).join('\n\n'),
+    };
+  },
+  check: (out, { base }) => {
+    if (!out.enough) return out.reason.trim() ? [] : ['enough가 false인데 이유가 없음'];
+    const p: string[] = [];
+    if (!out.sentences.length) p.push('enough가 true인데 sentences가 비어 있음');
+    const validNos = new Set(base.student.answers.map((a) => a.no));
+    out.sentences.forEach((s, i) => {
+      if (!s.text.trim()) p.push(`${i + 1}번 문장이 비어 있음`);
+      for (const n of s.questionNos) if (!validNos.has(n)) p.push(`${i + 1}번 문장에 없는 문항 번호 ${n}`);
+    });
+    return p;
+  },
+};
+
+export const twoCallVerifyTask: TaskDef<TwoCallVerifyInput, TwoCallVerifyOutput> = {
+  name: 'twoCallVerify',
+  prefix: '',
+  retryOnCheck: 0,
+  build: (input) => ({
+    effort: 'low',
+    maxTokens: 900,
+    schema: obj({
+      verdicts: {
+        type: 'array',
+        items: obj({
+          no: int,
+          ok: { type: 'boolean' },
+          kind: { type: 'string', enum: ['ok', 'not_in_response', 'exaggerated', 'rule'] },
+          reason: str,
+        }),
+      },
+    }),
+    system: `# 작업: 초안 문장 판정 (다시 쓰지 않음)
+문장마다 학생 응답과 맞대어 통과/불합격만 판정한다. 글을 새로 쓰지 않는다.
+
+불합격 기준
+- not_in_response: 응답에 없는 사실·수치·횟수·역할·결과·활동·발표·보고서·감정이 하나라도 들어감. 문항 제목의 활동을 학생이 한 일처럼 옮김.
+- exaggerated: 응답보다 정도·범위를 부풀림, 한 번 한 일을 습관·성향(꾸준함·늘·항상)으로 키움, 근거 없는 최상급(탁월함·매우 뛰어남).
+- rule: 명사형 어미 아님, 설문 말투(‘~라고 답함/적음’), 특수문자·금지어(대회·수상·학교명·학생 이름 등), 문법이 깨져 뜻이 통하지 않음.
+- 위 문제가 없으면 ok=true, kind='ok', reason=''. (표현을 바꾼 것·자연스러운 해석 요약은 통과.)
+- 모든 문장 번호(1~${input.sentences.length})를 빠짐없이 한 번씩 낸다.`,
+    user: [
+      `## 교사 체크 활동\n${cleanList(input.classActivities).join(', ') || '(없음)'}`,
+      `## 문항\n${renderQuestions(input.questions)}`,
+      `## 학생 응답\n${renderAnswers(input.questions, input.student)}`,
+      `## 판정할 문장\n${input.sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
+      input.hints?.length ? `## 코드 검사 힌트\n${input.hints.map((h) => `- ${h}`).join('\n')}` : '',
+    ].filter(Boolean).join('\n\n'),
+  }),
+  check: (out, input) => {
+    const seen = new Set(out.verdicts.map((v) => v.no));
+    const missing = input.sentences.map((_, i) => i + 1).filter((n) => !seen.has(n));
+    return missing.length ? [`verdicts에 누락된 문장 번호: ${missing.join(', ')}`] : [];
+  },
+};
+
+/**
+ * 생성 1번 + 검증 1번(최대 2바퀴)으로 초안을 만든다.
+ * - 코드 검사·검증 불합격 문장은 즉시 뺀다.
+ * - 0문장이거나 하한 미만이면 한 바퀴만 더 생성·검증한다.
+ * - verify 호출이 실패(canRescue)하면 미검증 문장을 통과시키지 않고 거절한다.
+ */
+export async function runTwoCall(
+  run: TwoCallRunner,
+  given: StagedInput,
+  canRescue: (err: unknown) => boolean = () => false,
+): Promise<TwoCallResult> {
+  const input: StagedInput = { ...given, classActivities: cleanList(given.classActivities) };
+  const { min: minBytes } = sizeRange(input.targetBytes, input.maxBytes);
+  const tier = materialTier(input);
+  const roundLogs: TwoCallRoundLog[] = [];
+  let feedback: string[] = [];
+  let keptItems: TwoCallSentence[] = [];
+  let finalItems: TwoCallSentence[] = [];
+  let openIssues: VerifyIssue[] = [];
+  let insufficientReason = '';
+
+  for (let round = 1; round <= 2; round++) {
+    const tGen = Date.now();
+    let gen: TwoCallGenerateOutput;
+    try {
+      gen = await run(twoCallGenerateTask, { base: input, feedback: feedback.length ? feedback : undefined, kept: keptItems.length ? keptItems.map((x) => x.text) : undefined }, 'light');
+    } catch (err) {
+      if (round === 1 && canRescue(err)) {
+        feedback = ['앞 시도에서 형식이 맞지 않았음. schema에 맞춰 짧은 JSON으로 다시 작성'];
+        roundLogs.push({ round, genMs: Date.now() - tGen, verifyMs: 0, genCount: 0, droppedCount: 0, bytesAfter: 0, codeIssues: ['형식 오류'], verifyIssues: [] });
+        continue;
+      }
+      throw err;
+    }
+    const genMs = Date.now() - tGen;
+    if (!gen.enough) {
+      insufficientReason = gen.reason || '학생 응답에 세특에 쓸 내용이 충분하지 않음';
+      roundLogs.push({ round, genMs, verifyMs: 0, genCount: 0, droppedCount: 0, bytesAfter: 0, codeIssues: [], verifyIssues: [] });
+      if (keptItems.length) {
+        finalItems = keptItems;
+        break;
+      }
+      return {
+        enough: false,
+        insufficientReason,
+        sentences: [],
+        picked: [],
+        judged: [],
+        rounds: round,
+        roundLogs,
+        open: [],
+        materialTier: tier,
+        materialTierLabel: MATERIAL_TIER_LABEL[tier],
+      };
+    }
+
+    const candidates = gen.sentences.map((s) => ({ ...s, text: tidy(s.text) })).filter((s) => s.text);
+    const codePerSent = candidates.map((s) => twoCallCodeIssues(s.text, input));
+    const codeHints = codePerSent.flatMap((msgs, i) => msgs.map((m) => `${i + 1}번 문장: ${m}`));
+
+    const tVer = Date.now();
+    let ver: TwoCallVerifyOutput;
+    try {
+      ver = await run(twoCallVerifyTask, {
+        mode: input.mode,
+        subjectName: input.subjectName,
+        ...(input.school ? { school: input.school } : {}),
+        questions: input.questions,
+        student: input.student,
+        classActivities: input.classActivities,
+        sentences: candidates.map((c) => c.text),
+        hints: codeHints,
+      }, 'light');
+    } catch (err) {
+      if (!canRescue(err)) throw err;
+      // 미검증 문장은 절대 통과시키지 않음
+      ver = { verdicts: candidates.map((_, i) => ({ no: i + 1, ok: false, kind: 'not_in_response' as const, reason: '자체 검증 실패' })) };
+    }
+    const verifyMs = Date.now() - tVer;
+
+    const verdictByNo = new Map(ver.verdicts.map((v) => [v.no, v]));
+    const surviving: TwoCallSentence[] = [];
+    const nextFeedback: string[] = [];
+    const nextOpen: VerifyIssue[] = [];
+    const loggedVerify: { no: number; kind: string; reason: string }[] = [];
+
+    candidates.forEach((c, i) => {
+      const no = i + 1;
+      const v = verdictByNo.get(no);
+      const cIssues = codePerSent[i] ?? [];
+      const failedVerify = !v || !v.ok || v.kind !== 'ok';
+      if (!failedVerify && !cIssues.length) {
+        surviving.push(c);
+        return;
+      }
+      if (cIssues.length) {
+        nextFeedback.push(`문장 「${c.text.slice(0, 40)}…」 제외: ${cIssues.join(' / ')}`);
+        for (const m of cIssues) nextOpen.push({ no, kind: 'rule', quote: c.text, reason: m, clause: '코드 검사', fixed: '' });
+      }
+      if (failedVerify) {
+        const kind = v?.kind && v.kind !== 'ok' ? v.kind : 'not_in_response';
+        const reason = v?.reason?.trim() || '검증 불합격';
+        loggedVerify.push({ no, kind, reason });
+        nextFeedback.push(`문장 「${c.text.slice(0, 40)}…」 제외(${kind}): ${reason}`);
+        nextOpen.push({ no, kind, quote: c.text, reason, clause: '자체 검증', fixed: '' });
+      }
+    });
+
+    const droppedCount = candidates.length - surviving.length;
+    const bytesAfter = niceBytes(surviving.map((s) => s.text).join(' '));
+    roundLogs.push({
+      round,
+      genMs,
+      verifyMs,
+      genCount: candidates.length,
+      droppedCount,
+      bytesAfter,
+      codeIssues: codeHints,
+      verifyIssues: loggedVerify,
+    });
+
+    finalItems = surviving;
+    keptItems = surviving;
+    openIssues = nextOpen;
+
+    // 2바퀴 필요 여부: 0문장이거나, 하한 미만(단, 매우 짧은 답은 억지 재시도 금지)이거나, 상한 초과
+    const underMin = tier !== 'veryThin' && bytesAfter < minBytes;
+    const overMax = input.maxBytes > 0 && bytesAfter > input.maxBytes;
+    if (surviving.length > 0 && !underMin && !overMax) break;
+    if (round === 2) break;
+    if (underMin) nextFeedback.push(`현재 ${bytesAfter}바이트로 하한 ${minBytes}바이트 미만. 응답에 실제로 있는 내용만 더 담아 작성`);
+    if (overMax) nextFeedback.push(`현재 ${bytesAfter}바이트로 상한 ${input.maxBytes}바이트 초과. 군말을 줄여 ${input.maxBytes}바이트 안으로 작성`);
+    feedback = nextFeedback;
+  }
+
+  // 상한 초과 시 뒤 문장부터 제거
+  if (input.maxBytes > 0) {
+    while (finalItems.length > 1 && niceBytes(finalItems.map((s) => s.text).join(' ')) > input.maxBytes) {
+      finalItems.pop();
+    }
+  }
+
+  if (!finalItems.length) {
+    return {
+      enough: false,
+      insufficientReason: insufficientReason || '검증을 통과한 문장이 없습니다.',
+      sentences: [],
+      picked: [],
+      judged: [],
+      rounds: roundLogs.length,
+      roundLogs,
+      open: openIssues,
+      materialTier: tier,
+      materialTierLabel: MATERIAL_TIER_LABEL[tier],
+    };
+  }
+
+  return {
+    enough: true,
+    insufficientReason: '',
+    sentences: finalItems.map((s) => s.text),
+    picked: [...new Set(finalItems.map((s) => compName(s.competency)).filter(Boolean))],
+    judged: finalItems.map((s) => ({
+      competency: compName(s.competency),
+      judgment: s.judgment,
+      questionNos: s.questionNos,
+      kept: true,
+    })),
+    rounds: roundLogs.length,
+    roundLogs,
+    open: [],
+    materialTier: tier,
+    materialTierLabel: MATERIAL_TIER_LABEL[tier],
+  };
+}

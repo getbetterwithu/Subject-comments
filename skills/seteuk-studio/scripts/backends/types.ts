@@ -492,6 +492,13 @@ export function windowsCli(command: string, args: string[], env: NodeJS.ProcessE
       if (exe) return { command: exe, args };
     }
   }
+  // agy도 PATH에 agy.exe가 있으면 .cmd를 거치지 않고 직접 실행한다.
+  if (command === 'agy') {
+    const dirs = (Object.entries(env).find(([k]) => k.toLowerCase() === 'path')?.[1] ?? '')
+      .split(';').map((p) => p.trim().replace(/^"|"$/g, '')).filter((p) => isAbsolute(p));
+    const exe = dirs.map((d) => join(d, 'agy.exe')).find((f) => existsSync(f));
+    if (exe) return { command: exe, args };
+  }
   return { command, args };
 }
 
