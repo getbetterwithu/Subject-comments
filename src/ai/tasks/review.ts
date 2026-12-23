@@ -3,13 +3,15 @@
 
 import { plainWords } from '../../rules/bannedWords';
 import {
-  type Question, type StudentResponses, type TaskDef, type WritingMode,
+  type SchoolInfo, type Question, type StudentResponses, type TaskDef, type WritingMode,
   modeFocus, modeName, modeTerms, obj, renderQuestions, renderStudent, str,
 } from './common';
 
 export interface ReviewInput {
   mode: WritingMode;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 중학교면 맨 앞 고정 문서가 중학교 기재요령이 됨 */
+  school?: SchoolInfo;
   questions: Question[];
   student: StudentResponses;
   draft: string;
@@ -47,7 +49,7 @@ export const reviewTask: TaskDef<ReviewInput, ReviewOutput> = {
     effort: 'low',
     maxTokens: 6000,
     schema: reviewSchema,
-    system: `# 작업: ${modeName(input.mode, input.subjectName)} 초안 검수
+    system: `# 작업: ${modeName(input.mode, input.subjectName, input.school)} 초안 검수
 
 두 가지를 본다. 문제가 없으면 빈 목록을 돌려준다. 억지로 찾지 않는다.
 문제가 아니거나 응답과 일치하면 절대로 항목을 내지 않는다. reason에 「문제 없음」「일치함」「문제가 되지 않음」「위반 아님」처럼 문제가 없다는 결론을 적는 항목은 금지한다.

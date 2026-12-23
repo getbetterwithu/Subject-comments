@@ -2,7 +2,7 @@
 // 교정 뒤 2차 코드 검사(checkText + checkQuality block)와 어절 유사도·바이트 한도로 검증한다.
 
 import {
-  type Question, type StudentResponses, type TaskDef, type WritingMode,
+  type SchoolInfo, type Question, type StudentResponses, type TaskDef, type WritingMode,
   cleanList, clubBodyProblems, modeName, modeTerms, obj, renderQuestions, renderStudent, str, strArr,
 } from './common';
 import { plainWords } from '../../rules/bannedWords';
@@ -22,6 +22,8 @@ export interface PolishInput {
   mode: WritingMode;
   recordKind?: RecordKind;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 중학교면 맨 앞 고정 문서가 중학교 기재요령이 됨 */
+  school?: SchoolInfo;
   questions: Question[];
   student: StudentResponses;
   draft: string;
@@ -116,7 +118,7 @@ export const polishTask: TaskDef<PolishInput, PolishOutput> = {
       effort: 'low',
       maxTokens: 6000,
       schema: polishSchema,
-      system: `# 작업: ${modeName(input.mode, input.subjectName)} 초안 교정
+      system: `# 작업: ${modeName(input.mode, input.subjectName, input.school)} 초안 교정
 
 이미 작성된 초안에서 문법 깨짐, 의미 중복, 어색한 표현, 전달된 코드·검수 지적만 최소한으로 다듬는다.
 

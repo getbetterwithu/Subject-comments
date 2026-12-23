@@ -4,7 +4,7 @@
 
 import { plainWords } from '../../rules/bannedWords';
 import {
-  type TaskDef, type WritingMode, cleanList, int, modeName, modeTerms, normalize, obj, renderRequests, str, strArr,
+  type SchoolInfo, type TaskDef, type WritingMode, cleanList, int, modeName, modeTerms, normalize, obj, renderRequests, str, strArr,
 } from './common';
 import {
   type AxisTally, type ToneDecision, type TonePair, type TonePick, type ToneReading, type ToneRule, type ToneUndecided,
@@ -14,6 +14,8 @@ import {
 export interface ToneDecisionInput {
   mode: WritingMode;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 중학교면 맨 앞 고정 문서가 중학교 기재요령이 됨 */
+  school?: SchoolInfo;
   pairs: TonePair[];
   picks: TonePick[];
   /** 선생님이 예전에 쓴 글(선택, 이름을 가린 글) */
@@ -92,7 +94,7 @@ export const toneDecisionTask: TaskDef<ToneDecisionInput, ToneDecisionRaw> = {
       schema: toneDecisionSchema,
       system: `# 작업: 선생님의 말투 결정
 
-선생님이 거의 같은 두 문장 가운데 하나씩 골랐다. 고른 문장과 버린 문장을 비교하여, 이 선생님이 바라는 ${modeName(input.mode, input.subjectName)}의 말투를 규칙으로 적는다. 이 규칙은 모든 학생의 초안에서 글의 경향으로 쓰이므로, 없는 규칙을 하나 지어내면 초안 전체가 어긋난다. 확실하지 않으면 적지 않는 것이 옳다.
+선생님이 거의 같은 두 문장 가운데 하나씩 골랐다. 고른 문장과 버린 문장을 비교하여, 이 선생님이 바라는 ${modeName(input.mode, input.subjectName, input.school)}의 말투를 규칙으로 적는다. 이 규칙은 모든 학생의 초안에서 글의 경향으로 쓰이므로, 없는 규칙을 하나 지어내면 초안 전체가 어긋난다. 확실하지 않으면 적지 않는 것이 옳다.
 
 ## readings: 두 문장의 차이 읽기
 - 「읽을 문제」에 적힌 번호마다 하나씩 쓴다. 그 밖의 문제는 코드가 이미 읽었으므로 쓰지 않는다. 읽을 문제가 없으면 빈 목록.

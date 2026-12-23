@@ -14,8 +14,9 @@ import {
   usedQuestions, fidelityOf, compOrder, isLoading, loadInfo, batchOf, onWorkChange, type LoadWhat,
   runDraft, runReview, runBatch, batchTargets, demoBlocked, restoreDraft, canRestoreDraft, clearRestoreCursor,
   clubNameMissing, commonActivities, reviewSummary, toneOf, isDraftStale, isUnpolished, clearUnpolished,
-  KEPT_DRAFT_NOTE, keptAfterThin,
+  KEPT_DRAFT_NOTE, keptAfterThin, baseBytes,
 } from '../workLogic';
+import { toleratedMax, toleratedMin } from '../../rules/check';
 import {
   reviewInfo, visible, groups, FILTERS, ISSUE_NAME, FRAME_NAME, THIN_LABEL, bulkOf, runBulk, clearCommitted,
   workActivities, studentActivityChecks, toggleStudentActivity,
@@ -516,6 +517,36 @@ onWorkChange((w, row) => {
   drawActions(w, infos);
 });
 
+/**
+ * 280 체험 화면의 학교급·분량 버튼(소유자가 고른 1안). 설문 올리기 화면과 같은 설정(survey.level·survey.common)을 씀.
+ * 분량은 학교급과 상관없이 「1·2학기 합산」이면 1,350~1,650, 아니면 한 학기 675~825바이트
+ */
+function demoSizeHtml(w: Work): Safe {
+  const sv = w.survey;
+  if (!sv) return html``;
+  const base = baseBytes('subj', w);
+  const range = `${toleratedMin(base).toLocaleString('ko-KR')}~${toleratedMax(base).toLocaleString('ko-KR')}바이트`;
+  const head = !sv.common ? '한 학기 ' : sv.firstSemester.trim() ? '남은 분량 ' : '';
+  const lvBtn = (level: 'middle' | 'high', label: string): Safe => {
+    const on_ = (sv.level === 'middle') === (level === 'middle');
+    return html`<button type="button" class="${on_ ? 'on' : ''}" data-act="demo-level" data-level="${level}" aria-pressed="${on_ ? 'true' : 'false'}">${label}</button>`;
+  };
+  return html`<div class="lv-group">
+      <span class="lv-cap">학교급</span>
+      <div class="lv-seg" role="group" aria-label="학교급">${lvBtn('middle', '중학교')}${lvBtn('high', '고등학교')}</div>
+    </div>
+    <button type="button" class="lv-tog ${sv.common ? 'on' : ''}" data-act="demo-common" aria-pressed="${sv.common ? 'true' : 'false'}"><span class="sw"></span>1·2학기 합산(통년·공통과목)</button>
+    <div class="lv-out"><span class="cap">분량</span><span class="val" id="demoSizeVal">${head}${range}</span></div>
+    <p class="lv-note">바꾸면 다음에 만드는 초안부터 이 분량으로 씁니다.</p>`;
+}
+
+function drawDemoSize(w: Work, flash: boolean): void {
+  const box = root?.querySelector('#demoSize');
+  if (!box) return;
+  box.innerHTML = demoSizeHtml(w).s;
+  if (flash) box.querySelector('#demoSizeVal')?.classList.add('flash');
+}
+
 registerScreen({
   id: 'work',
   render(el) {
@@ -528,14 +559,17 @@ registerScreen({
     el.innerHTML = html`<div class="work">
       <div class="rv">
         ${isDemo()
-          ? html`<div class="demo-bar" id="demoBanner" role="status">
-              <div class="demo-bar-text">
-                <span class="chip demo">체험 중</span>
-                <span>체험 중에는 초안을 <b>${DEMO_DRAFT_LIMIT}명까지만</b> 쓸 수 있으며 내 진짜 작업과 섞이지 않습니다.</span>
+          ? html`<div class="demo-bar ${shownTab === 'subj' && w.survey ? 'has-size' : ''}" id="demoBanner" role="status">
+              <div class="demo-top">
+                <div class="demo-bar-text">
+                  <span class="chip demo">체험 중</span>
+                  <span>체험 중에는 초안을 <b>${DEMO_DRAFT_LIMIT}명까지만</b> 쓸 수 있으며 내 진짜 작업과 섞이지 않습니다.</span>
+                </div>
+                <div class="demo-bar-acts">
+                  <button type="button" class="btn sm primary" data-act="demo-exit">내 작업으로 돌아가기</button>
+                </div>
               </div>
-              <div class="demo-bar-acts">
-                <button type="button" class="btn sm primary" data-act="demo-exit">내 작업으로 돌아가기</button>
-              </div>
+              ${shownTab === 'subj' && w.survey ? html`<div class="lv-row" id="demoSize">${demoSizeHtml(w)}</div>` : ''}
             </div>`
           : ''}
         <div class="title-row">
@@ -686,6 +720,20 @@ registerScreen({
     on(el, 'click', '[data-act="go-export"]', () => show('export'));
     on(el, 'click', '[data-act="demo-exit"]', (b) => {
       exitDemoToPreviousJob(b, show);
+    });
+    // 280 체험 화면 분량 버튼: 설문 올리기 화면과 같은 설정을 바꾸고, 분량 표시·초안 바이트 한도를 다시 그림
+    on(el, 'click', '[data-act="demo-level"]', (b) => {
+      const level = b.dataset.level === 'high' ? 'high' : 'middle';
+      if (!w.survey || w.survey.level === level) return;
+      update(() => void (w.survey && (w.survey.level = level)));
+      drawDemoSize(w, true);
+      drawAll(w);
+    });
+    on(el, 'click', '[data-act="demo-common"]', () => {
+      if (!w.survey) return;
+      update(() => void (w.survey && (w.survey.common = !w.survey.common)));
+      drawDemoSize(w, true);
+      drawAll(w);
     });
     on(el, 'click', '[data-act="go-tone"]', () => {
       if (canOpen('toneCheck')) show('toneCheck');

@@ -9,7 +9,7 @@ import { copiedChoices, flowProblems, paddingProblem, ungroundedTelling } from '
 import { compareTone, compareToneTargets, measureTone, renderToneProfile, splitSentences as toneSplit } from '../../rules/toneMatch';
 import { type JudgedUnit, linkProblems } from '../../rules/judgment';
 import {
-  type ComplianceItem, type Question, type SoftProblems, type StudentResponses, type TaskDef, type WritingMode,
+  type SchoolInfo, type ComplianceItem, type Question, type SoftProblems, type StudentResponses, type TaskDef, type WritingMode,
   CUMULATIVE_REQUEST_RULES, checkCompliance, compName, cleanList, clubBodyProblems, complianceSchema, intArr, modeFocus, modeName, modeTerms,
   obj, renderQuestions, renderRequests, renderStudent, requestFailMessage, str, strArr,
 } from './common';
@@ -18,6 +18,8 @@ import { type ToneDecision, NATURAL_FIRST, renderToneDecision, toneTargets } fro
 export interface DraftInput {
   mode: WritingMode;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 중학교면 맨 앞 고정 문서가 중학교 기재요령이 됨 */
+  school?: SchoolInfo;
   questions: Question[];
   student: StudentResponses;
   competencyOrder: string[];
@@ -424,7 +426,7 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
       effort: 'medium',
       maxTokens: 8000,
       schema: draftSchema,
-      system: `# 작업: 한 학생의 ${modeName(input.mode, input.subjectName)} 초안
+      system: `# 작업: 한 학생의 ${modeName(input.mode, input.subjectName, input.school)} 초안
 
 순서대로 한다.
 1. 이 학생 응답에서 근거가 있는 역량을 역량 순서 목록에서 모두 찾는다(evidencedCompetencies). 역량마다 reason에 그렇게 본 이유를 응답 속 장면으로 한 줄(40자 안팎, 명사형 어미) 쓰고, questionNos에 근거 문항 번호를 적는다. 목록에 없는 역량은 쓰지 않는다.

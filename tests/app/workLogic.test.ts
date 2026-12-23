@@ -19,24 +19,33 @@ function w(common: boolean, firstSemester = ''): Work {
 }
 
 describe('기본 분량', () => {
-  // 280b 소유자 결정: 목표는 기준 분량, 한도(넘으면 줄이는 선)는 기준 +10%. 동아리는 기준 그대로
-  it('일반 과목 목표 1,500, 한도 1,650', () => {
-    expect(targetBytes('subj', w(false))).toBe(1500);
-    expect(limitBytes('subj', w(false))).toBe(1650);
+  // 280 소유자 규칙: 학교급(중학교·고등학교)과 상관없이 「1·2학기 합산」이면 1,500, 아니면 한 학기 750. 여유 ±10%
+  // 목표는 기준 분량, 한도(넘으면 줄이는 선)는 기준 +10%. 동아리는 기준 그대로
+  const lv = (x: Work, level?: 'middle' | 'high'): Work => {
+    if (level) x.survey!.level = level;
+    else delete x.survey!.level;
+    return x;
+  };
+  it('한 학기 과목 목표 750, 맞는 범위 675~825', () => {
+    expect(targetBytes('subj', w(false))).toBe(750);
+    expect(limitBytes('subj', w(false))).toBe(825);
+    expect(sizeRange(750, 825)).toEqual({ min: 675, max: 825 });
+    expect(ruleCheck('subj', w(false), '가'.repeat(275) + '함').issues.map((i) => i.kind)).toContain('bytes'); // 828
+    expect(ruleCheck('subj', w(false), '가'.repeat(274) + '함').issues.map((i) => i.kind)).not.toContain('bytes'); // 825
+  });
+  it('1·2학기 합산: 1학기 세특이 없으면 목표 1,500, 맞는 범위 1,350~1,650', () => {
+    expect(targetBytes('subj', w(true))).toBe(1500);
+    expect(limitBytes('subj', w(true))).toBe(1650);
+    expect(targetBytes('subj', w(true, '   '))).toBe(1500);
+    expect(limitBytes('subj', w(true, '   '))).toBe(1650);
     expect(sizeRange(1500, 1650)).toEqual({ min: 1350, max: 1650 });
+    expect(ruleCheck('subj', w(true), '가'.repeat(550) + '함').issues.map((i) => i.kind)).toContain('bytes'); // 1,653
+    expect(ruleCheck('subj', w(true), '가'.repeat(549) + '함').issues.map((i) => i.kind)).not.toContain('bytes'); // 1,650
   });
-  it('통년·공통과목: 1학기 세특이 없으면 목표 750, 한도 825', () => {
-    expect(targetBytes('subj', w(true))).toBe(750);
-    expect(limitBytes('subj', w(true))).toBe(825);
-    expect(targetBytes('subj', w(true, '   '))).toBe(750);
-    expect(limitBytes('subj', w(true, '   '))).toBe(825);
-    expect(ruleCheck('subj', w(true), '가'.repeat(275) + '함').issues.map((i) => i.kind)).toContain('bytes'); // 828
-    expect(ruleCheck('subj', w(true), '가'.repeat(274) + '함').issues.map((i) => i.kind)).not.toContain('bytes'); // 825
-  });
-  it('통년·공통과목: 1학기 세특이 있으면 목표 min(750, 1,500 − 1학기), 한도는 그 +10%', () => {
-    const short = '가'.repeat(100); // 300바이트 → 750
-    expect(targetBytes('subj', w(true, short))).toBe(750);
-    expect(limitBytes('subj', w(true, short))).toBe(825);
+  it('1·2학기 합산: 이미 쓴 1학기 세특을 넣으면 1,500에서 뺀 남은 양, 한도는 그 +10%', () => {
+    const short = '가'.repeat(100); // 300바이트 → 1,200
+    expect(targetBytes('subj', w(true, short))).toBe(1200);
+    expect(limitBytes('subj', w(true, short))).toBe(1320);
     const over = '가'.repeat(300); // 900바이트 → 600
     expect(targetBytes('subj', w(true, over))).toBe(600);
     expect(limitBytes('subj', w(true, over))).toBe(660);
@@ -44,36 +53,34 @@ describe('기본 분량', () => {
     expect(limitBytes('subj', w(true, '가'.repeat(500)))).toBe(0);
     expect(targetBytes('subj', w(true, '가'.repeat(600)))).toBe(0);
   });
-  it('동아리 1,500(공통과목 표시가 켜져 있어도, 여유 없음)', () => {
+  it('동아리 1,500(합산 표시가 켜져 있어도, 여유 없음)', () => {
     expect(targetBytes('club', w(false))).toBe(1500);
     expect(targetBytes('club', w(true))).toBe(1500);
     expect(limitBytes('club', w(false))).toBe(1500);
+    expect(targetBytes('club', lv(w(false), 'middle'))).toBe(1500);
   });
-  it('280: 중학교를 고르면 한 학기 목표 750, 맞는 범위 675~825. 고등학교·예전 저장본은 1,500', () => {
-    const mid = w(false);
-    mid.survey!.level = 'middle';
-    expect(targetBytes('subj', mid)).toBe(750);
-    expect(limitBytes('subj', mid)).toBe(825);
-    expect(sizeRange(targetBytes('subj', mid), limitBytes('subj', mid))).toEqual({ min: 675, max: 825 });
-    expect(ruleCheck('subj', mid, '가'.repeat(275) + '함').issues.map((i) => i.kind)).toContain('bytes');
-    expect(ruleCheck('subj', mid, '가'.repeat(274) + '함').issues.map((i) => i.kind)).not.toContain('bytes');
-    const high = w(false);
-    high.survey!.level = 'high';
-    expect(targetBytes('subj', high)).toBe(1500);
-    expect(targetBytes('subj', w(false))).toBe(1500);
-    // 동아리는 학교급과 상관없이 지금 한도
-    expect(targetBytes('club', mid)).toBe(1500);
-    // 280b: 중학교와 합산을 함께 켜도 됨. 한 학기 분량은 합산 규칙(1학기 글에 따라 남은 양)
-    const midCommon = w(true, '가'.repeat(300));
-    midCommon.survey!.level = 'middle';
-    expect(targetBytes('subj', midCommon)).toBe(600);
-    expect(limitBytes('subj', midCommon)).toBe(660);
-    for (const first of ['', '   ', '가'.repeat(10), '가'.repeat(100), '가'.repeat(400)]) {
-      const mc = w(true, first);
-      mc.survey!.level = 'middle';
-      expect(targetBytes('subj', mc)).toBeLessThanOrEqual(750);
-      expect(limitBytes('subj', mc)).toBeLessThanOrEqual(825);
+  it('280: 학교급 × 합산 4가지 조합. 학교급은 분량에 영향을 주지 않고, 중학교와 합산을 함께 켜면 1,500', () => {
+    const cases: [level: 'middle' | 'high', common: boolean, target: number, min: number, max: number][] = [
+      ['middle', false, 750, 675, 825],
+      ['high', false, 750, 675, 825],
+      ['middle', true, 1500, 1350, 1650],
+      ['high', true, 1500, 1350, 1650],
+    ];
+    for (const [level, common, target, min, max] of cases) {
+      const x = lv(w(common), level);
+      const tag = `${level}·${common ? '합산' : '한 학기'}`;
+      expect(targetBytes('subj', x), tag).toBe(target);
+      expect(limitBytes('subj', x), tag).toBe(max);
+      expect(sizeRange(targetBytes('subj', x), limitBytes('subj', x)), tag).toEqual({ min, max });
+      const tooLong = '가'.repeat(Math.floor(max / 3)) + '함'; // max보다 큼
+      expect(ruleCheck('subj', x, tooLong).issues.map((i) => i.kind), tag).toContain('bytes');
     }
+    // 예전 저장본(학교급 없음)도 같은 규칙
+    expect(targetBytes('subj', lv(w(false)))).toBe(750);
+    expect(targetBytes('subj', lv(w(true)))).toBe(1500);
+    // 중학교와 합산을 함께 켜고 1학기 세특을 넣으면 남은 양(고등학교와 같음)
+    expect(targetBytes('subj', lv(w(true, '가'.repeat(300)), 'middle'))).toBe(600);
+    expect(targetBytes('subj', lv(w(true, '가'.repeat(300)), 'high'))).toBe(600);
   });
 });
 

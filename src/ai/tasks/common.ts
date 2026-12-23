@@ -1,4 +1,4 @@
-import { GISAEYORYEONG_KNOWLEDGE } from '../knowledge';
+import { GISAEYORYEONG_KNOWLEDGE, GISAEYORYEONG_MIDDLE_KNOWLEDGE } from '../knowledge';
 import { BANNED_NOTE } from '../../rules/bannedWords';
 import type { Effort, JsonSchema } from '../types';
 
@@ -44,8 +44,46 @@ export const COMMON_WRITING_RULES = `# 이 도구에서 문장을 쓸 때 지킬
 - 「AI」, 「인공지능이」 같은 작성 과정 언급, 교사의 감상, 과장된 수식어를 넣지 않는다.
 - 응답은 한국어로 쓴다.`;
 
-/** 모든 호출의 맨 앞(캐시 대상). 실행 중 바뀌지 않는 고정 문자열. */
+/** 모든 호출의 맨 앞(캐시 대상). 실행 중 바뀌지 않는 고정 문자열. 고등학교이거나 학교급을 모를 때 */
 export const CACHEABLE_PREFIX = `${GISAEYORYEONG_KNOWLEDGE}\n\n${COMMON_WRITING_RULES}`;
+/** 중학교 작업의 맨 앞(캐시 대상). 중학교 기재요령 발췌 + 공통 규칙. 고정 문자열 */
+export const CACHEABLE_PREFIX_MIDDLE = `${GISAEYORYEONG_MIDDLE_KNOWLEDGE}\n\n${COMMON_WRITING_RULES}`;
+
+export type SchoolLevel = 'middle' | 'high';
+
+/** 학교급과 학년. 선생님이 고른 학교급(설문 올리기의 「중학교」), 학번에서 읽은 학년. 모르면 비움 */
+export interface SchoolInfo {
+  level?: SchoolLevel;
+  grade?: number;
+}
+
+/** 「중학교 1학년」, 「고등학교」. 학교급을 모르면 빈 문자열(학년만으로는 쓰지 않음) */
+export function schoolLabel(school: SchoolInfo | undefined): string {
+  if (!school?.level) return '';
+  const g = school.grade && Number.isInteger(school.grade) && school.grade >= 1 && school.grade <= 3 ? ` ${school.grade}학년` : '';
+  return `${school.level === 'middle' ? '중학교' : '고등학교'}${g}`;
+}
+
+/** 학교급에 맞는 맨 앞 고정 문서(캐시를 위해 학교급마다 고정 문자열 하나). 모르면 예전 그대로 */
+export const cacheablePrefix = (level: SchoolLevel | undefined): string => (level === 'middle' ? CACHEABLE_PREFIX_MIDDLE : CACHEABLE_PREFIX);
+
+/** 작업 입력에 든 학교급·학년(input.school, 단계별 쓰기는 input.base.school) */
+export function schoolOfInput(input: unknown): SchoolInfo | undefined {
+  if (!input || typeof input !== 'object') return undefined;
+  const x = input as { school?: SchoolInfo; base?: { school?: SchoolInfo } };
+  return x.school ?? x.base?.school;
+}
+
+/**
+ * 예시나 본보기를 지어낼 때 지킬 교육과정 범위(한 줄). 학교급을 알면 그 학교급·학년 안에서만,
+ * 모르면 고등학교 과목에서 처음 배우는 내용을 쓰지 않게 함(280: 중1 수학 미리보기에 이차함수·판별식이 나오던 것)
+ */
+export function curriculumScope(school: SchoolInfo | undefined): string {
+  const label = schoolLabel(school);
+  if (school?.level === 'middle') return `교과 내용은 ${label} 학생이 배우는 중학교 교육과정 안에서만 고른다. 고등학교 과목(공통수학, 통합과학 등)에서 처음 배우는 개념은 쓰지 않고, 학년이 정해져 있으면 그 학년까지 배운 내용으로 쓴다.`;
+  if (school?.level === 'high') return `교과 내용은 ${label} 학생이 배우는 고등학교 교육과정 안에서만 고른다.`;
+  return '학교급을 모르므로 교과 내용은 중학교에서도 배우는 기초 개념으로 고르고, 고등학교 과목에서 처음 배우는 개념은 쓰지 않는다.';
+}
 
 export interface TaskRequest {
   system: string;
@@ -101,8 +139,15 @@ export const REQUESTS_FAILED_MESSAGE = '요청을 모두 지킨 문장을 만들
 export const requestFailMessage = (problems: string[]): string =>
   problems.some((p) => /요청을 지키지 않음|반영 확인표|너무 많이 바뀜/.test(p)) ? REQUESTS_FAILED_MESSAGE : CHECK_FAILED_MESSAGE;
 
-export const modeName = (mode: WritingMode, subjectName: string): string =>
-  mode === 'club' ? `동아리활동 특기사항(동아리: ${subjectName})` : `과목별 세부능력 및 특기사항(과목: ${subjectName})`;
+/**
+ * 「과목별 세부능력 및 특기사항(과목: 수학, 중학교 1학년)」. 학교급을 모르면 예전처럼 과목만.
+ * 학교급은 과목 이름 뒤에 둠(스킬 생성물의 지시문 틀 「(과목: {{subjectName}})」과 계속 맞게)
+ */
+export const modeName = (mode: WritingMode, subjectName: string, school?: SchoolInfo): string => {
+  const label = schoolLabel(school);
+  const tail = label ? `, ${label}` : '';
+  return mode === 'club' ? `동아리활동 특기사항(동아리: ${subjectName}${tail})` : `과목별 세부능력 및 특기사항(과목: ${subjectName}${tail})`;
+};
 
 export interface ModeTerms {
   record: string;

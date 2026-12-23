@@ -21,7 +21,8 @@ function makeWork(): Work {
     detected: { columns: [], questions: [{ no: 1, col: 2, title: '탐구 내용', short: false }], students, missingIdentity: false },
     useQuestions: [1],
     title: '통합과학',
-    common: true,
+    // 280: 한 학기 과목 목표 750(학교급과 상관없음. 1·2학기 합산이면 1,500)
+    common: false,
     firstSemester: '',
   };
   w.mask = false;

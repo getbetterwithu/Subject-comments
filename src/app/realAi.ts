@@ -6,7 +6,8 @@
 import type { Competency, ReviewIssue, Tab, VirtualStudent } from '../types';
 import { setRealAi, setKeyTester, chooseAiNow, AiNotChosen, AiUnavailable, noteCalls, noteWarnings, type AiTasks, type ToneTasks, type AiQuestion, type AiStudent, type DraftInput, type DraftOutput } from './ai';
 import { listKeys, setKeyStatus, last4, type KeyEntry, type KeyKind } from './keyStore';
-import { work, tab } from './store';
+import { work, tab, state } from './store';
+import { schoolOf } from './schoolInfo';
 import {
   KeyRing, KEY_STATUS_LABEL, runTask, maxAttempts, createAnthropicProvider, createGeminiProvider, classifyAnthropicError, classifyGeminiError,
   redactSecrets, redactAiError,
@@ -19,7 +20,7 @@ import {
   isAiError,
   type AiError,
   type ToneDecision,
-  type Provider, type TaskDef, type KeyStatus, type WritingMode, type Question, type StudentResponses,
+  type Provider, type TaskDef, type KeyStatus, type WritingMode, type Question, type StudentResponses, type SchoolInfo,
   type GeminiChoice, type GeminiModelInfo,
 } from '../ai';
 import { applyAiColumnRoles, buildColumnRoleQuery } from '../survey/roles';
@@ -80,6 +81,15 @@ const curTitle = (): string => {
   const w = work();
   const t = w.survey?.title.trim();
   return t ? (maskTexts(w, [t]).texts[0] ?? t) : tab() === 'club' ? '동아리' : '과목';
+};
+
+/**
+ * 그 탭의 지금 작업에서 읽은 학교급·학년(280: 「중학교」 토글이 분량에만 쓰이고 AI에는 가지 않던 것).
+ * 학교급을 모르면 없음(맨 앞 고정 문서는 예전 그대로)
+ */
+const schoolFor = (kind?: Tab): { school?: SchoolInfo } => {
+  const s = schoolOf(kind ? state().works[kind] : work());
+  return s ? { school: s } : {};
 };
 
 function toQuestions(qs: AiQuestion[]): Question[] {
@@ -260,6 +270,7 @@ async function draftInStages(a: DraftInput, tone: ToneDecision, deps: RealAiDeps
     {
       mode: modeOf(a.kind),
       subjectName: a.title,
+      ...(a.school ? { school: a.school } : schoolFor(a.kind)),
       questions: toQuestions(a.questions),
       student: toStudent(a.student, a.questions),
       competencyOrder: a.order,
@@ -304,7 +315,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
     async keywords({ kind, questions, students }) {
       const out = await runWithKeys(
         surveyKeywordsTask(),
-        { mode: modeOf(kind), subjectName: curTitle(), questions: toQuestions(questions), students: students.map((s) => toStudent(s, questions)) },
+        { mode: modeOf(kind), subjectName: curTitle(), ...schoolFor(kind), questions: toQuestions(questions), students: students.map((s) => toStudent(s, questions)) },
         'light',
         deps,
       );
@@ -325,6 +336,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
         {
           mode: modeOf(tab()),
           subjectName: curTitle(),
+          ...schoolFor(),
           questions: toQuestions(questions),
           students: students.map((s) => toStudent(s, questions)),
           competencyOrder: order,
@@ -355,6 +367,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
       const pairInput = {
         mode: modeOf(tab()),
         subjectName: curTitle(),
+        ...schoolFor(),
         student: aiStudent,
         questions: aiQs,
         competency: comp,
@@ -382,7 +395,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
         try {
           const r = await runWithKeysFull(
             sentencePairReviewTask,
-            { mode: pairInput.mode, competency: comp, studentAnswers: answerSummary, options: [out.options[0]!.text, out.options[1]!.text] },
+            { mode: pairInput.mode, ...(pairInput.school ? { school: pairInput.school } : {}), competency: comp, studentAnswers: answerSummary, options: [out.options[0]!.text, out.options[1]!.text] },
             'light',
             deps,
             { maxAttempts: Math.min(maxAttempts(sentencePairReviewTask), left()) },
@@ -429,6 +442,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
         {
           mode: modeOf(tab()),
           subjectName: curTitle(),
+          ...schoolFor(),
           chosenSentences: chosen,
           pastWritings: toneSamples.filter((t) => t.trim()),
           requests,
@@ -440,17 +454,19 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
     },
 
     async tonePairs({ kind, questions, materials, seed }) {
-      const input = { mode: modeOf(kind), subjectName: curTitle(), questions: toQuestions(questions), materials, seed };
+      const input = { mode: modeOf(kind), subjectName: curTitle(), ...schoolFor(kind), questions: toQuestions(questions), materials, seed };
       return finalizeTonePairs(input, await runWithKeys(tonePairsTask, input, 'write', deps)).pairs;
     },
 
     async toneDecide({ kind, pairs, picks, pastWritings, requests }) {
-      const input = { mode: modeOf(kind), subjectName: curTitle(), pairs, picks, pastWritings, requests };
+      const input = { mode: modeOf(kind), subjectName: curTitle(), ...schoolFor(kind), pairs, picks, pastWritings, requests };
       return finalizeToneDecision(input, await runWithKeys(toneDecisionTask, input, 'write', deps)).decision;
     },
 
-    async tonePreview({ kind, tone, material }) {
-      return tonePreviewText(await runWithKeys(tonePreviewTask, { mode: modeOf(kind), subjectName: curTitle(), tone, material }, 'write', deps));
+    async tonePreview({ kind, tone, material, activities }) {
+      // 280: 학교급·학년과 선생님이 넣은 수업 활동을 함께 넘김(지어낼 때 그 학교급·학년 교육과정 안에서만)
+      const input = { mode: modeOf(kind), subjectName: curTitle(), ...schoolFor(kind), tone, material, ...(activities?.length ? { activities } : {}) };
+      return tonePreviewText(await runWithKeys(tonePreviewTask, input, 'write', deps));
     },
 
     async draft(a) {
@@ -460,6 +476,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
         {
           mode: modeOf(a.kind),
           subjectName: a.title,
+          ...(a.school ? { school: a.school } : schoolFor(a.kind)),
           questions: toQuestions(a.questions),
           student: toStudent(a.student, a.questions),
           competencyOrder: a.order,
@@ -501,6 +518,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
           mode: modeOf(kind),
           // 쓰는 동안 다른 작업을 열 수 있으므로 지금 작업이 아니라 이 학생이 든 작업의 과목 이름을 씀
           subjectName: title?.trim() || curTitle(),
+          ...schoolFor(kind),
           questions: toQuestions(questions),
           student: toStudent(student, questions),
           draft,
@@ -550,6 +568,7 @@ export function makePolishRunner(deps: RealAiDeps = {}): PolishRunner {
         mode: modeOf(a.kind),
         recordKind: a.recordKind,
         subjectName: a.title.trim() || curTitle(),
+        ...schoolFor(a.kind),
         questions: toQuestions(a.questions),
         student: toStudent(a.student, a.questions),
         draft: a.draft,

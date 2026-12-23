@@ -13,23 +13,24 @@ describe('바이트', () => {
     expect(niceBytes('·')).toBe(3);
   });
   it('한도와 경계', () => {
-    expect(byteLimit('subject')).toBe(1500);
+    // 280 소유자 규칙: 학교급과 상관없이 한 학기 750, 1·2학기 합산 1,500
+    expect(byteLimit('subject')).toBe(750);
     expect(byteLimit('club')).toBe(1500);
-    expect(byteLimit('commonSubject')).toBe(750);
-    expect(byteLimit('commonSubject', '   ')).toBe(750);
-    expect(byteLimit('commonSubject', '가'.repeat(100))).toBe(750); // 1학기 300B → 750 상한
-    expect(byteLimit('commonSubject', '가'.repeat(250))).toBe(750);
+    expect(byteLimit('commonSubject')).toBe(1500);
+    expect(byteLimit('commonSubject', '   ')).toBe(1500);
+    expect(byteLimit('commonSubject', '가'.repeat(100))).toBe(1200); // 1학기 300B → 남은 1,200
     expect(byteLimit('commonSubject', '가'.repeat(300))).toBe(600); // 1학기 900B → 600
     expect(byteLimit('commonSubject', '가'.repeat(500))).toBe(0);   // 1학기 1,500B → 0
     expect(byteLimit('commonSubject', '가'.repeat(600))).toBe(0);
-    expect(checkText('가'.repeat(250) + '함', { kind: 'commonSubject', firstSemesterText: '가'.repeat(100) }).issues.map((i) => i.kind)).toContain('bytes');
-    expect(checkText('가'.repeat(250) + '함', { kind: 'commonSubject' }).issues.map((i) => i.kind)).toContain('bytes');
-    expect(checkText('가'.repeat(249) + '함', { kind: 'commonSubject' }).issues.map((i) => i.kind)).not.toContain('bytes');
+    expect(checkText('가'.repeat(400) + '함', { kind: 'commonSubject', firstSemesterText: '가'.repeat(100) }).issues.map((i) => i.kind)).toContain('bytes'); // 1,203 > 1,200
+    expect(checkText('가'.repeat(399) + '함', { kind: 'commonSubject', firstSemesterText: '가'.repeat(100) }).issues.map((i) => i.kind)).not.toContain('bytes');
+    expect(checkText('가'.repeat(250) + '함', { kind: 'subject' }).issues.map((i) => i.kind)).toContain('bytes'); // 753 > 750
+    expect(checkText('가'.repeat(249) + '함', { kind: 'subject' }).issues.map((i) => i.kind)).not.toContain('bytes');
     const at = '가'.repeat(499) + '함'; // 1500
     expect(niceBytes(at)).toBe(1500);
-    expect(kinds(at)).not.toContain('bytes');
+    expect(kinds(at, { kind: 'commonSubject' } as never)).not.toContain('bytes');
     const over = '가'.repeat(499) + '함.';
-    const r = checkText(over, { kind: 'subject' });
+    const r = checkText(over, { kind: 'commonSubject' });
     const b = r.issues.find((i) => i.kind === 'bytes')!;
     expect(b.start).toBe(500);
     expect(b.end).toBe(501);

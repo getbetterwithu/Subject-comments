@@ -32,7 +32,7 @@ export interface AppDef {
   tagName: string;
   /** 앱 색(주 색·옅은 색). 아직 화면에 걸지 않음 */
   color: { primary: string; soft: string };
-  /** 글자 한도: 세특 1,500바이트, 종합의견 300자(900바이트) */
+  /** 글자 한도: 세특 최대 1,500바이트(1·2학기 합산. 한 학기는 750), 종합의견 300자(900바이트) */
   limit: { chars: number | null; bytes: number };
   /** 위쪽 줄 묶음 단추 이름 */
   groupLabel: Record<StepGroup, string>;
@@ -59,7 +59,7 @@ const SETEUK: AppDef = {
   writerName: '세부능력 및 특기사항 작성기',
   tagName: '세부능력 및 특기사항',
   color: { primary: '#134E55', soft: '#DCF0EE' },
-  limit: { chars: null, bytes: BYTE_LIMIT.subject },
+  limit: { chars: null, bytes: BYTE_LIMIT.commonSubject },
   groupLabel: Object.fromEntries(STEP_GROUPS.map((g) => [g.id, g.label])) as Record<StepGroup, string>,
   owns: (id) => stepGroupOf(id) !== null,
   groupOf: (id) => stepGroupOf(id),

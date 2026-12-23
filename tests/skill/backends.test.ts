@@ -5,9 +5,10 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { join } from 'node:path';
-import { withTempWorkdir, withTempWorkdirSafe } from '../../skills/seteuk-studio/scripts/backends/types';
-import { buildHooksJson, createStreamInspector, DENY_SCRIPT, LEFTOVER_MESSAGE, PROMPT_PREAMBLE, TOOL_DENY_MS, RETRY_GAP_MS, BLOCKED_HINT, GUARD_HINT, UPDATE_HINT, CLEAN_WAIT_MS, agyEnv } from '../../skills/seteuk-studio/scripts/backends/antigravity';
+import { withTempWorkdir, withTempWorkdirSafe, failureInfo, subscriptionStop, parseLimitReset, usageLimitMessage, USAGE_LIMIT_MESSAGE, USAGE_LIMIT_TEXT } from '../../skills/seteuk-studio/scripts/backends/types';
+import { buildHooksJson, createStreamInspector, DENY_SCRIPT, LEFTOVER_MESSAGE, PENDING_CLEANUP_MESSAGE, TOO_MANY_LEFTOVERS_MESSAGE, LEFTOVER_RETRIES, LEFTOVER_RETRY_MS, LEFTOVER_LIMIT, PROMPT_PREAMBLE, TOOL_DENY_MS, RETRY_GAP_MS, BLOCKED_HINT, GUARD_HINT, UPDATE_HINT, CLEAN_WAIT_MS, agyEnv } from '../../skills/seteuk-studio/scripts/backends/antigravity';
 import { setAiTraceConfig, resetAiTraceConfig } from '../../skills/seteuk-studio/scripts/backends/trace';
+import { CODEX_WRITE_MODEL, CODEX_LIGHT_MODEL } from '../../skills/seteuk-studio/scripts/backends/codex';
 import { execSync } from 'node:child_process';
 import { mkdirSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -57,11 +58,76 @@ const failResult = (partial: Partial<ExecResult>): ExecResult => ({
   ...partial,
 });
 
+describe('사용 한도 안내(세 AI 공통)', () => {
+  // 시각은 이 컴퓨터 시각 기준. 2026-12-23(수) 16:00:00
+  const NOW = new Date(2026, 11, 23, 16, 0, 0);
+  const msg = (backend: 'claude' | 'codex' | 'antigravity', text: string) => subscriptionStop(backend, text, NOW)?.message ?? null;
+  const at = (time: string) => `이 AI는 ${time}까지 쓸 수 없습니다. 다른 AI로 바꿔 주세요.`;
+
+  it.each([
+    ['codex', "You've hit your usage limit. Upgrade to Pro (https://example.invalid/pro) or try again at 5:46 PM.", at('17시 46분(23일)')],
+    ['codex', "ERROR: You've hit your usage limit. Visit settings to purchase more credits or try again at Dec 24th, 2026 3:05 AM.", at('3시 5분(24일)')],
+    ['claude', "You've hit your limit · resets 5pm (Asia/Seoul)", at('17시(23일)')],
+    ['claude', `Claude AI usage limit reached|${Math.floor(new Date(2026, 11, 23, 18, 0, 0).getTime() / 1000)}`, at('18시(23일)')],
+    ['claude', '5-hour limit reached ∙ resets 3am', at('3시(24일)')],
+    ['claude', 'Weekly limit reached ∙ resets Mon 9am', at('9시(28일)')],
+    ['claude', 'rate_limit_error: limit will reset at 2026-12-23T20:15:00', at('20시 15분(23일)')],
+    ['antigravity', 'HTTP 429 Individual quota reached Resets in 2h31m53s', at('18시 32분(23일)')],
+    ['antigravity', 'RESOURCE_EXHAUSTED: Quota exceeded for metric generate_requests. Please retry in 41.2s.', at('16시 1분(23일)')],
+    ['antigravity', 'You have exhausted your capacity on this model. Your quota will reset after 2h3m5s.', at('18시 4분(23일)')],
+    ['antigravity', '사용 한도에 도달했습니다. 오후 7시 30분 이후 다시 시도해 주세요.', at('19시 30분(23일)')],
+    ['codex', '요청이 너무 많습니다. 3시간 뒤에 다시 시도하세요.', at('19시(23일)')],
+    ['claude', '이용 한도를 초과했습니다. 12월 25일 오전 9시까지 사용할 수 없습니다.', at('9시(25일)')],
+  ] as const)('%s 한도 문구에서 시각을 뽑아 짧게 알린다: %s', (backend, text, expected) => {
+    const e = subscriptionStop(backend, text, NOW)!;
+    expect(e).toMatchObject({ code: 'usage_limit', noRetry: true, skip: false, backend });
+    expect(e.message).toBe(expected);
+    // 화면 갈래: 다시 부르지 않고 같은 묶음도 멈춘다
+    expect(failureInfo(e)).toMatchObject({ code: 'usage_limit', message: expected, stop: true });
+  });
+
+  it.each([
+    ['codex', 'Error: status 429 Too Many Requests'],
+    ['antigravity', 'Quota exceeded for quota metric'],
+    ['claude', 'API Error: Rate limit reached for requests'],
+    ['codex', "You've hit your usage limit. Upgrade to Pro or try again at Jan 30th, 2027 5:00 PM."],
+    ['claude', 'usage limit reached|1000000000'],
+  ] as const)('%s 시각을 모르거나 맞지 않으면 시각 없는 안내: %s', (backend, text) => {
+    expect(msg(backend, text)).toBe(USAGE_LIMIT_MESSAGE);
+    expect(USAGE_LIMIT_MESSAGE).toBe('이 AI는 지금 사용 한도에 걸려 쓸 수 없습니다. 다른 AI로 바꿔 주세요.');
+  });
+
+  it.each([
+    'Prompt is too long: context limit exceeded',
+    'reached the maximum context limit',
+    'Error: connection reset by peer',
+    'stream disconnected before completion; please try again',
+    'at Object.<anonymous> (file.js:429:12)',
+  ])('한도가 아닌 실패는 한도로 보지 않는다: %s', (text) => {
+    expect(USAGE_LIMIT_TEXT.test(text)).toBe(false);
+    expect(subscriptionStop('codex', text, NOW)).toBeNull();
+  });
+
+  it('parseLimitReset·usageLimitMessage는 분 단위로 올리고, 지난 시각은 다음 날로 본다', () => {
+    expect(parseLimitReset('try again at 3:00 PM', NOW)).toEqual(new Date(2026, 11, 24, 15, 0, 0));
+    expect(usageLimitMessage(new Date(2026, 11, 23, 16, 0, 1))).toBe(at('16시 1분(23일)'));
+    expect(usageLimitMessage(null)).toBe(USAGE_LIMIT_MESSAGE);
+    expect(parseLimitReset('no time here', NOW)).toBeNull();
+  });
+
+  it('종료 코드 1의 codex·claude 실행 결과도 같은 갈래로 알린다', () => {
+    for (const name of ['claude', 'codex'] as const) {
+      try { checkExecResult(name, failResult({ stderr: 'HTTP 429 rate limit exceeded' })); expect.unreachable(); }
+      catch (e) { expect(e).toMatchObject({ code: 'usage_limit', noRetry: true, message: USAGE_LIMIT_MESSAGE }); }
+    }
+  });
+});
+
 describe('backends 공통 유틸', () => {
   it.each(['claude', 'codex'] as const)('한도 stderr는 %s에서 한 번만 끝내고 본문은 판정하지 않음', (name) => {
     const text = "You've hit your usage limit";
     try { checkExecResult(name, failResult({ stderr: text })); expect.unreachable(); }
-    catch (e) { expect(e).toMatchObject({ noRetry: true, code: 'exec_failed' }); expect((e as Error).message).toContain('사용량을 다 썼습니다'); expect((e as Error).message).not.toContain(text); }
+    catch (e) { expect(e).toMatchObject({ noRetry: true, code: 'usage_limit' }); expect((e as Error).message).toBe('이 AI는 지금 사용 한도에 걸려 쓸 수 없습니다. 다른 AI로 바꿔 주세요.'); expect((e as Error).message).not.toContain(text); }
     expect(() => checkExecResult(name, okResult(text, text))).not.toThrow();
   });
   it('safeCliEnv는 API 키 환경변수를 제거하고 일반 변수는 유지한다', () => {
@@ -237,7 +303,7 @@ describe('claude 어댑터', () => {
 
   it.each([0, 1])('Claude 명시적 오류 봉투의 한도를 종료 코드 %i에서도 판정함', async (exitCode) => {
     const backend = createClaudeBackend(async () => failResult({exitCode, stdout: JSON.stringify({is_error: true, result: "You've hit your limit · resets 5pm"})}));
-    await expect(backend.run({system:'s', user:'u'})).rejects.toMatchObject({noRetry:true, message:'클로드 사용량을 다 썼습니다. 사용량이 풀린 뒤에 이어서 쓰면 됩니다. 지금까지 쓴 글은 저장되어 있습니다.'});
+    await expect(backend.run({system:'s', user:'u'})).rejects.toMatchObject({noRetry:true, code:'usage_limit', message:expect.stringMatching(/^이 AI는 17시\(\d{1,2}일\)까지 쓸 수 없습니다\. 다른 AI로 바꿔 주세요\.$/)});
   });
 
   it('정상 Claude 본문·stderr의 한도 비슷한 글은 성공한 답을 버리지 않음', async () => {
@@ -306,13 +372,55 @@ describe('claude 어댑터', () => {
 });
 
 describe('codex 어댑터', () => {
-  it('앱 모델 매핑은 OpenAI/Codex 모델만 넘기고 나머지는 도구 기본을 쓴다', () => {
+  it('앱 모델 매핑: 단계별로 쓰기는 상위 모델, 가벼운 단계는 빠른 모델. OpenAI 이름은 그대로, 모르면 도구 기본', () => {
     expect(mapCodexModel('gpt-5.4')).toBe('gpt-5.4');
     expect(mapCodexModel('o3')).toBe('o3');
     expect(mapCodexModel('codex-mini')).toBe('codex-mini');
-    expect(mapCodexModel('claude-opus-5-5')).toBeUndefined();
-    expect(mapCodexModel('gemini-2.5-pro')).toBeUndefined();
+    expect(mapCodexModel('claude-opus-5-5')).toBe(CODEX_WRITE_MODEL);
+    expect(mapCodexModel('write')).toBe(CODEX_WRITE_MODEL);
+    expect(mapCodexModel('gemini-2.5-pro')).toBe(CODEX_WRITE_MODEL);
+    expect(mapCodexModel('claude-sonnet-5-5')).toBe(CODEX_LIGHT_MODEL);
+    expect(mapCodexModel('light')).toBe(CODEX_LIGHT_MODEL);
+    expect(mapCodexModel('gemini-2.5-flash')).toBe(CODEX_LIGHT_MODEL);
+    expect(CODEX_WRITE_MODEL).toBe('gpt-6.3-astra');
+    expect(CODEX_LIGHT_MODEL).toBe('gpt-6.2-sol');
+    expect(mapCodexModel('mystery')).toBeUndefined();
     expect(mapCodexModel(undefined)).toBeUndefined();
+  });
+
+  it('단계별 모델과 effort를 넘기고, 이 계정에 없는 모델이면 한 번만 도구 기본으로 다시 부르고 기억한다', async () => {
+    const seen: string[][] = [];
+    let reject = true;
+    const runner: ExecRunner = async (req) => {
+      seen.push(req.args);
+      if (reject && req.args.includes('-m')) return failResult({ stderr: `${req.stdin}\nERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.` });
+      writeFileSync(req.args[req.args.indexOf('-o') + 1]!, '{"a":1}', 'utf8');
+      return okResult('');
+    };
+    const backend = createCodexBackend(runner);
+    expect(await backend.run({ model: 'claude-opus-5-5', effort: 'medium', system: 's', user: 'u' })).toBe('{"a":1}');
+    expect(seen).toHaveLength(2);
+    expect(seen[0]!.slice(seen[0]!.indexOf('-m'), seen[0]!.indexOf('-m') + 2)).toEqual(['-m', 'gpt-6.3-astra']);
+    expect(seen[0]!.slice(seen[0]!.indexOf('-c'), seen[0]!.indexOf('-c') + 2)).toEqual(['-c', 'model_reasoning_effort=medium']);
+    expect(seen[1]).not.toContain('-m');
+    expect(backend.mapModel('claude-opus-5-5')).toBeUndefined();
+    // 기억한 뒤에는 처음부터 넘기지 않음. 가벼운 모델은 따로 본다
+    reject = false;
+    await backend.run({ model: 'claude-opus-5-5', system: 's', user: 'u' });
+    expect(seen[2]).not.toContain('-m');
+    await backend.run({ model: 'claude-sonnet-5-5', effort: 'low', system: 's', user: 'u' });
+    expect(seen[3]!.slice(seen[3]!.indexOf('-m'), seen[3]!.indexOf('-m') + 2)).toEqual(['-m', 'gpt-6.2-sol']);
+    expect(seen[3]).toContain('model_reasoning_effort=low');
+  });
+
+  it('보낸 글에 한도 비슷한 말이 있어도 codex 실패를 한도로 잘못 알리지 않는다', async () => {
+    const backend = createCodexBackend(async (req) => failResult({ stderr: `user\n${req.stdin}\nERROR: stream disconnected` }));
+    const err = (await backend.run({ system: 's', user: '데이터 사용 한도를 초과했다는 rate limit 429 error 실험' }).catch((e: unknown) => e)) as BackendError;
+    expect(err.code).toBe('exec_failed');
+    const limited = createCodexBackend(async (req) => failResult({ stderr: `user\n${req.stdin}\nERROR: You've hit your usage limit. Upgrade to Pro or try again at 11:59 PM.` }));
+    const e2 = (await limited.run({ system: 's', user: 'u' }).catch((e: unknown) => e)) as BackendError;
+    expect(e2).toMatchObject({ code: 'usage_limit', noRetry: true });
+    expect(e2.message).toMatch(/^이 AI는 23시 59분\(\d{1,2}일\)까지 쓸 수 없습니다\. 다른 AI로 바꿔 주세요\.$/);
   });
 
   it('schema 파일을 임시 폴더에 쓰고 -o 출력 파일에서 JSON을 읽은 뒤 정리한다', async () => {
@@ -345,7 +453,7 @@ describe('codex 어댑터', () => {
     expect(seenReq!.args).toContain('exec');
     expect(seenReq!.args).toContain('--ephemeral');
     expect(seenReq!.args).toContain('--no-subagents');
-    expect(seenReq!.args).not.toContain('-m');
+    expect(seenReq!.args.slice(seenReq!.args.indexOf('-m'), seenReq!.args.indexOf('-m') + 2)).toEqual(['-m', 'gpt-6.3-astra']);
     expect(seenReq!.stdin).toContain('세특 규칙');
     expect(seenReq!.stdin).toContain('학생 응답 요약');
     const parsedSchema = JSON.parse(schemaContent);
@@ -684,6 +792,29 @@ describe('antigravity 어댑터', () => {
     expect(pickWriteModel(['gemini-4-neon-medium'])).toBe('gemini-4-neon-medium');
   });
 
+  it('단계별 모델은 앱이 정한다: 쓰기(claude-opus-5-5)는 상위 모델, 글감·사실 확인·판정(claude-sonnet-5-5)은 hydrogen-low이고 목록을 보지 않는다', async () => {
+    const fake = fakeAgy([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
+    let listed = 0;
+    const exec: ExecRunner = async (req) => {
+      if (req.args[0] === 'models') {
+        listed++;
+        return okResult('gemini-4-neon-medium\tGemini Neon (Medium)\ngemini-4-hydrogen-low\tGemini Hydrogen (Low)\n');
+      }
+      return fake.exec(req);
+    };
+    const backend = createAntigravityBackend(exec, { brainDir: tmpdirSafe(), log: () => undefined });
+    expect(backend.mapModel('claude-sonnet-5-5')).toBe('gemini-4-hydrogen-low');
+    expect(backend.mapModel(undefined)).toBe('gemini-4-hydrogen-low');
+    await backend.run({ system: 's', user: 'u', model: 'claude-sonnet-5-5' });
+    expect(listed).toBe(0);
+    await backend.run({ system: 's', user: 'u', model: 'claude-opus-5-5' });
+    expect(listed).toBe(1);
+    const used = fake.calls.filter((c) => c.args[0] === '--input-format').map((c) => c.args[c.args.indexOf('--model') + 1]);
+    // 시험용 확인 → 가벼운 단계 → 쓰기 단계
+    expect(used).toEqual(['gemini-4-hydrogen-low', 'gemini-4-hydrogen-low', 'gemini-4-neon-medium']);
+    expect(backend.mapModel('claude-opus-5-5')).toBe('gemini-4-neon-medium');
+  });
+
   it('도구를 막지 못했거나 막혔다는 증거가 없으면 쓰지 않는다', async () => {
     const noEvidence = fakeAgy([init + result('모름'), init + result('모름')]);
     const a = createAntigravityBackend(noEvidence.exec, { brainDir: tmpdirSafe() });
@@ -728,7 +859,7 @@ describe('antigravity 어댑터', () => {
       const evil = line({ event: 'result', result: { conversation_id: '../agy-outside-keep', status: 'SUCCESS', response: '{"a":1}' } });
       const fake = fakeAgy([probeOk, evil]);
       const backend = createAntigravityBackend(fake.exec, { brainDir: brain });
-      await expect(backend.run({ system: 's', user: 'u' })).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, message: LEFTOVER_MESSAGE });
+      await expect(backend.run({ system: 's', user: 'u' })).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, skip: true, message: LEFTOVER_MESSAGE });
       expect(existsSync(outside)).toBe(true);
       expect(fake.calls.filter((c) => c.args[0] === 'conversations')).toHaveLength(1);
       rmSync(outside, { recursive: true, force: true });
@@ -740,11 +871,11 @@ describe('antigravity 어댑터', () => {
   const cleansOf = (f: { calls: Call[] }) => f.calls.filter((c) => c.args[0] === 'conversations').map((c) => c.args.at(-1));
   const make = (outputs: (string | Partial<ExecResult>)[], cleanOk = true) => {
     const fake = fakeAgy(outputs, cleanOk);
-    return { fake, backend: createAntigravityBackend(fake.exec, { brainDir: tmpdirSafe(), retryGapMs: 0 }) };
+    return { fake, backend: createAntigravityBackend(fake.exec, { brainDir: tmpdirSafe(), retryGapMs: 0, leftoverRetryMs: 0 }) };
   };
 
   it.each([
-    ['HTTP 429 Individual quota reached Resets in 2h31m53s','2시간 32분'],
+    ['HTTP 429 Individual quota reached Resets in 2h31m53s','까지 쓸 수 없습니다. 다른 AI로 바꿔 주세요.'],
     ['HTTP 403 Verify your account','계정 확인'],
     ['HTTP 403 Eligibility check failed','계정 확인'],
   ])('사용량·계정 안내는 한 번만 부르고 다음 요청을 잠그지 않음: %s',async(stderr,word)=>{
@@ -753,13 +884,14 @@ describe('antigravity 어댑터', () => {
     expect(err).toMatchObject({noRetry:true,leftover:false});expect(err.message).toContain(word);
     expect(runsOf(fake)).toBe(2);expect(await backend.run(REQ)).toBe('{"a":2}');
   });
-  it('한도에 번호가 있으면 지우고 끝내며 사건만 있으면 잠금을 유지',async()=>{
+  it('한도에 번호가 있으면 지우고 끝내며, 사건만 있으면(번호 모름) 한도 안내를 앞세우고 남은 대화로 센다',async()=>{
     const a=make([probeOk,{stdout:init,stderr:'Individual quota reached',exitCode:1},init+result('{"a":2}')]);
-    await expect(a.backend.run(REQ)).rejects.toMatchObject({noRetry:true,leftover:false});expect(cleansOf(a.fake)).toEqual([A,A]);
+    await expect(a.backend.run(REQ)).rejects.toMatchObject({noRetry:true,leftover:false,code:'usage_limit'});expect(cleansOf(a.fake)).toEqual([A,A]);
     expect(await a.backend.run(REQ)).toBe('{"a":2}');
-    const b=make([probeOk,{stdout:JSON.stringify({event:'step_update',step_update:{step_type:'agent_response',state:'DONE'}})+'\n',stderr:'Individual quota reached',exitCode:1}]);
-    await expect(b.backend.run(REQ)).rejects.toMatchObject({noRetry:true,leftover:true});
-    await expect(b.backend.run(REQ)).rejects.toMatchObject({leftover:true});expect(runsOf(b.fake)).toBe(2);
+    const b=make([probeOk,{stdout:JSON.stringify({event:'step_update',step_update:{step_type:'agent_response',state:'DONE'}})+'\n',stderr:'Individual quota reached',exitCode:1},init+result('{"a":3}')]);
+    await expect(b.backend.run(REQ)).rejects.toMatchObject({noRetry:true,leftover:true,code:'usage_limit'});
+    // 번호를 모르는 대화 하나로는 멈추지 않는다(한도가 풀렸으면 다음 요청은 간다)
+    expect(await b.backend.run(REQ)).toBe('{"a":3}');expect(runsOf(b.fake)).toBe(3);
   });
   it('구글 SUCCESS의 stderr에는 기존 예상 밖 출력 규칙만 적용함', async () => {
     const {fake,backend} = make([probeOk,{stdout:init+result('{"a":1}'),stderr:'Individual quota reached; extra usage enabled',exitCode:0}]);
@@ -974,55 +1106,103 @@ describe('antigravity 어댑터', () => {
       await backend.detect();
       mkdirSync(join(brain, A));
       mkdirSync(join(brain, B));
-      await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, leftover: true, message: LEFTOVER_MESSAGE });
+      await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, skip: true, leftover: true, message: LEFTOVER_MESSAGE });
       expect(cleansOf(fake)).toEqual([A]);
       expect(existsSync(join(brain, A)) && existsSync(join(brain, B))).toBe(true);
       expect(backend.cleanupFailures).toBe(1);
     });
   });
 
-  it('번호가 없거나 지우기에 실패하면 답 대신 안내 문장으로 알리고 다음 요청은 못 지운 대화부터 다시 지운다', async () => {
+  it('번호를 모르는 대화는 그 학생만 건너뛰고(선생님이 할 일 없음) 다음 학생은 계속 보낸다', async () => {
     const noId = make([probeOk, line({ event: 'result', result: { status: 'SUCCESS', response: '{"a":1}' } }), init + result('{"a":2}')]);
-    await expect(noId.backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, message: LEFTOVER_MESSAGE });
-    // 번호를 모르면 다시 지울 수 없으니 다음 요청은 보내지 않고 바로 막는다.
-    await expect(noId.backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, message: LEFTOVER_MESSAGE });
-    expect(runsOf(noId.fake)).toBe(2);
+    const e0 = (await noId.backend.run(REQ).catch((e: unknown) => e)) as BackendError;
+    expect(e0).toMatchObject({ code: 'cleanup_failed', noRetry: true, skip: true, leftover: true, message: LEFTOVER_MESSAGE });
+    // 화면 갈래: 문구는 그대로, 다른 학생은 멈추지 않음
+    expect(failureInfo(e0)).toMatchObject({ code: 'cleanup_failed', message: LEFTOVER_MESSAGE, stop: false });
+    for (const m of [LEFTOVER_MESSAGE, PENDING_CLEANUP_MESSAGE]) {
+      expect(m).not.toMatch(/열어|직접|다시 켜|지워 주세요/);
+      expect(m).toContain('나머지 학생은 계속');
+    }
+    expect(await noId.backend.run(REQ)).toBe('{"a":2}');
+    expect(runsOf(noId.fake)).toBe(3);
+    // 번호를 모르는 대화가 남았으면 끌 때 「남음」으로 알린다(지울 길이 없으므로)
+    expect(await noId.backend.cleanup()).toBe(false);
+  });
 
-    // 1) 지우기에 실패한 대화 번호는 기억해 두었다가 다음 요청 전 다시 지우고, 지워지면 이어 간다.
-    const retryOk = make([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
-    let okCleans = 0;
-    const retryOkExec: ExecRunner = async (req) => {
-      const r = await retryOk.fake.exec(req);
-      return req.args[0] === 'conversations' && ++okCleans === 2 ? { ...r, exitCode: 1 } : r;
+  it(`지우기에 실패하면 같은 정리 경로로 ${LEFTOVER_RETRIES}번 더 해 보고, 지워지면 답을 그대로 돌려준다`, async () => {
+    expect(LEFTOVER_RETRIES).toBe(3);
+    expect(LEFTOVER_RETRY_MS).toBe(5000);
+    expect(LEFTOVER_LIMIT).toBe(3);
+    const { fake } = make([probeOk, init + result('{"a":1}')]);
+    let cleans = 0;
+    const exec: ExecRunner = async (req) => {
+      const r = await fake.exec(req);
+      // 1: 시험용, 2·3: 실패, 4: 성공
+      return req.args[0] === 'conversations' && (++cleans === 2 || cleans === 3) ? { ...r, exitCode: 1 } : r;
     };
-    const b1 = createAntigravityBackend(retryOkExec, { brainDir: tmpdirSafe() });
-    const e1 = (await b1.run(REQ).catch((e: unknown) => e)) as BackendError;
-    expect(e1).toMatchObject({ code: 'cleanup_failed', noRetry: true, leftover: true });
-    expect(e1.message).toContain(A);
-    expect(e1.message).toContain('안티그래비티를 열어');
-    expect(b1.pendingCleanupIds).toEqual([A]);
-    expect(await b1.run(REQ)).toBe('{"a":2}');
-    expect(b1.pendingCleanupIds).toEqual([]);
-    expect(runsOf(retryOk.fake)).toBe(3);
+    const backend = createAntigravityBackend(exec, { brainDir: tmpdirSafe(), leftoverRetryMs: 0 });
+    expect(await backend.run(REQ)).toBe('{"a":1}');
+    expect(cleansOf(fake)).toEqual([A, A, A, A]);
+    expect(backend.pendingCleanupIds).toEqual([]);
+    expect(fake.calls.filter((c) => c.args[0] === 'conversations').every((c) => c.cleanup === true)).toBe(true);
+    // 새 지우기 길을 만들지 않음: 정리는 늘 그 대화 번호 하나만
+    expect(fake.calls.filter((c) => c.args[0] === 'conversations').every((c) => c.args.length === 4 && c.args[2] === '--yes')).toBe(true);
+  });
 
-    // 2) 다음 요청 전 다시 지우기도 실패하면 학생 글을 보내지 않고 noRetry(400)로 끝낸다.
-    const retryFail = make([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
-    let failCleans = 0;
-    const retryFailExec: ExecRunner = async (req) => {
-      const r = await retryFail.fake.exec(req);
-      return req.args[0] === 'conversations' && ++failCleans >= 2 ? { ...r, exitCode: 1 } : r;
+  it('여러 번 지워도 남으면 그 학생만 건너뛰고, 다음 요청은 기다리지 않고 보내며 남은 대화는 뒤에서 다시 지운다', async () => {
+    const { fake } = make([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
+    let cleans = 0;
+    const exec: ExecRunner = async (req) => {
+      const r = await fake.exec(req);
+      // 1: 시험용, 2~5: 첫 요청의 지우기와 3번 더(모두 실패), 6부터 성공
+      return req.args[0] === 'conversations' && ++cleans >= 2 && cleans <= 5 ? { ...r, exitCode: 1 } : r;
     };
-    const b2 = createAntigravityBackend(retryFailExec, { brainDir: tmpdirSafe() });
-    await expect(b2.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, leftover: true });
-    const e2 = (await b2.run(REQ).catch((e: unknown) => e)) as BackendError;
-    expect(e2).toMatchObject({ code: 'cleanup_failed', noRetry: true, leftover: true });
-    expect(e2.message).toContain(A);
-    expect(runsOf(retryFail.fake)).toBe(2);
+    const backend = createAntigravityBackend(exec, { brainDir: tmpdirSafe(), leftoverRetryMs: 0 });
+    const e1 = (await backend.run(REQ).catch((e: unknown) => e)) as BackendError;
+    expect(e1).toMatchObject({ code: 'cleanup_failed', noRetry: true, skip: true, leftover: true, message: PENDING_CLEANUP_MESSAGE });
+    expect(e1.message).not.toContain(A);
+    expect(cleans).toBe(1 + 1 + LEFTOVER_RETRIES);
+    expect(backend.pendingCleanupIds).toEqual([A]);
+    expect(await backend.run(REQ)).toBe('{"a":2}');
+    expect(runsOf(fake)).toBe(3);
+    await backend.cleanup();
+    expect(backend.pendingCleanupIds).toEqual([]);
+  });
 
-    // 3) 시험용 대화부터 지우지 못하면 학생 글을 보내기 전에 쓰지 않는다.
-    const probe = make([probeOk], false);
-    expect((await probe.backend.detect()).reason).toContain('지우지 못해');
-    expect(retryOk.fake.calls.filter((c) => c.args[0] === 'conversations').every((c) => c.cleanup === true)).toBe(true);
+  it(`지우지 못한 학생 글이 ${LEFTOVER_LIMIT}건 쌓이면 한 번 더 지워 보고 그래도 남으면 더 보내지 않는다(시험용 대화는 세지 않음)`, async () => {
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const out = (n: number) => line({ event: 'init', conversation_id: id(n) }) + result(`{"a":${n}}`, id(n));
+    const { fake } = make([probeOk, out(1), out(2), out(3), out(4)], false);
+    const backend = createAntigravityBackend(fake.exec, { brainDir: tmpdirSafe(), leftoverRetryMs: 0 });
+    for (let n = 1; n <= 3; n++) await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', skip: true });
+    expect(backend.pendingCleanupIds).toEqual([A, id(1), id(2), id(3)]);
+    const stop = (await backend.run(REQ).catch((e: unknown) => e)) as BackendError;
+    expect(stop).toMatchObject({ code: 'cleanup_failed', noRetry: true, message: TOO_MANY_LEFTOVERS_MESSAGE });
+    expect(stop.skip).toBe(false);
+    expect(failureInfo(stop).stop).toBe(true);
+    expect(runsOf(fake)).toBe(4);
+    // 멈춤 문구도 선생님에게 지우기·서버 다시 켜기를 시키지 않는다
+    expect(TOO_MANY_LEFTOVERS_MESSAGE).not.toMatch(/열어|직접|다시 켜|지워 주세요/);
+  });
+
+  it(`${LEFTOVER_LIMIT}건 쌓여 멈췄어도 뒤에서 지워지면 서버를 다시 켜지 않아도 다음 요청부터 다시 보낸다`, async () => {
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const out = (n: number) => line({ event: 'init', conversation_id: id(n) }) + result(`{"a":${n}}`, id(n));
+    const fake = fakeAgy([probeOk, out(1), out(2), out(3), out(4)]);
+    let cleanOk = true;
+    const exec: ExecRunner = async (req) => {
+      const r = await fake.exec(req);
+      return req.args[0] === 'conversations' && !cleanOk ? { ...r, exitCode: 1 } : r;
+    };
+    const backend = createAntigravityBackend(exec, { brainDir: tmpdirSafe(), leftoverRetryMs: 0 });
+    await backend.detect();
+    cleanOk = false;
+    for (let n = 1; n <= 3; n++) await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', skip: true });
+    await expect(backend.run(REQ)).rejects.toMatchObject({ message: TOO_MANY_LEFTOVERS_MESSAGE });
+    expect(runsOf(fake)).toBe(4);
+    cleanOk = true;
+    expect(await backend.run(REQ)).toBe('{"a":4}');
+    expect(backend.pendingCleanupIds).toEqual([]);
   });
 
   it('서버를 끌 때도 남은 대화를 한 번 더 지우고, 안내 문서에 개인 구글 계정의 gemini 로그인 종료를 남긴다', async () => {
@@ -1030,14 +1210,14 @@ describe('antigravity 어댑터', () => {
     let cleans = 0;
     const exec: ExecRunner = async (req) => {
       const r = await fake.exec(req);
-      return req.args[0] === 'conversations' && ++cleans === 2 ? { ...r, exitCode: 1 } : r;
+      return req.args[0] === 'conversations' && ++cleans >= 2 && cleans <= 5 ? { ...r, exitCode: 1 } : r;
     };
-    const backend = createAntigravityBackend(exec, { brainDir: tmpdirSafe() });
-    await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
+    const backend = createAntigravityBackend(exec, { brainDir: tmpdirSafe(), leftoverRetryMs: 0 });
+    await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, skip: true });
     expect(backend.pendingCleanupIds).toEqual([A]);
     expect(await backend.cleanup()).toBe(true);
     expect(backend.pendingCleanupIds).toEqual([]);
-    expect(cleansOf(fake)).toEqual([A, A, A]);
+    expect(cleansOf(fake)).toEqual([A, A, A, A, A, A]);
 
     const skillDoc = readFileSync(join(__dirname, '../../skills/seteuk-studio/SKILL.md'), 'utf8');
     const installDoc = readFileSync(join(__dirname, '../../skills/seteuk-studio/INSTALL-PLAN.md'), 'utf8');
@@ -1045,8 +1225,9 @@ describe('antigravity 어댑터', () => {
     expect(installDoc).toContain('개인 구글 계정의 `gemini` 명령줄 로그인을 끝냈습니다');
   });
 
-  it('이미 지워진 대화 번호의 not found는 지운 것으로 보고, 다른 번호나 brain 폴더가 남으면 실패한다', async () => {
-    // 1) 바로 그 번호의 not found + brain 폴더도 없음 → 풀리고 이어 감
+  it('이미 지워진 대화 번호의 not found는 지운 것으로 보고, 다른 번호나 brain 폴더가 남으면 남은 대화로 두되 다음 학생은 보낸다', async () => {
+    const opts = { leftoverRetries: 0, leftoverRetryMs: 0 };
+    // 1) 바로 그 번호의 not found + brain 폴더도 없음 → 풀림
     const goneFake = fakeAgy([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
     let c1 = 0;
     const goneExec: ExecRunner = async (req) => {
@@ -1057,12 +1238,13 @@ describe('antigravity 어댑터', () => {
       }
       return r;
     };
-    const b1 = createAntigravityBackend(goneExec, { brainDir: tmpdirSafe() });
-    await expect(b1.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
+    const b1 = createAntigravityBackend(goneExec, { brainDir: tmpdirSafe(), ...opts });
+    await expect(b1.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, skip: true });
     expect(await b1.run(REQ)).toBe('{"a":2}');
+    expect(await b1.cleanup()).toBe(true);
     expect(b1.pendingCleanupIds).toEqual([]);
 
-    // 2) 다른 번호의 not found → 안 풀리고 학생 글을 보내지 않음
+    // 2) 다른 번호의 not found → 풀리지 않음(남은 대화로 둠). 다음 학생은 보냄
     const otherFake = fakeAgy([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
     let c2 = 0;
     const otherExec: ExecRunner = async (req) => {
@@ -1073,37 +1255,51 @@ describe('antigravity 어댑터', () => {
       }
       return r;
     };
-    const b2 = createAntigravityBackend(otherExec, { brainDir: tmpdirSafe() });
-    await expect(b2.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
-    await expect(b2.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
-    expect(runsOf(otherFake)).toBe(2);
+    const b2 = createAntigravityBackend(otherExec, { brainDir: tmpdirSafe(), ...opts });
+    await expect(b2.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true, skip: true });
+    expect(await b2.run(REQ)).toBe('{"a":2}');
+    expect(c2).toBe(4);
+    expect(b2.pendingCleanupIds).toEqual([A]);
+    expect(runsOf(otherFake)).toBe(3);
 
-    // 3) 바로 그 번호의 not found여도 brain 폴더 지우기에 실패하면(파일로 막힘 등) 안 풀림
+    // 3) 바로 그 번호의 not found여도 brain 폴더 지우기에 실패하면(파일로 막힘 등) 풀리지 않음
     await withTempWorkdir('brain-fail-', async (brain) => {
       const dirFake = fakeAgy([probeOk, init + result('{"a":1}'), init + result('{"a":2}')]);
       let c3 = 0;
       const dirExec: ExecRunner = async (req) => {
         const r = await dirFake.exec(req);
         if (req.args[0] === 'conversations' && ++c3 === 2) return { ...r, exitCode: 1 };
-        if (req.args[0] === 'conversations' && c3 === 3) {
+        if (req.args[0] === 'conversations' && c3 >= 3) {
           return { ...r, exitCode: 1, stdout: '', stderr: `Error: conversation "${A}" not found\n` };
         }
         return r;
       };
-      const b3 = createAntigravityBackend(dirExec, { brainDir: brain });
+      const b3 = createAntigravityBackend(dirExec, { brainDir: brain, ...opts });
       await expect(b3.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
       // brain/<A> 자리에 디렉터리가 아닌 파일을 두어 removeBrainFolder가 false를 내게 함
       writeFileSync(join(brain, A), 'locked-file');
-      await expect(b3.run(REQ)).rejects.toMatchObject({ code: 'cleanup_failed', noRetry: true });
-      expect(runsOf(dirFake)).toBe(2);
+      expect(await b3.cleanup()).toBe(false);
+      expect(b3.pendingCleanupIds).toEqual([A]);
+      rmSync(join(brain, A), { force: true });
     });
+  });
+
+  it('시험용 대화(학생 글 없음)를 지우지 못해도 막힘이 확인되면 쓰고, 그 대화는 뒤에서 계속 지운다', async () => {
+    const logs: string[] = [];
+    const fake = fakeAgy([probeOk], false);
+    const backend = createAntigravityBackend(fake.exec, { brainDir: tmpdirSafe(), leftoverRetryMs: 0, log: (l) => logs.push(l) });
+    expect(await backend.detect()).toMatchObject({ available: true });
+    expect(backend.pendingCleanupIds).toEqual([A]);
+    expect(cleansOf(fake)).toEqual([A, A, A, A]);
+    expect(logs[0]).toContain('통과 갈래=통과');
+    expect(logs[0]).toContain('남은대화=예');
   });
 
   it('도구가 새고 대화도 남으면 둘 다 알린다', async () => {
     const { backend } = make([probeOk, line({ event: 'step_update', step_update: { step_index: 2, step_type: 'tool', tool_name: 'x', state: 'DONE' } })]);
     const err = (await backend.run(REQ).catch((e: unknown) => e)) as BackendError;
     expect(err).toMatchObject({ code: 'guard_failed', noRetry: true, leftover: true });
-    expect(err.message).toContain(LEFTOVER_MESSAGE);
+    expect(err.message).toContain('방금 보낸 글이 안티그래비티 대화 목록에 남았을 수 있습니다');
     expect(err.message).toContain('서버를 다시 켜');
   });
 
@@ -1269,7 +1465,7 @@ describe('antigravity 어댑터', () => {
       expect(seenEnvs.every((v) => v === 'true')).toBe(true);
     });
 
-    it('263b: 정리 중 폴더 삭제 실패+notFound 뒤 실행 파일이 돌아오면 통과하고, 끝내 안 돌아오면 PROBE_LEFTOVER_HINT로 알리며, 거부 0이면 실패함', async () => {
+    it('263b: 정리 중 폴더 삭제 실패+notFound 뒤 실행 파일이 돌아오면 통과하고, 끝내 안 돌아와도 막힘이 확인되면 시험용 대화를 남은 대화로 두고 통과하며, 거부 0이면 실패함', async () => {
       // 1) 복구 성공: 첫 clean은 notFound, 두 번째 clean과 폴더 삭제는 성공 → 통과 + 업데이트 겹침 기록
       const recoverFake = fakeAgy([probeOk]);
       let cleanTries = 0;
@@ -1297,7 +1493,7 @@ describe('antigravity 어댑터', () => {
       expect(recoverLogs[0]).toContain('통과 갈래=통과');
       expect(recoverLogs[0]).toContain('업데이트겹침=예(폴더 삭제 실패,정리 명령 notFound)');
 
-      // 2) 복구 실패(끝내 notFound) → GUARD_HINT가 아니라 PROBE_LEFTOVER_HINT + leftover(업데이트 겹침)
+      // 2) 복구 실패(끝내 notFound) → 시험용 대화(학생 글 없음)는 남은 대화로 두고, 막힘이 확인됐으므로 통과(선생님이 할 일 없음)
       const stuckFake = fakeAgy([probeOk]);
       let stuckCleans = 0;
       const stuckLogs: string[] = [];
@@ -1315,14 +1511,15 @@ describe('antigravity 어댑터', () => {
         updateWaitMs: 0,
         cleanWaitMs: 30,
         cleanRetryMs: 5,
+        leftoverRetryMs: 0,
         log: (l) => stuckLogs.push(l),
       });
       const st = await stuck.detect();
-      expect(st.available).toBe(false);
-      expect(st.reason).toContain('시험용 대화를 지우지 못해');
-      expect(st.reason).not.toBe(GUARD_HINT);
+      expect(st.available).toBe(true);
+      expect(stuck.pendingCleanupIds).toEqual([A]);
       expect(stuckCleans).toBeGreaterThanOrEqual(2);
-      expect(stuckLogs[0]).toContain('갈래=leftover(업데이트 겹침)');
+      expect(stuckLogs[0]).toContain('통과 갈래=통과');
+      expect(stuckLogs[0]).toContain('남은대화=예');
       expect(stuckLogs[0]).toContain('업데이트겹침=예(정리 명령 notFound)');
 
       // 3) 거부 0회면 정리가 복구돼도 통과시키지 않음

@@ -4,13 +4,15 @@ import { plainWords } from '../../rules/bannedWords';
 import { wordSimilarity } from '../../rules/overlap';
 import { checkQuality } from '../../rules/qualityRules';
 import {
-  CORE_COMPETENCIES, type Question, type StudentResponses, type TaskDef, type WritingMode,
+  type SchoolInfo, CORE_COMPETENCIES, type Question, type StudentResponses, type TaskDef, type WritingMode,
   int, modeFocus, modeName, modeTerms, normalize, obj, renderQuestions, renderStudents, str,
 } from './common';
 
 export interface KeywordsInput {
   mode: WritingMode;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 중학교면 맨 앞 고정 문서가 중학교 기재요령이 됨 */
+  school?: SchoolInfo;
   questions: Question[];
   students: StudentResponses[];
 }
@@ -60,7 +62,7 @@ export const keywordsTask: TaskDef<KeywordsInput, KeywordsOutput> = {
     schema: keywordsSchema,
     system: `# 작업: 역량 키워드 전수조사
 
-${modeName(input.mode, input.subjectName)}를 쓰기 위해, 아래 설문의 모든 학생 응답을 빠짐없이 읽고 실제 근거가 있는 서로 다른 역량만 고른다. 후보 수를 채우려고 만들지 않는다.
+${modeName(input.mode, input.subjectName, input.school)}를 쓰기 위해, 아래 설문의 모든 학생 응답을 빠짐없이 읽고 실제 근거가 있는 서로 다른 역량만 고른다. 후보 수를 채우려고 만들지 않는다.
 
 - id: 첫 응답은 1부터 후보 수까지 빠짐없이 차례로 쓴다. 보충할 때는 지정된 빈 번호만 쓴다.
 - name: ${mt.record} 문장에 쓸 수 있는 짧은 역량 이름(예: ${mt.exampleComp}).

@@ -91,6 +91,17 @@ describe('교정 단계 연결(workLogic + realAi)', () => {
     expect(batchTargets(w)).toEqual([1,2,3,4,5,6,7,8]);
   });
 
+  it('새 한도 안내 문구(「이 AI는 … 쓸 수 없습니다」)에서도 배치를 멈춤', async () => {
+    const w = makeWork();
+    const first = w.survey!.detected.students[0];
+    w.survey!.detected.students = Array.from({length:9}, (_,row) => ({...first,row,name:'학생 '+row}));
+    let calls=0;
+    setRealAi(stubAi(async () => { calls++; throw new Error('이 AI는 17시 46분(23일)까지 쓸 수 없습니다. 다른 AI로 바꿔 주세요.'); }, async () => []));
+    await runBatch('subj',w);
+    expect(calls).toBeGreaterThan(0);
+    expect(calls).toBeLessThanOrEqual(3);
+  });
+
   it('코드·검수 지적이 0건이면 교정을 호출하지 않음', async () => {
     const w = makeWork();
     const cleanDraft = '철이 산소와 결합해 녹스는 산화 반응을 관찰하고 전자 이동 원리를 표로 정리함.';

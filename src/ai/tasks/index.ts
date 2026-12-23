@@ -1,6 +1,6 @@
 import { AiError, type AiErrorKind } from '../errors';
 import { emptyUsage, type Provider, type Usage } from '../types';
-import { CACHEABLE_PREFIX, CHECK_FAILED_MESSAGE, type SoftProblems, type TaskDef } from './common';
+import { CHECK_FAILED_MESSAGE, cacheablePrefix, schoolOfInput, type SoftProblems, type TaskDef } from './common';
 
 export * from './common';
 export * from './keywords';
@@ -41,6 +41,8 @@ export async function runTask<In, Out>(
   opts: { maxAttempts?: number } = {},
 ): Promise<{ data: Out; usage: Usage; model: string; warnings: string[]; rescued?: AiError }> {
   const req = task.build(input);
+  // 맨 앞 고정 문서: 작업이 정한 것이 없으면 학교급에 맞는 기재요령(중학교면 중학교 발췌, 고등학교·모름이면 예전 그대로)
+  const cacheable = task.prefix ?? cacheablePrefix(schoolOfInput(input)?.level);
   // 호출한 쪽이 남은 예산으로 줄일 수 있음(최소 1번)
   const attempts = Math.max(1, Math.min(maxAttempts(task), opts.maxAttempts ?? Infinity));
   // 규칙 검사(check·softCheck)로 다시 요청하는 횟수. 형식 오류(schema)는 attempts 안에서 따로 다시 받음
@@ -57,7 +59,7 @@ export async function runTask<In, Out>(
       : `${req.user}\n\n## 앞 응답을 받지 않은 이유(이번에는 모두 고쳐서 낼 것)\n${problems.map((p) => `- ${p}`).join('\n')}${note}`;
     let res: Awaited<ReturnType<typeof provider.generateJSON<Out>>>;
     try {
-      res = await provider.generateJSON<Out>({ ...req, user, cacheable: task.prefix ?? CACHEABLE_PREFIX });
+      res = await provider.generateJSON<Out>({ ...req, user, cacheable });
     } catch (err) {
       if (err instanceof AiError && err.kind === 'schema' && attempt < attempts - 1) {
         problems = err.details?.length ? err.details : [err.message];

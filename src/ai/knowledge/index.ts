@@ -1,1 +1,2 @@
 export { GISAEYORYEONG_KNOWLEDGE, GISAEYORYEONG_VERSION } from './gisaeyoryeong';
+export { GISAEYORYEONG_MIDDLE_KNOWLEDGE, GISAEYORYEONG_MIDDLE_VERSION } from './gisaeyoryeongMiddle';

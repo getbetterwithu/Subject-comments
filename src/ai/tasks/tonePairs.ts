@@ -7,7 +7,7 @@ import { plainWords } from '../../rules/bannedWords';
 import { countModifiers, endingClass, namesTrait, sentenceLength } from '../../rules/toneMatch';
 import { checkQuality } from '../../rules/qualityRules';
 import {
-  type Question, type SoftProblems, type TaskDef, type WritingMode, cleanList, clubBodyProblems, int, modeName, modeTerms, normalize, obj, str,
+  type Question, type SchoolInfo, type SoftProblems, type TaskDef, type WritingMode, cleanList, clubBodyProblems, curriculumScope, int, modeName, modeTerms, normalize, obj, str,
 } from './common';
 import {
   countConnectorChain, countSentences, endsNegated, lastWord, multisetSimilarity, orderInversions, sentenceStructureProblems, stemWords,
@@ -67,6 +67,8 @@ export function planTonePairs(seed = 1): ToneSlot[] {
 export interface TonePairsInput {
   mode: WritingMode;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 소재를 지어낼 때 이 학교급·학년 교육과정 안에서만 고르게 함 */
+  school?: SchoolInfo;
   questions?: Question[];
   /** 학생 응답에서 뽑은 소재(이름을 가린 글). 없거나 모자라면 과목의 일반 소재로 씀 */
   materials?: string[];
@@ -260,7 +262,7 @@ export const tonePairsTask: TaskDef<TonePairsInput, TonePairsOutput> = {
       schema: tonePairsSchema,
       system: `# 작업: 말투를 고르는 10문제
 
-선생님이 두 문장 가운데 마음에 드는 것을 고르면, 그 고른 것으로 ${modeName(input.mode, input.subjectName)}의 말투를 정한다. 문제마다 비슷하지만 딱 한 가지만 다른 두 문장(first, second)을 쓴다.
+선생님이 두 문장 가운데 마음에 드는 것을 고르면, 그 고른 것으로 ${modeName(input.mode, input.subjectName, input.school)}의 말투를 정한다. 문제마다 비슷하지만 딱 한 가지만 다른 두 문장(first, second)을 쓴다.
 
 ## 두 문장 모두에 해당하는 규칙
 - 한 문제에서 다른 것은 그 문제에 정해 준 축 하나뿐이다. 사실, 숫자, 뜻은 같고 나머지 낱말과 순서도 그대로 둔다. 두 가지가 함께 달라지면 무엇 때문에 골랐는지 알 수 없다.
@@ -275,7 +277,7 @@ export const tonePairsTask: TaskDef<TonePairsInput, TonePairsOutput> = {
 ## 소재
 - 열 문제의 소재는 모두 다르게 한다. 특히 같은 축의 두 문제는 전혀 다른 소재로 쓴다.
 - 아래 자료에 있는 소재를 먼저 쓰되, 한 학생의 글을 그대로 옮기지 말고 누구에게나 있을 법한 ${mt.scene}으로 바꾼다. 모자라면 흔히 하는 활동으로 지어낸다. 이 문장들은 말투를 고르는 본보기일 뿐 어느 학생의 기록에도 들어가지 않는다.
-- 교과 내용은 사실에 맞아야 한다.
+- 교과 내용은 사실에 맞아야 한다. ${curriculumScope(input.school)}
 - topic에는 소재를 10자 안팎으로 적는다.
 
 ## 축마다 쓰는 법(보기의 소재는 다시 쓰지 말 것)

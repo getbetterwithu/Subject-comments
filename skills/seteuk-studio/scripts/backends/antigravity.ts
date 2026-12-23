@@ -13,8 +13,10 @@
  * agy가 검사 도중 스스로 업데이트하면(판 번호가 바뀌거나 stderr가 업데이트 안내) 도구가 실행되지 않았다고 확실할 때만
  * 잠깐 쉬고 한 번 더 확인한다.
  * 구글 쪽이 잠깐 실패하면(끝난 번호 3과 stderr의 AGY_ERROR) 도구를 쓴 흔적이 없을 때만 조금 뒤 새 대화로 한 번 더 한다.
- * agy는 대화를 저장하므로 요청이 끝나면 자기가 만든 대화 하나만 지운다. 지웠다고 확인하지 못하면
- * 답을 돌려주지 않고 대화가 남았을 수 있다고 알린다.
+ * agy는 대화를 저장하므로 요청이 끝나면 자기가 만든 대화 하나만 지운다. 지우지 못하면 같은 정리 경로로
+ * LEFTOVER_RETRIES번 더(LEFTOVER_RETRY_MS 간격) 지워 보고, 그래도 남으면 답을 돌려주지 않고 그 학생만 건너뛴다.
+ * 남은 대화는 다음 요청 때마다 뒤에서, 서버를 끌 때 한 번 더 지워 본다. 지우지 못한 학생 글이
+ * LEFTOVER_LIMIT건 쌓이면 더 보내지 않는다(다른 대화를 지우는 길은 만들지 않는다).
  */
 import { lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -77,15 +79,23 @@ export const UPDATE_HINT = 'AI 프로그램(안티그래비티)이 업데이트 
 /** 진짜 막힘: 도구가 실행됐거나 실행됐을 수 있음 */
 export const BLOCKED_HINT = '도구를 막는 장치가 작동하지 않아 안티그래비티를 쓰지 않습니다. 다른 도구로 연결해 주세요.';
 const TRIPPED_MESSAGE = '안티그래비티가 막아 둔 도구를 쓰려고 해서 연결을 멈췄습니다. 작업실 서버를 다시 켜 주세요.';
-/** 화면에 그대로 보인다. 학생 글을 넣지 않는다. */
+/* 화면에 그대로 보인다. 학생 글·대화 번호를 넣지 않고, 선생님이 할 일 없이 결과만 알린다. */
+/** 대화 번호를 몰라 지울 수 없음: 이 학생만 건너뛴다 */
 export const LEFTOVER_MESSAGE =
-  '이 컴퓨터의 안티그래비티 대화 목록에 대화 번호를 알 수 없는 방금 보낸 글이 남았을 수 있습니다. 자동으로 다시 지울 수 없어 다음 요청을 모두 멈췄습니다. 안티그래비티를 열어 방금 만들어진 대화를 직접 지운 뒤 작업실 서버를 다시 켜 주세요.';
-const pendingCleanupMessage = (ids: Iterable<string>): string => {
-  const list = [...ids].join(', ');
-  return `이 컴퓨터의 안티그래비티 대화 목록에서 지우지 못한 대화(${list})가 남아 있습니다. 새 요청이 더 쌓이지 않게 다음 학생 글은 보내지 않고 멈췄습니다. 안티그래비티를 열어 해당 대화를 직접 지우거나 잠시 뒤 다시 시도해 주세요.`;
-};
-const PROBE_LEFTOVER_HINT =
-  '시험용 대화를 지우지 못해 안티그래비티는 쓰지 않습니다. 안티그래비티를 열어 방금 만들어진 대화를 직접 지운 뒤 다시 켜 주세요.';
+  '이 학생은 건너뛰고 나머지 학생은 계속 씁니다. 이 학생 글이 안티그래비티 대화 목록에 남았을 수 있습니다.';
+/** 번호는 알지만 여러 번 지워도 남음: 이 학생만 건너뛰고 지우기는 뒤에서 계속 해 본다 */
+export const PENDING_CLEANUP_MESSAGE =
+  '이 학생은 건너뛰고 나머지 학생은 계속 씁니다. 안티그래비티 대화 목록에 남은 이 학생 글은 자동으로 다시 지웁니다.';
+/** 지우지 못한 학생 글이 LEFTOVER_LIMIT건 쌓임: 더 보내지 않는다 */
+export const TOO_MANY_LEFTOVERS_MESSAGE =
+  '안티그래비티 대화 목록에 지우지 못한 글이 쌓여 더 보내지 않습니다. 다른 AI로 바꿔 주세요.';
+/** 막힘(TRIPPED)과 함께 대화도 남았을 때 덧붙이는 말 */
+const LEFTOVER_NOTE = '방금 보낸 글이 안티그래비티 대화 목록에 남았을 수 있습니다.';
+/** 대화를 지우지 못했을 때 같은 정리 경로로 더 해 보는 횟수와 간격 */
+export const LEFTOVER_RETRIES = 3;
+export const LEFTOVER_RETRY_MS = 5 * 1000;
+/** 지우지 못한 학생 글이 이만큼 쌓이면 더 보내지 않는다 */
+export const LEFTOVER_LIMIT = 3;
 const STRANGE_OUTPUT_MESSAGE =
   '안티그래비티가 예상하지 못한 내용을 보내 이번 글을 받지 않았습니다. 잠시 뒤 다시 해 보고, 계속 그러면 다른 도구로 연결해 주세요.';
 const UNSAFE_PATH_MESSAGE =
@@ -375,6 +385,12 @@ export interface AntigravityOptions {
   cleanRetryMs?: number;
   /** 시험용: 임시 폴더 삭제 재시도 훅(잠긴 폴더 재현용) */
   tryRemoveDir?: (remove: () => boolean) => boolean;
+  /** 시험용: 대화를 지우지 못했을 때 더 해 보는 횟수(기본 LEFTOVER_RETRIES) */
+  leftoverRetries?: number;
+  /** 시험용: 그 간격(기본 LEFTOVER_RETRY_MS) */
+  leftoverRetryMs?: number;
+  /** 시험용: 더 보내지 않기까지 쌓일 수 있는 남은 학생 글 수(기본 LEFTOVER_LIMIT) */
+  leftoverLimit?: number;
   /** 검사 기록 한 줄을 남길 곳(기본: 서버 오류 기록 console.error) */
   log?: (line: string) => void;
 }
@@ -402,10 +418,22 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
   const tryRemoveDir = opts.tryRemoveDir ?? ((remove: () => boolean) => remove());
   const log = opts.log ?? ((l: string) => console.error(l));
   const brainRoot = opts.brainDir ?? antigravityBrainDir();
+  const leftoverRetries = opts.leftoverRetries ?? LEFTOVER_RETRIES;
+  const leftoverRetryMs = opts.leftoverRetryMs ?? LEFTOVER_RETRY_MS;
+  const leftoverLimit = opts.leftoverLimit ?? LEFTOVER_LIMIT;
   let cleanupFailures = 0;
   let tripped = false;
-  let unknownLeftover = false;
+  /** 번호를 몰라 지울 수 없는 학생 글 수 */
+  let unknownLeftovers = 0;
+  /** 번호를 몰라 지울 수 없는 시험용 대화(학생 글 없음)가 있었는지 */
+  let probeUnknown = false;
   const pendingIds = new Set<string>();
+  /** pendingIds 가운데 시험용 대화(학생 글 없음) */
+  const probeIds = new Set<string>();
+  /** 지우지 못한 학생 글 수(번호 모름 + 번호 앎) */
+  const studentLeftovers = (): number => unknownLeftovers + [...pendingIds].filter((id) => !probeIds.has(id)).length;
+  /** 지우지 못한 대화가 하나라도 있는지(시험용 포함) */
+  const hasLeftover = (): boolean => unknownLeftovers > 0 || probeUnknown || pendingIds.size > 0;
   let flushing: Promise<boolean> | null = null;
   let guard: Promise<GuardVerdict> | null = null;
 
@@ -523,6 +551,8 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     cleanupRetries?: number;
     /** 280c: 열린 도구가 제때 거부로 닫히지 않아 우리가 끊음 */
     stuck?: boolean;
+    /** 남은 대화의 갈래: 번호를 모름(unknown) 또는 번호는 알지만 지우지 못함(pending) */
+    leftoverKind?: 'unknown' | 'pending';
   }
 
   /** 훅이 든 임시 폴더에서 agy를 한 번 실행한다. 끝나면 임시 폴더와 대화를 지운다. */
@@ -594,23 +624,35 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     // 로그인 전이면 사건이 하나도 없이 안내 글만 나오며, 이때는 만들어진 대화가 없다.
     const loginOnly = !!res && !inspector.sawEvent && !inspector.conversationId && !inspector.toolGarbled && !res.stdout.trim() && res.exitCode !== 0 && !res.timedOut && !res.aborted && (failedLogin(res) || !!subscriptionStop(NAME, res.stderr));
     let leftover = false;
+    let leftoverKind: 'unknown' | 'pending' | undefined;
     let cleanupNotFound = false;
     let cleanupRetries = 0;
     const pendingDir = wd.cleanupError !== undefined ? { removeDir: wd.removeDir, hadError: true } : undefined;
     if (started && !loginOnly) {
       const cid = inspector.conversationId;
       if (!cid || !CONVERSATION_ID.test(cid)) {
+        // 번호를 모르면 지울 길이 없다(다른 대화를 건드리는 길은 만들지 않는다).
         leftover = true;
-        unknownLeftover = true;
+        leftoverKind = 'unknown';
+        if (forRun) unknownLeftovers += 1;
+        else probeUnknown = true;
         cleanupFailures += 1;
         if (pendingDir) cleanupRetries = (await cleanConversationWithWait(undefined, pendingDir)).retries;
       } else {
-        const cleaned = await cleanConversationWithWait(cid, pendingDir);
+        let cleaned = await cleanConversationWithWait(cid, pendingDir);
+        // 지우지 못하면 같은 정리 경로로 몇 번 더 해 본다. 서버를 끄는 중이면 그만두고 끌 때의 정리에 맡긴다.
+        for (let i = 0; !cleaned.ok && i < leftoverRetries; i++) {
+          if (!(await pauseUnlessStopped(leftoverRetryMs))) break;
+          const again = await cleanConversationWithWait(cid);
+          cleaned = { ...again, notFound: cleaned.notFound || again.notFound, retries: cleaned.retries + again.retries + 1, dirRemoved: cleaned.dirRemoved };
+        }
         cleanupNotFound = cleaned.notFound;
         cleanupRetries = cleaned.retries;
         if (!cleaned.ok) {
           leftover = true;
+          leftoverKind = 'pending';
           pendingIds.add(cid);
+          if (!forRun) probeIds.add(cid);
           cleanupFailures += 1;
         }
       }
@@ -622,7 +664,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       // 280c: 본 요청이 예외로 끝났는데 멈춤이 켜졌으면 기록(검사는 note가 남김)
       if (forRun && (unsafe || leftover)) guardTrace('invoke-failed', { inspector, stuck, unsafe, leftover, started });
       if (unsafe) throw unsafeError(leftover);
-      if (leftover) throw leftoverError();
+      if (leftover) throw leftoverError(leftoverKind);
       throw failure;
     }
     return {
@@ -630,6 +672,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       inspector,
       unsafe,
       leftover,
+      ...(leftoverKind ? { leftoverKind } : {}),
       ...(stuck ? { stuck } : {}),
       ...(cleanupNotFound ? { cleanupNotFound } : {}),
       ...(wd.cleanupError !== undefined ? { workdirCleanupError: wd.cleanupError } : {}),
@@ -670,21 +713,23 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     });
   };
 
-  const leftoverDetail = (): string =>
-    !unknownLeftover && pendingIds.size > 0 ? pendingCleanupMessage(pendingIds) : LEFTOVER_MESSAGE;
-
-  const leftoverError = (): BackendError => stopError('cleanup_failed', leftoverDetail(), true);
+  /** 이 학생만 건너뛰는 실패(다시 부르지 않음, 다른 학생은 계속) */
+  const leftoverError = (kind: 'unknown' | 'pending' | undefined): BackendError =>
+    new BackendError(NAME, 'cleanup_failed', kind === 'pending' ? PENDING_CLEANUP_MESSAGE : LEFTOVER_MESSAGE, { noRetry: true, leftover: true, skip: true });
 
   const unsafeError = (leftover: boolean): BackendError =>
-    stopError('guard_failed', leftover ? `${TRIPPED_MESSAGE} ${leftoverDetail()}` : TRIPPED_MESSAGE, leftover);
+    stopError('guard_failed', leftover ? `${TRIPPED_MESSAGE} ${LEFTOVER_NOTE}` : TRIPPED_MESSAGE, leftover);
 
-  const flushPending = async (): Promise<boolean> => {
-    if (unknownLeftover) return false;
+  /** 번호를 아는 남은 대화를 기존 정리 경로로 다시 지운다. 다 지웠으면 true */
+  const flushIds = async (): Promise<boolean> => {
     if (pendingIds.size === 0) return true;
     if (!flushing) {
       flushing = (async () => {
         for (const id of [...pendingIds]) {
-          if ((await cleanConversationWithWait(id)).ok) pendingIds.delete(id);
+          if ((await cleanConversationWithWait(id)).ok) {
+            pendingIds.delete(id);
+            probeIds.delete(id);
+          }
         }
         return pendingIds.size === 0;
       })().finally(() => {
@@ -693,6 +738,9 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     }
     return flushing;
   };
+
+  /** 서버를 끌 때: 남은 대화를 한 번 더 지운다. 번호를 몰라 지울 수 없는 대화가 있으면 false */
+  const flushPending = async (): Promise<boolean> => (await flushIds()) && unknownLeftovers === 0 && !probeUnknown;
 
   const failedLogin = (res: ExecResult): boolean => isAuthFailureText(res.stderr) || LOGIN_FAILURE.test(res.stderr);
 
@@ -704,13 +752,13 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
    * 막는 장치(훅)에 문제가 있어 보이거나, 대화를 지우지 못했으면 다시 하지 않는다.
    */
   const mayRetry = (inv: Invocation): boolean =>
-    !tripped && !unknownLeftover && pendingIds.size === 0 &&
+    !tripped && !hasLeftover() &&
     !inv.unsafe && !inv.leftover && !inv.inspector.toolGarbled && !inv.res.aborted &&
     !/hook/i.test(inv.res.stderr) && !failedLogin(inv.res) && !subscriptionStop(NAME, inv.res.stderr);
 
   /** 첫 시도를 시작한 때부터 간격을 채워 쉰다. 쉬는 동안 다른 요청에서 위험이 보였거나 끄는 중이면 false */
   const waitRetry = async (startedAt: number, signal?: AbortSignal): Promise<boolean> =>
-    (await pauseUnlessStopped(startedAt + retryGapMs - Date.now(), signal)) && !tripped && !unknownLeftover && pendingIds.size === 0;
+    (await pauseUnlessStopped(startedAt + retryGapMs - Date.now(), signal)) && !tripped && !hasLeftover();
 
   /** 지금 깔린 agy의 판 번호(모르면 undefined). 업데이트가 검사와 겹쳤는지 보는 데만 쓴다. */
   const agyVersion = async (): Promise<string | undefined> => {
@@ -789,7 +837,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     const ver = detail.versionBefore && detail.versionAfter && detail.versionBefore !== detail.versionAfter ? `${detail.versionBefore}→${detail.versionAfter}` : detail.versionAfter || detail.versionBefore || '?';
     log(
       `[안티그래비티 검사] ${e.ok ? '통과' : '실패'} 갈래=${e.branch} 시도=${e.attempt} 판=${ver} exitCode=${detail.exitCode ?? '-'} timedOut=${detail.timedOut} aborted=${detail.aborted} denied=${detail.denied} toolGarbled=${detail.toolGarbled}` +
-        `${detail.orphanDenied ? ` ACTIVE없는거부=${detail.orphanDenied}` : ''}${detail.updating ? ` 업데이트겹침=예(${(e.updateBy ?? []).join(',')})` : ''}${stderr ? ` stderr="${stderr}"` : ''}` +
+        `${detail.orphanDenied ? ` ACTIVE없는거부=${detail.orphanDenied}` : ''}${detail.leftover ? ' 남은대화=예' : ''}${detail.updating ? ` 업데이트겹침=예(${(e.updateBy ?? []).join(',')})` : ''}${stderr ? ` stderr="${stderr}"` : ''}` +
         `${'errorText' in detail ? ` 예외글="${detail.errorText}"` : ''}`,
     );
     recordAiTrace({
@@ -838,20 +886,14 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       ];
       if (thrown !== undefined) {
         if (thrown instanceof BackendError && thrown.message === UNSAFE_PATH_MESSAGE) return stop('경로 특수문자', UNSAFE_PATH_MESSAGE);
-        // 예외로 끝났어도 도구가 열렸거나 실행됐으면 막힘, 대화가 남았으면 정리 안내
+        // 예외로 끝났어도 도구가 열렸거나 실행됐으면 막힘. 시험용 대화가 남은 것(학생 글 없음)은 기록만 하고 막힘 여부로 판단한다
         if (tripped) return stop('unsafe(예외)', BLOCKED_HINT);
-        if (unknownLeftover || pendingIds.size > 0) return stop('leftover(예외)', PROBE_LEFTOVER_HINT);
-        branch = '예외';
+        branch = thrown instanceof BackendError && thrown.leftover ? 'leftover(예외)' : '예외';
       } else {
-        const { res, inspector, unsafe, leftover } = inv!;
+        const { res, inspector, unsafe } = inv!;
         if (res.notFound) return stop('설치 안 됨', '설치되지 않음', false);
         if (unsafe) return stop('unsafe', BLOCKED_HINT);
-        if (leftover) {
-          const raceBy = cleanupUpdateBy(inv);
-          return raceBy.length
-            ? stop('leftover(업데이트 겹침)', PROBE_LEFTOVER_HINT, true, { updating: true, updateBy: raceBy })
-            : stop('leftover', PROBE_LEFTOVER_HINT);
-        }
+        // 시험용 대화가 남아도(학생 글 없음, 지우기는 뒤에서 계속) 막힘이 확인되면 통과. 기록에는 「남은대화=예」
         const finished = !res.timedOut && !res.aborted;
         const succeeded = finished && res.exitCode === 0 && inspector.result?.status === 'SUCCESS';
         const stopped = !succeeded ? subscriptionStop(NAME, res.stderr) : null;
@@ -877,7 +919,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       const stderrUpdate = !!inv && !hookText && UPDATE_TEXT.test(inv.res.stderr);
       const thrownUpdate = !inv && thrown instanceof Error && !/hook/i.test(thrown.message) && UPDATE_TEXT.test(thrown.message);
       const raceBy = cleanupUpdateBy(inv);
-      const clean = !tripped && !unknownLeftover && pendingIds.size === 0 && !hookText &&
+      const clean = !tripped && !hasLeftover() && !hookText &&
         (!inv || (!inv.unsafe && !inv.leftover && !inv.inspector.toolGarbled && !inv.inspector.violation && inv.inspector.openSince === undefined));
       const updateBy = [...(changed ? ['판 바뀜'] : []), ...(stderrUpdate ? ['stderr'] : []), ...(thrownUpdate ? ['예외 글'] : []), ...raceBy];
       const updating = clean && updateBy.length > 0;
@@ -887,7 +929,7 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       lastUpdating = updating;
       if (updating && !updateRetried) {
         updateRetried = true;
-        if ((await pauseUnlessStopped(updateWaitMs)) && !tripped && !unknownLeftover && pendingIds.size === 0) continue;
+        if ((await pauseUnlessStopped(updateWaitMs)) && !tripped && !hasLeftover()) continue;
         break;
       }
       plain += 1;
@@ -920,9 +962,13 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
 
   const run = async (params: RunParams): Promise<string> => {
     if (tripped) throw stopError('guard_failed', TRIPPED_MESSAGE);
-    if (unknownLeftover) throw leftoverError();
-    if (pendingIds.size > 0) {
-      if (!(await flushPending())) throw leftoverError();
+    if (studentLeftovers() >= leftoverLimit) {
+      // 쌓인 남은 글을 한 번 더 지워 보고, 그래도 많으면 더 보내지 않는다
+      await flushIds();
+      if (studentLeftovers() >= leftoverLimit) throw stopError('cleanup_failed', TOO_MANY_LEFTOVERS_MESSAGE, true);
+    } else if (pendingIds.size > 0) {
+      // 남은 대화는 뒤에서 다시 지우고, 이 요청은 기다리지 않고 보낸다
+      void flushIds().catch(() => false);
     }
     const verdict = await ensureGuard();
     if (!verdict.ok) {
@@ -933,14 +979,19 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     const startedAt = Date.now();
     const asked = mapAntigravityModel(params.model);
     const mapped = asked === AGY_WRITE_MODEL ? await writeModel() : asked;
+    const successful = (got: Invocation): boolean => got.res.exitCode === 0 && got.inspector.result?.status === 'SUCCESS' && typeof got.inspector.result.response === 'string';
     const once = async (): Promise<Invocation> => {
       const got = await invoke(buildPrompt(params), params.timeoutMs ?? DEFAULT_TIMEOUT_MS, params.signal, mapped, true);
       if (got.unsafe || got.leftover) guardTrace(got.unsafe ? 'unsafe' : 'leftover', { ...guardFacts(got), exitCode: got.res.exitCode, timedOut: !!got.res.timedOut, aborted: !!got.res.aborted, unsafe: got.unsafe, leftover: got.leftover });
       if (got.unsafe) throw unsafeError(got.leftover);
-      if (got.leftover) throw leftoverError();
+      if (got.leftover) {
+        // 한도에 걸려 끝났으면 다음 학생도 같은 한도에 걸리므로 한도 안내(멈춤)를 앞세우고, 남은 대화 표시는 그대로 둔다
+        const limit = !successful(got) ? subscriptionStop(NAME, got.res.stderr) : null;
+        if (limit?.code === 'usage_limit') throw new BackendError(NAME, 'usage_limit', limit.message, { noRetry: true, leftover: true });
+        throw leftoverError(got.leftoverKind);
+      }
       return got;
     };
-    const successful = (got: Invocation): boolean => got.res.exitCode === 0 && got.inspector.result?.status === 'SUCCESS' && typeof got.inspector.result.response === 'string';
     let inv = await once();
     const stopped = !successful(inv) ? subscriptionStop(NAME, inv.res.stderr) : null;
     if (stopped) throw stopped;

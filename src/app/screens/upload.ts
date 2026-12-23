@@ -88,7 +88,7 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
       title: teacherKeptTitle || inferredTitle,
       common: false,
       firstSemester: '',
-      // 280: 새로 올린 설문은 중학교 한 학기 750바이트가 기본. 같은 탭에서 교사가 바꿔 둔 학교급은 이어 씀
+      // 280: 새로 올린 설문은 중학교가 기본(학교급은 분량에 영향 없음). 같은 탭에서 교사가 바꿔 둔 학교급은 이어 씀
       level: prevWork.survey?.level ?? 'middle',
     };
     editedTitleFor[t] = null;
@@ -277,15 +277,13 @@ function emptyView(t: Tab): Safe {
 
 function limitChip(sv: SurveySlice, t: Tab): Safe {
   if (t === 'club') return html`<span class="chip line">${byteLimit('club').toLocaleString('ko-KR')}바이트</span>`;
-  // 280b: 과목은 기준 ±10%가 맞는 범위(중학교 한 학기 675~825, 고등학교 1,350~1,650)
+  // 280: 과목은 기준 ±10%가 맞는 범위. 학교급과 상관없이 한 학기 675~825, 1·2학기 합산 1,350~1,650
   const range = (base: number): string => `${toleratedMin(base).toLocaleString('ko-KR')}~${toleratedMax(base).toLocaleString('ko-KR')}바이트`;
-  if (!sv.common) return sv.level === 'middle'
-    ? html`<span class="chip line">한 학기 ${range(byteLimit('middleSubject'))}</span>`
-    : html`<span class="chip line">${range(byteLimit('subject'))}</span>`;
+  if (!sv.common) return html`<span class="chip line">한 학기 ${range(byteLimit('subject'))}</span>`;
   const left = byteLimit('commonSubject', sv.firstSemester);
   return sv.firstSemester.trim()
     ? html`<span class="chip acc">남은 분량 ${range(left)}</span>`
-    : html`<span class="chip line">한 학기 ${range(left)}</span>`;
+    : html`<span class="chip line">1·2학기 합산 ${range(left)}</span>`;
 }
 
 /** 초안이 있을 때 고른 역할: 한 번 더 눌러야 바뀜(초안이 옛 칸 역할로 만들어졌으므로) */
@@ -519,7 +517,7 @@ registerScreen({
         update((x) => void (x.survey && (x.survey.common = !x.survey.common)));
         refresh();
       } else if (act === 'level') {
-        // 280: 중학교(한 학기 750바이트)와 고등학교(1,500바이트)를 교사가 바꿈
+        // 280: 중학교·고등학교를 교사가 바꿈(분량은 학교급과 상관없이 「1·2학기 합산」만 따름)
         update((x) => void (x.survey && (x.survey.level = x.survey.level === 'middle' ? 'high' : 'middle')));
         refresh();
       }

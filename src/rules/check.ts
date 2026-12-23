@@ -55,29 +55,29 @@ export function niceBytes(text: string): number {
 }
 
 export const BYTE_LIMIT = {
-  subject: 1500,
+  /** 280 소유자 규칙: 과목 세특 한 학기 750(중학교·고등학교 같음) */
+  subject: 750,
   club: 1500,
-  /** 공통과목·통년 과목: 1·2학기 합쳐 1,500 */
-  commonSubjectTotal: 1500,
-  /** 공통과목·통년 과목에서 1학기 세특을 넣지 않았을 때 한 학기 한도(1,500의 절반) */
-  commonSubjectHalf: 750,
-  /** 280: 중학교 과목 세특 한 학기 */
-  middleSubject: 750,
+  /** 280 소유자 규칙: 「1·2학기 합산」(통년·공통과목) 과목 세특 1,500(중학교·고등학교 같음) */
+  commonSubject: 1500,
 } as const;
 
-export type RecordKind = 'subject' | 'commonSubject' | 'club' | 'middleSubject';
+export type RecordKind = 'subject' | 'commonSubject' | 'club';
 
-/** 한도. 합산 과목(통년·공통과목)은 1학기 세특과 상관없이 한 학기 최대 750. 1학기 글이 있으면 min(750, 1,500 − 1학기 바이트)(0 아래로는 안 내려감), 없으면 750 */
+/**
+ * 기준 분량. 학교급은 분량에 영향을 주지 않음.
+ * - 한 학기 과목 750 / 1·2학기 합산 과목 1,500 / 동아리 1,500
+ * - 합산 과목에 이미 쓴 1학기 세특을 넣으면 1,500에서 그만큼 뺀 남은 양(0 아래로는 안 내려감)
+ */
 export function byteLimit(kind: RecordKind, firstSemesterText = ''): number {
   if (kind === 'commonSubject') {
-    if (!firstSemesterText.trim()) return BYTE_LIMIT.commonSubjectHalf;
-    return Math.max(0, Math.min(BYTE_LIMIT.commonSubjectHalf, BYTE_LIMIT.commonSubjectTotal - niceBytes(firstSemesterText)));
+    if (!firstSemesterText.trim()) return BYTE_LIMIT.commonSubject;
+    return Math.max(0, BYTE_LIMIT.commonSubject - niceBytes(firstSemesterText));
   }
-  if (kind === 'middleSubject') return BYTE_LIMIT.middleSubject;
   return kind === 'club' ? BYTE_LIMIT.club : BYTE_LIMIT.subject;
 }
 
-/** 280b 소유자 결정: 과목 세특은 기준 분량의 ±10%가 맞는 범위(중학교 한 학기 675~825, 고등학교 1,350~1,650). 넘으면 줄이는 선 */
+/** 280b 소유자 결정: 과목 세특은 기준 분량의 ±10%가 맞는 범위(한 학기 675~825, 1·2학기 합산 1,350~1,650). 넘으면 줄이는 선 */
 export const BYTE_TOLERANCE = 0.1;
 export function toleratedMax(base: number): number {
   return Math.floor(base * (1 + BYTE_TOLERANCE) + 1e-9);

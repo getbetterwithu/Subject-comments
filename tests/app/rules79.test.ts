@@ -100,7 +100,8 @@ function makeWork(): Work {
       students: [{ row: 0, studentId: '10101', name: '학생가', answers: { 1: ANSWER } }],
       missingIdentity: false,
     },
-    useQuestions: [1], title: '통합과학', common: true, firstSemester: '',
+    // 280: 한 학기 과목 목표 750(학교급과 상관없음)
+    useQuestions: [1], title: '통합과학', common: false, firstSemester: '',
   };
   w.activities = ['발표', '보고서 제출'];
   w.commonActivities = ['발표', '보고서 제출'];

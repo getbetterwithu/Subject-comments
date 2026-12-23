@@ -1320,6 +1320,98 @@ body,
   flex-wrap: wrap;
 }
 
+/* 280 체험 화면 학교급·분량 버튼(1안) */
+.app .demo-bar.has-size {
+  display: block;
+  padding: 0;
+  border-width: 2px;
+  border-color: #6B3FA0;
+}
+.app .demo-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.app .demo-bar.has-size .demo-top {
+  padding: 12px 16px;
+}
+.app .lv-row {
+  display: flex;
+  align-items: center;
+  gap: 14px 22px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-top: 1px solid #D7C2EF;
+  background: #fff;
+  border-radius: 0 0 6px 6px;
+}
+.app .lv-group { display: flex; align-items: center; gap: 10px; }
+.app .lv-cap { font-size: 14px; font-weight: 800; color: #6B3FA0; }
+.app .lv-seg {
+  display: inline-flex;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 12px;
+  background: #F3ECFA;
+  border: 1.5px solid #D7C2EF;
+}
+.app .lv-seg button {
+  height: 42px;
+  min-width: 96px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #6B3FA0;
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.app .lv-seg button:hover { background: #E8DCF6; }
+.app .lv-seg button.on { background: #6B3FA0; color: #fff; box-shadow: 0 4px 12px rgba(107, 63, 160, .32); }
+.app .lv-tog {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 18px 0 14px;
+  border: 1.5px solid #D7C2EF;
+  border-radius: 12px;
+  background: #F3ECFA;
+  color: #6B3FA0;
+  font-size: 15.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.app .lv-tog .sw { width: 42px; height: 24px; border-radius: 12px; background: #C9B4E4; position: relative; flex: none; transition: background .15s; }
+.app .lv-tog .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.app .lv-tog.on { background: #6B3FA0; border-color: #6B3FA0; color: #fff; box-shadow: 0 4px 12px rgba(107, 63, 160, .32); }
+.app .lv-tog.on .sw { background: rgba(255, 255, 255, .35); }
+.app .lv-tog.on .sw::after { transform: translateX(18px); }
+.app .lv-out { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.app .lv-out .cap { font-size: 13.5px; font-weight: 700; color: var(--muted); }
+.app .lv-out .val {
+  display: inline-flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.app .lv-note { flex: 1 1 100%; font-size: 13px; color: var(--muted); margin: -4px 0 0; }
+.app .lv-out .val.flash { animation: lv-flash .5s ease; }
+@keyframes lv-flash { 0% { transform: scale(.96); } 60% { transform: scale(1.03); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .app .lv-out .val.flash { animation: none; } }
+
 .app .sj-demo-select {
   flex: 1 1 140px;
   width: auto;

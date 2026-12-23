@@ -646,6 +646,9 @@ export async function serve(argv: string[], deps: ServeDeps) {
 export const STOP_LIMIT_MS = { SIGINT: 15_000, SIGBREAK: 15_000, SIGTERM: 15_000, SIGHUP: 4_000 } as const;
 type StopSignal = keyof typeof STOP_LIMIT_MS;
 
+/** 끌 때 자동 지우기를 마치지 못했을 때 남기는 기록. 선생님이 할 일은 넣지 않음 */
+export const LEFTOVER_STOP_NOTE = '[정리] 안티그래비티 대화를 자동으로 지우려 했지만 다 지우지 못했을 수 있습니다. 따로 하실 일은 없습니다.';
+
 export interface StopDeps {
   /** 진행 중인 요청을 끊고 임시 폴더·대화 지우기가 끝나기를 상한까지 기다림. backends/types.ts의 shutdownBackends */
   shutdown: (limitMs: number) => Promise<{ done: boolean; leftover: boolean }>;
@@ -677,9 +680,8 @@ export function installStop(d: StopDeps): { readonly stopping: boolean; requestS
       cur?.server.close();
       const r = await d.shutdown(STOP_LIMIT_MS[signal]);
       ok = r.done;
-      if (r.leftover || !r.done) {
-        log('안티그래비티로 글을 쓰던 중이었다면 이 컴퓨터의 안티그래비티 대화 목록에 그 글이 남았을 수 있습니다. 안티그래비티를 열어 방금 만들어진 대화를 직접 지워 주세요.');
-      }
+      // 남은 대화 지우기는 shutdown이 어댑터 cleanup으로 이미 시도함. 선생님에게 지우기·다시 켜기를 시키지 않고 기록만 남김
+      if (r.leftover || !r.done) log(LEFTOVER_STOP_NOTE);
       // 끊긴 요청의 마지막 응답이 화면에 닿을 만큼만 기다리고 남은 연결을 닫음
       await new Promise((done) => setTimeout(done, 100));
       cur?.server.closeAllConnections();

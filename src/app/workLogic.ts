@@ -32,18 +32,17 @@ export function usedQuestions(w: Work): Question[] {
 
 export function recordKind(kind: Tab, w: Work): RecordKind {
   if (kind === 'club') return 'club';
-  if (w.survey?.common) return 'commonSubject';
-  // 280: 중학교를 고르면 한 학기 750바이트
-  return w.survey?.level === 'middle' ? 'middleSubject' : 'subject';
+  // 280 소유자 규칙: 학교급(중학교·고등학교)은 분량에 영향을 주지 않음. 「1·2학기 합산」만 봄
+  return w.survey?.common ? 'commonSubject' : 'subject';
 }
 
-/** 기준 분량(바이트): 일반 과목 1,500 / 중학교 한 학기 750 / 합산 과목 한 학기 min(750, 1,500 − 1학기) / 동아리 1,500 */
+/** 기준 분량(바이트): 한 학기 과목 750 / 1·2학기 합산 과목 1,500(1학기 세특을 넣으면 1,500 − 1학기) / 동아리 1,500 */
 export function baseBytes(kind: Tab, w: Work): number {
   return byteLimit(recordKind(kind, w), w.survey?.firstSemester ?? '');
 }
 
 /**
- * 넘으면 줄이는 한도(바이트). 280b 소유자 결정: 과목 세특은 기준의 +10%까지 맞음(중학교 825, 고등학교 1,650).
+ * 넘으면 줄이는 한도(바이트). 280b 소유자 결정: 과목 세특은 기준의 +10%까지 맞음(한 학기 825, 1·2학기 합산 1,650).
  * 동아리는 지금처럼 기준 그대로.
  */
 export function limitBytes(kind: Tab, w: Work): number {
@@ -51,19 +50,13 @@ export function limitBytes(kind: Tab, w: Work): number {
   return recordKind(kind, w) === 'club' ? base : toleratedMax(base);
 }
 
-/** 공통과목인데 1학기 세특을 넣지 않았을 때의 기본 목표(1·2학기 합산 1,500의 절반) */
-export const COMMON_HALF_BYTES = 750;
-
 /**
- * 목표 분량(바이트)
- * - 일반 과목 1,500 / 동아리 1,500 / 중학교 과목 한 학기 750(하한은 sizeRange로 675)
- * - 공통과목: 1학기 세특이 있으면 1,500에서 1학기 바이트를 뺀 남은 양, 없으면 750
+ * 목표 분량(바이트). 기준 분량과 같음(하한은 sizeRange로 -10%)
+ * - 한 학기 과목 750 / 1·2학기 합산 과목 1,500 / 동아리 1,500. 학교급과 상관없음
  * 학생별로 늘리고 줄이는 것은 「다시 만들기」 지시로 함
  */
 export function targetBytes(kind: Tab, w: Work): number {
-  const base = baseBytes(kind, w);
-  if (recordKind(kind, w) === 'commonSubject' && !(w.survey?.firstSemester ?? '').trim()) return Math.min(COMMON_HALF_BYTES, base);
-  return base;
+  return baseBytes(kind, w);
 }
 
 /** 설정의 「쓰지 않을 말」 목록이 검사·교정에 들어갈 때의 분류 이름 */
@@ -1046,7 +1039,7 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
       setPolishMeta(w, row, meta);
     }
   } catch (e) {
-    ok = !(e instanceof AiUnavailable) && !/^(?:구글|클로드|GPT) (?:사용량을 다 썼습니다|계정 확인이 필요합니다)/.test((e as Error).message ?? '');
+    ok = !(e instanceof AiUnavailable) && !/^(?:(?:구글|클로드|GPT) (?:사용량을 다 썼습니다|계정 확인이 필요합니다)|이 AI는 .*쓸 수 없습니다)/.test((e as Error).message ?? '');
     update(() => {
       const st = student(w, row);
       if (!st.draft) st.status = '오류';

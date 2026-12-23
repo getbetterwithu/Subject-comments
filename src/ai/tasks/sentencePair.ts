@@ -7,7 +7,7 @@ import { plainWords } from '../../rules/bannedWords';
 import { wordSimilarity, words } from '../../rules/overlap';
 import { checkQuality } from '../../rules/qualityRules';
 import {
-  type ComplianceItem, type Question, type TaskDef, type WritingMode,
+  type SchoolInfo, type ComplianceItem, type Question, type TaskDef, type WritingMode,
   CUMULATIVE_REQUEST_RULES, checkCompliance, cleanList, clubBodyProblems, complianceSchema, intArr, modeFocus, modeName, modeTerms, normalize, obj,
   renderRequests, requestFailMessage, str, strArr,
 } from './common';
@@ -24,6 +24,8 @@ export interface ChoiceStep {
 export interface SentencePairInput {
   mode: WritingMode;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 중학교면 맨 앞 고정 문서가 중학교 기재요령이 됨 */
+  school?: SchoolInfo;
   student: VirtualStudent;
   /** 문항 원문. 있으면 응답과 함께 문항 내용을 보냄. */
   questions?: Question[];
@@ -350,6 +352,8 @@ export function sentenceStructureProblems(
 
 export interface SentencePairReviewInput {
   mode?: WritingMode;
+  /** 학교급·학년(모르면 없음). 중학교면 맨 앞 고정 문서가 중학교 기재요령이 됨 */
+  school?: SchoolInfo;
   competency: string;
   studentAnswers: string;
   options: [string, string];
@@ -429,7 +433,7 @@ export const sentencePairTask: TaskDef<SentencePairInput, SentencePairOutput> = 
       schema: sentencePairSchema,
       system: `# 작업: 한 문장, 두 표현
 
-${modeName(input.mode, input.subjectName)}에 들어갈 문장 하나를, 가상 학생의 응답 속 **장면 하나**로 쓴다. 같은 내용을 서로 다른 두 표현으로 내놓아 선생님이 말투를 고르게 한다.
+${modeName(input.mode, input.subjectName, input.school)}에 들어갈 문장 하나를, 가상 학생의 응답 속 **장면 하나**로 쓴다. 같은 내용을 서로 다른 두 표현으로 내놓아 선생님이 말투를 고르게 한다.
 ${modeFocus(input.mode, 'sentence', input.questions)}
 - 응답 속 구체적인 장면 하나에서 학생이 한 일을 쓰고, 그 일에서 역량이 어떤 모습으로 드러났는지 교사의 판단을 함께 쓴다. 역량 이름만 그대로 붙이지 말고 어떤 모습이었는지로 쓴다.
 - 한 문장에 핵심 소재는 1~2개 이하, 연결어미(「~하고」「~하며」「~하여」 등)는 2회 이하, 길이는 한글 40~${SENTENCE_PAIR_MAX_CHARS}자 이내(절대 ${SENTENCE_PAIR_MAX_CHARS}자 초과 금지)로 간결하게 쓴다. 수식절을 길게 꼬지 않는다.

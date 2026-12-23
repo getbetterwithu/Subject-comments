@@ -82,6 +82,8 @@ export function fillDemo(s: AppState, sample: Sample): AppState {
     title: sample.subject,
     common: false,
     firstSemester: '',
+    // 280: 설문 올리기 화면과 같이 중학교가 기본(분량은 학교급과 상관없이 한 학기 750, 합산이면 1,500)
+    level: 'middle',
   };
   w.selected = detected.students[0]?.row ?? null;
   // 활동 네 개를 골라 설문을 만든 뒤 응답을 올린 모습

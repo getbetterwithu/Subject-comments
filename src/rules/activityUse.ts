@@ -193,12 +193,12 @@ export function activityMissingReason(text: string, activities: readonly string[
   return `참여한 활동(${acts.join(', ')})이 문장에 하나도 쓰이지 않음`;
 }
 
-/** 4회차 소유자 결정: 목표 분량 대비 -10%를 밑돌거나 나이스 한도를 넘으면 다시 씀(목표 750이면 675~750) */
+/** 4회차 소유자 결정: 목표 분량 대비 -10%를 밑돌거나 나이스 한도를 넘으면 다시 씀(목표 750이면 675~750). 앱의 과목 세특은 상한을 목표의 +10%로 넘겨 ±10%(한 학기 675~825, 1·2학기 합산 1,350~1,650) */
 export const SIZE_TOLERANCE = 0.1;
 
 /**
  * 목표 분량의 허용 범위(바이트, 하한은 올림·상한은 내림).
- * 268a #3: 상한은 그 과목의 나이스 한도(limitBytes)를 넘지 않음. 한도를 주지 않으면 목표가 곧 한도(일반 1,500, 한 학기 750)
+ * 268a #3: 상한은 그 과목의 나이스 한도(limitBytes)를 넘지 않음. 한도를 주지 않으면 목표가 곧 한도(1·2학기 합산 1,500, 한 학기 750)
  */
 export function sizeRange(targetBytes: number, limitBytes: number = targetBytes): { min: number; max: number } {
   const max = Math.min(Math.floor(targetBytes * (1 + SIZE_TOLERANCE)), limitBytes > 0 ? limitBytes : targetBytes);

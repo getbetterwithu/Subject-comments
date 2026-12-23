@@ -59,13 +59,10 @@
     "MAX_AI_CALLS_PER_STUDENT": 13,
     "BATCH_PARALLEL": 3,
     "BYTE_LIMIT": {
-      "subject": 1500,
+      "subject": 750,
       "club": 1500,
-      "commonSubjectTotal": 1500,
-      "commonSubjectHalf": 750,
-      "middleSubject": 750
+      "commonSubject": 1500
     },
-    "COMMON_HALF_BYTES": 750,
     "MIN_TARGET_BYTES": 100,
     "SHORT_SENTENCE_CHARS": 48,
     "MAX_ACTIVITIES_PER_DRAFT": 2,

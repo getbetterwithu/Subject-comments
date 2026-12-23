@@ -10,7 +10,7 @@ import { flowProblems, wordProblems } from '../../rules/naturalFlow';
 import { isMeaningless, isNoneLike, isOffTopic } from '../../survey/fidelity';
 import { splitSentences } from '../../rules/toneMatch';
 import {
-  type Question, type StudentResponses, type TaskDef, type WritingMode,
+  type SchoolInfo, type Question, type StudentResponses, type TaskDef, type WritingMode,
   NAME_QUOTES, cleanList, clubBodyProblems, compName, int, intArr, modeFocus, modeName, modeTerms, obj, renderQuestions, renderStudent, str, strArr,
 } from './common';
 import { type ToneDecision, renderToneDecision, toneTargets } from './tone';
@@ -34,6 +34,8 @@ export interface StagedInput {
   mode: WritingMode;
   recordKind?: RecordKind;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 지시문의 기록 이름에 붙고, 쓰는 사람의 학교급도 이것을 따름 */
+  school?: SchoolInfo;
   questions: Question[];
   student: StudentResponses;
   competencyOrder: string[];
@@ -241,7 +243,7 @@ export const materialTask: TaskDef<StagedInput, MaterialOutput> = {
       }),
       system: `# 작업: 글감 고르기
 
-학생 한 명의 설문 응답에서 ${modeName(input.mode, input.subjectName)}에 쓸 장면을 고른다. 글은 쓰지 않는다. 고른 글감만 보고 다른 사람이 글을 쓴다.
+학생 한 명의 설문 응답에서 ${modeName(input.mode, input.subjectName, input.school)}에 쓸 장면을 고른다. 글은 쓰지 않는다. 고른 글감만 보고 다른 사람이 글을 쓴다.
 
 - 장면 하나는 한 주제를 두고 학생이 한 일 전체다. 같은 주제를 다룬 답이 여러 문항에 흩어져 있으면 한 장면으로 모은다. 활동을 모두 늘어놓지 않는다. 역량이 가장 잘 드러난 장면부터 ${limit}개까지 고른다. 응답이 많으면 중요한 장면만 고르고, 응답이 적어 고른 장면으로 분량(${maxCharsOf(input.targetBytes)}자 안팎)을 채우기 어려우면 답을 버리지 않고 쓸 수 있는 답을 모두 장면에 담는다.
 - 학생이 스스로 판단한 것, 고친 것, 비교한 것, 이유를 밝힌 것이 있는 장면을 먼저 고른다. 표로 정리했다, 자료를 찾았다, 토의에 참여했다처럼 했다는 말뿐이고 내용이 없는 것은 다른 장면이 넉넉할 때 장면으로 삼지 않는다. 응답이 적으면 그 답도 학생이 쓴 말 그대로 한 일로 담고, 쓸 만한지는 substance로 표시한다. 문항 글을 학생이 한 일로 옮기지 않고, 응답에 없는 역할, 결과, 수치를 붙이지 않는다.
@@ -497,6 +499,9 @@ function writeBaseCheck(out: WriteOutput, input: WriteInput): string[] {
   return p;
 }
 
+/** 쓰는 교사의 학교급. 280: 중학교 작업에도 「고등학교 교사」로 쓰던 것. 학교급을 모르면 예전 그대로 */
+const writerSchool = (school: SchoolInfo | undefined): string => (school?.level === 'middle' ? '중학교' : '고등학교');
+
 export const writeTask: TaskDef<WriteInput, WriteOutput> = {
   name: 'write',
   retryOnCheck: 1,
@@ -508,9 +513,9 @@ export const writeTask: TaskDef<WriteInput, WriteOutput> = {
       effort: 'medium',
       maxTokens: 6000,
       schema: obj({ parts: { type: 'array', items: obj({ scene: int, text: str, judgment: str }) } }),
-      system: `# 작업: ${modeName(b.mode, b.subjectName)} 쓰기
+      system: `# 작업: ${modeName(b.mode, b.subjectName, b.school)} 쓰기
 
-당신은 글을 잘 쓰는 고등학교 교사다. 수업에서 지켜본 학생 한 명을 글감만으로 쓴다. 다른 교사와 입학사정관이 한 번 읽고 그 학생이 어떤 역량을 어떤 모습으로 보였는지 떠올릴 수 있으면 잘 쓴 글이다. 활동을 차례로 늘어놓은 기록은 잘 쓴 글이 아니다.
+당신은 글을 잘 쓰는 ${writerSchool(b.school)} 교사다. 수업에서 지켜본 학생 한 명을 글감만으로 쓴다. ${b.school?.level === 'middle' ? '다른 교사와 상급 학교에서 이 기록을 읽는 사람이' : '다른 교사와 입학사정관이'} 한 번 읽고 그 학생이 어떤 역량을 어떤 모습으로 보였는지 떠올릴 수 있으면 잘 쓴 글이다. 활동을 차례로 늘어놓은 기록은 잘 쓴 글이 아니다.
 
 - 장면마다 세 가지를 잇는다: 학생이 한 일과 알아낸 것(근거) → 그 일에서 드러난 역량 → 그 역량에 대한 교사의 판단. 판단은 글감의 「판단」 구절을 낱말을 바꾸지 않고 문장 속에 녹여 넣고, 그 판단을 뒷받침하는 한 일과 같은 문장에 둔다. 판단은 한 일을 쓴 뒤 그 일이 보여 준 성질로 맺는다(「~을 찾아내며 ~하는 탐구력을 보임」). 판단이 명사로 끝나면 이처럼 한 일 뒤에 두어 맺거나, 그 명사를 바로 동사로 풀어 맺는다(「점검」은 「점검함」). 판단이 동사로 끝나면 한 일 뒤에 그대로 이어 맺는다(「~을 찾아내며 반례 하나로 자기 규칙을 되짚어 고침」). 판단의 끝 명사(탐구력, 태도, 끈기처럼 학생이 보인 성질)는 한 일이 보여 준 것이지 한 일을 하는 도구가 아니므로, 그 명사에 「~으로」, 「~을 바탕으로」, 「~을 살려」를 붙여 뒤에 오는 한 일의 수단처럼 끼우지 않는다(「~하는 탐구력으로 ~을 찾아냄」, 「~하는 태도를 바탕으로 ~을 정리함」은 쓰지 않는다). 판단의 끝 명사에 뜻을 보태지 않는 서술어만 덧붙여 맺지 않는다. 한 일만 늘어놓고 판단이 없는 장면, 판단만 있고 한 일이 없는 문장은 쓰지 않는다. 다만 글감에 「판단」이 적히지 않은 장면은 판단을 지어 붙이지 않고 한 일만으로 쓴다(judgment는 빈 문자열).
 - 판단은 한 일을 다시 말하지 않고 한 일에 바로 이어 붙인다. 판단을 맺는 서술어는 정해 둔 목록에서 돌려 고르지 않고, 그 문장의 한 일에서 직접 고른다(무엇을 짚어 냈으면 「~을 짚어 냄」, 고쳐 나갔으면 「~을 바로잡음」처럼 한 일과 잇는다). 명사 하나를 서술어 하나와 묶어 쓰지 않고, 한 글에서 같은 판단 명사(태도, 방식, 힘, 감각, 점, 눈 등)나 같은 「명사+서술어」 맺음은 ${MAX_JEOM_COUNT}번까지만 쓴다. 「~하는 점이 뚜렷함/돋보임/엿보임/분명함」처럼 「점이/강점을 + 평가하는 말」 꼴도 한 글에 ${MAX_JEOM_COUNT}번까지만 쓴다. 한 글에 「모습」은 2번까지만 쓰고, 「~모습을 보임/돋보임/드러남/나타남」 같은 같은 틀을 문장마다 돌려 쓰지 않는다. 판단만 따로 떼어 새 문장으로 시작하지 않는다.
@@ -599,6 +604,8 @@ const unitsOf = (out: WriteOutput): JudgedUnit[] => out.parts.map((p) => ({ scen
 export interface ReadInput {
   mode: WritingMode;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 지시문의 기록 이름에 붙고, 쓰는 사람의 학교급도 이것을 따름 */
+  school?: SchoolInfo;
   sentences: string[];
   /** 코드가 짚은 곳(문장 번호 붙음) */
   hints: string[];
@@ -624,7 +631,7 @@ export const readTask: TaskDef<ReadInput, ReadOutput> = {
     schema: obj({ whole: str, parts: { type: 'array', items: obj({ nos: intArr, snag: str, verdict: { type: 'string', enum: ['keep', 'rewrite', 'drop', 'hollow'] }, rewrite: str }) } }),
     system: `# 작업: 처음 보는 글 읽고 고치기
 
-당신은 국어 교사이고, 다른 교사가 쓴 ${modeName(input.mode, input.subjectName)}을 학교생활기록부에 올리기 전에 마지막으로 읽는다. 한 번 올리면 고칠 수 없으므로 후하게 넘기지 않는다. 모범 사례 모음에 다른 교사들의 글과 나란히 실려도 튀지 않을 글인지가 기준이다. 먼저 글 한 편을 끝까지 읽고, 그다음 문장마다 소리 내어 읽으며 가장 걸리는 자리를 찾아 적은 뒤 그대로 올릴지 정한다.
+당신은 국어 교사이고, 다른 교사가 쓴 ${modeName(input.mode, input.subjectName, input.school)}을 학교생활기록부에 올리기 전에 마지막으로 읽는다. 한 번 올리면 고칠 수 없으므로 후하게 넘기지 않는다. 모범 사례 모음에 다른 교사들의 글과 나란히 실려도 튀지 않을 글인지가 기준이다. 먼저 글 한 편을 끝까지 읽고, 그다음 문장마다 소리 내어 읽으며 가장 걸리는 자리를 찾아 적은 뒤 그대로 올릴지 정한다.
 
 이 글은 장면마다 학생이 한 일(근거) → 그 일에서 드러난 역량 → 그 역량에 대한 교사의 판단으로 짜여 있다. 판단 구절은 아래 목록에 있고, 글의 뼈대이므로 어느 문장을 고쳐도 빼지 않는다.
 
@@ -680,6 +687,8 @@ export const readTask: TaskDef<ReadInput, ReadOutput> = {
 export interface VerifyInput {
   mode: WritingMode;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 중학교면 맨 앞 고정 문서가 중학교 기재요령이 됨 */
+  school?: SchoolInfo;
   questions: Question[];
   student: StudentResponses;
   classActivities?: string[];
@@ -715,7 +724,7 @@ export const verifyTask: TaskDef<VerifyInput, VerifyOutput> = {
       schema: obj({
         issues: { type: 'array', items: obj({ no: int, kind: { type: 'string', enum: ['not_in_response', 'exaggerated', 'rule'] }, quote: str, reason: str, clause: str, fixed: str }) },
       }),
-      system: `# 작업: ${modeName(input.mode, input.subjectName)} 사실 확인
+      system: `# 작업: ${modeName(input.mode, input.subjectName, input.school)} 사실 확인
 
 글을 문장마다 학생 응답과 맞대어 보고, 틀린 곳만 낸다. 틀린 곳이 없으면 빈 목록을 낸다. 억지로 찾지 않는다. 문장이 매끄러운지는 보지 않는다.
 
@@ -1408,6 +1417,8 @@ export function misplacedActivity(s: string, scenes: readonly Scene[], grounds: 
 export interface RecoverInput {
   mode: WritingMode;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 지시문의 기록 이름에 붙고, 쓰는 사람의 학교급도 이것을 따름 */
+  school?: SchoolInfo;
   sentences: string[];
   unusedFacts: string[];
   unusedActivities: string[];
@@ -1517,7 +1528,7 @@ export const recoverTask: TaskDef<RecoverInput, RecoverOutput> = {
     }),
     system: `# 작업: 하한 회복(안 쓴 사실·활동만 보태기)
 
-이미 사실 확인까지 끝난 ${modeName(input.mode, input.subjectName)}이 분량 하한(${input.minBytes}바이트)보다 ${input.missingBytes}바이트 짧다.
+이미 사실 확인까지 끝난 ${modeName(input.mode, input.subjectName, input.school)}이 분량 하한(${input.minBytes}바이트)보다 ${input.missingBytes}바이트 짧다.
 아래 「아직 안 쓴 글감 사실」(학생이 직접 쓴 답 가운데 글에 아직 없는 것)만 골라, 새 문장(additions)으로 보탠다. 「아직 안 쓴 교사 체크 활동」은 그 사실이 어느 활동에서 한 일인지 밝힐 때만 맥락으로 붙인다.
 
 - 기존 문장을 되풀이하거나 같은 뜻을 다시 말하지 않는다. 군말로 채우지 않는다.
@@ -1700,7 +1711,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     return [{ ...ownRule(quote, `내용 빈약: ${nos}답에 배움이나 행동이 드러나지 않아 선생님 보충을 권함${sc.substanceReason?.trim() ? `(${sc.substanceReason.trim()})` : ''}`), no: at >= 0 ? at + 1 : 0 }];
   });
   const verify = (sentences: string[], hints: string[], again = false): Promise<VerifyOutput> => run(verifyTask, {
-    mode: input.mode, subjectName: input.subjectName, questions: input.questions, student: input.student, classActivities: input.classActivities, sentences, hints, order: scenes.map((_, i) => judgmentOf(i)).filter(Boolean), ...(again ? { again } : {}),
+    mode: input.mode, subjectName: input.subjectName, ...(input.school ? { school: input.school } : {}), questions: input.questions, student: input.student, classActivities: input.classActivities, sentences, hints, order: scenes.map((_, i) => judgmentOf(i)).filter(Boolean), ...(again ? { again } : {}),
   }, 'light');
   /** 고친 뒤 글 전체 바이트(나이스 한도 검사에 씀) */
   const nextTotalAfter = (curTotal: number, before: string, after: string, isDrop: boolean): number => {
@@ -1744,7 +1755,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     return { line: { text: fixed, issues: [] }, total: nextTotalAfter(curTotal, l.text, fixed, false) };
   };
   try {
-    const read = await run(readTask, { mode: input.mode, subjectName: input.subjectName, sentences: texts(), hints: [...readHints(texts(), input), ...judgmentMeansProblems(texts(), judgments), ...repeatWholeFlags()], instructions: input.instructions, judgments }, 'write');
+    const read = await run(readTask, { mode: input.mode, subjectName: input.subjectName, ...(input.school ? { school: input.school } : {}), sentences: texts(), hints: [...readHints(texts(), input), ...judgmentMeansProblems(texts(), judgments), ...repeatWholeFlags()], instructions: input.instructions, judgments }, 'write');
     const seen = texts();
     let readTotal = niceBytes(seen.join(' '));
     /** 280c: 「빈약」 장면을 쓴 문장(쓰기 결과에서 장면 번호로 찾음) */
@@ -1875,6 +1886,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
         const rec = await run(recoverTask, {
           mode: input.mode,
           subjectName: input.subjectName,
+          ...(input.school ? { school: input.school } : {}),
           sentences: texts(),
           unusedFacts,
           unusedActivities,

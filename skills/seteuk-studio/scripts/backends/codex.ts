@@ -9,6 +9,7 @@ import {
   DEFAULT_TIMEOUT_MS,
   DETECT_TIMEOUT_MS,
   checkExecResult,
+  subscriptionStop,
   cleanVersionLine,
   defaultExecRunner,
   extractJsonString,
@@ -21,12 +22,29 @@ import {
   type RunParams,
 } from './types';
 
+/**
+ * 단계별 모델(클로드와 같은 나눔). 앱이 단계마다 정해 넘기며 선생님이 고르지 않는다.
+ * 쓰기(초안 쓰기·말투 등 app의 'write' = claude-opus-5-5) → 가장 좋은 모델,
+ * 가벼운 단계(글감·검수·칸 역할 등 'light' = claude-sonnet-5-5) → 빠른 일상용 모델.
+ * 이름은 이 컴퓨터의 codex-cli 0.179.0 `codex debug models --bundled`와 ~/.codex/models_cache.json에서 확인(2026-12-23).
+ */
+export const CODEX_WRITE_MODEL = 'gpt-6.3-astra';
+export const CODEX_LIGHT_MODEL = 'gpt-6.2-sol';
+
 /** 앱 모델 이름을 Codex CLI 모델 이름으로 매핑한다(모르면 undefined → 도구 기본). */
 export function mapCodexModel(appModel?: string): string | undefined {
   const raw = appModel?.trim();
   if (!raw) return undefined;
   if (/^(gpt-|o[134](?:-|$)|codex-)/i.test(raw)) return raw;
+  const lower = raw.toLowerCase();
+  if (lower === 'write' || lower.includes('opus') || /^gemini-.*pro/.test(lower)) return CODEX_WRITE_MODEL;
+  if (lower === 'light' || /sonnet|haiku/.test(lower) || /^gemini-.*flash/.test(lower)) return CODEX_LIGHT_MODEL;
   return undefined;
+}
+
+/** codex는 진행 기록(stderr)에 보낸 글을 다시 적는다. 한도·로그인 판별이 학생 글을 읽지 않게 그 부분을 뺀다 */
+export function withoutEcho(stderr: string, prompt: string): string {
+  return prompt ? stderr.split(prompt).join('') : stderr;
 }
 
 function buildCodexPrompt(params: RunParams): string {
@@ -48,12 +66,15 @@ const CHATGPT_LOGIN = /logged in using chatgpt/i;
 /** 화면 안내. 쉬운 말로, 키 이름이나 명령은 넣지 않음 */
 export const WRONG_LOGIN_HINT = 'GPT가 선생님의 ChatGPT 계정이 아닌 다른 방식으로 로그인되어 있습니다. 로그인 창을 열어 ChatGPT 계정으로 다시 로그인하면 쓸 수 있습니다.';
 
-export function createCodexBackend(exec: ExecRunner = defaultExecRunner): BackendAdapter {
-  const run = async (params: RunParams): Promise<string> => {
-    const mapped = mapCodexModel(params.model);
-    const prompt = buildCodexPrompt(params);
+/** 고른 모델을 이 계정에서 쓸 수 없다는 codex 오류(보낸 글을 뺀 stderr에만 씀) */
+export const MODEL_REJECTED = /\b(?:model\b[^\n]{0,80}?(?:not (?:supported|found|available|exist)|does not exist|unsupported|no access)|unsupported model|unknown model|invalid model)/i;
 
-    const { res, lastMessage } = await withTempWorkdir('seteuk-codex-', async (cwd) => {
+export function createCodexBackend(exec: ExecRunner = defaultExecRunner): BackendAdapter {
+  /** 이 계정이 거부한 단계별 모델. 다음부터는 넘기지 않고 도구 기본 모델로 돈다 */
+  const rejected = new Set<string>();
+
+  const runOnce = async (params: RunParams, prompt: string, mapped: string | undefined) =>
+    withTempWorkdir('seteuk-codex-', async (cwd) => {
       const outFile = join(cwd, 'last-message.txt');
       const args: string[] = [
         'exec',
@@ -68,6 +89,8 @@ export function createCodexBackend(exec: ExecRunner = defaultExecRunner): Backen
         'never',
       ];
       if (mapped) args.push('-m', mapped);
+      // 클로드의 --effort와 같은 값. codex exec에는 따로 된 옵션이 없어 help가 안내하는 -c model_reasoning_effort를 씀
+      if (params.effort) args.push('-c', `model_reasoning_effort=${params.effort}`);
       if (params.schema) {
         const schemaFile = join(cwd, 'schema.json');
         writeFileSync(schemaFile, JSON.stringify(normalizeStrictSchema(params.schema, true)), {
@@ -95,7 +118,22 @@ export function createCodexBackend(exec: ExecRunner = defaultExecRunner): Backen
       return { res: execRes, lastMessage: fileText };
     });
 
-    checkExecResult('codex', res);
+  const run = async (params: RunParams): Promise<string> => {
+    const asked = mapCodexModel(params.model);
+    // 단계별 모델(앱이 정한 이름)만 거부 기억 대상. gpt-로 직접 넘긴 이름은 그대로 둠
+    const staged = asked === CODEX_WRITE_MODEL || asked === CODEX_LIGHT_MODEL;
+    const mapped = staged && rejected.has(asked) ? undefined : asked;
+    const prompt = buildCodexPrompt(params);
+
+    let { res, lastMessage } = await runOnce(params, prompt, mapped);
+    let diag = withoutEcho(res.stderr, prompt);
+    if (staged && mapped && res.exitCode !== 0 && !res.timedOut && !res.aborted && !res.notFound && MODEL_REJECTED.test(diag) && !subscriptionStop('codex', diag)) {
+      // 이 계정에 없는 모델: 한 번만 도구 기본 모델로 다시 부르고 기억해 둔다
+      rejected.add(mapped);
+      ({ res, lastMessage } = await runOnce(params, prompt, undefined));
+      diag = withoutEcho(res.stderr, prompt);
+    }
+    checkExecResult('codex', { ...res, stderr: diag });
 
     const raw = lastMessage.trim() ? lastMessage : res.stdout;
     return extractJsonString(raw, 'codex');
@@ -164,7 +202,11 @@ export function createCodexBackend(exec: ExecRunner = defaultExecRunner): Backen
     name: 'codex',
     run,
     detect,
-    mapModel: mapCodexModel,
+    // 기록에는 실제로 넘긴 모델(거부되어 도구 기본으로 돈 뒤면 undefined → 기본)을 남김
+    mapModel: (m?: string) => {
+      const x = mapCodexModel(m);
+      return x && rejected.has(x) ? undefined : x;
+    },
   };
 }
 

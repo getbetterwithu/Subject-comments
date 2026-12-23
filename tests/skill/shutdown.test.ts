@@ -240,8 +240,8 @@ describe('끄기 상한', () => {
     expect(retried).toBe(1);
   });
 
-  it('신호를 여러 번 받아도 한 번만 정리하고, 남았을 수 있으면 할 일을 말한다', async () => {
-    const { installStop, STOP_LIMIT_MS } = await import('../../skills/seteuk-studio/scripts/serve');
+  it('신호를 여러 번 받아도 한 번만 정리하고, 남았을 수 있으면 선생님에게 할 일을 시키지 않고 기록만 남긴다', async () => {
+    const { installStop, STOP_LIMIT_MS, LEFTOVER_STOP_NOTE } = await import('../../skills/seteuk-studio/scripts/serve');
     expect(STOP_LIMIT_MS.SIGHUP).toBeLessThanOrEqual(5000);
     const names = Object.keys(STOP_LIMIT_MS);
     const before = names.map((n) => process.listeners(n as NodeJS.Signals));
@@ -264,6 +264,7 @@ describe('끄기 상한', () => {
     expect(code).toBe(0);
     expect(limits).toEqual([STOP_LIMIT_MS.SIGHUP]);
     expect(cleaned).toBe(1);
-    expect(said.at(-1)).toContain('직접 지워 주세요');
+    expect(said.at(-1)).toBe(LEFTOVER_STOP_NOTE);
+    expect(LEFTOVER_STOP_NOTE).not.toMatch(/열어|직접|다시 켜|지워 주세요/);
   }, 60_000);
 });

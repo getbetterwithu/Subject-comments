@@ -11,5 +11,5 @@ export {
 export { classifyGeminiError, createGeminiProvider, type GeminiProviderOptions } from './providers/gemini';
 export { createOpenAIProvider } from './providers/openai';
 export * from './models';
-export { GISAEYORYEONG_KNOWLEDGE, GISAEYORYEONG_VERSION } from './knowledge';
+export { GISAEYORYEONG_KNOWLEDGE, GISAEYORYEONG_VERSION, GISAEYORYEONG_MIDDLE_KNOWLEDGE, GISAEYORYEONG_MIDDLE_VERSION } from './knowledge';
 export * from './tasks';

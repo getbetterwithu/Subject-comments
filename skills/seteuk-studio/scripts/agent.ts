@@ -34,6 +34,8 @@ export interface Guide {
   ruleIds: string[];
   tasks: Record<string, GeneratedTask>;
   cacheablePrefix: string;
+  /** 고정 지식 끝에 붙는 공통 작성 규칙. 중학교 작업은 다른 기재요령 발췌 + 이 규칙으로 시작함(280) */
+  commonWritingRules?: string;
 }
 
 /** generated/{rules,prompts,version}.json을 읽음. 실제 실행은 앱 코드가 하고, 이 내용은 앱과 어긋났는지 비교하는 데 씀 */
@@ -55,6 +57,7 @@ export function loadGuide(skill: string): Guide {
       ruleIds: list.map((r) => r.id),
       tasks: prompts.tasks,
       cacheablePrefix: String(prompts.shared?.cacheablePrefix ?? ''),
+      commonWritingRules: String(prompts.shared?.commonWritingRules ?? ''),
     };
   } catch {
     throw new StudioError('generated 폴더의 rules.json, prompts.json, version.json을 읽지 못했습니다.');
@@ -151,8 +154,12 @@ export class AgentBridge {
 
   private identify(system: string, schema: unknown): string {
     const prefix = this.guide.cacheablePrefix;
-    if (prefix && !system.startsWith(prefix)) this.drift.add('shared: 고정 지식(cacheablePrefix)');
-    const own = prefix && system.startsWith(prefix) ? system.slice(prefix.length).replace(/^\n\n/, '') : system;
+    // 280: 중학교 작업은 고정 지식이 중학교 기재요령 발췌로 바뀌고 끝의 공통 작성 규칙은 같음. 이 경우는 어긋남으로 치지 않음
+    const rules = this.guide.commonWritingRules ?? '';
+    const ruleEnd = prefix && !system.startsWith(prefix) && rules && system.startsWith('# 학교생활기록부 기재요령 발췌(중학교)') ? system.indexOf(rules) : -1;
+    const cut = prefix && system.startsWith(prefix) ? prefix.length : ruleEnd >= 0 ? ruleEnd + rules.length : -1;
+    if (prefix && cut < 0) this.drift.add('shared: 고정 지식(cacheablePrefix)');
+    const own = cut >= 0 ? system.slice(cut).replace(/^\n\n/, '') : system;
     const keys = (s: unknown): string => Object.keys((s as { properties?: object })?.properties ?? {}).sort().join(',');
     const tasks = Object.entries(this.guide.tasks);
     let found = tasks.find(([, t]) => isDeepStrictEqual(t.schema, schema));

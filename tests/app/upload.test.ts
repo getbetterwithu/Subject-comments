@@ -94,30 +94,34 @@ describe('설문 올리기 화면', () => {
     change(2, 'idName');
     expect($('.drop-meta')?.textContent).toContain('학번·이름 칸 찾음');
     expect(work().survey!.useQuestions).toEqual([2, 3, 4]);
-    // 280: 새로 올린 설문은 중학교 한 학기 750바이트가 기본. 교사가 끄면 고등학교 1,500
+    // 280: 새로 올린 설문은 중학교가 기본. 분량은 학교급과 상관없이 한 학기 675~825, 「1·2학기 합산」이면 1,350~1,650
     expect(work().survey!.level).toBe('middle');
     expect($('[data-act=level]')?.getAttribute('aria-pressed')).toBe('true');
     expect($('#limitChip .chip')?.textContent).toBe('한 학기 675~825바이트');
     $('[data-act=level]')!.click();
     expect(work().survey!.level).toBe('high');
-    expect($('#limitChip .chip')?.textContent).toBe('1,350~1,650바이트');
+    expect($('#limitChip .chip')?.textContent).toBe('한 학기 675~825바이트');
     $('[data-act=level]')!.click();
     expect(work().survey!.level).toBe('middle');
-    // 통년·공통과목(280b: 중학교와 함께 켜도 됨): 1학기 세특 없음 → 한 학기 675~825바이트, 입력 → 남은 분량
+    // 1·2학기 합산(중학교와 함께 켜도 됨): 1학기 세특 없음 → 1,350~1,650바이트, 입력 → 1,500에서 뺀 남은 분량
     $('[data-act=common]')!.click();
     expect($('[data-act=common]')?.textContent).toContain('1·2학기 합산(통년·공통과목)');
     expect(work().survey!.level).toBe('middle');
-    expect($('#limitChip .chip')?.textContent).toBe('한 학기 675~825바이트');
+    expect($('#limitChip .chip')?.textContent).toBe('1·2학기 합산 1,350~1,650바이트');
+    $('[data-act=level]')!.click(); // 고등학교로 바꿔도 같음
+    expect(work().survey!.level).toBe('high');
+    expect($('#limitChip .chip')?.textContent).toBe('1·2학기 합산 1,350~1,650바이트');
+    $('[data-act=level]')!.click();
     const ta = $('[data-act=first]') as HTMLTextAreaElement;
-    ta.value = '가'.repeat(100); // 1학기 300B → 한 학기 상한 750
+    ta.value = '가'.repeat(100); // 1학기 300B → 남은 1,200
     ta.dispatchEvent(new Event('input', { bubbles: true }));
-    expect($('#limitChip .chip')?.textContent).toBe('남은 분량 675~825바이트');
+    expect($('#limitChip .chip')?.textContent).toBe('남은 분량 1,080~1,320바이트');
     ta.value = '가'.repeat(300); // 1학기 900B → 600
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     expect($('#limitChip .chip')?.textContent).toBe('남은 분량 540~660바이트');
-    ta.value = '가'.repeat(250);
+    ta.value = '';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
-    expect($('#limitChip .chip')?.textContent).toBe('남은 분량 675~825바이트');
+    expect($('#limitChip .chip')?.textContent).toBe('1·2학기 합산 1,350~1,650바이트');
     // 다음 → 역량 월드컵
     $('.task-nav [data-nav="next"]')!.click();
     expect(state().screen).toBe('cup');

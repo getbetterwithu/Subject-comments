@@ -27,6 +27,7 @@ import {
   byteLimit,
   checkText,
   niceBytes,
+  toleratedMax,
   type RecordKind,
 } from '../src/rules/check';
 import {
@@ -127,7 +128,9 @@ export interface SkillCheckInput {
 export function runSkillCheck(input: SkillCheckInput) {
   const text = typeof input.text === 'string' ? input.text : '';
   const kind: RecordKind = input.mode === 'club' ? 'club' : input.common ? 'commonSubject' : 'subject';
-  const limit = input.maxBytes ?? byteLimit(kind, input.firstSemesterText ?? '');
+  // 280: 앱과 같은 한도. 과목은 기준(한 학기 750 / 1·2학기 합산 1,500)의 +10%, 동아리는 기준 그대로
+  const base = byteLimit(kind, input.firstSemesterText ?? '');
+  const limit = input.maxBytes ?? (kind === 'club' ? base : toleratedMax(base));
   const custom = input.avoidWords?.length ? [{ words: input.avoidWords, category: AVOID_CATEGORY }] : [];
   const ruleRes = checkText(text, { kind, firstSemesterText: input.firstSemesterText, limit, custom });
   const qualityIssues = checkQuality(text, {

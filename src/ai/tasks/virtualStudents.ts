@@ -2,13 +2,15 @@
 
 import { plainWords } from '../../rules/bannedWords';
 import {
-  type Question, type StudentResponses, type TaskDef, type WritingMode,
+  type SchoolInfo, type Question, type StudentResponses, type TaskDef, type WritingMode,
   compName, int, modeFocus, modeName, normalize, obj, renderQuestions, renderStudents, str, strArr,
 } from './common';
 
 export interface VirtualStudentsInput {
   mode: WritingMode;
   subjectName: string;
+  /** 학교급·학년(모르면 없음). 중학교면 맨 앞 고정 문서가 중학교 기재요령이 됨 */
+  school?: SchoolInfo;
   questions: Question[];
   students: StudentResponses[];
   /** 역량 월드컵 결과(1위부터). */
@@ -73,7 +75,7 @@ export const virtualStudentsTask: TaskDef<VirtualStudentsInput, VirtualStudentsO
     schema: virtualStudentsSchema,
     system: `# 작업: 표현 연습용 가상 학생 3명 만들기
 
-${modeName(input.mode, input.subjectName)}의 문장 표현을 고르기 위한 가상 학생 3명을 만든다. 실제 학생 기록에 쓰이지 않는 연습용이다.
+${modeName(input.mode, input.subjectName, input.school)}의 문장 표현을 고르기 위한 가상 학생 3명을 만든다. 실제 학생 기록에 쓰이지 않는 연습용이다.
 
 - competencies에는 아래 역량 순서 목록에 있는 이름만, 목록 순서대로 1~${k}개 쓴다(목록이 짧으면 있는 만큼만 쓰고 채우려고 지어내지 않는다).
 - 세 학생은 역량 조합이 서로 달라야 한다. 목록의 역량이 하나뿐이면 세 학생 모두 그 역량을 쓰고, 장면과 표현으로 차이를 둔다.

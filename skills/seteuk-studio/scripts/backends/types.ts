@@ -72,6 +72,7 @@ export type BackendErrorCode =
   | 'exec_failed'
   | 'guard_failed'
   | 'cleanup_failed'
+  | 'usage_limit'
   | 'invalid_output';
 
 export interface BackendErrorOptions {
@@ -79,6 +80,8 @@ export interface BackendErrorOptions {
   noRetry?: boolean;
   /** 도구의 대화 목록에 이번 글이 남았을 수 있음 */
   leftover?: boolean;
+  /** 이번 요청(학생 한 명)만 건너뛰고 다른 학생 요청은 계속한다. 문구는 고정 문장으로 그대로 보인다 */
+  skip?: boolean;
   /** CLI 종료 코드(있을 때만) */
   exitCode?: number | null;
 }
@@ -89,6 +92,7 @@ export class BackendError extends Error {
   readonly code: BackendErrorCode;
   readonly noRetry: boolean;
   readonly leftover: boolean;
+  readonly skip: boolean;
   readonly exitCode: number | null;
 
   constructor(backend: BackendName, code: BackendErrorCode, message: string, opts: BackendErrorOptions = {}) {
@@ -97,6 +101,7 @@ export class BackendError extends Error {
     this.code = code;
     this.noRetry = opts.noRetry === true;
     this.leftover = opts.leftover === true;
+    this.skip = opts.skip === true;
     this.exitCode = opts.exitCode ?? null;
   }
 }
@@ -111,13 +116,17 @@ export interface FailureInfo {
 
 /** 두 앱 공통 실패 문구·갈래 분류(종합의견 aiFailure 기준). 529로 뭉개지 않고 갈래를 그대로 보인다. */
 export function failureInfo(e: unknown): FailureInfo {
-  const x = e as { name?: unknown; code?: unknown; noRetry?: unknown; message?: unknown; exitCode?: unknown } | null;
+  const x = e as { name?: unknown; code?: unknown; noRetry?: unknown; skip?: unknown; message?: unknown; exitCode?: unknown } | null;
   const isBe = e instanceof BackendError || (typeof x === 'object' && x !== null && x.name === 'BackendError');
   if (!isBe) {
     return { code: 'unknown', message: 'AI가 답하지 않았습니다. 잠시 뒤 다시 만들어 주세요.', stop: false, exitCode: null };
   }
   const code = typeof x?.code === 'string' ? x.code : 'exec_failed';
   const exitCode = typeof x?.exitCode === 'number' ? x.exitCode : null;
+  // 이 학생만 건너뛰는 실패: 고정 문구를 그대로 보이되 다른 학생은 계속 부른다
+  if (x?.skip === true && typeof x.message === 'string' && x.message) {
+    return { code, message: x.message, stop: false, exitCode };
+  }
   if (x?.noRetry === true && typeof x.message === 'string' && x.message) {
     return { code, message: x.message, stop: true, exitCode };
   }
@@ -674,23 +683,150 @@ export function checkExecResult(backend: BackendName, res: ExecResult): void {
   }
 }
 
+/* ───── 사용 한도(세 AI 공통) ───── */
+
+/**
+ * 사용 한도에 걸렸다는 도구 진단 글. claude(오류 봉투의 result), codex·antigravity(stderr)에 같이 쓴다.
+ * 학생 글이 섞일 수 있는 곳에는 쓰지 않는다(codex는 stderr에서 보낸 글을 뺀 뒤 검사).
+ * 「context limit」처럼 한도가 아닌 길이 초과 문구는 잡지 않도록 limit 앞 낱말을 정해 둔다.
+ */
+export const USAGE_LIMIT_TEXT = new RegExp(
+  [
+    String.raw`individual quota reached`,
+    String.raw`usage limit`,
+    String.raw`(?:you(?:'ve| have) hit|reached|hit) (?:your |the )?(?:usage |rate |weekly |daily |session |monthly |hourly |\d+-hour )?limit\b`,
+    String.raw`(?:usage|rate|weekly|daily|session|monthly|hourly|\d+-hour|plan) limit (?:reached|exceeded|hit)`,
+    String.raw`out of (?:extra )?usage`,
+    String.raw`exceeded your (?:current )?quota`,
+    String.raw`quota (?:exceeded|exhausted|reached|will reset|resets?)`,
+    String.raw`exhausted your (?:capacity|quota)`,
+    String.raw`resource[_ ]exhausted`,
+    String.raw`rate[ _-]?limit`,
+    String.raw`too many requests`,
+    String.raw`(?:status|code|http|error)\W{0,3}429\b`,
+    String.raw`\b429\b\W{0,3}(?:too many|rate|quota|resource)`,
+    String.raw`try again at\b`,
+    String.raw`(?:사용|이용|요청)\s*(?:량\s*)?한도`,
+    String.raw`사용량을\s*(?:모두|다)\s*(?:사용|썼)`,
+    String.raw`요청(?:이|을)?\s*너무\s*많`,
+  ].join('|'),
+  'i',
+);
+
+/** 한도에 걸렸는데 풀리는 시각을 모를 때 */
+export const USAGE_LIMIT_MESSAGE = '이 AI는 지금 사용 한도에 걸려 쓸 수 없습니다. 다른 AI로 바꿔 주세요.';
+
+/** 한도 안내 문구. 풀리는 시각을 알면 「○시 ○분(○일)까지」를 넣는다(이 컴퓨터 시각 기준, 분 단위로 올림) */
+export function usageLimitMessage(reset: Date | null): string {
+  if (!reset) return USAGE_LIMIT_MESSAGE;
+  const d = new Date(Math.ceil(reset.getTime() / 60_000) * 60_000);
+  const time = `${d.getHours()}시${d.getMinutes() ? ` ${d.getMinutes()}분` : ''}(${d.getDate()}일)`;
+  return `이 AI는 ${time}까지 쓸 수 없습니다. 다른 AI로 바꿔 주세요.`;
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const DURATION_UNIT = String.raw`(?:days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])`;
+const UNIT_MS: Record<string, number> = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1_000 };
+/** 한도가 풀리는 시각을 말하는 앞말 */
+const RESET_KEY = String.raw`(?:resets?|reset (?:at|on)|try again|retry|available again|until)`;
+
+/** 「2h31m53s」「3 hours 5 minutes」「41.2s」를 ms로. 읽지 못하면 null */
+function durationMs(text: string): number | null {
+  let total = 0;
+  let seen = false;
+  for (const m of text.matchAll(new RegExp(String.raw`(\d+(?:\.\d+)?)\s*(${DURATION_UNIT})`, 'gi'))) {
+    const unit = m[2]!.toLowerCase();
+    const key = unit.startsWith('d') ? 'd' : unit.startsWith('h') ? 'h' : unit.startsWith('m') ? 'm' : 's';
+    total += Number(m[1]) * UNIT_MS[key]!;
+    seen = true;
+  }
+  return seen ? total : null;
+}
+
+/** 「5:46 PM」「5pm」「17:46」「오후 5시 46분」에서 시·분. 없으면 null */
+function clockOf(text: string): { h: number; m: number } | null {
+  const ampm = /\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s?m\b\.?/i.exec(text);
+  if (ampm) {
+    const h = Number(ampm[1]) % 12 + (ampm[3]!.toLowerCase() === 'p' ? 12 : 0);
+    return { h, m: Number(ampm[2] ?? 0) };
+  }
+  const ko = /(오전|오후)?\s*(\d{1,2})\s*(?::\s*(\d{2})|시(?:\s*(\d{1,2})\s*분)?)/.exec(text);
+  if (ko) {
+    const raw = Number(ko[2]);
+    const h = ko[1] === '오후' ? (raw % 12) + 12 : ko[1] === '오전' ? raw % 12 : raw;
+    return { h, m: Number(ko[3] ?? ko[4] ?? 0) };
+  }
+  return null;
+}
+
+/**
+ * 한도 문구에서 다시 쓸 수 있는 시각을 뽑는다(모르면 null). 학생 글은 넣지 않는다.
+ * 읽는 꼴: Claude 옛 꼴 「usage limit reached|유닉스 초」, ISO 시각, 「resets in 2h31m」「retry in 41s」「2시간 3분 뒤」,
+ * 「try again at Dec 24th, 2026 5:46 PM」「resets 5pm」「resets Mon 9am」「12월 24일 오후 5시까지」.
+ * 지금보다 앞서거나 14일 넘게 뒤면 잘못 읽은 것으로 보고 null.
+ */
+export function parseLimitReset(text: string, now: Date = new Date()): Date | null {
+  const t = text.replace(/\s+/g, ' ');
+  const sane = (d: Date | null): Date | null =>
+    d && !Number.isNaN(d.getTime()) && d.getTime() > now.getTime() - 60_000 && d.getTime() < now.getTime() + 14 * 86_400_000 ? d : null;
+
+  const epoch = /limit reached\|(\d{10})\b/i.exec(t);
+  if (epoch) return sane(new Date(Number(epoch[1]) * 1000));
+
+  const iso = new RegExp(RESET_KEY + String.raw`\D{0,20}(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)`, 'i').exec(t);
+  if (iso) return sane(new Date(iso[1]!.replace(' ', 'T')));
+
+  const rel = new RegExp(RESET_KEY + String.raw`(?: after| in)\s+((?:\d+(?:\.\d+)?\s*${DURATION_UNIT}[\s,]*(?:and\s*)?)+)`, 'i').exec(t);
+  if (rel) {
+    const ms = durationMs(rel[1]!);
+    if (ms !== null) return sane(new Date(now.getTime() + ms));
+  }
+  const koRel = /((?:\d+\s*(?:일|시간|분|초)\s*)+)(?:후|뒤)/.exec(t);
+  if (koRel) {
+    let ms = 0;
+    for (const m of koRel[1]!.matchAll(/(\d+)\s*(일|시간|분|초)/g)) {
+      ms += Number(m[1]) * (m[2] === '일' ? 86_400_000 : m[2] === '시간' ? 3_600_000 : m[2] === '분' ? 60_000 : 1_000);
+    }
+    return sane(new Date(now.getTime() + ms));
+  }
+
+  // 시각을 말하는 부분: 영어는 앞말 뒤 50자, 한국어는 「까지·에·이후·부터」 앞 30자
+  const en = new RegExp(RESET_KEY + String.raw`(?: at| on)?\s*([^\n(·∙|]{1,50})`, 'i').exec(t)?.[1];
+  const ko = /([^\n(·∙|]{1,30}?)\s*(?:까지|이후|부터|에\s*다시)/.exec(t)?.[1];
+  for (const part of [en, ko]) {
+    if (!part) continue;
+    const clock = clockOf(part);
+    const md = new RegExp(String.raw`\b(${MONTHS.join('|')})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s*(\d{4}))?`, 'i').exec(part);
+    const koMd = /(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일/.exec(part);
+    const wd = new RegExp(String.raw`\b(${WEEKDAYS.join('|')})(?:[a-z]*day)?\.?(?![a-z])`, 'i').exec(part);
+    if (!clock && !md && !koMd) continue;
+    const d = new Date(now.getTime());
+    d.setSeconds(0, 0);
+    d.setHours(clock?.h ?? 0, clock?.m ?? 0);
+    if (md || koMd) {
+      const month = md ? MONTHS.indexOf(md[1]!.toLowerCase()) : koMd![1] ? Number(koMd![1]) - 1 : now.getMonth();
+      const day = Number(md ? md[2] : koMd![2]);
+      d.setFullYear(md?.[3] ? Number(md[3]) : now.getFullYear(), month, day);
+      if (!md?.[3] && d.getTime() < now.getTime() - 86_400_000) d.setFullYear(d.getFullYear() + 1);
+    } else if (wd) {
+      const ahead = (WEEKDAYS.indexOf(wd[1]!.toLowerCase().slice(0, 3)) - now.getDay() + 7) % 7;
+      d.setDate(d.getDate() + ahead);
+      if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 7);
+    } else if (d.getTime() <= now.getTime()) {
+      d.setDate(d.getDate() + 1);
+    }
+    return sane(d);
+  }
+  return null;
+}
+
 /** 도구 진단(stderr 또는 Claude의 명시적 오류 봉투)만 검사한다. 원문은 화면에 옮기지 않는다. */
-export function subscriptionStop(backend: BackendName, stderr: string): BackendError | null {
-  const quota = /individual quota reached|usage limit (?:reached|exceeded)|(?:you(?:'ve| have) hit|reached) (?:your )?(?:usage )?limit|out of (?:extra )?usage|exceeded your current quota|quota (?:exceeded|exhausted)|(?:weekly|daily|session) (?:usage )?limit (?:reached|exceeded)/i.test(stderr);
+export function subscriptionStop(backend: BackendName, stderr: string, now: Date = new Date()): BackendError | null {
   const account = backend === 'antigravity' && /verify your account|eligibility check failed/i.test(stderr);
   if (account) return new BackendError(backend, 'not_logged_in', '구글 계정 확인이 필요합니다. 안티그래비티에서 확인을 마친 뒤 다시 써 주세요. 지금까지 쓴 글은 저장되어 있습니다. 대화를 지우거나 서버를 다시 켤 필요는 없습니다.', { noRetry: true });
-  if (!quota) return null;
-  const name = backend === 'claude' ? '클로드' : backend === 'codex' ? 'GPT' : '구글';
-  const reset = /resets? in\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?/i.exec(stderr);
-  const minutes = reset && reset.slice(1).some(Boolean)
-    ? Number(reset[1] || 0) * 60 + Number(reset[2] || 0) + Math.ceil(Number(reset[3] || 0) / 60)
-    : null;
-  let time = '사용량이 풀린 뒤에 이어서 쓰면 됩니다.';
-  if (minutes !== null && minutes > 0) {
-    const h = Math.floor(minutes / 60), m = minutes % 60;
-    time = '약 ' + (h ? h + '시간 ' : '') + (m ? m + '분 ' : '') + '뒤에 이어서 쓰면 됩니다.';
-  }
-  return new BackendError(backend, 'exec_failed', name + ' 사용량을 다 썼습니다. ' + time + ' 지금까지 쓴 글은 저장되어 있습니다.', { noRetry: true });
+  if (!USAGE_LIMIT_TEXT.test(stderr)) return null;
+  return new BackendError(backend, 'usage_limit', usageLimitMessage(parseLimitReset(stderr, now)), { noRetry: true });
 }
 
 /** stderr/stdout 내부 판별 전용(외부에 노출하지 않음). */

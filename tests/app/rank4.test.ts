@@ -126,7 +126,8 @@ function makeWork(mine: string[] = THIN): Work {
       columns: [], questions: NOS.map((n) => ({ no: n, col: n + 1, title: `문항${n}`, short: false })),
       students: [{ row: 0, studentId: '10101', name: '학생가', answers: Object.fromEntries(NOS.map((n) => [n, mine[n - 1]!])) }, ...others], missingIdentity: false,
     },
-    useQuestions: NOS, title: '통합과학', common: true, firstSemester: '',
+    // 280: 학교급과 상관없이 한 학기 과목은 목표 750(1·2학기 합산이면 1,500)
+    useQuestions: NOS, title: '통합과학', common: false, firstSemester: '',
   };
   w.activities = [...ALL];
   w.commonActivities = [...ALL];

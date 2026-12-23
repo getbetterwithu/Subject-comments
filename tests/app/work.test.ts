@@ -84,8 +84,8 @@ describe('작업 표', () => {
     ta.value = '전국 대회에서 발표했다';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     expect(work().students['0']!.draft).toBe('전국 대회에서 발표했다');
-    // 280b: 새 설문은 중학교 기본, 한도 표시는 750 +10% = 825
-    expect($('#drb')?.textContent).toContain('32 / 825');
+    // 280: 이 설문은 「1·2학기 합산」이라 한도 표시는 1,500 +10% = 1,650(학교급과 상관없음)
+    expect($('#drb')?.textContent).toContain('32 / 1,650');
     expect($('#checks')?.textContent).toContain('쓰면 안 되는 말');
     expect($('#checks')?.textContent).toContain('명사형 어미 아님');
     expect(($('[data-act="review"]') as HTMLButtonElement).disabled).toBe(false);

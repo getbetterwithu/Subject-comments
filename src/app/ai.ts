@@ -7,6 +7,7 @@ import type { Competency, VirtualStudent, CompEvidence, ReviewIssue, Tab } from 
 import type { DetectedSurvey, SheetTable } from '../survey/types';
 import type { UnitQuestionsResult, UnitSlot } from '../ai/tasks/unitQuestions';
 import type { ToneDecision, TonePair, TonePick } from '../ai/tasks/tone';
+import type { SchoolInfo } from '../ai/tasks/common';
 import { mockAi } from './mockAi';
 import type { KeyEntry } from './keyStore';
 
@@ -53,6 +54,8 @@ export interface DraftInput {
   meansPlan?: import('../rules/activityUse').MeansPlan;
   /** 문장 고르기로 정한 말투(가린 글). 있으면 styleGuide·samples 대신 이것을 따름 */
   tone?: ToneDecision;
+  /** 이 학생이 든 작업의 학교급·학년. 없으면 그 탭의 지금 작업에서 읽음 */
+  school?: SchoolInfo;
   /** 단계를 나누어 쓸 때 단계가 바뀔 때마다 알림 */
   onPhase?: (stage: DraftStage) => void;
 }
@@ -86,7 +89,7 @@ export interface ToneTasks {
   /** 고른 것·버린 것·예전 세특·고친 말 → 말투 결정 */
   toneDecide(a: { kind: Tab; pairs: TonePair[]; picks: TonePick[]; pastWritings: string[]; requests: string[] }): Promise<ToneDecision>;
   /** 정한 말투로 쓴 짧은 글. material은 담을 사실(없으면 지어냄) */
-  tonePreview(a: { kind: Tab; tone: ToneDecision; material: string[] }): Promise<string>;
+  tonePreview(a: { kind: Tab; tone: ToneDecision; material: string[]; /** 담을 사실이 없을 때 고를 수업 활동(가린 글) */ activities?: string[] }): Promise<string>;
 }
 
 export interface AiTasks extends Partial<ToneTasks> {

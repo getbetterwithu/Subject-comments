@@ -47,7 +47,6 @@ import {
 import {
   ACTIVITY_PRESET_DATA,
   BATCH_PARALLEL,
-  COMMON_HALF_BYTES,
   DRAFT_CALL_BUDGET,
   MAX_AI_CALLS_PER_STUDENT,
   MAX_FIX_ROUNDS,
@@ -165,7 +164,6 @@ export function buildLimitsData() {
     MAX_AI_CALLS_PER_STUDENT,
     BATCH_PARALLEL,
     BYTE_LIMIT: { ...BYTE_LIMIT },
-    COMMON_HALF_BYTES,
     MIN_TARGET_BYTES,
     SHORT_SENTENCE_CHARS,
     MAX_ACTIVITIES_PER_DRAFT,
@@ -228,7 +226,7 @@ export function buildRulesData() {
       level: 'block' as const,
       source: 'src/rules/activityUse.ts',
       threshold: { tolerance: SIZE_TOLERANCE },
-      basis: `초안 바이트가 목표 분량의 -${Math.round(SIZE_TOLERANCE * 100)}%보다 적거나 그 과목의 나이스 한도를 넘으면 다시 쓴다(목표 1500이면 1350~1500, 목표 750이면 675~750). 상한은 목표의 +${Math.round(SIZE_TOLERANCE * 100)}%라도 나이스 한도를 넘지 않는다. 모자랄 때는 학생 응답 전체가 목표 이상일 때만 늘리고, 응답이 모자라면 지어내지 않고 선생님 확인(분량)으로 남긴다.`,
+      basis: `초안 바이트가 목표 분량의 -${Math.round(SIZE_TOLERANCE * 100)}%보다 적거나 그 과목의 나이스 한도를 넘으면 다시 쓴다(과목은 목표의 ±${Math.round(SIZE_TOLERANCE * 100)}%: 1·2학기 합산 1500이면 1350~1650, 한 학기 750이면 675~825. 학교급과 상관없음). 상한은 목표의 +${Math.round(SIZE_TOLERANCE * 100)}%이되 그 기록의 한도를 넘지 않는다. 모자랄 때는 학생 응답 전체가 목표 이상일 때만 늘리고, 응답이 모자라면 지어내지 않고 선생님 확인(분량)으로 남긴다.`,
     },
     {
       id: 'means-rank',

@@ -6,6 +6,7 @@ import { FIXED_SEED, fixedTonePairs } from './tonePairsFixed';
 import { state, update } from './store';
 import { isBusy, setBusy } from './ui';
 import { aiQuestions, aiStudents, maskTexts, toneSamplesForAi } from './workLogic';
+import { ACTIVITY_PRESET_DATA, CLUB_ACTIVITY_PRESET_DATA } from './activityPresets';
 
 export const PAIRS_BUSY = 'pairs.make';
 export const TONE_BUSY = 'toneCheck.decide';
@@ -22,6 +23,40 @@ export function toneMaterials(w: Work, seed: number, max = 16): string[] {
   if (uniq.length <= max) return uniq;
   const step = uniq.length / max;
   return Array.from({ length: max }, (_, i) => uniq[(Math.floor(i * step) + seed) % uniq.length]!);
+}
+
+/**
+ * 첫 미리보기에 담을 사실: 올린 응답 가운데 한 학생의 답(가린 글) 1~3개.
+ * 280: 자료 없이 「흔한 활동」을 지어내 중1 수학에 이차함수·판별식이 나오던 것. 응답이 있으면 그 수업에서 실제로 한 내용으로 씀.
+ * 미리보기 분량(220자)에 담을 수 있게 답을 합쳐 maxChars까지만, 답이 가장 많은 학생(같으면 더 긴 쪽)을 고름. 응답이 없으면 빈 목록
+ */
+export function previewMaterial(w: Work, maxChars = 260): string[] {
+  let best: string[] = [];
+  let bestLen = 0;
+  for (const s of aiStudents(w).values()) {
+    const answers = [...new Set(Object.values(s.answers).map((x) => x.replace(/\s+/g, ' ').trim()))]
+      .filter((x) => [...x].length >= 15 && [...x].length <= 200);
+    const picked: string[] = [];
+    let len = 0;
+    for (const a of answers) {
+      const n = [...a].length;
+      if (len + n > maxChars) continue;
+      picked.push(a);
+      len += n;
+      if (picked.length >= 3) break;
+    }
+    if (picked.length > best.length || (picked.length === best.length && len > bestLen)) {
+      best = picked;
+      bestLen = len;
+    }
+  }
+  return best;
+}
+
+/** 담을 사실이 없을 때 미리보기가 고를 수업 활동: 선생님이 넣은 활동 가운데 기본 목록(발표, 보고서 제출 같은 수단)이 아닌 것 */
+export function previewActivities(t: Tab, w: Work): string[] {
+  const preset = new Set((t === 'club' ? CLUB_ACTIVITY_PRESET_DATA : ACTIVITY_PRESET_DATA).map((p) => p.name));
+  return (w.activities ?? []).filter((a) => a.trim() && !preset.has(a));
 }
 
 export const allPicked = (tw: ToneWork | undefined): boolean => !!tw && tw.pairs.length === 10 && new Set(tw.pairs.map(p=>p.no)).size === 10 && tw.pairs.every(p=>tw.picks.some(x=>x.no===p.no && (x.picked==='a'||x.picked==='b')));
@@ -126,7 +161,8 @@ export async function decideTone(t: Tab, redraw: () => void): Promise<void> {
     if (state().works[t] !== w || !w.pairs) return;
     update(() => void Object.assign(w.pairs!, { decision: { ...decision, requests }, decidedKey: key, preview: '', confirmed: false }));
     redraw();
-    await writePreview(t, w, before ? [before] : []);
+    // 앞 글이 있으면 같은 내용으로(말투만 비교), 없으면 올린 응답 한 학생의 답으로
+    await writePreview(t, w, before ? [before] : previewMaterial(w));
   } catch (e) {
     toneError.tone = (e as Error).message;
   } finally {
@@ -150,7 +186,8 @@ async function writePreview(t: Tab, w: Work, material: string[]): Promise<void> 
     samples: d.samples.map((s) => ({ ...s, text: next() })),
     rejected: d.rejected.map((s) => ({ ...s, text: next() })),
   };
-  const text = await toneAi().tonePreview({ kind: t, tone, material: maskTexts(w, material).texts });
+  const acts = material.length ? [] : previewActivities(t, w);
+  const text = await toneAi().tonePreview({ kind: t, tone, material: maskTexts(w, material).texts, ...(acts.length ? { activities: maskTexts(w, acts).texts } : {}) });
   if (state().works[t] === w && w.pairs?.decision === d) update(() => void (w.pairs!.preview = text));
 }
 
@@ -162,7 +199,7 @@ export async function retryPreview(t: Tab, redraw: () => void): Promise<void> {
   toneError.tone = '';
   redraw();
   try {
-    await writePreview(t, w, []);
+    await writePreview(t, w, previewMaterial(w));
   } catch (e) {
     toneError.tone = (e as Error).message;
   } finally {
