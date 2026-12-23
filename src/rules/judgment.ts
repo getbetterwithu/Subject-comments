@@ -151,6 +151,33 @@ const JUDGMENT_PAIR_RE = new RegExp(`(?:^|[^가-힣])(${JUDGMENT_PAIR_NOUNS.join
 /** 글감 단계 판단 구절의 끝 명사(「~하는 감각」, 「~하는 눈」, 「~하는 점」 등) */
 const JUDGMENT_END_NOUN_RE = new RegExp(`(?:^|[^가-힣])(${JUDGMENT_PAIR_NOUNS.join('|')})$`);
 
+/** 280e: 한 학생의 판단 가운데 「~하는 + 명사」로 맺는 것의 상한(나머지는 동사로 맺어 「~을 보임」 끝맺음이 문장마다 되풀이되지 않게) */
+export const MAX_NOUN_JUDGMENTS = 1;
+
+const jong = (ch: string): number => {
+  const c = ch.codePointAt(0) ?? 0;
+  return c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 : -1;
+};
+/** 꾸미는 꼴로 끝난 어절(「~하는」, 「~한」, 「~할」, 「~던」). 「을」, 「를」, 「은」 같은 조사 하나로 된 끝은 뺌 */
+const adnominal = (w: string): boolean => {
+  const last = w.at(-1) ?? '';
+  if (/[는던]$/.test(w)) return true;
+  if (w.length < 2 || /[을를은]$/.test(w)) return false;
+  return jong(last) === 4 || jong(last) === 8;
+};
+
+/**
+ * 280e: 판단 구절이 「~하는 + 명사」(성질 이름)로 끝나는가. 「되짚어 고침」처럼 끝 어절이 ㅁ 받침 명사형이고
+ * 바로 앞 어절이 꾸미는 꼴이 아니면 동사로 맺은 판단으로 봄(「~하는 유연함」은 앞 어절이 꾸미는 꼴이라 명사)
+ */
+export function nounJudgment(judgment: string): boolean {
+  const words = judgment.trim().replace(/[.,]+$/, '').split(/\s+/).filter(Boolean);
+  if (!words.length) return false;
+  const last = words.at(-1)!;
+  if (jong(last.at(-1) ?? '') !== 16) return true;
+  return words.length >= 2 && adnominal(words.at(-2)!);
+}
+
 /** 273b3: 글감 단계 장면 판단들의 끝 명사(모습 제외)가 MAX_JEOM_COUNT를 넘어 겹치는지 검사함 */
 export function repeatedJudgmentEndNouns(judgments: readonly string[]): { noun: string; nos: number[] }[] {
   const byNoun = new Map<string, number[]>();

@@ -6,10 +6,10 @@ import {
   materialTier, MATERIAL_TIER_LABEL, unsupportedDegreeFlags,
   inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf, recoverActivityActionFlags,
   chosenEcho, hasOwnFact, titleOnly, dropChosenEchoes, judgmentEchoesAction, neighborEcho, RECOVER_REASON, ownAnswers,
-  echoWithin, EMPTY_DRAFT_NOTE, sceneSplitProblems, TONE_AXES, judgmentAsMeans, judgmentMeansProblems, FILL_ALLOWED,
+  echoWithin, EMPTY_DRAFT_NOTE, sentenceCharLimit, longSentenceProblems, sceneSplitProblems, TONE_AXES, judgmentAsMeans, judgmentMeansProblems, FILL_ALLOWED,
   recoverFixedAllowed, isEmptyScene, recoverTask,
 } from '../../src/ai/tasks';
-import { MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, judgmentEnding, repeatedEndingProblems } from '../../src/rules/judgment';
+import { MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, judgmentEnding, nounJudgment, repeatedEndingProblems } from '../../src/rules/judgment';
 import { checkQuality } from '../../src/rules/qualityRules';
 import { AiError, type AiErrorKind } from '../../src/ai/errors';
 import { type Provider, emptyUsage } from '../../src/ai/types';
@@ -2217,5 +2217,35 @@ describe('280d 추가2: 한 장면은 한 문장, 판단을 문장 앞에 세우
     const act = TONE_AXES.ending.sides.find((x) => x.id === 'act')!;
     expect(act.how).not.toContain('학생으로, ~을');
     expect(act.how).toContain('한 일 바로 뒤에 이어 맺는다');
+  });
+});
+
+describe('280e: 평가어 끝맺음 되풀이 줄이기, 문장 길이 검사(가상 예문)', () => {
+  it('판단이 「~하는 + 명사」인지 동사로 맺었는지 가림', () => {
+    expect(nounJudgment('막힌 자리에서 원인을 좁혀 가는 탐구력')).toBe(true);
+    expect(nounJudgment('처음 놓은 자리를 다시 따지는 유연함')).toBe(true);
+    expect(nounJudgment('반례 하나로 자기 규칙을 되짚어 고침')).toBe(false);
+    expect(nounJudgment('기준을 먼저 세워 차이를 살핌')).toBe(false);
+    expect(nounJudgment('')).toBe(false);
+  });
+
+  it('글감의 판단이 둘 넘게 명사로 끝나면 하나만 두고 동사로 맺게 다시 받음', () => {
+    const base = material.scenes[0]!;
+    const out = (js: string[]): MaterialOutput => ({ ...material, scenes: js.map((judgment, i) => ({ ...base, topic: `t${i}`, judgment, competency: input.competencyOrder[i % 2]! })) });
+    const two = materialTask.softCheck!(out(['원인을 좁혀 가는 탐구력', '자료를 나누어 읽는 신중함']), input).fix.join('\n');
+    expect(two).toContain('명사로 맺는 판단은 1개까지만');
+    const one = materialTask.softCheck!(out(['원인을 좁혀 가는 탐구력', '자료를 나누어 다시 읽어 차이를 찾음']), input).fix.join('\n');
+    expect(one).not.toContain('명사로 맺는 판단은');
+  });
+
+  it('말투에 따라 한 문장 글자 수 상한을 정하고, 크게 넘으면 쓰기 단계가 다시 받음', () => {
+    const rule = (side: string) => ({ ...tone, rules: [{ axis: 'join', axisName: '', side, sideName: '', rule: '', evidenceNos: [], requestNos: [], confidence: 'high' }] }) as unknown as ToneDecision;
+    expect(sentenceCharLimit(rule('joined'))).toBe(130);
+    expect(sentenceCharLimit(rule('split'))).toBe(95);
+    expect(sentenceCharLimit(tone)).toBe(160);
+    const long = '가'.repeat(140) + '.';
+    expect(longSentenceProblems([long, '짧은 문장.'], 130)).toEqual([expect.stringContaining('1번 문장이 141자로 너무 김')]);
+    const fix = writeTask.softCheck!({ parts: [{ scene: 1, text: long, judgment: '' }] }, { base: { ...input, tone: rule('joined') }, scenes: material.scenes.slice(0, 1) }).fix.join('\n');
+    expect(fix).toContain('너무 김(130자 넘음)');
   });
 });
