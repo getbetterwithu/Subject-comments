@@ -193,8 +193,8 @@ export function buildSkeleton(plan: Plan, order: readonly string[] = []): { rows
   return { rows: kept, spare };
 }
 
-const FRONT = /^.{2,60}?(?:학생으로|마음이\s있어|(?:태도|모습)를?을?\s보이며)(?=[\s,])/;
-const TAIL = /(?:\S*[^\s며고서등,]\s){1,3}(?:모습|태도)[을를]\s보임(?=\.?$)/;
+const FRONT = /^.{2,60}?(?:학생으로|태도로|마음이\s있어|(?:태도|모습)를?을?\s보이며)(?=[\s,])/;
+const TAIL = /(?:\S*[^\s며고서등,]\s){1,3}(?:모습|태도)[을를]\s(?:꾸준히\s)?보임(?=\.?$)/;
 /** 문장에는 판단이 있는데 judgment 칸에만 다르게 옮겨 적었으면 문장에 있는 말로 바로잡음. 역량과 맞는지는 checkLinks가 그대로 봄 */
 export function fixJudgment<T extends { text: string; judgment: string }>(s: T): T {
   const text = flat(s.text);

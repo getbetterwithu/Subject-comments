@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildSkeleton, checkBanned, checkLinks, COMPETENCIES, fillLimits, hasRepetition, parseGuides, readPlan, parseBanned, studentVoice, flawOfReason, checkVoice, sameJudgment, JudgmentBook, isNameOnly, parseRemedies, prepareForAi, readGrounding, readQuality, writeVerified,
+  buildSkeleton, checkBanned, checkLinks, COMPETENCIES, fillLimits, hasRepetition, parseGuides, readPlan, parseBanned, studentVoice, flawOfReason, checkVoice, sameJudgment, JudgmentBook, isNameOnly, parseRemedies, prepareForAi, readGrounding, readQuality, writeVerified, SINGLE_TEACHER_QUESTION,
   type AiCall, type CompetencyGuide, type AiRequest, type Draft, type DraftSentence, type PrepareInput, type VerifyInput,
 } from '../../src/homeroom';
 
@@ -206,19 +206,27 @@ describe('검증 파이프라인', () => {
     expect(again.slice(again.indexOf('[고칠 점]'))).not.toContain('태윤');
   });
 
-  it('다시 쓰기는 두 번까지. 그래도 떨어지면 거절하지 않고 근거 약함 초안과 한 줄 질문을 돌려줌', async () => {
+  it('다시 쓰기는 두 번까지. 끝까지 걸린 문장은 빼고, 어느 문장인지 적지 않은 품질 이유는 주의로 붙여 냄(고정 문장 없음)', async () => {
     const f = fake({ grounding: [badAt(1, '「1년」이 근거에 없음')], quality: ['{"pass":false,"reasons":["[나열] 이어지지 않음"]}'] });
     const r = await run(f.ai);
     expect(f.count('write')).toBe(3);
-    expect(r).toMatchObject({ status: 'passed', weak: true, writes: 3, weakReasons: ['1번 문장 [기타] 「1년」이 근거에 없음', '[나열] 이어지지 않음'] });
-    expect(r.status === 'passed' && r.findings[0]?.reason).toContain('이 학생에 대해 기억나는 장면이 있으면 한 줄로 적어 주세요.');
-    expect(r.status === 'passed' && r.text.length).toBeGreaterThan(0);
+    expect(r).toMatchObject({ status: 'passed', writes: 3, text: good[1]!.text });
+    expect(r.status === 'passed' && r.findings.map((x) => [x.rule, x.level, x.reason])).toContainEqual(['Q01', 'warn', '품질 심사: 이어지지 않음']);
+    expect(JSON.stringify(r)).not.toContain('발전 가능성');
   });
 
-  it.each([draft({ status: 'insufficient', sentences: [], competencies: [] }), draft({ sentences: [] })])('쓸 근거가 없다고 하면 다시 시키지 않고 근거 약함 초안을 돌려줌', async (reply) => {
+  it.each([draft({ status: 'insufficient', sentences: [], competencies: [] }), draft({ sentences: [] })])('쓸 근거가 없다고 하면 다시 시키지 않고 글 없이 근거 부족과 한 줄 질문을 돌려줌', async (reply) => {
     const f = fake({ write: [reply] });
-    expect(await run(f.ai)).toMatchObject({ status: 'passed', weak: true, writes: 1 });
+    expect(await run(f.ai)).toMatchObject({ status: 'insufficient', writes: 1, questions: [SINGLE_TEACHER_QUESTION] });
     expect(f.calls).toHaveLength(2);
+  });
+
+  it('짧은 글은 길이 때문에 떨어뜨리지 않고 첫 번에 냄. 짧다는 것은 주의로만 알림', async () => {
+    const f = fake({ write: [draft({ sentences: [good[0]!], competencies: ['성실·책임'] })], grounding: [allOk(1)] });
+    const r = await run(f.ai, { context: { remainingBytes: 900, targetMin: 240, targetMax: 300, roster: input().roster, selfId: 'a' } });
+    expect(r).toMatchObject({ status: 'passed', writes: 1, flaws: [] });
+    expect(f.count('write')).toBe(1);
+    expect(r.status === 'passed' && r.findings.some((x) => x.rule === 'W10' && x.level === 'warn')).toBe(true);
   });
 
   describe('심사 답이 깨지면 통과시키지 않음', () => {
@@ -444,9 +452,9 @@ describe('판단과 근거의 연결', () => {
     expect(m.sentences[0]).toEqual({ n: 1, text: good[0]!.text, sources: ['q5'], competency: '성실·책임', judgment: DUTY, strength: 'repeated' });
     expect(m.competencies.map((x: { name: string }) => x.name)).toEqual(['배려·공감', '성실·책임']);
   });
-  it('고른 근거가 모두 낱말뿐이면 AI를 부르지 않고 근거 약함 초안을 돌려줌', async () => {
+  it('고른 근거가 모두 낱말뿐이면 AI를 부르지 않고 글 없이 근거 부족을 돌려줌', async () => {
     const f = fake({});
-    expect(await run(f.ai, { prepared: confirm(input({ items: [input().items[2]!] })) })).toMatchObject({ status: 'passed', weak: true, writes: 0 });
+    expect(await run(f.ai, { prepared: confirm(input({ items: [input().items[2]!] })) })).toMatchObject({ status: 'insufficient', writes: 0, questions: [SINGLE_TEACHER_QUESTION] });
     expect(f.calls).toEqual([]);
   });
   it('근거 판정이 빠뜨린 근거를 알려 다시 묻고, 또 빠뜨리면 담임에게 알림', async () => {
@@ -531,7 +539,7 @@ describe('실제 AI 시험에서 나온 흠', () => {
   it('판정표에 있는 말은 이름으로 보지 않고, 지어낸 이름은 그대로 막음', async () => {
     const g = guides.map((x) => (x.name === '성실·책임' ? { ...x, wording_once: ['주변을 살피고 알리는 책임감 있는 모습을 보임'] } : x));
     expect(await only('q5', '깨진 컵을 보고 말함', '깨진 컵을 보고 말하며 알리는 책임감 있는 모습을 보임.', { judgment: J }, { guides: g })).toMatchObject({ status: 'passed', flaws: [] });
-    expect(await only('q5', '깨진 컵을 보고 말함', '깨진 컵을 보고 태윤에게 말하며 책임감 있는 모습을 보임.', { judgment: J }, { guides: g })).toMatchObject({ status: 'passed', weak: true, flaws: [{ type: '이름' }, { type: '이름' }, { type: '이름' }] });
+    expect(await only('q5', '깨진 컵을 보고 말함', '깨진 컵을 보고 태윤에게 말하며 책임감 있는 모습을 보임.', { judgment: J }, { guides: g })).toMatchObject({ status: 'rejected', writes: 3, flaws: [{ type: '이름' }, { type: '이름' }, { type: '이름' }] });
   });
   it('인용은 AI가 바꾸어 적어도 뼈대의 것으로 채움', async () => {
     const s = { ...good[0]!, evidence: [{ source: 'q5', quote: '우유 당번을 함' }] };
@@ -551,11 +559,20 @@ describe('실제 AI 시험에서 나온 흠', () => {
     expect(r).toMatchObject({ status: 'passed', writes: 3, text: good[0]!.text });
     expect(r.status === 'passed' && r.unused).toEqual([{ source: 'q2', reason: '행동 없음' }, { source: 'q1', reason: '검사에 걸려 뺌' }]);
   });
+  it('어느 문장인지 모르는 품질 이유만 남으면 근거 대조를 통과한 문장을 모두 내고 그 이유를 주의로 붙임', async () => {
+    const r = await run(fake({ quality: ['{"pass":false,"reasons":["[나열] 이어지지 않음"]}'] }).ai);
+    expect(r).toMatchObject({ status: 'passed', writes: 3 });
+    expect(r.status === 'passed' && r.draft.sentences).toHaveLength(2);
+    expect(r.status === 'passed' && r.findings.some((x) => x.rule === 'Q01')).toBe(true);
+  });
   it.each<[string, Parameters<typeof fake>[0]]>([
-    ['어느 문장인지 모르는 이유', { quality: ['{"pass":false,"reasons":["[나열] 이어지지 않음"]}'] }],
     ['모든 문장이 걸림', { grounding: [badAt(1, '큼')], quality: ['{"pass":false,"reasons":["[어색한 말] 2번 문장: 걸림"]}'] }],
     ['다른 심사 답이 깨짐', { grounding: [badAt(1, '큼')], quality: ['통과'] }],
-  ])('나머지가 통과했는지 알 수 없으면 근거 약함 초안을 돌려줌: %s', async (_n, x) => expect(await run(fake(x).ai)).toMatchObject({ status: 'passed', weak: true }));
+  ])('남길 문장이 없거나 알 수 없으면 글 없이 검사 미통과와 걸린 점을 돌려줌(근거 부족으로 돌리지 않음): %s', async (_n, x) => {
+    const r = await run(fake(x).ai);
+    expect(r).toMatchObject({ status: 'rejected', writes: 3 });
+    expect(r.status === 'rejected' && r.reasons.length).toBeGreaterThan(0);
+  });
   it('「딱히 없음」은 되묻지 않음', async () => {
     const r = await run(fake({}).ai, { prepared: confirm(input({ items: [{ id: 'q2', text: '없음', selected: true }, { id: 'q3', text: '조별 과제', selected: true }] })) });
     // 「없음」은 낱말뿐인 답으로 보지 않으므로 근거 판정까지는 감

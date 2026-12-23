@@ -219,7 +219,7 @@ export function checkDraft(draft: Draft, ctx: DraftContext): Finding[] {
   }
   const kinds = new Set(draft.competencies).size;
   if (charCount(whole) < ctx.targetMax / 2 || kinds < 2 || kinds > 3) {
-    put('W10', 'warn', '글이 짧거나 역량이 치우쳤습니다. 근거 범위 안에서 장면을 더 구체적으로 풀어 쓰거나 메모를 보태 주세요.', '운영 규칙', whole);
+    put('W10', 'warn', '근거가 적어 글이 짧거나 역량이 한쪽에 몰렸습니다. 더 쓰려면 기억나는 장면을 메모로 보태 주세요. 짧은 글도 내보낼 수 있습니다.', '운영 규칙', whole);
   }
 
   draft.sentences.forEach((s, i) => {

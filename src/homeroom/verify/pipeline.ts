@@ -2,7 +2,7 @@ import { maskNames } from '../privacy/maskNames';
 import type { Outgoing, PrepareResult } from '../privacy/prepare';
 import { checkWords } from '../rules/checkWords';
 import { checkDraft, draftShapeErrors, draftText, isBareAnswer, type Draft, type DraftContext } from '../rules/draft';
-import { charCount, flat } from '../rules/text';
+import { flat } from '../rules/text';
 import { hasBlock, type Finding } from '../rules/types';
 import { PRIVATE_RULES } from '../rules/wordRules';
 import { checkBanned, type BannedRule } from './banned';
@@ -14,7 +14,8 @@ import { checkVoice } from './voice';
 import type { JudgmentBook } from './judgments';
 
 // 근거 정리·역량 판정 → 뼈대 → 쓰기 → 프로그램 검사, 근거 대조, 품질 심사를 동시에 → 셋 다 통과한 글만 돌려줌.
-// 떨어지면 이유를 넣어 다시 쓰고, 그래도 안 되면 글 대신 선생님께 여쭐 질문을 돌려줌.
+// 떨어지면 이유를 넣어 다시 쓰고, 그래도 안 되면 통과한 문장만 내거나 글 없이 걸린 점을 알림.
+// 쓸 장면이 없으면 글을 지어내지 않고 비운 채 선생님께 장면을 물음. 분량은 맞출 목표가 아님.
 
 export interface AiRequest {
   role: 'plan' | 'write' | 'grounding' | 'quality';
@@ -48,10 +49,12 @@ export interface VerifyInput {
 
 /** 떨어질 때마다 쌓은 유형. 학생 글이 없어 기록해도 됨 */
 export type VerifyResult = { flaws: FlawRecord[] } & (
-  /** 셋 다 통과(또는 근거 약함 표시와 함께 제공). findings에는 주의(warn)만 있음. unused는 글에 들지 않은 근거와 이유 */
-  | { status: 'passed'; text: string; draft: Draft; findings: Finding[]; writes: number; rows: SkeletonRow[]; unused: Unused[]; weak?: boolean; weakReasons?: string[] }
-  /** 「근거 부족」. 떨어진 글은 돌려주지 않음 */
+  /** 셋 다 통과. findings에는 주의(warn)만 있음. unused는 글에 들지 않은 근거와 이유 */
+  | { status: 'passed'; text: string; draft: Draft; findings: Finding[]; writes: number; rows: SkeletonRow[]; unused: Unused[] }
+  /** 「근거 부족」: 쓸 수 있는 행동 장면이 없음. 글을 지어내지 않고 비운 채 담임에게 장면을 물음 */
   | { status: 'insufficient'; reasons: string[]; questions: string[]; writes: number }
+  /** 근거는 있으나 세 번 써도 검사를 통과한 문장이 남지 않음. 근거 부족과 구별해 걸린 점을 알림 */
+  | { status: 'rejected'; reasons: string[]; writes: number }
   /** 근거에 쓰면 안 되는 말이나 이름이 남아 있음. 담임이 그 칸을 고쳐야 함 */
   | { status: 'fix-source'; sources: { id: string; reason: string }[]; writes: number }
   /** AI가 답하지 않거나 답이 거듭 깨짐. 근거 탓이 아니므로 따로 알림 */
@@ -149,38 +152,9 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
   const system = fillLimits(prompts.write, input.context) + knowledgeSection(remedies);
   const flaws: FlawRecord[] = [];
 
-  /** 근거가 얇을 때 쓰는 안전한 일반화 초안(지어내지 않고 관찰·성장 관점만 담음) */
-  const weakDraft = (reasons: string[], writes: number, unused: Unused[] = []): VerifyResult => {
-    const fallbackText = '학교생활에서 맡은 일과 일상을 차분히 이어 가려 노력하며, 앞으로 자신의 강점과 행동을 구체적인 장면으로 보여 줄 수 있는 발전 가능성을 지님.';
-    const finalDraft: Draft = {
-      status: 'ok',
-      competencies: ['성실·책임'],
-      sentences: [{
-        role: 'strength1',
-        text: fallbackText,
-        sources: send.sources.slice(0, 1).map((s) => s.id),
-        evidence: [],
-        competency: '성실·책임',
-        judgment: '',
-        strength: 'once',
-      } as Draft['sentences'][number] & JudgedSentence],
-      missing: ['strength2', 'change', 'potential'],
-      conflicts: [],
-      blocked: [],
-      notes: reasons,
-    };
-    const warn: Finding = {
-      rule: 'W10',
-      level: 'warn',
-      reason: `근거 약함: ${reasons[0] ?? '구체적인 행동 장면이 적습니다.'} ${questionsFor()[0]}`,
-      basis: '운영 규칙(근거 약함)',
-      text: fallbackText,
-      start: 0,
-      end: fallbackText.length,
-    };
-    return { flaws, status: 'passed', text: fallbackText, draft: finalDraft, findings: [warn], writes, rows: [], unused, weak: true, weakReasons: reasons };
-  };
-  if (send.sources.every((s) => isBareAnswer(s.text))) return weakDraft(['장면이 적힌 근거가 부족합니다.'], 0, send.sources.map((s) => ({ source: s.id, reason: '행동 없음' })));
+  /** 쓸 수 있는 행동 장면이 없음. 글을 만들지 않고 담임에게 장면 한 줄을 물음 */
+  const noScene = (reasons: string[], writes: number): VerifyResult => ({ flaws, status: 'insufficient', reasons, questions: questionsFor(), writes });
+  if (send.sources.every((s) => isBareAnswer(s.text))) return noScene(['고른 답과 메모에 한 일이 적힌 장면이 없습니다.'], 0);
   const planReq = { role: 'plan' as const, system: prompts.plan, user: planMessage(send, info, guides) };
   let asked = false;
   const plan = await ask(ai, planReq, timeoutMs, (r) =>
@@ -194,7 +168,7 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
   );
   if (!plan) return { flaws: [], status: 'failed', stage: 'plan', writes: 0 };
   const { rows, spare } = buildSkeleton(plan, info.competencyOrder);
-  if (!rows.length) return weakDraft(['구체적인 행동 근거가 부족합니다.', ...plan.skipped.map((s) => `${s.source}: ${s.reason}`)], 0, plan.skipped);
+  if (!rows.length) return noScene(['고른 답과 메모에서 쓸 수 있는 행동을 찾지 못했습니다.', ...plan.skipped.map((s) => `${s.source}: ${s.reason}`)], 0);
   const book = input.judgments;
   const me = input.context.selfId;
   const offer = (row: SkeletonRow, guide: CompetencyGuide): string[] => book!.offer(me, guide, row.strength);
@@ -267,7 +241,7 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
       return { flaws, status: 'fix-source', sources: known.map((b) => ({ id: b.source, reason: '쓸 수 없는 내용이 남아 있는지 확인해 주세요.' })), writes };
     }
     if (draft.status === 'insufficient' || !draft.sentences.length) {
-      return weakDraft(['구체적인 행동 장면이 부족해 간략한 초안으로 작성했습니다.'], writes, plan.skipped);
+      return noScene(['근거에 맞게 쓸 수 있는 문장이 없다고 판단했습니다.'], writes);
     }
 
     const material = judgeMessage(send, draft, guides);
@@ -280,12 +254,8 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
     const dirty = dirtySources(findings, send.sources);
     if (dirty.length) return { flaws, status: 'fix-source', sources: dirty, writes };
 
+    // 짧은 글은 떨어뜨리지 않음. 근거가 적으면 짧게 쓰는 것이 맞고, 짧다는 것은 checkDraft의 주의(W10)로만 알림
     const ungrounded = grounding?.sentences.filter((s) => !s.pass) ?? [];
-    const shortChars = charCount(draftText(draft));
-    const tooShort = writes <= MAX_REWRITES && input.context.targetMax >= 200 && shortChars < Math.floor(input.context.targetMax / 2);
-    const shortFlaw: Flaw[] = tooShort
-      ? [{ type: '분량' as FlawType, by: 'program', reason: `초안이 ${shortChars}자로 짧습니다. 근거 범위 안에서 ${input.context.targetMin}~${input.context.targetMax}자에 가깝게 구체적 행동과 교사의 관찰 판단을 충실히 담으세요(근거 없는 사실은 지어내지 않음).` }]
-      : [];
     const hardFound = [
       ...findings.filter((f) => f.level === 'block').map(flawOfFinding),
       ...ungrounded.map((s) => flawOfReason('grounding', s.reason, s.n - 1)),
@@ -295,18 +265,22 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
       // 심사 답이 깨졌으면 떨어진 이유가 없어도 통과시키지 않음
       if (!grounding) return { flaws, status: 'failed', stage: 'grounding', writes };
       if (!quality) return { flaws, status: 'failed', stage: 'quality', writes };
-      if (!shortFlaw.length) return passed(draft, findings, writes);
+      return passed(draft, findings, writes);
     }
-    const found = [...hardFound, ...shortFlaw];
+    const found = hardFound;
     if (grounding && quality && hardFound.every((f) => f.sentence !== undefined)) {
       sentences.forEach((s, i) => {
         const mine = hardFound.filter((f) => f.sentence === i);
         if (mine.length && mine.every((f) => f.rule === 'L09')) onlyClash.set(s.competency, s);
       });
     }
-    // 끝까지 걸린 문장만 빼고, 나머지가 세 검사를 모두 통과했으면 그 문장들로 글을 냄
-    if (writes > MAX_REWRITES && grounding && quality && found.every((f) => f.sentence !== undefined)) {
-      const bad = new Set(found.map((f) => f.sentence));
+    // 끝까지 걸린 문장만 빼고, 나머지가 근거 대조와 프로그램 검사를 통과했으면 그 문장들로 글을 냄.
+    // 어느 문장인지 적지 않은 품질 이유는 문장을 버리지 않고 담임이 볼 주의로 붙임. 문장 번호 없는 프로그램 탈락은 아래에서 다시 검사함
+    if (writes > MAX_REWRITES && grounding && quality) {
+      const bad = new Set(found.filter((f) => f.sentence !== undefined).map((f) => f.sentence));
+      const notes: Finding[] = found
+        .filter((f) => f.sentence === undefined && f.by === 'quality')
+        .map((f) => ({ rule: 'Q01', level: 'warn', reason: `품질 심사: ${f.reason}`, basis: '운영 규칙(품질 심사)', text: '', start: 0, end: 0 }));
       const kept = sentences.filter((_, i) => !bad.has(i));
       const revived = sentences.flatMap((s, i) => (bad.has(i) ? (onlyClash.get(s.competency) ?? []) : s));
       flaws.push(...found.map(({ type, by, rule }) => ({ write: writes, type, by, ...(rule ? { rule } : {}) })));
@@ -314,7 +288,7 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
         if (!some.length) continue;
         const rest: Draft = { ...draft, sentences: some, competencies: [...new Set(some.map((s) => s.competency))] };
         const again = [...programCheck(rest, ctx, banned), ...checkLinks(rest, rows, guides), ...checkVoice(rest), ...checkBook(rest, true)];
-        if (!hasBlock(again)) return passed(rest, again, writes);
+        if (!hasBlock(again)) return passed(rest, [...again, ...notes], writes);
       }
       flaws.length -= found.length;
     }
@@ -325,6 +299,6 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
     retry(found, reply, writes);
   }
   if (broken) return { flaws, status: 'failed', stage: 'write', writes: 1 + MAX_REWRITES };
-  const reasonList = feedback.length ? feedback : ['근거가 얇거나 검사 조건을 완전히 채우지 못했습니다.'];
-  return weakDraft(reasonList, 1 + MAX_REWRITES, plan.skipped);
+  // 이름 오탐 같은 검사 탈락을 「근거 부족」으로 돌리지 않고 걸린 점 그대로 알림
+  return { flaws, status: 'rejected', reasons: feedback.length ? feedback : ['검사를 통과한 문장이 남지 않았습니다.'], writes: 1 + MAX_REWRITES };
 }

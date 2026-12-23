@@ -143,6 +143,7 @@ function weakAsk(s: StudentView, button: string, act: string): Safe {
   const memo = memoDraft?.sid === s.id ? memoDraft.text : '';
   return html`<label class="label" for="hrAddMemo" style="display:block;margin-top:12px">${WEAK_ASK} <span class="opt-tag">선택</span></label>
     <input type="text" class="input" id="hrAddMemo" value="${memo}" placeholder="예: 아침마다 교실 창문을 열었음.">
+    ${s.memo.text.trim() ? html`<p class="rk-note">이미 적어 둔 메모(새로 적은 줄은 이 뒤에 붙음): ${s.memo.text}</p>` : ''}
     ${s.memo.messages.filter((m) => m.level === 'block').map((m) => html`<p class="err">${m.text}</p>`)}
     <div class="btns" style="margin-top:8px"><button type="button" class="btn sm" data-act="go-items">「항목·메모」에서 답 고르기</button><button type="button" class="btn sm primary" data-act="${act}">${button}</button></div>${errAt('memo')}`;
 }

@@ -400,17 +400,29 @@ describe('처음부터 내보내기까지', () => {
     expect(few.summary.counts6.few).toBe(1);
   });
 
-  it('검사를 통과하지 못한 글은 거절하지 않고 근거 약함 표시·한 줄 질문과 함께 일반 초안을 돌려줌', async () => {
+  it('어느 문장인지 적지 않은 품질 이유만 남으면 근거 대조를 통과한 글을 내고 그 이유를 주의로 보임(고정 문장 없음)', async () => {
     const a = await open(async (r) => (r.role === 'quality' ? '{"pass":false,"reasons":["어색합니다."]}' : smart(r)));
     const { at, ids } = await upload(a);
     await confirm(a, at, ids[0]!);
     await settled(a, at);
     const { draft } = (await a.send('GET', `${at}/students/${ids[0]}`)).json.student;
-    expect(draft).toMatchObject({ status: 'ok', weak: true });
+    expect(draft).toMatchObject({ status: 'ok', weak: false });
     expect(draft.text.length).toBeGreaterThan(0);
-    expect(draft.weakReasons.length).toBeGreaterThan(0);
+    expect(draft.problems.map((x: { text: string }) => x.text).join(' ')).toContain('품질 심사: 어색합니다.');
+    expect(readFileSync(join(a.root, 'data', 'classes', `${at.split('/').at(-1)}.json`), 'utf8')).not.toContain('발전 가능성');
+  });
+
+  it('쓸 장면이 없으면 글을 지어내지 않고 비운 채 장면 한 줄을 물음', async () => {
+    const a = await open(async (r) => (r.role === 'write'
+      ? JSON.stringify({ status: 'insufficient', competencies: [], sentences: [], missing: ['strength1', 'strength2', 'change', 'potential'], conflicts: [], blocked: [], notes: [] })
+      : smart(r)));
+    const { at, ids } = await upload(a);
+    await confirm(a, at, ids[0]!);
+    await settled(a, at);
+    const { draft } = (await a.send('GET', `${at}/students/${ids[0]}`)).json.student;
+    expect(draft).toMatchObject({ status: 'insufficient', text: '' });
+    expect(draft.message).toContain('쓸 수 있는 장면이 없어');
     expect(draft.questions).toEqual(['이 학생에 대해 기억나는 장면이 있으면 한 줄로 적어 주세요.']);
-    expect(readFileSync(join(a.root, 'data', 'classes', `${at.split('/').at(-1)}.json`), 'utf8')).not.toContain('학생으로');
   });
 });
 

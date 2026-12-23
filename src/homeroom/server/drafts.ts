@@ -34,6 +34,9 @@ const blank = (basis: string, over: Partial<SavedDraft>): SavedDraft => ({
   warnings: [], dismissed: [], checkedText: null, previousText: '', ...over,
 });
 
+/** 쓸 장면이 없을 때 5단계에 보이는 안내. 아래 칸이 장면 한 줄을 받음 */
+const NO_SCENE = '쓸 수 있는 장면이 없어 초안을 쓰지 않았습니다. 기억나는 장면을 한 줄 적어 주시면 그 장면으로 씁니다.';
+
 const NO_MATERIAL = [
   '이 학생에 대해 기억나는 장면이 있으면 한 줄로 적어 주세요.',
 ];
@@ -121,7 +124,7 @@ export class DraftQueue {
         return this.finish(job, { status: 'error', message: why });
       }
       recordAiTrace({ app: 'homeroom', task: 'writeVerified', backend: 'rule', model: 'rule', ms: 0, ok: true, meta: { status: 'weak', insufficientReason: '선택된 근거 없음' } });
-      return this.finish(job, { status: 'insufficient', questions: NO_MATERIAL });
+      return this.finish(job, { status: 'insufficient', message: NO_SCENE, questions: NO_MATERIAL });
     }
     const budget = budgetOf(c, s);
     if (!budget.ok) return this.finish(job, { status: 'error', message: '이미 적은 다른 학기 글이 길어 새로 쓸 자리가 모자랍니다.' });
@@ -151,6 +154,7 @@ export class DraftQueue {
         // 확정한 뒤 명단이 바뀌어 이름이 걸리게 된 본보기는 보내지 않음
         ...(tone.confirmed && tone.sample.trim() && !toneProblem(tone.sample, c.students) ? { styleSample: tone.sample } : {}),
         ...(role ? { role } : {}),
+        variant: c.students.indexOf(s),
       },
       context: { remainingBytes: budget.remainingBytes, targetMin: budget.targetMin, targetMax: budget.targetMax, roster: c.students, selfId: s.id },
       ...KNOWLEDGE,
@@ -167,13 +171,12 @@ export class DraftQueue {
       ok: result.status === 'passed',
       errorCode: result.status === 'passed' ? null : result.status,
       meta: {
-        status: saved.weak ? 'weak' : result.status,
+        status: result.status,
         chars: result.status === 'passed' ? result.text.length : 0,
         flaws: result.flaws,
         retries: Math.max(0, result.writes - 1),
         ...(result.status === 'fix-source' ? { blockedReason: result.sources.map((x) => `${x.id}:${x.reason}`).join('; ') } : {}),
-        ...(result.status === 'insufficient' ? { insufficientReason: result.reasons.join('; ') } : {}),
-        ...(result.status === 'passed' && result.weak ? { insufficientReason: (result.weakReasons ?? []).join('; ') } : {}),
+        ...(result.status === 'insufficient' || result.status === 'rejected' ? { insufficientReason: result.reasons.join('; ') } : {}),
       },
     });
     this.finish(job, saved);
@@ -197,17 +200,17 @@ function savedOf(r: VerifyResult, sources: SavedDraft['sources'], failure: strin
     case 'passed':
       return {
         status: 'ok', text: r.text, original: r.text, sources, unused: r.unused.map(({ source, reason }) => ({ source, reason })), warnings: r.findings,
-        ...(r.weak ? { weak: true, weakReasons: r.weakReasons ?? [], questions: [
-          '이 학생에 대해 기억나는 장면이 있으면 한 줄로 적어 주세요.',
-        ] } : {}),
         sentences: (r.draft.sentences as ((typeof r.draft.sentences)[number] & Partial<JudgedSentence>)[]).map((x): SavedSentence => ({
           text: x.text.trim(), competency: x.competency ?? '', judgment: x.judgment ?? '', evidence: x.evidence,
           strength: r.rows.find((row) => row.competency === x.competency)?.strength ?? 'once',
         })),
       };
     case 'insufficient':
-      // 한 번이라도 다시 썼는데 떨어졌으면 근거 부족과 구별함. 떨어진 글은 남기지 않음
-      return { status: r.writes > 1 ? 'rejected' : 'insufficient', questions: r.questions };
+      // 쓸 장면이 없음. 글을 지어내지 않고 비운 채 담임에게 장면 한 줄을 물음
+      return { status: 'insufficient', message: NO_SCENE, questions: r.questions };
+    case 'rejected':
+      // 근거는 있으나 검사를 통과한 문장이 없음. 근거 부족으로 돌리지 않고 걸린 점을 그대로 알림. 떨어진 글은 남기지 않음
+      return { status: 'rejected', message: `세 번 써 보았지만 검사를 통과한 문장이 남지 않았습니다. 걸린 점: ${r.reasons[0] ?? '검사 미통과'} 다시 만들거나 「항목·메모」에서 답을 고르고 장면을 보태 주세요.` };
     case 'fix-source':
       return { status: 'fix-source', fixItems: r.sources.map((x) => ({ source: x.id, reason: x.reason })) };
     case 'failed':

@@ -16,6 +16,8 @@ export interface WriterInfo {
   styleSample?: string;
   /** 학생이 적은 1인 1역(이름을 가린 뒤). 설문 문항으로 물었으면 고른 항목에 있으므로 없음 */
   role?: string;
+  /** 반 안에서 이 학생의 차례. 한 번 한 일의 판단 자리를 학생마다 엇갈리게 해 첫 문장 틀이 반 전체에 몰리지 않게 함 */
+  variant?: number;
 }
 
 /** 1인 1역 줄. 장면을 알아보는 데만 쓰고 이 줄만으로 문장을 만들지 않게 함 */
@@ -62,12 +64,47 @@ function termHint(text: string): string {
   return xs.length ? `\n   때: ${[...new Set(xs)].join(', ')}` : '';
 }
 
-/** 끝말이 이어서 겹치지 않게 줄마다 판단을 둘 자리를 정해 줌 */
-function placeOf(rows: readonly SkeletonRow[], i: number): string {
-  if (rows[i]!.strength === 'repeated') return '판단을 앞에 「~한 학생으로,」로 두고 행동으로 맺음';
-  return rows.slice(0, i).filter((r) => r.strength === 'once').length % 2
-    ? '판단을 앞에 「~하는 마음이 있어」나 「~하는 태도를 보이며」로 두고 행동으로 맺음'
-    : '행동을 앞에 두고 「~하는 모습을 보임」으로 맺음';
+/** 판단 문구의 꼴. front: 「~학생으로,」, manner: 「~태도로」(둘 다 앞에 두고 행동으로 맺음), tail: 「~모습을 (꾸준히) 보임」(행동 뒤에 맺음) */
+type Form = 'front' | 'manner' | 'tail';
+export const formOf = (wording: string): Form => (/(?:모습|태도)[을를]\s(?:꾸준히\s)?보임$/.test(flat(wording)) ? 'tail' : /태도로$/.test(flat(wording)) ? 'manner' : 'front');
+
+const PLACE: Record<'repeated' | 'once', Record<Form, string>> = {
+  repeated: {
+    front: '판단 문구의 「~학생으로」 꼴을 앞에 두고 쉼표 뒤에 행동으로 맺음',
+    manner: '판단 문구의 「~태도로」 꼴을 앞에 두고 바로 이어 행동으로 맺음',
+    tail: '행동을 앞에 두고 판단 문구의 「~모습을 꾸준히 보임」 꼴로 맺음',
+  },
+  once: {
+    front: '판단을 앞에 「~하는 마음이 있어」나 「~하는 태도를 보이며」로 두고 행동으로 맺음',
+    manner: '판단을 앞에 「~하는 마음이 있어」나 「~하는 태도를 보이며」로 두고 행동으로 맺음',
+    tail: '행동을 앞에 두고 「~하는 모습을 보임」으로 맺음',
+  },
+};
+
+/**
+ * 줄마다 판단을 둘 자리와 보여 줄 판단 문구. 반복한 일은 받은 문구의 첫 꼴을 따르므로 학생마다 첫 문장 틀이 달라짐.
+ * 한 학생 안에서도 반복한 일의 꼴을 되도록 겹치지 않게 하고(「~학생으로」 세 번 같은 글), 「보임」으로 맺는 줄이 셋 이어지지 않게 함(L05)
+ */
+function placesOf(rows: readonly SkeletonRow[], givens: readonly string[][], variant = 0): { place: string; given: string[] }[] {
+  const tails: boolean[] = [];
+  const used = new Set<Form>();
+  let once = Math.abs(Math.trunc(variant)) % 2;
+  return rows.map((r, i) => {
+    const given = givens[i] ?? [];
+    const noTail = i >= 2 && tails[i - 1]! && tails[i - 2]!;
+    let form: Form;
+    if (r.strength === 'repeated') {
+      const allowed = given.map(formOf).filter((f) => !noTail || f !== 'tail');
+      form = allowed.find((f) => !used.has(f)) ?? allowed[0] ?? 'front';
+      used.add(form);
+    } else {
+      form = noTail || once % 2 ? 'front' : 'tail';
+      once++;
+    }
+    tails.push(form === 'tail');
+    const fit = r.strength === 'repeated' ? [...given.filter((w) => formOf(w) === form), ...given.filter((w) => formOf(w) !== form)] : given;
+    return { place: PLACE[r.strength][form], given: fit };
+  });
 }
 
 const NAMES = { repeated: '반복', once: '한 번' } as const;
@@ -78,11 +115,14 @@ export function writerMessage(send: Outgoing, info: WriterInfo, rows: readonly S
   const sources = send.sources
     .filter((s) => facts.some((f) => f.source === s.id))
     .map((s) => ({ id: s.id, text: facts.filter((f) => f.source === s.id).map((f) => (f.context ? `${f.context} … ${f.quote}` : f.quote)).join(' / ') }));
+  const givens = rows.map((row) => {
+    const g = guides.find((x) => x.name === row.competency);
+    return g ? (offer?.(row, g) ?? (row.strength === 'repeated' ? g.wording_repeated : g.wording_once)) : [];
+  });
+  const places = placesOf(rows, givens, info.variant);
   const chosen = guides.flatMap((g) => {
-    const row = rows.find((r) => r.competency === g.name);
-    if (!row) return [];
-    const given = offer?.(row, g) ?? (row.strength === 'repeated' ? g.wording_repeated : g.wording_once);
-    return [{ ...g, given }];
+    const at = rows.findIndex((r) => r.competency === g.name);
+    return at < 0 ? [] : [{ ...g, given: places[at]!.given }];
   });
   return [
     `[학년] ${info.grade}학년\n[역량 순서] ${info.competencyOrder?.join(', ') || '없음'}`,
@@ -97,7 +137,7 @@ export function writerMessage(send: Outgoing, info: WriterInfo, rows: readonly S
       '판정 기준의 문구는 본보기다. 앞에 적힌 것부터 이 학생이 한 일에 어울리는지 보고, 어울리는 말로 짧게 다듬는다. 「배려하는 모습」처럼 역량 이름만 말하지 말고 어떤 배려였는지 드러낸다. 역량을 나타내는 낱말은 남기고, 근거에 없는 정도나 사실은 더하지 않는다.',
       '교사가 학생을 보고 쓴 글이다. 학생이 느끼거나 생각한 말을 그대로 옮기지 않고 겉으로 보인 모습과 행동으로 쓴다.',
       '누구에게, 어디서, 무엇을 했는지 문장만 읽고 알 수 있어야 한다. 괄호 안은 때와 상대를 알려 주는 앞말이니 문장에 살린다.',
-      ...rows.map((r, i) => `${i + 1}. ${r.competency} · ${NAMES[r.strength]}(${r.strength}) · 근거 ${[...new Set(r.facts.map((f) => f.source))].join(', ')}\n${r.facts.map((f) => `   ${f.context ? `(${f.context}) ` : ''}「${f.quote}」${f.strength === r.strength ? '' : ` (${NAMES[f.strength]} 한 일)`}`).join('\n')}\n   자리: ${placeOf(rows, i)}${termHint(r.facts.map((f) => f.quote).join(' '))}${voiceHint(r.facts.map((f) => f.quote).join(' '))}`),
+      ...rows.map((r, i) => `${i + 1}. ${r.competency} · ${NAMES[r.strength]}(${r.strength}) · 근거 ${[...new Set(r.facts.map((f) => f.source))].join(', ')}\n${r.facts.map((f) => `   ${f.context ? `(${f.context}) ` : ''}「${f.quote}」${f.strength === r.strength ? '' : ` (${NAMES[f.strength]} 한 일)`}`).join('\n')}\n   자리: ${places[i]!.place}${termHint(r.facts.map((f) => f.quote).join(' '))}${voiceHint(r.facts.map((f) => f.quote).join(' '))}`),
     ].join('\n'),
     `[말투 본보기]\n${flat(info.styleSample ?? '') || '없음'}`,
     `[담임의 추가 요청]\n${flat(send.request) || '없음'}`,
