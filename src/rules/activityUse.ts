@@ -202,6 +202,17 @@ export function activityGround(activity: string, answered: readonly AnsweredQues
 
 export const groundedActivities = (activities: readonly string[], answered: readonly AnsweredQuestion[]): string[] => activities.filter((a) => activityGround(a, answered));
 
+/**
+ * 접수42·43 남은 위험 1(공격대장 결정 (가), 2026-12-23): 학생 답에 근거가 없는 발표·보고서 제출(open)은 「쓸 수 있음」일 뿐 「꼭 하나」가 아님.
+ * 활동을 모두 켠 뒤로, 활동 이야기가 없는 학생 글에도 이것들이 억지로 들어가지 않게 함(단계 쓰기와 같은 규칙). 넣을 때는 한 편에 한 번까지(2026-12-21 결정 그대로)
+ */
+export const optionalOpenActivities = (activities: readonly string[], answered: readonly AnsweredQuestion[]): string[] =>
+  activities.filter((a) => activityGround(a, answered)?.open);
+
+/** 꼭 써야 하는 활동: 넘긴 활동에서 「쓸 수 있음」만인 것을 뺀 것 */
+export const requiredActivities = (activities: readonly string[], optional: readonly string[] = []): string[] =>
+  activities.filter((a) => !optional.includes(a.trim()));
+
 /** 한 초안에 담을 활동 수(소유자 기본값: 응답과 이어지는 1~2개) */
 export const MAX_ACTIVITIES_PER_DRAFT = 2;
 
@@ -288,17 +299,23 @@ export interface MeansPlan {
   second: string[];
   third: string[];
   top: boolean;
+  /** 학생 답에 근거가 없어 「쓸 수 있음」만인 활동(발표·보고서 제출). 없으면 모두 꼭 쓸 것으로 봄(예전 저장본·스킬) */
+  optional?: string[];
 }
 
-export function planMeans(checked: readonly string[], row: number, top: boolean): MeansPlan {
+export function planMeans(checked: readonly string[], row: number, top: boolean, optional: readonly string[] = []): MeansPlan {
   const first = RANK1.filter((a) => has(checked, a));
   // 학생마다 섞이게: 줄 번호가 홀수면 뒤의 것을 먼저 고려
   if (first.length === 2 && row % 2 === 1) first.reverse();
-  return { first, second: RANK2.filter((a) => has(checked, a)), third: top ? RANK3.filter((a) => has(checked, a)) : [], top };
+  const opt = checked.filter((a) => optional.includes(a));
+  return { first, second: RANK2.filter((a) => has(checked, a)), third: top ? RANK3.filter((a) => has(checked, a)) : [], top, ...(opt.length ? { optional: opt } : {}) };
 }
 
+/** 이 순위의 수단이 모두 「쓸 수 있음」만인가(그러면 그 순위는 0개도 됨) */
+const allOptional = (list: readonly string[], optional: readonly string[] = []): boolean => list.length > 0 && list.every((a) => optional.includes(a));
+
 /** 수단 순위 위반(block: 다시 씀)과 경고(warn: 기록·선생님 확인) */
-export function meansProblems(text: string, checked: readonly string[], top: boolean): { block: string[]; warn: string[] } {
+export function meansProblems(text: string, checked: readonly string[], top: boolean, optional: readonly string[] = []): { block: string[]; warn: string[] } {
   const block: string[] = [];
   const warn: string[] = [];
   const used = usedActivities(text, checked);
@@ -308,7 +325,7 @@ export function meansProblems(text: string, checked: readonly string[], top: boo
   if (u1.length > 1) block.push(`1순위 수단 중복(${u1.join(', ')}) — 보고서 제출과 발표 중 하나만 쓸 것`);
   if (u2.length > 1) block.push(`2순위 수단 중복(${u2.join(', ')}) — 교사에게 설명하기와 친구에게 설명하기 중 하나만 쓸 것`);
   if (u3.length && !top) block.push(`3순위 수단(${u3.join(', ')})은 응답이 아주 알찬 학생에게만 — 이 학생은 빼고 쓸 것`);
-  if (!u1.length && RANK1.some((a) => has(checked, a))) warn.push('1순위 수단(보고서 제출·발표) 누락');
+  if (!u1.length && RANK1.some((a) => has(checked, a)) && !allOptional(RANK1.filter((a) => has(checked, a)), optional)) warn.push('1순위 수단(보고서 제출·발표) 누락');
   if (!u2.length && RANK2.some((a) => has(checked, a))) warn.push('2순위 수단(교사에게·친구에게 설명하기) 누락');
   if (u2.length === 1) {
     const s = text.split(/(?<=[.?!])\s+/).find((x) => activityUsed(x, u2[0]!)) ?? '';
@@ -322,7 +339,9 @@ export function meansProblems(text: string, checked: readonly string[], top: boo
 /** 지시문에 넣을 수단 계획 문장(체크된 것만) */
 export function renderMeansPlan(plan: MeansPlan): string {
   const lines: string[] = [];
-  if (plan.first.length) lines.push(`- 1순위(정확히 하나): ${plan.first.join(', ')}${plan.first.length > 1 ? ` 중 하나. 내용에 맞으면 「${plan.first[0]}」${eulReul(plan.first[0]!)} 먼저 고려` : ''}`);
+  if (plan.first.length && allOptional(plan.first, plan.optional)) {
+    lines.push(`- 1순위(쓰지 않아도 됨): ${plan.first.join(', ')} — 학생 답에 이 활동 이야기가 없으므로 어울리는 내용이 있을 때만 한 편에 한 번 쓰고, 없으면 쓰지 않음${plan.first.length > 1 ? '. 쓸 때도 하나만' : ''}`);
+  } else if (plan.first.length) lines.push(`- 1순위(정확히 하나): ${plan.first.join(', ')}${plan.first.length > 1 ? ` 중 하나. 내용에 맞으면 「${plan.first[0]}」${eulReul(plan.first[0]!)} 먼저 고려` : ''}`);
   if (plan.second.length) lines.push(`- 2순위(정확히 하나): ${plan.second.join(', ')}${plan.second.length > 1 ? ' 중 하나. 그 문장이 어려운 개념(예: 산화 환원, 전자기 유도, 엘니뇨, 지질시대)이면 교사에게 설명하기, 생활 사례·친숙한 내용이면 친구에게 설명하기' : ''}`);
   lines.push(plan.third.length ? `- 3순위(하나 더 써도 됨): ${plan.third.join(', ')} — 이 학생은 응답이 알차서 허용` : '- 3순위(문제 만들기)는 이 학생에게 쓰지 않음');
   return lines.join('\n');

@@ -116,7 +116,9 @@ describe('학생부 작업실 스킬', () => {
     expect(agent.seen.some((r) => r.user.includes('얼음이 녹는 시간'))).toBe(true);
     // 4회차 규칙이 스킬에서도 쓰임: 초안 요청에 수단 계획(순위)과 분량 허용 범위가 들어감
     const draftReq = agent.seen.find((r) => r.task === 'draft')!;
-    expect(draftReq.user).toContain('## 수단 계획(순위 규칙)\n- 1순위(정확히 하나): 보고서 제출');
+    // 접수42·43 남은 위험 1(공격대장 결정 (가)): 이 학생 답에는 보고서 이야기가 없으므로 「꼭 하나」가 아니라 「쓰지 않아도 됨」
+    expect(draftReq.user).toContain('## 수단 계획(순위 규칙)\n- 1순위(쓰지 않아도 됨): 보고서 제출');
+    expect(draftReq.system).not.toContain('체크된 활동이 하나도 들어가지 않은 초안은 받지 않는다');
     expect(draftReq.system).toMatch(/허용 범위 \d+~\d+바이트/);
 
     const rows = res.rows as { no: number; status: string; autoFixed: number }[];

@@ -3,7 +3,7 @@
 import { plainWords } from '../../rules/bannedWords';
 import { niceBytes } from '../../rules/check';
 import { evidenceFindings } from '../../rules/evidence';
-import { activityMissingReason, MAX_ACTIVITIES_PER_DRAFT, meansProblems, renderMeansPlan, sizeFixable, sizeRange, sizeReason, usedActivities, type MeansPlan } from '../../rules/activityUse';
+import { activityMissingReason, MAX_ACTIVITIES_PER_DRAFT, meansProblems, renderMeansPlan, requiredActivities, sizeFixable, sizeRange, sizeReason, usedActivities, type MeansPlan } from '../../rules/activityUse';
 import { checkQuality, shortSentenceIssues, SHORT_SENTENCE_CHARS, splitSentences as qualitySplit } from '../../rules/qualityRules';
 import { copiedChoices, flowProblems, paddingProblem, ungroundedTelling } from '../../rules/naturalFlow';
 import { compareTone, compareToneTargets, measureTone, renderToneProfile, splitSentences as toneSplit } from '../../rules/toneMatch';
@@ -44,6 +44,12 @@ export interface DraftInput {
   /** 예전 한 개짜리 지시 칸. 있으면 instructions 끝에 붙음. */
   instruction?: string;
 }
+
+/** 넘긴 활동이 모두 학생 답에 근거 없는 「쓸 수 있음」 활동뿐인가(접수42·43 남은 위험 1) */
+const optionalOnly = (input: DraftInput): boolean => {
+  const acts = cleanList(input.classActivities);
+  return acts.length > 0 && requiredActivities(acts, input.meansPlan?.optional).length === 0;
+};
 
 /** 이 학생 초안이 지킬 요청 전부: 말투를 고친 말 → 월드컵 요청 → 이 학생 지시. 겹치면 뒤 자리 하나만. */
 export function draftRequests(input: DraftInput): string[] {
@@ -321,8 +327,9 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
     (q.level === 'block' ? fix : note).push(remapSentenceNo(`문장 ${q.sentenceNo} [${q.id}]: ${q.reason}`, qOwners, out.sentences));
   }
   // 7-5: 체크된 활동이 하나도 안 쓰이면 다시 쓰게 함. 많이 쓰면 기록만(기본은 응답과 이어지는 1~2개)
+  // 접수42·43 남은 위험 1: 학생 답에 근거가 없는 발표·보고서 제출만 넘어오면 「꼭 하나」를 걸지 않음
   const acts = cleanList(input.classActivities);
-  const missing = activityMissingReason(draftText(out), acts);
+  const missing = activityMissingReason(draftText(out), requiredActivities(acts, input.meansPlan?.optional));
   if (missing) fix.push(`${missing} — 내용에 맞는 수단 1~2개를 골라 문장 끝을 「~을 발표함」「~을 보고서로 제출함」처럼 맺을 것(응답에 없는 활동 내용은 지어내지 않음)`);
   // 7-9(라): 짧은 문장은 기록만(합치기는 자동 수정 순환이 맡음. 초안 재시도를 늘리지 않음)
   const shortOwners = pieceOwners(out.sentences, qualitySplit);
@@ -335,7 +342,7 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   if (size) (sizeFixable(niceBytes(draftText(out)), input.targetBytes, material, input.maxBytes) ? fix : note).push(size);
   // 4회차: 수단 순위(같은 순위 중복·상위권 밖 문제 만들기는 다시 씀, 누락·선택 확인은 기록)
   if (input.meansPlan) {
-    const mp = meansProblems(draftText(out), acts, input.meansPlan.top);
+    const mp = meansProblems(draftText(out), acts, input.meansPlan.top, input.meansPlan.optional);
     fix.push(...mp.block);
     note.push(...mp.warn);
   }
@@ -462,7 +469,7 @@ ${input.tone ? TONE_PRIORITY : `## 말투의 우선순위
 
 ## ${mt.activity}과 ${mt.outside} 출처
 - 활동 이름은 「${mt.activity}」 목록에 있는 것만, 목록의 글자 그대로 쓴다. 목록에 없는 활동 이름을 만들지 않는다.
-- 체크된 활동은 선생님이 확인한 참여 사실이라 응답에 활동 이야기가 없어도 쓸 수 있다. ${input.meansPlan ? '수단은 아래 「수단 계획」의 순위를 따른다: 1순위와 2순위에서 각각 정확히 하나, 같은 순위의 두 수단을 함께 쓰지 않는다. 계획에 없는 순위의 수단은 쓰지 않는다.' : '문장마다 내용에 가장 잘 맞는 수단(체크된 것)을 골라 1~2개 문장에 쓴다. 목록 앞쪽 활동을 먼저 고려하되 내용에 맞지 않으면 다른 것을 고른다.'} 체크된 활동이 하나도 들어가지 않은 초안은 받지 않는다.
+- 체크된 활동은 선생님이 확인한 참여 사실이라 응답에 활동 이야기가 없어도 쓸 수 있다. ${input.meansPlan ? '수단은 아래 「수단 계획」의 순위를 따른다: 1순위와 2순위에서 각각 정확히 하나(「쓰지 않아도 됨」이라고 적힌 순위는 0개도 됨), 같은 순위의 두 수단을 함께 쓰지 않는다. 계획에 없는 순위의 수단은 쓰지 않는다.' : '문장마다 내용에 가장 잘 맞는 수단(체크된 것)을 골라 1~2개 문장에 쓴다. 목록 앞쪽 활동을 먼저 고려하되 내용에 맞지 않으면 다른 것을 고른다.'} ${optionalOnly(input) ? `${cleanList(input.meansPlan?.optional).join(', ')}은(는) 학생 답에 이야기가 없으므로 어울리는 내용이 있을 때만 한 번 쓰고, 없으면 쓰지 않는다. 활동을 넣으려고 내용을 지어내지 않는다.` : '체크된 활동이 하나도 들어가지 않은 초안은 받지 않는다.'}
 - 수단은 문장 한가운데 끼우지 않는다. 내용을 먼저 서술하고 문장 끝을 「~을 발표함」, 「~을 정리하여 보고서로 제출함」, 「~을 친구에게 설명함」, 「~에 관한 문제를 만듦」처럼 맺는다. 「원리를 발표로 설명함」처럼 수단과 서술어가 겹치게 쓰지 않는다.
 - 활동에서 무엇을 했는지(발표 주제, 보고서 내용, 결과)는 응답에 있는 내용으로만 쓴다. 응답에 없는 내용을 지어내지 않는다.
 

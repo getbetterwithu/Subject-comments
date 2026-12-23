@@ -9,7 +9,7 @@ import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/
 import { checkText, byteLimit, niceBytes, toleratedMax, type CheckResult, type RecordKind } from '../rules/check';
 import { SHORT_RUN_CHARS } from '../rules/naturalFlow';
 import { checkQuality, shortSentenceIssues, splitSentences as qualitySplit, type QualityIssue } from '../rules/qualityRules';
-import { activityMissingReason, chosenActivities, groundedActivities, isPick, isTopRich, meansProblems, planMeans, richnessScore, rotateActivities, sizeFixable, sizeReason, type MeansPlan } from '../rules/activityUse';
+import { activityMissingReason, chosenActivities, groundedActivities, isPick, isTopRich, meansProblems, optionalOpenActivities, planMeans, requiredActivities, richnessScore, rotateActivities, sizeFixable, sizeReason, type AnsweredQuestion, type MeansPlan } from '../rules/activityUse';
 import { fixResponseTypos } from '../rules/typo';
 import { polishTask, type PolishOutput } from '../ai/tasks/polish';
 import type { ToneDecision } from '../ai/tasks/tone';
@@ -427,14 +427,30 @@ export function checkedActivities(w: Work, row: number): string[] {
 }
 
 /** 체크된 활동 가운데 이 학생 답에 붙일 수 있는 것(답에 드러났거나, 주제가 정해지지 않은 발표·보고서 제출). 과목 세특 글에는 이것만 씀(소유자 결정 2026-12-21). 동아리 탭은 체크한 그대로 */
+/** 이 학생의 문항·답(활동 근거를 찾을 때 씀). 학생이 없으면 null */
+function answeredOf(w: Work, row: number): AnsweredQuestion[] | null {
+  const me = w.survey?.detected.students.find((s) => s.row === row);
+  if (!me) return null;
+  return usedQuestions(w).map((q) => ({ no: q.no, title: q.title, answer: me.answers[q.no] ?? '', ...(q.choice ? { choice: true } : {}) }));
+}
+
 export function answeredActivities(w: Work, row: number, kind: Tab = 'subj'): string[] {
   if (kind === 'club') return checkedActivities(w, row);
-  const me = w.survey?.detected.students.find((s) => s.row === row);
-  if (!me) return [];
-  const answered = usedQuestions(w).map((q) => ({ no: q.no, title: q.title, answer: me.answers[q.no] ?? '', ...(q.choice ? { choice: true } : {}) }));
+  const answered = answeredOf(w, row);
+  if (!answered) return [];
   // 접수39: 단원 3칸 설문에서 이 학생이 고른 활동(기타에 쓴 글 포함)은 체크하지 않아도 이 학생의 수업 활동
   const checked = checkedActivities(w, row);
   return groundedActivities([...checked, ...chosenActivities(answered).filter((a) => !checked.includes(a))], answered);
+}
+
+/**
+ * 접수42·43 남은 위험 1: answeredActivities 가운데 학생 답에 근거가 없어 「쓸 수 있음」만인 활동(발표·보고서 제출).
+ * 한 번에 쓰기 길의 「활동이 하나도 없음」 검사와 수단 계획 1순위는 이것을 「꼭 하나」로 세지 않음. 동아리는 해당 없음
+ */
+export function optionalActivities(w: Work, row: number, kind: Tab = 'subj'): string[] {
+  if (kind === 'club') return [];
+  const answered = answeredOf(w, row);
+  return answered ? optionalOpenActivities(answeredActivities(w, row, kind), answered) : [];
 }
 
 /* ───── 교정 단계 연결 및 호출 상한 ───── */
@@ -638,7 +654,7 @@ export function meansPlanOf(w: Work, row: number, kind: 'club'): undefined;
 export function meansPlanOf(w: Work, row: number, kind: Tab): MeansPlan | undefined;
 export function meansPlanOf(w: Work, row: number, kind: Tab = 'subj'): MeansPlan | undefined {
   if (kind === 'club') return undefined;
-  return planMeans(answeredActivities(w, row), row, isTopStudent(w, row));
+  return planMeans(answeredActivities(w, row), row, isTopStudent(w, row), optionalActivities(w, row));
 }
 
 /**
@@ -890,7 +906,8 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
       const clearedWarns = new Set<string>();
       // 구분자로 NUL 같은 제어문자를 쓰지 않음(묶은 스크립트에 그대로 들어가면 브라우저가 실행하지 않음)
       const warnKey = (x: QualityIssue): string => JSON.stringify([x.id, x.reason]);
-      const actMissing = (t: string): string | null => activityMissingReason(t, shownActs);
+      // 접수42·43 남은 위험 1: 답에 근거 없는 발표·보고서 제출만 있으면 「활동 반영」으로 다시 쓰지 않음
+      const actMissing = (t: string): string | null => activityMissingReason(t, requiredActivities(shownActs, optionalActivities(w, row, kind)));
 
       // 단계를 나누어 쓴 글은 이미 읽고 고쳤으므로 자동 수정으로 보내지 않음. 그래도 남은 것은 선생님 확인에 보임
       const settled = !!out.staged;
@@ -1189,12 +1206,12 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   for (const x of st.draftWarnings ?? []) if (x.startsWith(LEAK_DROPPED_HEAD)) items.push({ quote: '', reason: x });
   if (kind !== 'club' && acts.length) {
     const top = isTopStudent(w, row);
-    for (const x of [...meansProblems(draft, acts, top).block, ...(toneOf(w) ? [] : meansProblems(draft, answeredActivities(w, row), top).warn)]) {
+    for (const x of [...meansProblems(draft, acts, top).block, ...(toneOf(w) ? [] : meansProblems(draft, answeredActivities(w, row), top, optionalActivities(w, row)).warn)]) {
       items.push({ quote: '', reason: `수단 순위: ${x}` });
     }
   }
   // 말투를 고른 글은 어울리는 내용이 있을 때만 활동을 붙이므로, 붙이지 않은 것을 묻지 않음
-  const act = toneOf(w) ? null : activityMissingReason(draft, answeredActivities(w, row, kind));
+  const act = toneOf(w) ? null : activityMissingReason(draft, requiredActivities(answeredActivities(w, row, kind), optionalActivities(w, row, kind)));
   if (act) items.push({ quote: '', reason: act });
   for (const r of st.review ?? []) {
     if (r.status === 'dismissed' || r.status === 'applied') continue;
