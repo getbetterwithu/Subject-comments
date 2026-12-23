@@ -122,7 +122,9 @@ describe('「말투 확인」을 「표현 정하기」로', () => {
 describe('단계 목록은 한곳(STEP_GROUPS)에서', () => {
   it('위 묶음 단추 이름과 차례가 배열을 따름', () => {
     show('cup');
-    expect($$('#tabs [data-group]').map((b) => [b.dataset.group, b.textContent])).toEqual(STEP_GROUPS.map((g) => [g.id, g.label]));
+    expect($$('#tabs [data-group]').map((b) => [b.dataset.group, b.querySelector('.phase-label')?.textContent])).toEqual(
+      STEP_GROUPS.map((g, i) => [g.id, `${i + 1}단계 ${g.label}`]),
+    );
     expect(allSteps().map((s) => s.id)).toEqual(STEP_GROUPS.flatMap((g) => g.steps.map((s) => s.id)));
   });
 });

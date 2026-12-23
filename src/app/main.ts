@@ -35,7 +35,7 @@ import { demoState } from './demo';
 import { installRealAi } from './realAi';
 import { handleOAuthRedirect } from '../drive';
 import { isLocalApp } from './aiChoice';
-import { listenForQuit, CLOSE_NOTICE } from './quitSave';
+import { listenForQuit } from './quitSave';
 
 // 종합의견 2단계 네 화면
 registerHrRank();
@@ -75,12 +75,8 @@ async function startApp(): Promise<void> {
   window.addEventListener('pagehide', () => {
     if (isDirty()) void saveNow();
   });
-  // 알림 영역 「끄기」 전에 서버가 저장을 시키면 저장함(이 컴퓨터에 설치한 화면에서만)
+  // 알림 영역 「종료」 전에 서버가 저장을 시키면 저장함(이 컴퓨터에 설치한 화면에서만)
   if (!demo && isLocalApp()) {
-    const notice = document.createElement('p');
-    notice.textContent = CLOSE_NOTICE + ' 알림 영역 아이콘에서도 끌 수 있습니다.';
-    notice.setAttribute('role', 'note');
-    host.append(notice);
     void listenForQuit({ fetch: (u, i) => fetch(u, i), isDirty, saveNow, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
   }
 }

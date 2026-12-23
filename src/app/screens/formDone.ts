@@ -23,6 +23,8 @@ export interface FormDoneInfo {
   shareNote: string;
   /** 만든 칸 위 한 줄. 비우면 넣지 않음 */
   waitNote?: string;
+  /** 1단계 완료 알림에서 넘어갈 2단계 화면 */
+  nextStage?: { go: string; desc?: string; label?: string };
 }
 
 /** 구글 설문의 응답 보기 주소: 편집 주소의 「응답」 탭 */
@@ -36,7 +38,16 @@ const said = (key: string): Safe => html`<span class="fm-said" data-said="${key}
 export function formDonePanel(x: FormDoneInfo): Safe {
   const responses = responsesUrlOf(x.editUrl, x.formId);
   const label = `${x.title || x.subject || '설문'} QR코드`;
-  return html`<div class="fm-done">내 구글 계정에 설문을 만들었습니다</div>
+  const nextBanner = x.nextStage
+    ? html`<div class="stage-done-banner" role="status">
+        <div>
+          <h3>1단계를 마쳤습니다</h3>
+          <p>${x.nextStage.desc ?? '학생용 설문이 준비되었습니다. 응답을 다 받은 뒤 아래 단추를 눌러 다음 단계로 넘어가세요.'}</p>
+        </div>
+        <button type="button" class="btn-next-stage" data-go="${x.nextStage.go}">${x.nextStage.label ?? '2단계 시작하기 →'}</button>
+      </div>`
+    : '';
+  return html`${nextBanner}<div class="fm-done">내 구글 계정에 설문을 만들었습니다</div>
     ${x.waitNote ? html`<p class="fm-lead fm-wait-note" id="fm-wait-note">${x.waitNote}</p>` : ''}
     <div class="fm-share-label">학생에게 보낼 주소 · QR코드</div>
     <div class="fm-share-qr" id="fm-qr-box">

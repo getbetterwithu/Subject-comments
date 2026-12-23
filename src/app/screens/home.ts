@@ -7,13 +7,16 @@ import './home.css';
 import { isMock } from '../ai';
 import { isLocalApp, type AiId, type AiInfo } from '../aiChoice';
 import { AI_NAME, AI_TEXT, gateOf } from '../aiText';
-import { demoSubjects, listJobs, mySubject } from '../jobs';
+import { demoSubjects, isDemo, listJobs, mySubject } from '../jobs';
 import { runStartDemo } from '../jobAction';
+import { CLOSE_NOTICE } from '../quitSave';
 import { registerScreen, refresh, show } from '../router';
+import { activeFormJob } from '../steps.logic';
 import { state } from '../store';
 import { html, on, raw, type Safe } from '../ui';
 import { bindAiPicker, currentAiStatus, isAiChecking, onAiPickerChange, refreshAiStatus } from './aiPicker';
 import { pickAiNotice, renderAiNoticeCard } from './aiNotice';
+import { formScreen } from './units.logic';
 import { openPractice } from '../../homeroom/practice';
 import { hrClasses, hrLoaded, hrLoadError, hrView, isPracticeView, loadHr } from '../../homeroom/session';
 
@@ -86,7 +89,7 @@ function render(root: HTMLElement): void {
 
   // 단계 칸 글은 「·」 사이 마디를 한 덩어리로 묶어 마디 안에서 줄이 바뀌지 않게 함
   const parts = (t: string): Safe => raw(t.split(' · ').map((w) => html`<span class="w">${w}</span>`.s).join(' · '));
-  const appCard = (id: 'seteuk' | 'hr', o: { icon: Safe; title: string; lead: string; stage2: string; only: string; recent: string; off?: string }): Safe =>
+  const appCard = (id: 'seteuk' | 'hr', o: { icon: Safe; title: string; lead: string; stage2: string; only: string; recent: string; listBtn?: boolean; off?: string }): Safe =>
     html`<article class="card home-app ${picked === id ? 'picked' : ''}" data-home-app="${id}">
       <div class="head"><div class="ic">${o.icon}</div><h3>${o.title}</h3></div>
       <div class="body">
@@ -100,6 +103,7 @@ function render(root: HTMLElement): void {
         ${o.off ? html`<p class="dim" role="note">${o.off}</p>` : ''}
         <div class="foot">
           <span class="recent">${o.recent}</span>
+          ${o.listBtn ? html`<button type="button" class="btn sm ghost" data-go="start">작업 목록</button>` : ''}
           <span class="grow"></span>
           <button type="button" class="btn" data-home-try="${id}" ${noAi || o.off ? raw('disabled') : ''}>응답 없이 2단계 해 보기</button>
           <button type="button" class="btn go big" data-home-start="${id}" ${noAi || o.off ? raw('disabled') : ''}>시작하기</button>
@@ -107,8 +111,13 @@ function render(root: HTMLElement): void {
       </div>
     </article>`;
 
+  const showCloseNotice = isLocalApp() && !isDemo() && !(typeof location !== 'undefined' && /(^#|[#&])demo\b/.test(location.hash));
+  const hasRealJobs = listJobs().some((j) => j.kind === 'real');
   const noAiNotice = local && st ? pickAiNotice(st.list) : null;
   root.innerHTML = html`<div class="home plan-b">
+    ${showCloseNotice
+      ? html`<div class="home-close-notice" role="note"><span>${CLOSE_NOTICE}</span></div>`
+      : ''}
     ${local
       ? html`<section class="home-sec">
           <div class="sec-h"><span class="num">먼저</span><h2>AI 프로그램 확인</h2><p>셋 가운데 하나만 준비되어 있으면 됩니다.</p></div>
@@ -130,6 +139,7 @@ function render(root: HTMLElement): void {
           stage2: '역량 순서 · 표현 정하기 · 초안',
           only: '교과역량과 단원으로 문항을 만들고 주요 활동을 고릅니다.',
           recent: recentSeteuk(),
+          listBtn: hasRealJobs,
         })}
         ${appCard('hr', {
           icon: ICON_PEOPLE,
@@ -158,7 +168,11 @@ function render(root: HTMLElement): void {
   on(root, 'click', '[data-home-start]', (b) => {
     err = '';
     picked = b.dataset.homeStart as 'seteuk' | 'hr';
-    if (picked === 'seteuk') return void show('start');
+    if (picked === 'seteuk') {
+      const form = activeFormJob(state());
+      show(form && !form.made ? formScreen(form) : 'subject');
+      return;
+    }
     const v = hrView();
     show(v && !isPracticeView(v) ? (v.summary.students.length ? 'hrUpload' : 'hrSurvey') : 'hrClass');
   });

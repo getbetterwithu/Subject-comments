@@ -248,6 +248,11 @@ function doneInfo(job: FormJob | null): FormDoneInfo | null {
     subject: job.template.subject,
     shareNote: `[${job.template.title.trim()}] 수업 활동 설문입니다. 아래 주소에서 작성해 주세요.\n${made.shareUrl}`,
     waitNote: '여기서 닫아도 됩니다. 응답이 모이면 이 작업에서 이어 하세요.',
+    nextStage: {
+      go: 'upload',
+      desc: '학생용 설문이 준비되었습니다. 응답을 다 받은 뒤 아래 단추를 눌러 세특 쓰기로 넘어가세요.',
+      label: '2단계 시작하기 →',
+    },
   };
 }
 

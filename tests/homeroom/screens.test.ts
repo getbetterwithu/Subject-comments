@@ -191,7 +191,7 @@ describe('종합의견 1단계', () => {
     expect(screen).not.toMatch(/학교급|중학교|고등학교|작성 시기|학기|300자|900바이트|지어낸/);
     expect(screen).toContain('샘플 응답 20명');
     expect($$('#steps .step-label').map((x) => x.textContent)).toEqual(['학년·반', '문항 고치기', '설문 만들기', '응답 올리기']);
-    expect($$('#tabs button').map((x) => x.textContent)).toEqual(['설문 만들기', '종합의견 쓰기']);
+    expect($$('#tabs button .phase-label').map((x) => x.textContent)).toEqual(['1단계 설문 만들기', '2단계 종합의견 쓰기']);
     // 반이 없으면 문항 고치기·설문 만들기는 잠김
     expect(($('#steps [data-go="hrQuestions"]') as HTMLButtonElement).disabled).toBe(true);
     expect(($('#steps [data-go="hrSurvey"]') as HTMLButtonElement).disabled).toBe(true);

@@ -1,12 +1,14 @@
 /** 공통 레이아웃(위 막대·두 묶음 전환·단계 막대·지금 할 일)과 화면 이동. */
 import type { ScreenId, Tab } from '../types';
 import { setAiChooser } from './ai';
+import { isLocalApp } from './aiChoice';
 import { askAiChoice } from './aiGate';
 import { currentJob, demoSubjects, isDemo, mySubject, onJobs, setMySubject } from './jobs';
 import { subjectOf } from './jobStore';
 import { exitDemoToPreviousJob, restartOpenDemo, runJobAction } from './jobAction';
+import { quitApp } from './quitSave';
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
-import { state, update, hasSurvey, hasAnyWork, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
+import { state, update, hasSurvey, hasAnyWork, isDirty, saveNow, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
 import {
   BAR_WORD, STEP_GROUPS, WRITE_STEPS, activeFormJob, allSteps, barStates, lockNotes, lockReason, stepGroupOf,
   type StepGroup,
@@ -135,25 +137,36 @@ export function prevStep(from: ScreenId = state().screen): ScreenId | null {
   return null;
 }
 
+const ICON_POWER = raw('<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>');
+
+function canShowQuit(): boolean {
+  if (isDemo()) return false;
+  if (typeof location !== 'undefined' && /(^#|[#&])demo\b/.test(location.hash)) return false;
+  return isLocalApp();
+}
+
 /** 앱 틀을 한 번 만듦(main.ts가 부름) */
 export function mountShell(el: HTMLElement): void {
   host = el;
   setAiChooser(askAiChoice);
   el.innerHTML = html`<div class="app app-top">
     <header class="topbar">
-      <button type="button" class="brand" data-go="home" aria-label="${APP_NAME}: 처음 화면으로">${raw(ICON.mark)}<span class="brand-name">${APP_NAME}</span></button>
-      <span class="app-kind hide" id="appKindTag"></span>
-      <span class="topbar-div hide" id="tabsDiv" aria-hidden="true"></span>
-      <div class="tabs group-tabs" id="tabs" role="group" aria-label="작업 묶음"></div>
-      <span class="topbar-gap"></span>
-      <span class="chip demo hide" id="demoTopBadge">체험</span>
-      <button type="button" class="btn sm hide" id="exitDemoBtn" data-act="exit-demo" aria-label="내 작업으로 돌아가기"><span class="exit-long">내 작업으로&nbsp;</span>돌아가기</button>
-      <button type="button" class="subj-pill hide" id="mySubjectBtn" data-act="pick-my-subject" title="내 과목 바꾸기"></button>
-      <div class="manage-slot" id="manage"></div>
-      <span class="saved hide" id="saved" aria-hidden="true"></span>
-      <span class="topbar-div" aria-hidden="true"></span>
-      <button type="button" class="ai-pill hide" id="aiBadge" data-go="settings" data-pane="ai" title="쓰고 있는 AI 바꾸기"><span class="ai-dot" aria-hidden="true"></span><span id="aiBadgeText"></span></button>
-      <button type="button" class="btn" id="setBtn" data-go="settings" data-pane="work">설정</button>
+      <div class="topbar-left">
+        <button type="button" class="brand" data-go="home" aria-label="${APP_NAME}: 처음 화면으로">${raw(ICON.mark)}<span class="brand-name">${APP_NAME}</span></button>
+        <span class="app-kind hide" id="appKindTag"></span>
+      </div>
+      <div class="tabs group-tabs phase-switch" id="tabs" role="group" aria-label="단계 이동"></div>
+      <div class="topbar-right top-actions">
+        <span class="chip demo hide" id="demoTopBadge">체험</span>
+        <button type="button" class="btn sm hide" id="exitDemoBtn" data-act="exit-demo" aria-label="내 작업으로 돌아가기"><span class="exit-long">내 작업으로&nbsp;</span>돌아가기</button>
+        <button type="button" class="subj-pill hide" id="mySubjectBtn" data-act="pick-my-subject" title="내 과목 바꾸기"></button>
+        <div class="manage-slot" id="manage"></div>
+        <span class="saved hide" id="saved" aria-hidden="true"></span>
+        <span class="topbar-div" aria-hidden="true"></span>
+        <button type="button" class="ai-pill hide" id="aiBadge" data-go="settings" data-pane="ai" title="쓰고 있는 AI 바꾸기"><span class="ai-dot" aria-hidden="true"></span><span id="aiBadgeText"></span></button>
+        <button type="button" class="btn" id="setBtn" data-go="settings" data-pane="work">설정</button>
+        <button type="button" class="btn btn-quit hide" id="quitBtn" data-act="open-quit" aria-label="학생부 작업실 종료">${ICON_POWER}<span>종료</span></button>
+      </div>
     </header>
     <div class="stage" id="stage">
       <nav class="steps" id="steps" aria-label="단계"></nav>
@@ -222,6 +235,7 @@ export function mountShell(el: HTMLElement): void {
   });
 
   on(el, 'click', '[data-act="pick-my-subject"]', () => openSubjectModal());
+  on(el, 'click', '[data-act="open-quit"]', () => openQuitModal());
 
   el.addEventListener('mousedown', (e) => {
     if ((e.target as Element | null)?.closest?.('#steps [data-go]')) e.preventDefault();
@@ -366,17 +380,23 @@ function drawChrome(): void {
 
   const grp = activeGroup();
   const hr = def.kind === 'hr';
+  const hideStage = noStage(s.screen);
+  host.querySelector('.app')?.setAttribute('data-stage', hideStage ? 'home' : grp);
   const groups = (['form', 'write'] as const).map((id) => ({ id, label: def.groupLabel[id] }));
   const tabsEl = host.querySelector('#tabs') as HTMLElement;
-  tabsEl.innerHTML = noStage(s.screen)
+  tabsEl.innerHTML = hideStage
     ? ''
-    : groups.map(({ id: g, label }) => html`<button type="button" data-group="${g}" class="${grp === g ? 'on' : ''}">${label}</button>`.s).join('');
+    : groups
+      .map(({ id: g, label }, idx) => {
+        const sCls = g === 'form' ? 's1' : 's2';
+        const num = idx + 1;
+        return html`<button type="button" data-group="${g}" class="phase-tab ${sCls}${grp === g ? ' on' : ''}"${grp === g ? raw(' aria-current="true"') : ''}><span class="phase-num" aria-hidden="true">${num}</span><span class="phase-label">${num}단계 ${label}</span></button>`.s;
+      })
+      .join(html`<span class="phase-arrow" aria-hidden="true">→</span>`.s);
   // 묶음 단추가 없을 때 빈 테두리 고리가 남지 않게
-  tabsEl.classList.toggle('hide', noStage(s.screen));
-  host.querySelector('#tabsDiv')?.classList.toggle('hide', noStage(s.screen) || onHome);
+  tabsEl.classList.toggle('hide', hideStage);
 
   const stageEl = host.querySelector('#stage') as HTMLElement | null;
-  const hideStage = noStage(s.screen);
   if (stageEl) stageEl.classList.toggle('hide', hideStage);
 
   const list = stepsFor(grp);
@@ -484,6 +504,9 @@ function drawChrome(): void {
       delete setBtn.dataset.closeSettings;
     }
   }
+
+  const quitBtn = host.querySelector('#quitBtn') as HTMLElement | null;
+  if (quitBtn) quitBtn.classList.toggle('hide', !canShowQuit());
 }
 
 /* ───── 머리 줄 오른쪽 단계 이동(이전 단계 · 다음 단계) ───── */
@@ -739,6 +762,87 @@ function openSubjectModal(): void {
   });
   document.body.appendChild(wrap);
   wrap.querySelector<HTMLElement>('#subjModalClose')?.focus();
+}
+
+/** 종료 확인 창: 「저장하고 종료」를 누르면 저장 뒤 서버에 종료 요청 */
+export function openQuitModal(): void {
+  const prev = document.activeElement as HTMLElement | null;
+  document.querySelector('#quitModal')?.remove();
+  let busy = false;
+  const wrap = document.createElement('div');
+  wrap.className = 'qr-modal-backdrop';
+  wrap.id = 'quitModal';
+  wrap.setAttribute('role', 'dialog');
+  wrap.setAttribute('aria-modal', 'true');
+  wrap.setAttribute('aria-labelledby', 'quitModalTitle');
+  wrap.innerHTML = html`<div class="qr-modal quit-modal">
+    <h2 class="qr-modal-title" id="quitModalTitle">학생부 작업실을 종료할까요?</h2>
+    <p class="quit-modal-desc" id="quitModalDesc">지금까지 작성한 내용을 저장한 뒤 작업실을 종료합니다. 다음에 다시 열면 지금 자리에서 이어서 할 수 있습니다.</p>
+    <p class="quit-modal-err hide" id="quitModalErr" role="alert"></p>
+    <div class="quit-modal-btns">
+      <button type="button" class="btn" id="quitCancel">취소</button>
+      <button type="button" class="btn danger" id="quitConfirm">저장하고 종료</button>
+    </div>
+  </div>`.s;
+  const hide = () => {
+    document.removeEventListener('keydown', onKey);
+    wrap.remove();
+    prev?.focus?.();
+  };
+  const untrack = trackModal('quit', hide);
+  const close = () => {
+    if (busy) return;
+    hide();
+    untrack();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    }
+  };
+  document.addEventListener('keydown', onKey);
+  on(wrap, 'click', '#quitCancel', close);
+  on(wrap, 'click', '#quitConfirm', () => {
+    if (busy) return;
+    busy = true;
+    const cancelBtn = wrap.querySelector<HTMLButtonElement>('#quitCancel');
+    const confirmBtn = wrap.querySelector<HTMLButtonElement>('#quitConfirm');
+    const errEl = wrap.querySelector<HTMLElement>('#quitModalErr');
+    const descEl = wrap.querySelector<HTMLElement>('#quitModalDesc');
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.classList.add('hide');
+    }
+    if (cancelBtn) cancelBtn.disabled = true;
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = '저장하고 종료하는 중';
+    }
+    void quitApp({ fetch: (u, i) => fetch(u, i), isDirty, saveNow }).then(
+      () => {
+        if (descEl) descEl.textContent = '학생부 작업실을 종료했습니다. 이 창을 닫으셔도 됩니다.';
+        if (confirmBtn) confirmBtn.textContent = '종료됨';
+      },
+      (e: unknown) => {
+        busy = false;
+        if (cancelBtn) cancelBtn.disabled = false;
+        if (confirmBtn) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = '저장하고 종료';
+        }
+        if (errEl) {
+          errEl.textContent = e instanceof Error && e.message ? e.message : '작업실을 종료하지 못했습니다. 다시 시도해 주세요.';
+          errEl.classList.remove('hide');
+        }
+      },
+    );
+  });
+  wrap.addEventListener('click', (e) => {
+    if (e.target === wrap) close();
+  });
+  document.body.appendChild(wrap);
+  wrap.querySelector<HTMLElement>('#quitCancel')?.focus();
 }
 
 /** 하위 호환용: 동아리 탭은 화면에서 쓰지 않지만 호출부가 있으면 과목으로 유지 */

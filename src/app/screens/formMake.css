@@ -150,6 +150,47 @@
 .fm-list b {
   color: var(--ink);
 }
+.stage-done-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 18px 22px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: var(--primary);
+  color: #FFFFFF;
+  box-shadow: var(--shadow-md);
+}
+.stage-done-banner h3 {
+  margin: 0 0 4px;
+  font-family: var(--display-font);
+  font-size: 20px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+.stage-done-banner p {
+  margin: 0;
+  font-size: 13.5px;
+  opacity: 0.92;
+  color: #FFFFFF;
+}
+.stage-done-banner .btn-next-stage {
+  height: 42px;
+  padding: 0 20px;
+  border-radius: 10px;
+  border: 0;
+  background: #FFFFFF;
+  color: var(--primary);
+  font-size: 14.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+.stage-done-banner .btn-next-stage:hover {
+  background: var(--primary-soft);
+}
 .fm-done {
   display: flex;
   align-items: center;
