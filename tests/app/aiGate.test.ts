@@ -138,6 +138,10 @@ describe('AI를 고르지 않은 채 AI가 필요한 자리에 닿았을 때', (
     now.chosen = null;
     $('[data-act="down"]')!.click();
     show('pairs');
+    // 예전 AI 문제의 새 문제 받기 경로를 검증
+    work().pairs!.seed = 1;
+    work().pairs!.pairs.forEach(p => { delete p.aSides; });
+    show('pairs');
     $('[data-act="fresh"]')!.click();
     await until(() => $('#aiGate'));
     $('#aiGate [data-gate-close]')!.click();

@@ -5,7 +5,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('../../src/app/driveFlow', () => ({
-  saveToDrive: vi.fn(async () => {}),
+  saveToDrive: vi.fn(async () => ({ url: 'https://docs.google.com/spreadsheets/d/test/edit', title: '작업', created: true, savedAt: '' })),
   continueFromDrive: vi.fn(async () => {}),
 }));
 
@@ -128,7 +128,7 @@ describe('「이 작업」: 작업 저장', () => {
     b.click();
     await flush();
     expect(saveToDrive).toHaveBeenCalledTimes(1);
-    expect(pane('work').querySelector('.sc-message')!.textContent).toBe('드라이브에 저장했습니다.');
+    expect(pane('work').querySelector('.sc-message')!.textContent).toContain('드라이브에 저장했습니다.');
   });
 });
 
