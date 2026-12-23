@@ -214,7 +214,7 @@ describe('작업 화면: 초안 쓰기·다시 만들기·검수·전체 초안'
     expect(bar.dataset.aiSince).toMatch(/^\d+$/);
     expect(bar.querySelector('.ai-spin')).not.toBeNull();
     expect(bar.querySelector('.ai-msg')!.textContent).toBe('AI가 초안을 쓰고 있어요');
-    expect(bar.querySelector('.ai-cnt')!.textContent).toMatch(/^\d+ \/ \d+$/);
+    expect(bar.querySelector('.ai-cnt')!.textContent).toMatch(/^학생 \d+\/\d+명 완료$/);
     expect(bar.querySelector('.ai-time')).not.toBeNull();
     for (let n = 0; n < 200 && !bar.classList.contains('hide'); n++) await new Promise((r) => setTimeout(r, 20));
     expect(bar.classList.contains('hide')).toBe(true);

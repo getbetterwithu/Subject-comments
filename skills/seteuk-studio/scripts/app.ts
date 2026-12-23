@@ -209,12 +209,12 @@ function openBrowser(url: string, home: string, log?: (line: string) => void): A
     }
   }
   log?.(`창 열기: ${spec.label}`);
-  const child = spawn(spec.command, spec.args, { stdio: 'ignore', detached: true });
+  const child = spawn(spec.command, spec.args, { stdio: 'ignore', detached: true, windowsHide: true });
   child.once('error', () => {
     if (spec.kind !== 'default') {
       const fb = defaultBrowserSpec(url);
       log?.(`창 열기 실패(${spec.kind}) → ${fb.label}`);
-      const fbChild = spawn(fb.command, fb.args, { stdio: 'ignore', detached: true });
+      const fbChild = spawn(fb.command, fb.args, { stdio: 'ignore', detached: true, windowsHide: true });
       fbChild.once('error', () => say(`브라우저를 열지 못했습니다. 주소창에 ${url} 을 넣어 주세요.`));
       fbChild.unref();
       return;

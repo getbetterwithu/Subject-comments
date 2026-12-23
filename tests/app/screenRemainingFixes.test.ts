@@ -123,10 +123,10 @@ describe('화면 확인에서 남은 작은 것들', () => {
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
 
-    // 이제 검수 중: 초안 단계에서 45초를 썼어도 검수 단계 시간은 0:00부터 시작해야 하며, 늦음 안내가 바로 뜨면 안 됨
+    // 이제 검수 중: 접수38부터 같은 학생 안에서 단계가 바뀌어도 경과 시간을 0:00으로 되돌리지 않고 이어 셈
     expect($('.ai-msg')?.textContent).toBe('AI가 초안을 검수하고 있어요');
-    expect($('.ai-time')?.textContent).toBe('0:00');
-    expect($('.ai-late')).toBeNull();
+    expect($('.ai-time')?.textContent).toBe('0:45');
+    expect($('.ai-late')).not.toBeNull();
 
     // 검수 중에는 「확인 완료」 단추가 꺼져 있고 눌리지 않음
     const seenBtn = $('[data-act="seen"]') as HTMLButtonElement;

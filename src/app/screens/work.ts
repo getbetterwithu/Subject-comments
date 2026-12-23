@@ -145,7 +145,7 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
     bar.innerHTML = aiParts(
       b.running ? 'AI가 초안을 쓰고 있어요' : 'AI가 초안을 다시 쓰고 있어요',
       since,
-      html`<span class="ai-cnt">${cur.done} / ${cur.total}</span><span class="ai-bar"><i style="width:${pct}%"></i></span>`,
+      html`<span class="ai-cnt">학생 ${cur.done}/${cur.total}명 완료</span><span class="ai-bar"><i style="width:${pct}%"></i></span>`,
     ).s;
   } else {
     delete bar.dataset.aiSince;

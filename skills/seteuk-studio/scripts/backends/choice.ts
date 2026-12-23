@@ -9,9 +9,12 @@ import { safeCliEnv, windowsCli, type BackendAdapter, type BackendStatus } from 
 
 export type AiId = 'codex' | 'claude' | 'antigravity';
 export type AiState = 'ready' | 'login' | 'install' | 'checking';
+/** fast(기본): 모든 단계를 가벼운 모델로 / careful: 쓰기 단계만 상위 모델로 */
+export type ModelMode = 'fast' | 'careful';
+export const isModelMode = (v: unknown): v is ModelMode => v === 'fast' || v === 'careful';
 /** installing: 화면에서 누른 설치가 아직 도는 중(창 없이 설치함) */
 export interface AiInfo { id: AiId; label: string; state: AiState; hint: string; installing?: boolean }
-export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[] }
+export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[]; modelMode?: ModelMode }
 
 /** setup: 설치 프로그램(setup.ps1 -Ai · setup.sh)에 넘기는 이름 */
 const TOOLS: Record<AiId, { label: string; command: string; login: string[]; ready: string; setup: 'gpt' | 'claude' | 'google' }> = {
@@ -28,7 +31,12 @@ export class ChoiceError extends Error {
 }
 
 /** 고른 AI를 적어 두는 곳 */
-export interface ChoiceStore { load(): AiId | null; save(id: AiId): void }
+export interface ChoiceStore {
+  load(): AiId | null;
+  save(id: AiId): void;
+  loadModelMode?(): ModelMode | null;
+  saveModelMode?(mode: ModelMode): void;
+}
 
 export function fileStore(file: string): ChoiceStore {
   const read = (): Record<string, unknown> => {
@@ -47,6 +55,15 @@ export function fileStore(file: string): ChoiceStore {
     save: (id) => {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(`${file}.new`, JSON.stringify({ ...read(), ai: id }, null, 1));
+      renameSync(`${file}.new`, file);
+    },
+    loadModelMode: () => {
+      const { modelMode } = read();
+      return isModelMode(modelMode) ? modelMode : null;
+    },
+    saveModelMode: (mode) => {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(`${file}.new`, JSON.stringify({ ...read(), modelMode: mode }, null, 1));
       renameSync(`${file}.new`, file);
     },
   };
@@ -76,6 +93,7 @@ const LOGIN_GAP_MS = 3000;
 
 export class AiChoice {
   private adapter: BackendAdapter | null = null;
+  private mode: ModelMode = 'fast';
   private seen = new Map<AiId, BackendStatus>();
   private checking = new Set<AiId>();
   private round: Promise<void> | null = null;
@@ -89,6 +107,24 @@ export class AiChoice {
   constructor(private o: ChoiceOptions) {
     const saved = o.store?.load();
     if (saved) this.adapter = o.adapters[saved];
+    const savedMode = o.store?.loadModelMode?.();
+    if (savedMode) this.mode = savedMode;
+  }
+
+  modelMode(): ModelMode {
+    return this.mode;
+  }
+
+  async chooseModelMode(mode: ModelMode): Promise<AiStatus> {
+    if (!isModelMode(mode)) throw new ChoiceError('고를 수 없는 모델 방식입니다.');
+    this.mode = mode;
+    this.o.log?.(`모델 방식 고름: ${mode}`);
+    try {
+      this.o.store?.saveModelMode?.(mode);
+    } catch {
+      this.o.log?.('고른 모델 방식을 적어 두지 못했습니다. 다음에 켤 때 다시 골라야 합니다.');
+    }
+    return this.status();
   }
 
   /** 다음 요청을 맡을 도구. 아직 고르지 않았으면 null */
@@ -160,7 +196,7 @@ export class AiChoice {
     let timer: NodeJS.Timeout | undefined;
     await Promise.race([this.check(refresh), new Promise<void>((r) => { timer = setTimeout(r, this.o.waitMs ?? 4000); })]);
     clearTimeout(timer);
-    return { local: true, chosen: this.chosen, list: AI_IDS.map((id) => this.info(id)) };
+    return { local: true, chosen: this.chosen, list: AI_IDS.map((id) => this.info(id)), modelMode: this.mode };
   }
 
   /** 바로 쓸 수 있는지 새로 확인한 뒤에만 바꾼다. 이미 받은 요청은 앞 도구가 끝낸다 */

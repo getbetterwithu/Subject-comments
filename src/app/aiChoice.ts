@@ -5,10 +5,12 @@ import { APP_NAME } from './appName';
  */
 export type AiId = 'codex' | 'claude' | 'antigravity';
 export type AiState = 'ready' | 'login' | 'install' | 'checking';
+/** fast(기본): 모든 단계 가벼운 모델 / careful: 쓰기 단계만 상위 모델 */
+export type ModelMode = 'fast' | 'careful';
 /** installing: 「설치하기」로 시작한 설치가 아직 도는 중(창 없이 설치함) */
 export interface AiInfo { id: AiId; label: string; state: AiState; hint: string; installing?: boolean }
 /** local=false: 이 컴퓨터에 설치한 것이 아닌 공개 웹사이트(list는 빈 목록) */
-export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[] }
+export interface AiStatus { local: boolean; chosen: AiId | null; list: AiInfo[]; modelMode?: ModelMode }
 
 const OFF_MESSAGE = `${APP_NAME}이 꺼져 있습니다. 바탕화면의 「${APP_NAME}」을 다시 눌러 주세요.`;
 /** 도구 확인이 끝나기를 기다리는 상한. 넘기면 'checking'이 남은 채로 돌려준다 */
@@ -21,7 +23,7 @@ export function isLocalApp(): boolean {
     .some((m) => /(^|;)\s*connect-src [^;]*'self'/.test(m.content));
 }
 
-async function call(path: string, body?: { id: AiId }): Promise<unknown> {
+async function call(path: string, body?: Record<string, unknown>): Promise<unknown> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -52,6 +54,11 @@ export async function getAiStatus(refresh = false): Promise<AiStatus> {
 /** 쓸 AI를 바꾼다. 다음 요청부터 바뀐다. 준비되지 않았으면 이유를 담아 던진다 */
 export async function chooseAi(id: AiId): Promise<AiStatus> {
   return (await call('/api/choose', { id })) as AiStatus;
+}
+
+/** 모델 방식을 바꾼다(fast: 빠르게/기본, careful: 꼼꼼하게). 다음 요청부터 바뀐다. */
+export async function chooseModelMode(mode: ModelMode): Promise<AiStatus> {
+  return (await call('/api/model-mode', { mode })) as AiStatus;
 }
 
 /** 그 AI의 공식 로그인 창을 새 창으로 띄운다. 로그인을 마친 뒤 getAiStatus(true)로 다시 확인한다 */

@@ -1,5 +1,5 @@
 /** AI 고르기 공통 부품(첫 화면 · 설정 화면 · 위 막대 AI 표시). */
-import { chooseAi, getAiStatus, installAi, openAiLogin, type AiId, type AiInfo, type AiStatus } from '../aiChoice';
+import { chooseAi, chooseModelMode, getAiStatus, installAi, openAiLogin, type AiId, type AiInfo, type AiStatus, type ModelMode } from '../aiChoice';
 import { AI_TEXT } from '../aiText';
 import { html, on, type Safe } from '../ui';
 
@@ -113,9 +113,18 @@ function aiCard(info: AiInfo, chosen: AiId | null, installHere: boolean): Safe {
   </article>`;
 }
 
+let modelGroupSeq = 0;
+
 export function renderAiCards(status: AiStatus, compact = false, showGlobalRefresh = false, installHere = false): Safe {
+  const mode: ModelMode = status.modelMode === 'careful' ? 'careful' : 'fast';
+  const group = `aiModelMode-${++modelGroupSeq}`;
   return html`<div class="ai-picker ${compact ? 'compact' : ''}">
     <div class="ai-grid">${status.list.map((x) => aiCard(x, status.chosen, installHere))}</div>
+    <fieldset class="ai-model-mode" ${loading ? 'disabled' : ''}>
+      <legend class="sr-only">모델 방식</legend>
+      <label class="ai-mode-opt"><input type="radio" name="${group}" value="fast" data-ai-mode="fast" ${mode === 'fast' ? 'checked' : ''}><span><strong>빠르게(기본)</strong> — 가벼운 모델로 빨리 씁니다.</span></label>
+      <label class="ai-mode-opt"><input type="radio" name="${group}" value="careful" data-ai-mode="careful" ${mode === 'careful' ? 'checked' : ''}><span><strong>꼼꼼하게</strong> — 상위 모델로 더 공들여 씁니다. 사용량이 더 빨리 줄어듭니다.</span></label>
+    </fieldset>
     <p class="ai-hint">Claude는 유료 요금제(Pro 이상)에 가입한 계정이어야 쓸 수 있습니다.</p>
     ${showGlobalRefresh ? html`<div class="ai-required-foot"><button type="button" class="btn sm" data-ai-refresh ${loading ? 'disabled' : ''}>${AI_TEXT.recheck}</button></div>` : ''}
     ${aiNote ? html`<p class="ai-hint ai-note" role="status">${aiNote}</p>` : ''}
@@ -210,6 +219,23 @@ export function bindAiPicker(root: HTMLElement, onChanged: () => void): void {
       notify();
     } catch (e) {
       aiErr = e instanceof Error ? e.message : '상태를 다시 확인하지 못했습니다.';
+    } finally {
+      loading = false;
+      onChanged();
+    }
+  });
+
+  on(root, 'change', '[data-ai-mode]', async (el) => {
+    const mode = el.dataset.aiMode as ModelMode | undefined;
+    if ((mode !== 'fast' && mode !== 'careful') || loading) return;
+    loading = true;
+    aiErr = '';
+    onChanged();
+    try {
+      cached = await chooseModelMode(mode);
+      notify();
+    } catch (e) {
+      aiErr = e instanceof Error ? e.message : '모델 방식을 바꾸지 못했습니다.';
     } finally {
       loading = false;
       onChanged();

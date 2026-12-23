@@ -108,9 +108,9 @@ describe('네 단계 진행 표시와 중간 실패 시 앞 초안 보존', () =
         '낯선 눈으로 읽는 중',
         '사실·기재요령 확인 중',
       ]);
-      // 단계마다 since가 새로 찍힘(앞 단계 + 4초)
+      // 접수38: 단계가 바뀌어도 경과 시간 기준(since)은 처음 시작한 시각 그대로 유지
       for (let k = 1; k < seenPhases.length; k++) {
-        expect(seenPhases[k]!.since! - seenPhases[k - 1]!.since!).toBe(4000);
+        expect(seenPhases[k]!.since).toBe(seenPhases[0]!.since);
       }
     } finally {
       aiClockStop();
