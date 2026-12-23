@@ -2141,3 +2141,18 @@ describe('280c: 짧고 무성의한 답(글감 substance·읽기 hollow)', () =>
     expect(w.system).toContain('고른 칸 이름을 적극적인 행동으로 바꾸지 않는다');
   });
 });
+
+describe('280c: 사실 확인은 글감이 뽑은 일과 차례를 받지 않음(과학 10109 계기 엮기)', () => {
+  it('사실 확인 입력에는 교사의 판단만 있고, 글감의 일 목록(잘못 읽은 계기가 들 수 있음)은 없음', async () => {
+    const wrongReason = '친구가 같은 무리라고 해서 카드를 옮김';
+    const mat2: MaterialOutput = { ...material, scenes: [{ ...material.scenes[0]!, steps: [{ kind: '알맹이', what: wrongReason }], judgment: '처음 놓은 자리를 다시 따지는 유연함' }] };
+    const { run, calls } = runner({ material: mat2, write: W([S1], '처음 놓은 자리를 다시 따지는 유연함'), read: { whole: '', parts: [keep(1)] } });
+    await runStaged(run, input);
+    const v = calls.find((c) => c.name === 'verify')!;
+    const req = verifyTask.build(v.input as never);
+    expect(req.user).not.toContain(wrongReason);
+    expect(req.user).toContain('## 교사의 판단');
+    expect(req.user).toContain('처음 놓은 자리를 다시 따지는 유연함');
+    expect(req.user).toContain('일과 차례, 이유는 위 학생 응답으로만 확인');
+  });
+});

@@ -674,7 +674,7 @@ export interface VerifyInput {
   sentences: string[];
   /** 다시 쓴 뒤에도 코드에 걸리는 곳(문장 번호 붙음) */
   hints?: string[];
-  /** 답에서 뽑아 둔 일의 차례와 교사의 판단(장면마다 한 줄) */
+  /** 글에 들어간 교사의 판단(장면마다 한 줄). 280c: 글감이 뽑은 일과 차례는 넘기지 않음(글감이 잘못 읽은 계기·이유가 사실 확인의 근거처럼 보이던 길, 과학 10109) */
   order?: string[];
   /** 앞에서 고치지 못한 자리만 추려 한 번 더 고치는 중 */
   again?: boolean;
@@ -724,7 +724,7 @@ export const verifyTask: TaskDef<VerifyInput, VerifyOutput> = {
 「코드가 짚은 곳」은 낱말만 보고 고른 후보일 뿐이다. 짚은 자리마다 뜻으로 다시 보고, 근거가 있으면 내지 않는다. 근거가 없는 감정어·숫자·활동(수단)은 not_in_response로, 응답에 없는 정도·과장은 exaggerated로, 설문 말투와 그 밖의 표기·문장 규칙은 rule로 내고(clause는 「선생님 기준」), 짚은 자리만 고친 fixed를 낸다.
 ${input.again ? '\n이번에 받은 글은 앞에서 걸렸는데 고치지 못한 자리만 추린 것이다. 번호마다 짚은 곳을 고친 fixed를 꼭 낸다. 한 번호에 문장이 둘 들어 있으면 응답에 맞게 한 문장으로 합쳐 120자 안으로 쓴다.\n' : ''}
 no는 quote가 들어 있는 문장의 번호, quote는 글에서 그대로 옮긴 구절, reason은 한 문장, fixed는 그 문장에서 틀린 말을 응답에 있는 말과 차례로 바로잡은 문장 전체다(앞에 번호를 붙이지 않는다). 틀린 말을 빼기만 하면 글이 짧아지므로, 뺀 자리는 그 장면에 대해 응답에 있는 말로 채워 문장 길이를 지킨다. 응답에 채울 말이 없을 때만 빼고, 응답에 없는 말로는 채우지 않는다. 문장 전체에 근거가 없으면 not_in_response로 내고 quote에 문장 전체를 그대로 옮기고 fixed를 비운다(그 문장은 글에서 빠진다). 한 문장에 틀린 곳이 여럿이면 fixed에는 모두 고친 같은 문장을 넣는다. 나머지는 글자 그대로 두고, 빼고 난 자리의 앞뒤가 자연스럽게 이어지게 한다. 다른 문장을 기대지 않고도 무엇에 관한 일인지 알 수 있어야 한다.${hasHanja(input.student) ? `\n${HANJA_NOTE}` : ''}${modeFocus(input.mode, 'review', input.questions)}`,
-      user: `## 문항\n${renderQuestions(input.questions)}\n\n## 학생 응답\n${renderAnswers(input.questions, input.student)}\n\n## 선생님이 확인한 활동\n${cleanList(input.classActivities).map((a) => `- ${a}`).join('\n') || '(없음)'}${input.order?.length ? `\n\n## 답에서 뽑은 일의 차례와 교사의 판단(응답과 다르면 응답이 앞섬)\n${input.order.map((x) => `- ${x}`).join('\n')}` : ''}\n\n## 글\n${input.sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}${input.hints?.length ? `\n\n## 코드가 짚은 곳\n${input.hints.map((h) => `- ${h}`).join('\n')}` : ''}`,
+      user: `## 문항\n${renderQuestions(input.questions)}\n\n## 학생 응답\n${renderAnswers(input.questions, input.student)}\n\n## 선생님이 확인한 활동\n${cleanList(input.classActivities).map((a) => `- ${a}`).join('\n') || '(없음)'}${input.order?.length ? `\n\n## 교사의 판단(같은 문장의 한 일이 뒷받침하면 응답에 같은 말이 없어도 됨. 일과 차례, 이유는 위 학생 응답으로만 확인)\n${input.order.map((x) => `- ${x}`).join('\n')}` : ''}\n\n## 글\n${input.sentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}${input.hints?.length ? `\n\n## 코드가 짚은 곳\n${input.hints.map((h) => `- ${h}`).join('\n')}` : ''}`,
     };
   },
   // 인용이 글자까지 맞지 않는 것은 다시 부르지 않고 받는 쪽에서 문장 전체로 바꿈
@@ -1655,7 +1655,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     return [{ ...ownRule(quote, `내용 빈약: ${nos}답에 배움이나 행동이 드러나지 않아 선생님 보충을 권함${sc.substanceReason?.trim() ? `(${sc.substanceReason.trim()})` : ''}`), no: at >= 0 ? at + 1 : 0 }];
   });
   const verify = (sentences: string[], hints: string[], again = false): Promise<VerifyOutput> => run(verifyTask, {
-    mode: input.mode, subjectName: input.subjectName, questions: input.questions, student: input.student, classActivities: input.classActivities, sentences, hints, order: scenes.map((s, i) => `${s.topic.trim()}: ${factsOf(s).join(' → ')}${judgmentOf(i) ? ` / 판단: ${judgmentOf(i)}` : ''}`), ...(again ? { again } : {}),
+    mode: input.mode, subjectName: input.subjectName, questions: input.questions, student: input.student, classActivities: input.classActivities, sentences, hints, order: scenes.map((_, i) => judgmentOf(i)).filter(Boolean), ...(again ? { again } : {}),
   }, 'light');
   /**
    * 264 #1·보충 C: 글 전체 기준 분량 보호(문장 단위 90B 허점과 누적 축소를 막음).
