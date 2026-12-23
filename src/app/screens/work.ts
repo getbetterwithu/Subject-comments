@@ -1,4 +1,4 @@
-/** 작업 표 화면 (확정 안 1: 왼쪽 학생 목록 + 오른쪽 학생 상세, 조건부 버튼 자리 고정, 활동 체크 칩). */
+/** 작업 표 화면 (접수53 2안: 왼쪽 아주 좁은 학급별 학생 목록 + 넓은 오른쪽 학생 상세, 조건부 버튼 자리 고정, 활동 체크 칩). */
 import type { Work, Tab } from '../../types';
 import { copyOf } from '../copy';
 import { SHOW_BATCH_DRAFT } from '../features';
@@ -19,7 +19,7 @@ import {
 import { toleratedMax, toleratedMin } from '../../rules/check';
 import {
   reviewInfo, visible, groups, FILTERS, ISSUE_NAME, FRAME_NAME, THIN_LABEL, bulkOf, runBulk, clearCommitted,
-  weightedChecks, reviewLines, teacherText,
+  weightedChecks, reviewLines, teacherText, classGroups, dotState, DOT_LABEL,
   workActivities, studentActivityChecks, toggleStudentActivity,
   HISTORY_KIND_LABEL, draftHistoryOf, syncHistoryAfterRun, reviewName,
   type StudentInfo, type FilterId, type SortId,
@@ -49,17 +49,15 @@ function selectedRow(w: Work, infos: StudentInfo[]): number | null {
   return infos.find((i) => i.s.row === w.selected)?.s.row ?? infos[0]?.s.row ?? null;
 }
 
-function statusChip(i: StudentInfo, busy: boolean): Safe {
-  if (busy) return html`<span class="chip acc stu-st">${i.draft ? '검수 중' : '작성 중'}</span>`;
-  if (i.status === '근거 부족') return html`<span class="chip warn stu-st">${THIN_LABEL}</span>`;
-  if (i.status === '한도 없음' || i.status === '오류') {
-    return html`<span class="chip warn stu-st">${i.status}</span>`;
-  }
-  if (!i.draft) return html`<span class="chip stu-st">초안 없음</span>`;
-  if (i.todo) return html`<span class="chip warn stu-st chip-go" data-goto="checks" title="확인할 곳으로 이동">확인할 곳 ${i.todo}</span>`;
-  if (i.seen) return html`<span class="chip ok stu-st">확인 완료</span>`;
-  if (!i.reviewDone) return html`<span class="chip stu-st">${i.st?.review === null ? '검수 전' : '다시 검수'}</span>`;
-  return html`<span class="chip stu-st">통과</span>`;
+/** 왼쪽 목록에서 학생 상태를 글로(화면에는 점만 보이고, 화면 읽기 프로그램과 마우스를 올렸을 때 읽힘) */
+function statusText(i: StudentInfo, busy: boolean): string {
+  if (busy) return i.draft ? '검수 중' : '작성 중';
+  if (i.status === '근거 부족') return THIN_LABEL;
+  if (i.status === '한도 없음' || i.status === '오류') return i.status;
+  if (!i.draft) return '초안 없음';
+  if (i.todo) return `확인할 곳 ${i.todo}`;
+  if (!i.reviewDone) return i.st?.review === null ? '검수 전' : '다시 검수';
+  return '통과';
 }
 
 function pills(i: StudentInfo, busy: boolean, stale = false): Safe {
@@ -167,15 +165,19 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
   if (group && !gs.some((g) => g.name === group)) group = null;
   const pass = new Set(visible(infos, filter, sort, group).map((i) => i.s.row));
   const sel = selectedRow(w, infos);
-  q('#rows').innerHTML = visible(infos, 'all', sort, null)
-    .map((i) => {
+  // 접수53 2안: 왼쪽 아주 좁은 목록. 학급별로 묶고 학번·이름과 상태 점만(누르면 오른쪽에 그 학생)
+  const classes = classGroups(w, visible(infos, 'all', sort, null));
+  q('#railHead').innerHTML = html`<span>학생 ${infos.length}명</span>${classes.length > 1 ? html`<span class="num">${classes.length}개 반</span>` : ''}`.s;
+  q('#rows').innerHTML = classes
+    .map((g) => html`<div class="cls-group" role="group" aria-label="${g.label} ${g.items.length}명"><div class="cls-label"><span>${g.label}</span><span>${g.items.length}명</span></div>${g.items.map((i) => {
       const busy = isLoading(w, i.s.row);
-      const hasWarn = i.todo > 0 || i.status === '오류' || i.thin;
-      const dotCls = hasWarn ? 'warn' : i.draft ? 'ok' : 'none';
-      const cls = ['tile', i.seen ? 'seen' : '', i.todo || i.status === '오류' ? 'has' : '', i.thin ? 'thin' : '', pass.has(i.s.row) ? '' : 'dim', busy ? 'busy' : '', i.s.row === sel ? 'sel' : ''].filter(Boolean).join(' ');
-      const why = [i.s.name ? i.s.studentId : '', ...(i.thin ? [THIN_LABEL] : i.kinds)].filter(Boolean).join(' · ');
-      return html`<button type="button" class="${cls}" data-row="${i.s.row}" aria-current="${i.s.row === sel ? 'true' : 'false'}" title="${why}"><span class="dot ${dotCls}" aria-hidden="true"></span><span class="stu-nm">${nameOf(i)}</span>${statusChip(i, busy)}</button>`.s;
-    })
+      const dot = dotState(i);
+      const cls = ['tile', i.todo || i.status === '오류' ? 'has' : '', i.thin ? 'thin' : '', pass.has(i.s.row) ? '' : 'dim', busy ? 'busy' : '', i.s.row === sel ? 'sel' : ''].filter(Boolean).join(' ');
+      const state = statusText(i, busy);
+      const why = [state, i.draft && !busy ? DOT_LABEL[dot] : '', ...(i.thin ? [] : i.kinds)].filter(Boolean).join(' · ');
+      const nm = i.s.name || (i.s.studentId ? '' : '이름 없음');
+      return html`<button type="button" class="${cls}" data-row="${i.s.row}" data-dot="${dot}" aria-current="${i.s.row === sel ? 'true' : 'false'}" title="${why}"><span class="stu-id">${i.s.studentId}</span><span class="stu-nm">${nm}</span><span class="stu-dot dot-${dot}" aria-hidden="true"></span><span class="sr-only stu-st">${state}</span></button>`;
+    })}</div>`.s)
     .join('');
 
   const picked = gs.find((g) => g.name === group);
@@ -582,21 +584,23 @@ registerScreen({
         <div class="batch-bar hide" id="staleNotice" role="status" hidden><span></span></div>
         <div id="batchLoad" class="batch-bar hide" role="status" aria-live="polite"></div>
         <div class="same" id="same"></div>
-        <!-- 학생 목록을 접어도 학생 이동과 확인은 항상 표시 -->
-        <div class="work-stack">
-          <details class="work-strip">
-            <summary>학생 목록<span id="rosterView"></span></summary>
-            <div class="strip-top">
-              <div class="seg" id="filters" role="group" aria-label="걸러 보기"></div>
-              <div class="roster-sort-row">
-                <span class="opt-tag">정렬</span>
-                <div class="seg sort" id="sort" role="group" aria-label="순서"></div>
-              </div>
-              <span class="grow"></span>
-              <span class="roster-legend" aria-hidden="true"><span><i class="dot ok"></i>통과</span><span><i class="dot warn"></i>확인할 곳</span><span><i class="dot none"></i>초안 없음</span></span>
-            </div>
+        <!-- 걸러 보기·정렬: 왼쪽 목록에서 걸러진 학생은 흐리게 -->
+        <div class="work-tools" role="group" aria-label="학생 목록 보기">
+          <span class="wt-title">학생 목록<span id="rosterView"></span></span>
+          <div class="seg" id="filters" role="group" aria-label="걸러 보기"></div>
+          <div class="roster-sort-row">
+            <span class="opt-tag">정렬</span>
+            <div class="seg sort" id="sort" role="group" aria-label="순서"></div>
+          </div>
+          <span class="grow"></span>
+          <span class="roster-legend" aria-hidden="true"><span><i class="stu-dot dot-must"></i>꼭 고칠 것</span><span><i class="stu-dot dot-should"></i>보면 좋은 것</span><span><i class="stu-dot dot-ok"></i>없음</span><span><i class="stu-dot dot-none"></i>초안 없음</span></span>
+        </div>
+        <!-- 왼쪽 아주 좁은 학급별 학생 목록(따로 스크롤, 위에 붙음) + 넓은 오른쪽 학생 상세 -->
+        <div class="work-stack work-split">
+          <aside class="stu-rail" aria-label="학급별 학생 목록">
+            <div class="rail-head" id="railHead"></div>
             <div class="roster" id="rows" role="group" aria-label="학생"></div>
-          </details>
+          </aside>
           <div class="detail-col">
             <!-- 학생 이동·확인 완료: 학생 상세 바로 위, 페이지를 내려도 화면 위에 붙어 따라옴 -->
             <div class="student-bar" id="actions" role="group" aria-label="학생 이동과 확인"></div>
@@ -611,13 +615,11 @@ registerScreen({
 
     const kind = shownTab;
     const cur = (): number | null => selectedRow(w, reviewInfo(kind, w));
-    const roster = el.querySelector<HTMLDetailsElement>('details.work-strip')!;
-    on(el, 'click', '#rows [data-row]', (b, ev) => {
+    on(el, 'click', '#rows [data-row]', (b) => {
       update(() => void (w.selected = Number(b.dataset.row)));
       drawAll(w);
-      roster.open = false;
-      if ((ev.target as Element | null)?.closest?.('[data-goto]')) focusChecks();
-      else roster.querySelector('summary')?.focus();
+      // 다시 그린 목록에서 누른 학생에 초점을 두어 키보드로 이어서 고를 수 있게
+      (root?.querySelector(`#rows [data-row="${b.dataset.row}"]`) as HTMLElement | null)?.focus();
     });
     on(el, 'click', '#pills [data-goto]', () => focusChecks());
     on(el, 'click', '[data-f]', (b) => {

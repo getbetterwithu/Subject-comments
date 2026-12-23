@@ -296,22 +296,39 @@ textarea.draft#dr{overflow-y:hidden;resize:none}
 
 /* ── 접수5: 작업 표 2안(학생 목록을 위쪽 띠로, 상세는 전체 폭, 페이지 스크롤 하나) ── */
 .work-stack{display:flex;flex-direction:column;gap:12px;min-width:0}
-.work-strip{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
-.work-strip .strip-top{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
-.work-strip .strip-top .grow{flex:1}
-.work-strip #filters{width:auto}
-.work-strip .roster-sort-row{gap:6px}
+/* 접수53 2안: 왼쪽 아주 좁은 학급별 학생 목록(164px) + 넓은 오른쪽 상세. 목록은 따로 스크롤되고 위에 붙음 */
+.work-split{display:grid;grid-template-columns:164px minmax(0,1fr);gap:16px;align-items:start}
+.work-tools{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;min-width:0}
+.work-tools .wt-title{font-weight:800;font-size:14px}
+.work-tools .grow{flex:1}
+.work-tools #filters{width:auto}
+.work-tools .roster-sort-row{gap:6px}
 .roster-legend{display:inline-flex;gap:12px;font-size:12px;color:var(--muted);font-weight:600}
 .roster-legend>span{display:inline-flex;align-items:center;gap:5px}
-/* 학생 띠: 칸 안 스크롤 없이 모두 보임(좁으면 줄을 더 씀) */
-.work-strip .roster,.work-strip #rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:6px;max-height:none;overflow:visible;padding:0}
-.work-strip .tile{min-height:36px;padding:4px 8px;border:1px solid var(--line);background:var(--surface-soft);font-size:13px;gap:6px;min-width:0;transition:transform .1s ease-out,background .12s,border-color .12s}
-.work-strip .tile:hover{background:var(--active)}
-.work-strip .tile:active{transform:scale(.97);transition-duration:0s}
-.work-strip .tile.sel{background:var(--primary);border-color:var(--primary);color:#fff}
-.work-strip .tile.sel .dot{box-shadow:0 0 0 2px #fff}
-.work-strip .tile.sel .stu-st{background:#fff}
-.work-strip .tile.thin{border-style:dashed}
+.stu-rail{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 6px 16px;min-width:0}
+.stu-rail .rail-head{display:flex;justify-content:space-between;align-items:center;padding:2px 6px 8px;font-size:12px;font-weight:800;color:var(--muted)}
+.stu-rail .cls-group{margin-bottom:10px}
+.stu-rail .cls-label{display:flex;justify-content:space-between;gap:4px;font-size:11.5px;font-weight:800;color:var(--primary);background:var(--primary-soft);border-radius:6px;padding:3px 8px;margin:0 2px 4px}
+.stu-rail .roster,.stu-rail #rows{display:block;max-height:none;overflow:visible;padding:0}
+.stu-rail .tile{position:relative;display:flex;align-items:center;gap:6px;width:100%;min-height:30px;padding:5px 8px;border:1px solid transparent;border-radius:8px;background:transparent;font-size:13px;text-align:left;white-space:nowrap;min-width:0}
+.stu-rail .tile:hover{background:var(--surface-soft)}
+.stu-rail .tile.sel{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:700}
+.stu-rail .tile.thin{border-style:dashed;border-color:var(--line-strong)}
+.stu-id{flex:none;font-size:11.5px;opacity:.72;font-variant-numeric:tabular-nums}
+.stu-rail .tile .stu-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.stu-rail .tile.sel .stu-id{opacity:.88}
+.stu-dot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;margin-left:auto}
+.roster-legend .stu-dot{margin-left:0}
+.dot-must{background:var(--danger)}
+.dot-should{background:var(--warn)}
+.dot-ok{background:var(--ok)}
+.dot-none{background:var(--line-strong)}
+.stu-rail .tile.sel .stu-dot{box-shadow:0 0 0 2px #fff}
+/* 화면에는 보이지 않고 화면 읽기 프로그램만 읽는 글 */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media (max-width:1100px){
+  .work-split{grid-template-columns:148px minmax(0,1fr);gap:12px}
+}
 /* 학생 이동·확인 완료 줄: 페이지를 내려도 화면 위에 붙어 따라옴 */
 .work-stack .student-bar{position:sticky;top:8px;z-index:4;box-shadow:var(--shadow-sm);background:rgba(255,255,255,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .student-bar .who{font-weight:800;font-size:16px;margin-right:6px;max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -325,15 +342,13 @@ textarea.draft#dr{overflow-y:hidden;resize:none}
   .work-stack .duo,.work-detail-card .below{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:640px){
-  .work-strip{padding:10px}
-  .work-strip .roster,.work-strip #rows{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
   .roster-legend{display:none}
-  .work-strip .seg{max-width:100%;flex-wrap:wrap;height:auto}
+  .work-tools .seg{max-width:100%;flex-wrap:wrap;height:auto}
   .student-bar .who{flex:1 1 100%}
   .student-bar .seen-why{flex:1 1 100%}
 }
 @media (prefers-reduced-motion:reduce){
-  .work-strip .tile:active,.student-bar .btn:active:not(:disabled){transform:none}
+  .student-bar .btn:active:not(:disabled){transform:none}
 }
 @media (prefers-reduced-transparency:reduce){
   .work-stack .student-bar{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -398,3 +413,5 @@ html{overflow-y:scroll}
 .hist-draft{margin:0;font-size:14px;line-height:1.65;color:var(--ink);white-space:pre-wrap;overflow-wrap: break-word}
 .hist-item:not(.is-latest) .hist-draft{color:var(--text-2)}
 @media (prefers-reduced-motion:reduce){.qa-fold-chev{transition:none}}
+/* 접수53 2안: 왼쪽 학생 목록(164px+간격)만큼 작업 표를 넓혀 오른쪽 상세 폭이 줄지 않게 */
+.app-top .work .rv{max-width:1420px}

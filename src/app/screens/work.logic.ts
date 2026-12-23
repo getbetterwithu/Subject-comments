@@ -83,6 +83,8 @@ export interface StudentInfo {
   kinds: string[];
   /** 확인할 곳 수 */
   todo: number;
+  /** 확인할 곳 가운데 「꼭 고칠 것」 수 */
+  must: number;
   /** 현재 초안에 대한 검수가 끝났는지(끝나기 전에는 「통과」로 보이지 않게) */
   reviewDone: boolean;
   thin: boolean;
@@ -164,6 +166,7 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
     const reviewDone = !isLoading(w, s.row) && sum.state !== 'wait';
     // 분량(초과·부족)은 안내로만 보이고 「확인할 곳」 숫자에 넣지 않음(접수52)
     const todo = (reviewDone ? sum.items.length : issues.filter((x) => x.kind !== 'bytes').length) + mine.length + myFrames.length + (unpolished ? 1 : 0);
+    const must = reviewDone ? sum.items.filter((x) => x.weight === 'must').length : issues.filter((x) => x.kind === 'banned' || x.kind === 'custom').length;
     return {
       s, st, status, draft,
       bytes: res?.bytes ?? 0,
@@ -174,6 +177,7 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
       frames: myFrames,
       kinds,
       todo,
+      must,
       reviewDone,
       thin: status === '근거 부족',
       seen: st?.seen === true,
@@ -453,4 +457,72 @@ export async function runBulk(kind: Tab, w: Work, rows: number[], name: string, 
   await Promise.all(Array.from({ length: Math.min(BATCH_PARALLEL, rows.length) }, worker));
   b.running = false;
   tick();
+}
+
+/* ───── 왼쪽 학급별 학생 목록(접수53 2안) ───── */
+
+/** 학생 목록 점 색: 꼭 고칠 것 남음 · 보면 좋은 것 남음 · 없음 · 초안 없음 */
+export type DotState = 'must' | 'should' | 'ok' | 'none';
+export const DOT_LABEL: Record<DotState, string> = {
+  must: '꼭 고칠 것 남음',
+  should: '보면 좋은 것 남음',
+  ok: '확인할 곳 없음',
+  none: '초안 없음',
+};
+
+export function dotState(i: StudentInfo): DotState {
+  if (!i.draft) return 'none';
+  if (i.must > 0) return 'must';
+  if (i.todo > 0 || i.status === '오류') return 'should';
+  return 'ok';
+}
+
+export interface ClassGroup {
+  /** 묶음 열쇠(정렬용). 학급 정보가 없으면 '' */
+  key: string;
+  label: string;
+  items: StudentInfo[];
+}
+
+const digits = (v: string | undefined): string => String(Number(/\d+/.exec(v ?? '')?.[0] ?? 0) || '');
+
+/**
+ * 학급 이름: 응답 파일의 반 칸(있으면 학년 칸도) → 학번(10305·1305 꼴이면 1학년 3반) → 학번 앞자리 → 없음('')
+ */
+function classKeyOf(w: Work, s: StudentResponse): { key: string; label: string } {
+  const cols = w.survey?.detected.columns ?? [];
+  const row = w.survey?.table.rows?.[s.row];
+  const at = (role: string): number | undefined => cols.find((c) => c.role === role)?.col;
+  const clsCol = at('class');
+  const gradeCol = at('grade');
+  const c = clsCol === undefined ? '' : digits(row?.[clsCol]);
+  if (c) {
+    const g = gradeCol === undefined ? '' : digits(row?.[gradeCol]);
+    return { key: `${g.padStart(2, '0')}-${c.padStart(3, '0')}`, label: g ? `${g}학년 ${c}반` : `${c}반` };
+  }
+  const id = s.studentId.trim();
+  const m = /^([1-6])(\d{2})(\d{2})$/.exec(id) ?? /^([1-6])(\d)(\d{2})$/.exec(id);
+  if (m && Number(m[2]) >= 1) {
+    const cls = String(Number(m[2]));
+    return { key: `0${m[1]}-${cls.padStart(3, '0')}`, label: `${m[1]}학년 ${cls}반` };
+  }
+  if (/^\d{3,}$/.test(id)) {
+    const head = id.slice(0, -2);
+    return { key: `~${head.padStart(8, '0')}`, label: `학번 ${head}…` };
+  }
+  return { key: '', label: '' };
+}
+
+/** 학생을 학급별로 묶음. 묶음 안 순서는 받은 순서 그대로, 묶음은 학년·반 순(학급을 모르는 학생은 맨 뒤). 하나도 모르면 한 묶음 */
+export function classGroups(w: Work, infos: readonly StudentInfo[]): ClassGroup[] {
+  const map = new Map<string, ClassGroup>();
+  for (const i of infos) {
+    const { key, label } = classKeyOf(w, i.s);
+    let g = map.get(key);
+    if (!g) map.set(key, (g = { key, label, items: [] }));
+    g.items.push(i);
+  }
+  const list = [...map.values()].sort((a, b) => (a.key === '' ? 1 : b.key === '' ? -1 : a.key.localeCompare(b.key)));
+  for (const g of list) if (!g.label) g.label = list.length === 1 ? '전체' : '학급 모름';
+  return list;
 }
