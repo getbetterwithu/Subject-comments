@@ -103,6 +103,8 @@ export interface SurveySlice {
   common: boolean;
   /** 1학기 세특(공통과목일 때 남은 한도 계산용, 선택) */
   firstSemester: string;
+  /** 280: 학교급. 'middle'이면 과목 세특 한 학기 750바이트가 기본(교사가 화면에서 바꿀 수 있음). 없으면(예전 저장본) 고등학교 한도 그대로 */
+  level?: 'middle' | 'high';
 }
 
 /* ───────── 2 역량 월드컵 (A 소유) ───────── */

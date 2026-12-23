@@ -61,9 +61,11 @@ export const BYTE_LIMIT = {
   commonSubjectTotal: 1500,
   /** 공통과목·통년 과목에서 1학기 세특을 넣지 않았을 때 한 학기 한도(1,500의 절반) */
   commonSubjectHalf: 750,
+  /** 280: 중학교 과목 세특 한 학기 */
+  middleSubject: 750,
 } as const;
 
-export type RecordKind = 'subject' | 'commonSubject' | 'club';
+export type RecordKind = 'subject' | 'commonSubject' | 'club' | 'middleSubject';
 
 /** 한도. 합산 과목(통년·공통과목)은 1학기 세특과 상관없이 한 학기 최대 750. 1학기 글이 있으면 min(750, 1,500 − 1학기 바이트)(0 아래로는 안 내려감), 없으면 750 */
 export function byteLimit(kind: RecordKind, firstSemesterText = ''): number {
@@ -71,6 +73,7 @@ export function byteLimit(kind: RecordKind, firstSemesterText = ''): number {
     if (!firstSemesterText.trim()) return BYTE_LIMIT.commonSubjectHalf;
     return Math.max(0, Math.min(BYTE_LIMIT.commonSubjectHalf, BYTE_LIMIT.commonSubjectTotal - niceBytes(firstSemesterText)));
   }
+  if (kind === 'middleSubject') return BYTE_LIMIT.middleSubject;
   return kind === 'club' ? BYTE_LIMIT.club : BYTE_LIMIT.subject;
 }
 

@@ -7,7 +7,7 @@ import {
   inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf, recoverActivityActionFlags,
   chosenEcho, hasOwnFact, titleOnly, dropChosenEchoes, judgmentEchoesAction, neighborEcho, RECOVER_REASON, ownAnswers,
   echoWithin, EMPTY_DRAFT_NOTE,
-  addedUnbackedStems, recoverFixedAllowed,
+  recoverFixedAllowed,
 } from '../../src/ai/tasks';
 import { MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { checkQuality } from '../../src/rules/qualityRules';
@@ -383,7 +383,7 @@ describe('고치지 못한 자리는 추려서 한 번 더', () => {
     expect((a.calls[4]!.input as { sentences: string[] }).sentences).toEqual([`${p} ${q}`]);
     expect(out.sentences).toEqual([one]);
   });
-  it('보기를 풀어 쓴 데서 끝난 문장은 넣을 내용이 없으면 뺌', async () => {
+  it('280: 보기를 풀어 쓴 문장도 고른 칸이 근거이므로 코드가 낱말로 지우지 않음', async () => {
     const base: StagedInput = { ...input, student: { ...input.student, answers: input.student.answers.map((a) => (a.no === 1 ? { ...a, text: '제목과 단위를 먼저 확인함, 결과를 한 줄로 요약함' } : a)) } };
     const bare = '제목과 단위를 먼저 살피고 결과를 한 줄로 간추려 요약함.';
     expect(onlyChosen(bare, base)).toBe(true);
@@ -397,12 +397,8 @@ describe('고치지 못한 자리는 추려서 한 번 더', () => {
     expect(onlyChosen('염색액을 떨어뜨려 핵을 또렷하게 나타냄.', stained)).toBe(true);
     const a = twice([S1, bare, S3], [{ issues: [] }, { issues: [] }]);
     const out = await runStaged(a.run, { ...base, targetBytes: 120, maxBytes: 300 });
-    expect(out.sentences).toEqual([S1, S3]);
-    expect(out.changes.at(-1)).toMatchObject({ before: bare, after: '' });
-    // 271a #1: 지운 뒤 하한 밑으로 내려가도 보기 풀어쓰기는 지움(264 보충 D의 보호를 거둠. 모자란 분량은 회복이 학생 답으로 채움)
-    const kept = await runStaged(twice([S1, bare, S3], [{ issues: [] }, { issues: [] }]).run, base);
-    expect(kept.sentences).not.toContain(bare);
-    expect(kept.blocked?.some((x) => x.stage === 'only_chosen')).toBeFalsy();
+    expect(out.sentences).toContain(bare);
+    expect(out.changes.some((c) => c.before === bare)).toBe(false);
   });
 });
 
@@ -1307,7 +1303,7 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
     expect(hasOwnFact('세포 관찰에서 핵을 확인함.', cell)).toBe(true);
   });
 
-  it('1. 글감에서 보기 문구만 옮긴 줄과 장면은 코드가 빼고 쓰기에 넘기지 않음', async () => {
+  it('1·280. 고른 보기 칸도 근거이므로 보기 문구를 옮긴 글감 줄을 runStaged가 빼지 않음(dropChosenEchoes는 남아 있으나 부르지 않음)', async () => {
     const scenes: MaterialOutput['scenes'] = [
       { topic: '용수철', steps: [{ kind: '한 일', what: '추를 하나씩 더 달며 길이를 잼' }, { kind: '알맹이', what: '새로 배운 점을 정리함' }], questionNos: [1, 2], competency: '탐구', judgment: '', activity: '' },
       { topic: '느낀 점', steps: [{ kind: '한 일', what: '그때 느낀 점을 나눔' }], questionNos: [1], competency: '해석', judgment: '', activity: '' },
@@ -1316,8 +1312,8 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
     const { run, calls } = runner({ material: { ...material, scenes }, write: W([ownLine]), read: { whole: '', parts: [keep(1)] } });
     await runStaged(run, echoIn);
     const facts = JSON.stringify((calls[1]!.input as WriteInput).scenes);
-    expect(facts).not.toContain('새로 배운 점');
-    expect(facts).not.toContain('느낀 점');
+    expect(facts).toContain('새로 배운 점');
+    expect(facts).toContain('느낀 점');
   });
 
   it('1. 되메우기는 직접 쓴 답만 장면으로 삼고, 고르기만 한 학생은 전처럼 고른 답으로 되메움', () => {
@@ -1328,14 +1324,20 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
     expect(chosenEcho('새로 배운 점을 정리함.', pickedOnly)).toBe(false);
   });
 
-  it('1. 보기 풀어쓰기 문장은 하한 밑으로 내려가도 지움', async () => {
+  it('1·280. 보기 풀어쓰기 문장은 코드가 지우지 않고, 사실 확인이 문장 전체에 근거가 없다고 볼 때만 빠짐', async () => {
     const { run } = runner({ write: W([ownLine, echoLine]), read: { whole: '', parts: [keep(1), keep(2)] } });
     const out = await runStaged(run, echoIn);
-    expect(out.sentences).toEqual([ownLine]);
-    expect(out.changes).toContainEqual({ before: echoLine, after: '', reason: '문항 보기를 풀어 쓴 데서 끝나고 이 학생만의 내용이 없음' });
+    expect(out.sentences).toEqual([ownLine, echoLine]);
+    const gone = await runStaged(runner({
+      write: W([ownLine, echoLine]),
+      read: { whole: '', parts: [keep(1), keep(2)] },
+      verify: { issues: [{ no: 2, kind: 'not_in_response', quote: echoLine, reason: '고른 칸에 나눈 일이 없음', clause: '', fixed: '' }] },
+    }).run, echoIn);
+    expect(gone.sentences).toEqual([ownLine]);
+    expect(gone.changes).toContainEqual(expect.objectContaining({ stage: 'verify', kind: 'ungrounded', before: echoLine, after: '' }));
   });
 
-  it('2. 응답 사실 없이 활동 제목만 옮긴 문장은 지움(과학 10120 유형)', async () => {
+  it('2·280. 활동 제목만 옮긴 문장도 문항 제목 활동이 근거이므로 코드가 낱말로 지우지 않음(과학 10120 유형)', async () => {
     const st: StagedInput = {
       ...input,
       classActivities: ['정전기 실험'],
@@ -1348,8 +1350,8 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
     expect(titleOnly(real, st)).toBe(false);
     const { run } = runner({ write: W([real, title]), read: { whole: '', parts: [keep(1), keep(2)] } });
     const out = await runStaged(run, st);
-    expect(out.sentences).toEqual([real]);
-    expect(out.changes.at(-1)).toMatchObject({ before: title, after: '', reason: '학생 답의 내용 없이 활동 이름만 적은 문장' });
+    expect(out.sentences).toEqual([real, title]);
+    expect(out.changes.some((c) => c.before === title)).toBe(false);
   });
 
   // 과학 10109 유형(가상 문장): 장면 수 상한에 걸려 글감에 들지 못한 직접 답이 있음
@@ -1367,7 +1369,7 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
   };
   const firstLine = '모래와 진흙에 물을 부어 빠지는 시간을 재고 자갈까지 비교함.';
 
-  it('3·4·5. 처음부터 하한 밑인 글도 회복하고, 글감에 들지 못한 직접 답을 재료로 쓰며, 활동 이름만 잇는 후보는 버림', async () => {
+  it('3·4·5·280. 처음부터 하한 밑인 글도 회복하고, 글감에 들지 못한 직접 답을 재료로 쓰며, 확인한 활동 이름 문장은 낱말로 버리지 않음', async () => {
     expect(materialTier(mid)).toBe('medium');
     const added = '깔때기 기울기를 바로잡아 다시 재어 흘러넘침을 없앰.';
     const titleAdd = '발표 활동을 수업에서 다룸.';
@@ -1381,8 +1383,8 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
       return run(task, i, w);
     }, mid);
     expect(recIn?.unusedFacts).toContain(lostAns);
-    expect(out.sentences).toEqual([firstLine, added]);
-    expect(out.recovery).toMatchObject({ attempted: true, addedCount: 1, droppedCount: 1 });
+    expect(out.sentences).toEqual([firstLine, titleAdd, added]);
+    expect(out.recovery).toMatchObject({ attempted: true, addedCount: 2, droppedCount: 0 });
     const rec = out.changes.find((c) => c.after === added)!;
     expect(rec.reason).toBe(RECOVER_REASON);
     expect(out.changes.some((c) => c.reason.includes('하한'))).toBe(false);
@@ -1661,16 +1663,19 @@ describe('273a: 되풀이 합침·매우 짧은 글의 삭제는 하한 보호 �
   const f6 = '양파 표피와 입안 상피세포를 현미경으로 관찰하는 활동에서 현미경으로 세포를 들여다보며 관찰함.';
   const mat6 = mat([[4, '양파 표피와 입안 상피세포를 현미경으로 관찰함']]);
 
-  it('3. 사실 확인이 남긴 마지막 한 문장이 활동 제목뿐이면 비우고, 오류 대신 보충 안내를 냄(가상 번호 6)', async () => {
+  it('3·280. 사실 확인이 고친 활동 제목 문장은 남기고, 문장 전체에 근거가 없다고 보면 비우고 보충 안내를 냄(가상 번호 6)', async () => {
     expect(materialTier(m6)).toBe('veryThin');
     expect(titleOnly(f6, m6)).toBe(true);
     const issue = { no: 1, kind: 'not_in_response', quote: '현미경으로 세포를 들여다보는 일을 재미있게 여김', reason: '응답에 없음', clause: '', fixed: f6 };
-    const { run, calls } = runner({ material: mat6, write: W([w6]), read: { whole: '', parts: [keep(1)] }, verify: { issues: [issue] } });
+    const keptOut = await runStaged(runner({ material: mat6, write: W([w6]), read: { whole: '', parts: [keep(1)] }, verify: { issues: [issue] } }).run, m6);
+    expect(keptOut.sentences).toEqual([f6]);
+    const whole = { ...issue, quote: w6, fixed: '' };
+    const { run, calls } = runner({ material: mat6, write: W([w6]), read: { whole: '', parts: [keep(1)] }, verify: { issues: [whole] } });
     const out = await runStaged(run, m6);
     expect(out.enough).toBe(false);
     expect(out.sentences).toEqual([]);
     expect(out.insufficientReason).toBe(EMPTY_DRAFT_NOTE);
-    expect(out.changes.at(-1)).toMatchObject({ before: f6, after: '', reason: '학생 답의 내용 없이 활동 이름만 적은 문장' });
+    expect(out.changes.at(-1)).toMatchObject({ stage: 'verify', kind: 'ungrounded', before: w6, after: '' });
     expect(out.materialTier).toBe('veryThin');
     expect(calls.some((c) => c.name === 'recover')).toBe(false);
   });
@@ -1801,7 +1806,7 @@ describe('276b 쓰기·읽기·회복 지어내기 막기', () => {
   const rwPart = (nos: number[], rewrite: string, snag = '고침') => ({ nos, snag, verdict: 'rewrite' as const, rewrite });
   const dropPart = (n: number, snag = '뺌') => ({ nos: [n], snag, verdict: 'drop' as const, rewrite: '' });
 
-  it('1. writeTask가 활동 이름 누락으로 다시 받을 때 앞 글·학생 답에 없는 새 말을 보태면 거절하고 첫 글을 유지함', async () => {
+  it('1·280. writeTask가 활동 이름 누락으로 다시 받은 글은 새 낱말이 늘어도 낱말로 거절하지 않음(지어내기는 사실 확인이 뜻으로 봄)', async () => {
     const base: StagedInput = {
       ...input,
       classActivities: ['발표'],
@@ -1829,14 +1834,14 @@ describe('276b 쓰기·읽기·회복 지어내기 막기', () => {
       parts: [{ scene: 1, text: '종이 다리의 접는 모양을 바꾸어 버팀을 발표함.', judgment: '' }],
     };
 
-    const keptFirst = await runTask(mkProvider([first, badRetry]), writeTask, wi);
-    expect(keptFirst.data.parts[0]!.text).toBe(first.parts[0]!.text);
+    const reworded = await runTask(mkProvider([first, badRetry]), writeTask, wi);
+    expect(reworded.data.parts[0]!.text).toBe(badRetry.parts[0]!.text);
 
     const acceptedRetry = await runTask(mkProvider([first, goodRetry]), writeTask, wi);
     expect(acceptedRetry.data.parts[0]!.text).toBe(goodRetry.parts[0]!.text);
   });
 
-  it('2. 읽기 rewrite가 앞 문장·학생 답에 없는 새 어근을 보태면 바이트가 늘어도 거절함', async () => {
+  it('2·280. 읽기 rewrite가 새 낱말로 바꿔 써도 낱말로 거절하지 않고, 사실 확인이 근거 없다고 본 문장만 뺌', async () => {
     const st: StagedInput = {
       ...input,
       classActivities: [],
@@ -1845,7 +1850,6 @@ describe('276b 쓰기·읽기·회복 지어내기 막기', () => {
     };
     const w0 = '물이 어는 동안 0도에서 멈춤.';
     const inflated = '물이 어는 동안 0도에서 멈춤을 분석하여 일정하게 유지되는 구간을 정리함.';
-    expect(addedUnbackedStems(w0, inflated, st)).toEqual(expect.arrayContaining(['분석', '일정', '유지', '구간']));
 
     const mat0: MaterialOutput = {
       status: 'ok',
@@ -1857,11 +1861,24 @@ describe('276b 쓰기·읽기·회복 지어내기 막기', () => {
       runner({ material: mat0, write: W([w0]), read: { whole: '', parts: [rwPart([1], inflated)] } }).run,
       st,
     );
-    expect(out.sentences).toEqual([w0]);
-    expect(out.sentences.join(' ')).not.toContain('분석');
+    expect(out.sentences).toEqual([inflated]);
+    expect(out.changes).toEqual([expect.objectContaining({ stage: 'read', kind: 'rewrite', after: inflated })]);
+    // 사실 확인이 문장 전체에 근거가 없다고 보면(not_in_response, fixed 빈칸) 그 문장만 뺌
+    const w1 = '0도에서 멈춘 이유를 열의 흐름으로 설명한 보고서를 제출함.';
+    const out2 = await runStaged(
+      runner({
+        material: mat0,
+        write: W([w0, w1]),
+        read: { whole: '', parts: [keep(1), keep(2)] },
+        verify: { issues: [{ no: 2, kind: 'not_in_response', quote: w1, reason: '응답 어디에도 보고서를 낸 일이 없음', clause: '', fixed: '' }] },
+      }).run,
+      st,
+    );
+    expect(out2.sentences).toEqual([w0]);
+    expect(out2.changes).toEqual([expect.objectContaining({ stage: 'verify', kind: 'ungrounded', before: w1, after: '' })]);
   });
 
-  it('2. 매우 짧은 글에서 답의 말이 없거나 지어내기 깃발이 있는 문장은 읽기가 빼도 하한 없이 통과함', async () => {
+  it('2·280. 매우 짧은 글에서 학생 답 낱말이 없다는 것만으로는 읽기 삭제를 하한 없이 받지 않음', async () => {
     const st: StagedInput = {
       ...input,
       classActivities: [],
@@ -1882,11 +1899,11 @@ describe('276b 쓰기·읽기·회복 지어내기 막기', () => {
       runner({ material: mat0, write: W([keepLine, noFactLine]), read: { whole: '', parts: [keep(1), dropPart(2)] } }).run,
       st,
     );
-    expect(outNoFact.sentences).toEqual([keepLine]);
-    expect(outNoFact.blocked?.some((b) => b.stage === 'read')).toBeFalsy();
+    expect(outNoFact.sentences).toEqual([keepLine, noFactLine]);
+    expect(outNoFact.blocked?.some((b) => b.stage === 'read')).toBe(true);
   });
 
-  it('3. surveyWordingFlags가 「밝히면서도」를 잡고 recoverFixedAllowed가 실제 학생 답·숫자·한 글자 낱말까지 검사함', () => {
+  it('3. surveyWordingFlags가 「밝히면서도」를 잡고 recoverFixedAllowed는 낱말 부분집합을 보지 않음(280)', () => {
     expect(surveyWordingFlags('처음에는 어려웠다고 밝히면서도 끝까지 해냄.')).toHaveLength(1);
     expect(surveyWordingFlags('온도가 0도에서 멈춘 원인을 밝혀 냄.')).toEqual([]);
 
@@ -1897,33 +1914,13 @@ describe('276b 쓰기·읽기·회복 지어내기 막기', () => {
     const studentAnswers = [used, '둘째 활동에서는 자갈을 2번 섞어 보았다'];
     const iss = [{ no: 1, kind: 'not_in_response' as const, quote: '흥미를 느끼며', reason: '응답에 없음', clause: '', fixed: '모둠 카드의 설명을 확인함.' }];
 
-    // 3조건 모두 통과
-    expect(recoverFixedAllowed(orig, used, studentAnswers, iss, neverBad)).toBe('모둠 카드의 설명을 확인함.');
-    // 조건 1 실패: badRecover 걸림
-    expect(recoverFixedAllowed(orig, used, studentAnswers, iss, alwaysBad)).toBeNull();
-    // 조건 2 실패: 원래 후보+실제 학생 답에 없는 새 어근 추가
-    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 창의적으로 확인함.' }], neverBad)).toBeNull();
-    // 조건 3 실패: 지적 인용이 그대로 남음
-    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명에서 흥미를 느끼며 확인함.' }], neverBad)).toBeNull();
-
-    // 276b2 #1: AI가 써 낸 used가 실제 학생 답의 부분 문자열이 아니면 used 안의 말도 통과하지 못함
-    expect(recoverFixedAllowed(orig, '창의적으로 설명을 확인했다', studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 창의적으로 확인함.' }], neverBad)).toBeNull();
-    // verified used는 그 답으로만 범위를 좁힘(다른 문항 답의 낱말 유입 차단)
-    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명과 자갈을 확인함.' }], neverBad)).toBeNull();
-
-    // 276b2 #2: 원래 후보와 실제 학생 답에 없는 새 숫자·한 글자 내용어는 거절하고, 안전한 한 글자 기능어는 허용
-    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 3번 확인함.' }], neverBad)).toBeNull();
-    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 2배 확인함.' }], neverBad)).toBeNull();
-    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 두 배 확인함.' }], neverBad)).toBeNull();
-    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 별 확인함.' }], neverBad)).toBeNull();
-    expect(recoverFixedAllowed(orig, used, studentAnswers, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 확인한 수.' }], neverBad)).toBe('모둠 카드의 설명을 확인한 수.');
-
-    // 276b2 고치면 좋은 것 #1: 해석·정도 말(이유·이해·느낌·가장·아주)이 SAFE_REWRITE_STEMS에서 빠져 거절됨
-    const baseIn: StagedInput = { ...input, classActivities: [], questions: [{ no: 1, text: '활동' }], student: { label: '학생 A', answers: [{ no: 1, text: '모둠 카드의 설명을 확인했다' }] } };
-    expect(addedUnbackedStems(orig, '모둠 카드의 설명을 이해함.', baseIn)).toContain('이해');
-    expect(addedUnbackedStems(orig, '모둠 카드의 설명의 이유를 확인함.', baseIn)).toContain('이유');
-    expect(addedUnbackedStems(orig, '모둠 카드의 설명을 가장 확인함.', baseIn)).toContain('가장');
-    expect(addedUnbackedStems(orig, '모둠 카드의 설명을 아주 확인함.', baseIn)).toContain('아주');
+    // 280: 낱말·숫자·한 글자 부분집합 검사는 없앰. badRecover 통과 · 지적 인용 제거 · 고친 문장 하나만 봄
+    expect(recoverFixedAllowed(orig, iss, neverBad)).toBe('모둠 카드의 설명을 확인함.');
+    expect(recoverFixedAllowed(orig, iss, alwaysBad)).toBeNull();
+    expect(recoverFixedAllowed(orig, [{ ...iss[0]!, fixed: '모둠 카드의 설명에서 흥미를 느끼며 확인함.' }], neverBad)).toBeNull();
+    expect(recoverFixedAllowed(orig, [{ ...iss[0]!, fixed: '모둠 카드의 설명을 꼼꼼히 살펴 확인함.' }], neverBad)).toBe('모둠 카드의 설명을 꼼꼼히 살펴 확인함.');
+    expect(recoverFixedAllowed(orig, [iss[0]!, { ...iss[0]!, quote: '보고', fixed: '다른 문장.' }], neverBad)).toBeNull();
+    void used; void studentAnswers;
   });
 
   it('3. 회복 문장의 「설문에 답한 말투임」 힌트는 verify에서 rule로 넘어가 not_in_response로 버려지지 않음', async () => {

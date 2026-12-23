@@ -140,6 +140,16 @@ describe('268a 판정 기록(ai-trace)', () => {
     const skipped = decisionTrace(JSON.stringify({ task: 'x', meta: { recovery: { attempted: false, addedCount: 0, addedBytes: 0, droppedCount: 0, skippedReason: '안 쓴 사실·활동 없음', text: '글' } } }));
     expect(skipped?.meta.recovery).toEqual({ attempted: false, addedCount: 0, addedBytes: 0, droppedCount: 0, skippedReason: '안 쓴 사실·활동 없음' });
     expect(d?.meta.checkedActivities).toBe(3);
+    // 280: 바뀐 문장은 단계·종류별 개수만 남고 글은 빠짐
+    const ch = stagedDecisionMeta({ changes: [
+      { stage: 'verify', kind: 'ungrounded', before: '학생 글 원문', after: '', reason: '응답에 없음' },
+      { stage: 'verify', kind: 'ungrounded', before: '다른 원문', after: '', reason: '응답에 없음' },
+      { stage: 'read', kind: 'rewrite', before: '가', after: '나', reason: '고침' },
+    ] });
+    expect(ch.changes).toEqual({ 'verify:ungrounded': 2, 'read:rewrite': 1 });
+    expect(JSON.stringify(ch)).not.toContain('원문');
+    const back = decisionTrace(JSON.stringify({ task: 'x', meta: { changes: { ...ch.changes, '학생 글': 3 } } }));
+    expect(back?.meta.changes).toEqual({ 'verify:ungrounded': 2, 'read:rewrite': 1 });
   });
 
   it('서버는 정해진 칸만 남기고 글·모르는 칸은 버림', () => {

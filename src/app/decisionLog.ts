@@ -15,6 +15,8 @@ export interface DecisionMeta {
   recovery?: { attempted: boolean; addedCount: number; addedBytes: number; droppedCount: number; skippedReason?: string };
   /** 265d: 쓰기에 건넨 교사 체크 활동 수 */
   checkedActivities?: number;
+  /** 280: 단계별 바뀐 문장 수와 종류(「verify:ungrounded」처럼 단계:종류 → 개수). 글은 넣지 않음 */
+  changes?: Record<string, number>;
 }
 
 export type DecisionSink = (task: string, meta: DecisionMeta) => void;
@@ -44,8 +46,14 @@ export function leakKinds(leaks: readonly NameLeak[]): Record<string, number> {
 }
 
 /** 단계를 나누어 쓴 결과에서 기록할 칸: 글감 분량 판정과 막힌 고침(글 없이 단계·사유·바이트) */
-export function stagedDecisionMeta(res: Pick<StagedResult, 'materialTier' | 'blocked' | 'recovery' | 'checkedActivities'>): DecisionMeta {
+export function stagedDecisionMeta(res: Pick<StagedResult, 'materialTier' | 'blocked' | 'recovery' | 'checkedActivities'> & Partial<Pick<StagedResult, 'changes'>>): DecisionMeta {
+  const changes: Record<string, number> = {};
+  for (const c of res.changes ?? []) {
+    const key = `${c.stage ?? 'other'}:${c.kind ?? 'other'}`;
+    changes[key] = (changes[key] ?? 0) + 1;
+  }
   return {
+    ...(Object.keys(changes).length ? { changes } : {}),
     ...(res.materialTier ? { materialTier: res.materialTier } : {}),
     ...(res.checkedActivities !== undefined ? { checkedActivities: res.checkedActivities } : {}),
     ...(res.recovery ? { recovery: { ...res.recovery } } : {}),

@@ -33,6 +33,8 @@ export interface AiTraceMeta {
   recovery?: { attempted: boolean; addedCount: number; addedBytes: number; droppedCount: number; skippedReason?: string };
   /** 265d: 쓰기에 건넨 교사 체크 활동 수 */
   checkedActivities?: number;
+  /** 280: 단계별 바뀐 문장 수와 종류(「verify:ungrounded」 → 개수). 글은 넣지 않음 */
+  changes?: Record<string, number>;
 }
 
 export interface AiTraceEntry {

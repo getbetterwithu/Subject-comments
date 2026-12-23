@@ -94,6 +94,15 @@ describe('설문 올리기 화면', () => {
     change(2, 'idName');
     expect($('.drop-meta')?.textContent).toContain('학번·이름 칸 찾음');
     expect(work().survey!.useQuestions).toEqual([2, 3, 4]);
+    // 280: 새로 올린 설문은 중학교 한 학기 750바이트가 기본. 교사가 끄면 고등학교 1,500
+    expect(work().survey!.level).toBe('middle');
+    expect($('[data-act=level]')?.getAttribute('aria-pressed')).toBe('true');
+    expect($('#limitChip .chip')?.textContent).toBe('한 학기 750바이트');
+    $('[data-act=level]')!.click();
+    expect(work().survey!.level).toBe('high');
+    expect($('#limitChip .chip')?.textContent).toBe('1,500바이트');
+    $('[data-act=level]')!.click();
+    expect(work().survey!.level).toBe('middle');
     // 통년·공통과목: 1학기 세특 없음 → 한 학기 750바이트, 입력 → 남은 한도
     $('[data-act=common]')!.click();
     expect($('[data-act=common]')?.textContent).toContain('1·2학기 합산(통년·공통과목)');

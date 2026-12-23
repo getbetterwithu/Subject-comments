@@ -88,6 +88,8 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
       title: teacherKeptTitle || inferredTitle,
       common: false,
       firstSemester: '',
+      // 280: 새로 올린 설문은 중학교 한 학기 750바이트가 기본. 같은 탭에서 교사가 바꿔 둔 학교급은 이어 씀
+      level: prevWork.survey?.level ?? 'middle',
     };
     editedTitleFor[t] = null;
     update(() => {
@@ -275,7 +277,9 @@ function emptyView(t: Tab): Safe {
 
 function limitChip(sv: SurveySlice, t: Tab): Safe {
   if (t === 'club') return html`<span class="chip line">${byteLimit('club').toLocaleString('ko-KR')}바이트</span>`;
-  if (!sv.common) return html`<span class="chip line">${byteLimit('subject').toLocaleString('ko-KR')}바이트</span>`;
+  if (!sv.common) return sv.level === 'middle'
+    ? html`<span class="chip line">한 학기 ${byteLimit('middleSubject').toLocaleString('ko-KR')}바이트</span>`
+    : html`<span class="chip line">${byteLimit('subject').toLocaleString('ko-KR')}바이트</span>`;
   const left = byteLimit('commonSubject', sv.firstSemester);
   return sv.firstSemester.trim()
     ? html`<span class="chip acc">남은 한도 ${left.toLocaleString('ko-KR')}바이트</span>`
@@ -402,7 +406,7 @@ function loadedView(sv: SurveySlice, t: Tab, acts: string[]): Safe {
           <div class="stack">
             <input class="input" data-act="title" value="${sv.title}" aria-label="${name}" placeholder="${name}">
             <div class="row">${t === 'subj'
-              ? html`<button type="button" class="toggle ${sv.common ? 'on' : ''}" data-act="common" aria-pressed="${sv.common}"><span class="sw"></span>1·2학기 합산(통년·공통과목)</button>`
+              ? html`<button type="button" class="toggle ${sv.level === 'middle' ? 'on' : ''}" data-act="level" aria-pressed="${sv.level === 'middle' ? 'true' : 'false'}"><span class="sw"></span>중학교</button><button type="button" class="toggle ${sv.common ? 'on' : ''}" data-act="common" aria-pressed="${sv.common}"><span class="sw"></span>1·2학기 합산(통년·공통과목)</button>`
               : ''}<span style="flex:1"></span><span id="limitChip">${limitChip(sv, t)}</span></div>
             ${t === 'subj' && sv.common
               ? html`<div class="card" style="padding:0;border:0"><div class="label" style="margin-bottom:4px">1학기 세특<span class="opt-tag">선택 · ${niceBytes(sv.firstSemester).toLocaleString('ko-KR')}바이트</span></div><textarea class="big" data-act="first" aria-label="1학기 세특" placeholder="붙여 넣으면 남은 분량을 계산합니다">${sv.firstSemester}</textarea></div>`
@@ -511,6 +515,10 @@ registerScreen({
         void choose();
       } else if (act === 'common') {
         update((x) => void (x.survey && (x.survey.common = !x.survey.common)));
+        refresh();
+      } else if (act === 'level') {
+        // 280: 중학교(한 학기 750바이트)와 고등학교(1,500바이트)를 교사가 바꿈
+        update((x) => void (x.survey && (x.survey.level = x.survey.level === 'middle' ? 'high' : 'middle')));
         refresh();
       }
     });

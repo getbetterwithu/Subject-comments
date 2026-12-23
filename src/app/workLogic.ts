@@ -32,7 +32,9 @@ export function usedQuestions(w: Work): Question[] {
 
 export function recordKind(kind: Tab, w: Work): RecordKind {
   if (kind === 'club') return 'club';
-  return w.survey?.common ? 'commonSubject' : 'subject';
+  if (w.survey?.common) return 'commonSubject';
+  // 280: 중학교를 고르면 한 학기 750바이트
+  return w.survey?.level === 'middle' ? 'middleSubject' : 'subject';
 }
 
 /** 넘으면 안 되는 한도(바이트) */
@@ -45,7 +47,7 @@ export const COMMON_HALF_BYTES = 750;
 
 /**
  * 목표 분량(바이트)
- * - 일반 과목 1,500 / 동아리 1,500
+ * - 일반 과목 1,500 / 동아리 1,500 / 중학교 과목 한 학기 750(하한은 sizeRange로 675)
  * - 공통과목: 1학기 세특이 있으면 1,500에서 1학기 바이트를 뺀 남은 양, 없으면 750
  * 학생별로 늘리고 줄이는 것은 「다시 만들기」 지시로 함
  */

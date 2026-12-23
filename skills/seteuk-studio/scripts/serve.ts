@@ -437,6 +437,13 @@ export function decisionTrace(raw: string): { task: string; meta: AiTraceMeta } 
     meta.recovery = { attempted: rc.attempted === true, addedCount: num(rc.addedCount), addedBytes: num(rc.addedBytes), droppedCount: num(rc.droppedCount), ...(skipped ? { skippedReason: skipped } : {}) };
   }
   if (typeof m.checkedActivities === 'number') meta.checkedActivities = num(m.checkedActivities);
+  const ch = m.changes as Record<string, unknown> | undefined;
+  if (ch && typeof ch === 'object') {
+    // 280: 「단계:종류」 열쇠는 코드가 정한 짧은 말만 받음(글 조각이 섞이지 않게)
+    const changes: Record<string, number> = {};
+    for (const [k, v] of Object.entries(ch).slice(0, 20)) if (/^[a-z]{1,10}:[a-z]{1,12}$/.test(k)) changes[k] = num(v);
+    if (Object.keys(changes).length) meta.changes = changes;
+  }
   if (typeof m.status === 'string') meta.status = short(m.status, 30);
   return Object.keys(meta).length ? { task, meta } : null;
 }

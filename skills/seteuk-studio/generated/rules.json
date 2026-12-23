@@ -13,7 +13,8 @@
     "subject": 1500,
     "club": 1500,
     "commonSubjectTotal": 1500,
-    "commonSubjectHalf": 750
+    "commonSubjectHalf": 750,
+    "middleSubject": 750
   },
   "checkRules": [
     {
@@ -730,7 +731,8 @@
       "subject": 1500,
       "club": 1500,
       "commonSubjectTotal": 1500,
-      "commonSubjectHalf": 750
+      "commonSubjectHalf": 750,
+      "middleSubject": 750
     },
     "COMMON_HALF_BYTES": 750,
     "MIN_TARGET_BYTES": 100,

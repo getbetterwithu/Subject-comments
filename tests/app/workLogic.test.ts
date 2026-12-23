@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { emptyStudent, emptyWork, importJson, exportJson, replaceState, emptyState, work } from '../../src/app/store';
 import { targetBytes, limitBytes, ruleCheck, commitInstruction, clubNameMissing, runDraft, batchTargets } from '../../src/app/workLogic';
+import { sizeRange } from '../../src/rules/activityUse';
 import type { Work } from '../../src/types';
 
 function w(common: boolean, firstSemester = ''): Work {
@@ -44,6 +45,25 @@ describe('기본 분량', () => {
   it('동아리 1,500(공통과목 표시가 켜져 있어도)', () => {
     expect(targetBytes('club', w(false))).toBe(1500);
     expect(targetBytes('club', w(true))).toBe(1500);
+  });
+  it('280: 중학교를 고르면 과목 한 학기 목표·한도 750, 허용 하한 675. 고등학교·예전 저장본은 1,500 그대로', () => {
+    const mid = w(false);
+    mid.survey!.level = 'middle';
+    expect(targetBytes('subj', mid)).toBe(750);
+    expect(limitBytes('subj', mid)).toBe(750);
+    expect(sizeRange(targetBytes('subj', mid), limitBytes('subj', mid))).toEqual({ min: 675, max: 750 });
+    expect(ruleCheck('subj', mid, '가'.repeat(250) + '함').issues.map((i) => i.kind)).toContain('bytes');
+    expect(ruleCheck('subj', mid, '가'.repeat(249) + '함').issues.map((i) => i.kind)).not.toContain('bytes');
+    const high = w(false);
+    high.survey!.level = 'high';
+    expect(targetBytes('subj', high)).toBe(1500);
+    expect(targetBytes('subj', w(false))).toBe(1500);
+    // 동아리는 학교급과 상관없이 지금 한도
+    expect(targetBytes('club', mid)).toBe(1500);
+    // 중학교에서 합산을 켜면 합산 규칙(1학기 글에 따라 남은 양)
+    const midCommon = w(true, '가'.repeat(300));
+    midCommon.survey!.level = 'middle';
+    expect(targetBytes('subj', midCommon)).toBe(600);
   });
 });
 
