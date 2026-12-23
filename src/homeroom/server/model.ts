@@ -339,16 +339,19 @@ export function prepare(c: ClassRec, s: StudentRec): Prepared {
   const open = ids.filter((id) => !items.get(id)?.locked);
   const few = !s.memo.text.trim() && thinStudent(open.map((id) => ({ question: titleOf(id), text: textOf(id) })));
   // 처음 선택: 막히지 않은 답 모두. 선생님이 빼고 싶은 답을 뺌(28-⑦)
-  const all = first.items.filter((x) => x.id !== MEMO && !x.locked).map((x) => x.id);
+  const previousAll = first.items.filter(x => x.id !== MEMO && !x.locked).map(x => x.id);
+  const all = first.items.filter((x) => x.id !== MEMO && !x.locked && !isEmptyEvidence(x.text)).map((x) => x.id);
   const keyOf = (r: PrepareResult, sel: readonly string[]): string => JSON.stringify([r.readKey, sel.includes(FREE) ? s.freeCompetency : '']);
   const allRun = all.length ? run(all) : first;
   // 옛 규칙(추천 최대 5개)으로 이미 초안을 쓴 학생은 그 선택을 그대로 읽음(초안이 「고른 답이 바뀜」으로 숨지 않게)
   const legacy =
     !s.selected && !!s.draft && recommended.length > 0 && s.draft.basis !== keyOf(allRun, all) && s.draft.basis === keyOf(run(recommended), recommended);
-  const initial = legacy ? recommended : all;
+  const previousRun = previousAll.length ? run(previousAll) : first;
+  const keepPrevious = !s.selected && !!s.draft && s.draft.basis === keyOf(previousRun, previousAll);
+  const initial = keepPrevious ? previousAll : legacy ? recommended : all;
   const more = { order, top, low, few, initial };
   if (s.selected) return { result: first, recommended, selected: s.selected.filter((id) => ids.includes(id)), ...more };
-  return { result: legacy ? run(recommended) : allRun, recommended, selected: initial, ...more };
+  return { result: keepPrevious ? previousRun : legacy ? run(recommended) : allRun, recommended, selected: initial, ...more };
 }
 
 /** 2026 기재요령: 중·고 모두 학년 300자(900바이트). 반 설정값과 관계없이 늘 이 값 */
@@ -361,6 +364,10 @@ export function budgetOf(_c: ClassRec, s: StudentRec): Budget {
 }
 
 /** 초안의 재료: 나갈 글과 자유 문항에 고른 역량 */
+export function isEmptyEvidence(text: string): boolean {
+  return /^(?:없음|없어요|없다|모름|몰라요|기억안남|잘모름|딱히없음|ㅇ+|ㅋ+|ㅎ+|\?+|[-.]+)?$/.test(text.replace(/\s+/g, '').replace(/[.!]+$/, ''));
+}
+
 export const basisOf = (s: StudentRec, p: Prepared): string => JSON.stringify([p.result.readKey, p.selected.includes(FREE) ? s.freeCompetency : '']);
 
 /** 순서·기준선·확정된 표현의 설정 지문. 확정 전 표현 편집은 반영하지 않음 */
@@ -502,7 +509,7 @@ export function draftStatus(s: StudentRec, st: ClassState): DraftStatus {
 
 const WHY: Record<ExportDecision['reasons'][number], string> = {
   blocked: '고쳐야 할 말이 남아 있습니다.',
-  'same-sentence': '다른 학생과 똑같은 문장이 있습니다. 한쪽을 고쳐 주세요.',
+  'same-sentence': '같은 문장이 여러 학생에게 있습니다. 각 학생의 근거에 맞는지 확인해 주세요.',
   'not-confirmed': '아직 「읽고 확인함」을 누르지 않았습니다.',
 };
 function checkProblem(d: ExportDecision, draft: Parameters<typeof blockersOf>[0]): string | null {

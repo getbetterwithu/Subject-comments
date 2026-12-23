@@ -54,7 +54,7 @@ export function surveyProblems(s: Survey): { where: string; text: string; reason
 
 /** 구글 연결이 안 될 때 쓰는 길: 선생님이 스크립트를 붙여 넣어 만듦 */
 export const SCRIPT_STEPS = [
-  '「스크립트 복사」를 누릅니다.',
+  '「Apps Script 글 복사」를 누릅니다.',
   '선생님 구글 계정으로 script.google.com에 들어가 「새 프로젝트」를 누릅니다.',
   '있던 글을 모두 지우고 붙여 넣은 뒤 「실행」을 누릅니다. 처음 한 번은 구글이 권한을 묻습니다.',
   '아래쪽 실행 기록에 나온 주소를 학생에게 보냅니다. 설문은 선생님 구글 드라이브에 생깁니다.',

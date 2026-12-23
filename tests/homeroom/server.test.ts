@@ -392,7 +392,7 @@ describe('처음부터 내보내기까지', () => {
     await a.send('PUT', `${at}/ranks`, { order, cutoff: names.length });
     const s = (await a.send('GET', `${at}/students/${ids[0]}`)).json.student;
     expect(s.items.map((i: any) => i.id).slice(0, 2)).toEqual(['q5', 'q2']);
-    expect(s.items.slice(2).map((i: any) => [i.lowEffort, i.selected])).toEqual([[true, true], [true, true]]);
+    expect(s.items.slice(2).map((i: any) => [i.lowEffort, i.selected])).toEqual([[true, false], [true, false]]);
     expect(s.items[0].competency).toBe(q5[0]);
     expect(s.fewAnswers).toBe(false);
     const few = (await a.send('GET', `${at}/students/${ids[1]}`)).json;
@@ -500,7 +500,7 @@ describe('고치기와 다시 검사', () => {
     const { a, at, ids } = await ready();
     const text = '학급 달력의 날짜를 아침마다 넘김.';
     for (const id of ids.slice(0, 2)) await a.send('PUT', `${at}/students/${id}/draft`, { text });
-    expect((await a.send('POST', `${at}/students/${ids[1]}/draft/check`, { text })).json.error.message).toContain('똑같은 문장');
+    expect((await a.send('POST', `${at}/students/${ids[1]}/draft/check`, { text })).json.error.message).toContain('같은 문장');
   });
 
   it('겹치는 판단 문구를 알리고, 누르면 다른 문구로 바꿈', async () => {

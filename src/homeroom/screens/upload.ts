@@ -93,7 +93,7 @@ function render(root: HTMLElement): void {
     ? html`${up && up.notices.length ? html`<section class="up-card soft"><div class="label">방금 올린 응답 안내 (${up.students}명 중 ${up.answered}명 응답)</div>${(up.notices as string[]).map((n) => html`<p>${n}</p>`)}</section>` : ''}
       <div class="up2">
         <section class="up-card">
-          <div class="sj-item-head"><div class="label">이름·학번 가림</div><span class="chip acc">${students}명 불러옴</span></div>
+          <div class="sj-item-head"><div class="label">응답 속 이름·학번 가림</div><span class="chip acc">학생 ${students}명 불러옴</span><span class="chip">가린 응답 ${v.maskSample.length === 5 ? '5개 이상' : `${v.maskSample.length}개`}</span></div>
           <p class="up-hint">응답 파일의 이름 칸에 있는 우리 반 이름은 AI로 보내기 전에 「친구」로 바꿉니다. 학번·전화번호·메일 주소도 지웁니다. 병·가정 사정·상담처럼 개인 사정이 적힌 답은 보내지 않습니다.</p>
           <div class="sj-list">${v.maskSample.length
             ? v.maskSample.map((m) => html`<div class="sj-item"><div class="sj-item-title">${m.label}</div><div class="grid2 half"><div><span class="chip">학생이 쓴 글</span><p>${m.before}</p></div><div><span class="chip acc">AI로 보내는 글</span><p>${m.after}</p></div></div></div>`)
