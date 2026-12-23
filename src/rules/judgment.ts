@@ -117,18 +117,6 @@ export function repeatsAction(judgment: string, facts: readonly string[]): boole
   return same >= REPEAT_MIN && same / Math.max(1, own.length) > REPEAT_SHARE;
 }
 
-/**
- * 분량이 모자란데 글감에 쓰지 않은 뒤 장면이 남았는가. 뒤 장면은 분량이 남을 때만 쓰지만,
- * 모자란 채로 남겨 두면 짧은 글이 됨(170 비교 575바이트). 문제 없으면 빈 목록
- */
-export function spareSceneProblems(units: readonly JudgedUnit[], sceneCount: number, bytes: number, minBytes: number): string[] {
-  if (!minBytes || bytes >= minBytes) return [];
-  const used = new Set(units.map((u) => u.scene));
-  const spare = Array.from({ length: sceneCount }, (_, i) => i + 1).filter((n) => !used.has(n));
-  if (!spare.length) return [];
-  return [`분량이 모자람(${bytes}바이트, 적어도 ${minBytes}바이트). 글감의 장면 ${spare.join(', ')}도 같은 짜임(한 일 → 판단)으로 넣어 쓸 것`];
-}
-
 /** 한 글에 「모습」 허용 상한(268b #4: 3~6번 반복되던 공통 틀 방지) */
 export const MAX_MOSEUP_COUNT = 2;
 /** 「~모습을 보임/돋보임/드러남/드러냄/나타남/엿보임/보여 줌」 공통 틀 */
@@ -351,7 +339,7 @@ export function repeatedEndingProblems(
   const consecutive = new Set<number>();
   for (let i = 1; i < ends.length; i++) {
     if (ends[i] && ends[i] === ends[i - 1]) consecutive.add(i);
-    if (ends[i] && ends[i] === ends[i - 1]) p.push(`${i}번과 ${i + 1}번 문장이 모두 「${ends[i]}」으로 끝남. 뒤 문장은 끝말만 바꾸지 말고 문장 짜임을 달리하거나 판단을 앞에 둘 것`);
+    if (ends[i] && ends[i] === ends[i - 1]) p.push(`${i}번과 ${i + 1}번 문장이 모두 「${ends[i]}」으로 끝남. 뒤 문장은 끝말만 바꾸지 말고 문장 짜임을 달리할 것(판단을 앞에 둘 때는 「~하는 탐구력을 지닌 학생으로,」처럼 학생을 가리키는 말로 두고, 판단에 「~으로」나 「~을 바탕으로」를 붙여 한 일의 수단처럼 쓰지 않음)`);
   }
   const moseupCount = texts.join(' ').match(/모습/g)?.length ?? 0;
   if (moseupCount > MAX_MOSEUP_COUNT) {
