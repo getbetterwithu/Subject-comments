@@ -49,8 +49,16 @@ function render(root: HTMLElement): void {
   const chosen = Object.keys(picks).length;
   const left = cv.summary?.steps?.toneLeft ?? Math.max(0, total - chosen);
   const all = left === 0;
-  const a = Object.values(picks).filter((x) => x === 'a').length;
-  const b = chosen - a;
+  let front = 0;
+  let back = 0;
+  for (const p of pairs) {
+    const side = picks[String(p.id)];
+    if (!side) continue;
+    const pos = p[side].judgmentPos ?? (side === 'a' ? 'front' : 'back');
+    if (pos === 'front') front++;
+    else back++;
+  }
+  const pickedCount = front + back;
   if (sampleEdit && sampleEdit.classId !== cv.id) sampleEdit = null;
   const sample = sampleEdit?.text ?? tone.sample ?? '';
   const edited = !!sampleEdit && sampleEdit.text !== tone.sample;
@@ -65,16 +73,16 @@ function render(root: HTMLElement): void {
       : { why: `두 문장 고르기가 ${left}개 남았습니다` },
   );
 
-  const rule = !chosen
+  const rule = !pickedCount
     ? `${total}문제를 고르면 고른 문장 순서와 표현 기준이 여기에 정리됩니다.`
-    : chosen >= 6 && Math.abs(a - b) <= 2
+    : pickedCount >= 6 && Math.abs(front - back) <= 2
       ? '선택이 고르게 섞여 있어 한쪽 흐름으로 억지로 맞추지 않습니다.'
-      : a >= b
+      : front >= back
         ? '태도 판단을 문장 앞쪽에 두고 구체적인 행동을 뒤에 잇습니다.'
         : '구체적인 행동을 먼저 쓰고 뒤에서 태도 판단으로 맺습니다.';
 
   root.innerHTML = html`${title}${banner()}
-    <div class="pr-bar"><div class="pr-prog"><strong role="status">${all ? `${total}문제를 모두 골랐습니다` : `고른 문제 ${chosen} / ${total}`}</strong><span class="pr-meter" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="chip">앞쪽 판단 ${a} · 뒤쪽 판단 ${b}</span></div>
+    <div class="pr-bar"><div class="pr-prog"><strong role="status">${all ? `${total}문제를 모두 골랐습니다` : `고른 문제 ${chosen} / ${total}`}</strong><span class="pr-meter" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="chip">앞쪽 판단 ${front} · 뒤쪽 판단 ${back}</span></div>
       <div class="pr-tools"><button type="button" class="btn sm" data-act="diff" aria-pressed="${showDiff ? 'true' : 'false'}">다른 부분 표시</button></div></div>
     <div class="rk-wrap">
       <div class="pr-list${showDiff ? ' show-diff' : ''}">${pairs.map((p, i) => card(p, i, total, picks[String(p.id)]))}</div>

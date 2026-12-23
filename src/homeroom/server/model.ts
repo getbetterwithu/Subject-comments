@@ -50,6 +50,8 @@ export interface SavedDraft {
   status: Exclude<DraftStatus, 'none'>;
   /** 이 글의 재료. 6단계에서 고른 것이 바뀌면 달라짐 */
   basis: string;
+  /** 이 글을 쓸 때의 설정 지문(순서·기준선·확정된 표현). 내용 지문과 따로 두어 기존 글·수정본을 보존 */
+  styleBasis?: string;
   message: string;
   questions: string[];
   fixItems: { source: string; reason: string }[];
@@ -247,12 +249,23 @@ export const labelOf = (c: ClassRec, id: string): string => (id === MEMO ? '메�
 const competenciesOf = (c: ClassRec, s: StudentRec, id: string): string[] =>
   id === FREE ? [s.freeCompetency].filter(Boolean) : (c.survey.questions.find((q) => q.id === id)?.competencies ?? []);
 
-/** 역량마다 답한 학생 수 */
+/** 역량마다 실질적으로 답한 학생 수(「없음」「모름」 같은 빈약한 답은 뺌) */
 export function countAnswers(c: ClassRec): Map<string, number> {
   const out = new Map<string, number>();
+  const qById = new Map(c.survey.questions.map((q) => [q.id, q.title]));
   for (const { name } of DEFAULTS.ranks) {
     const ids = c.survey.questions.filter((q) => q.competencies.includes(name)).map((q) => q.id);
-    out.set(name, c.students.filter((s) => ids.some((id) => s.cells[id]?.text.trim())).length);
+    out.set(
+      name,
+      c.students.filter((s) =>
+        ids.some((id) => {
+          const text = s.cells[id]?.text.trim() ?? '';
+          if (!text) return false;
+          const others = Object.entries(s.cells).filter(([oid]) => oid !== id).map(([, cell]) => cell.text);
+          return !lowEffortOf(text, { question: qById.get(id) ?? '', others });
+        }),
+      ).length,
+    );
   }
   return out;
 }
@@ -349,6 +362,13 @@ export function budgetOf(_c: ClassRec, s: StudentRec): Budget {
 
 /** 초안의 재료: 나갈 글과 자유 문항에 고른 역량 */
 export const basisOf = (s: StudentRec, p: Prepared): string => JSON.stringify([p.result.readKey, p.selected.includes(FREE) ? s.freeCompetency : '']);
+
+/** 순서·기준선·확정된 표현의 설정 지문. 확정 전 표현 편집은 반영하지 않음 */
+export const styleBasisOf = (c: ClassRec): string =>
+  createHash('sha256')
+    .update(JSON.stringify([c.ranks, c.cutoff, c.tone.confirmed ? c.tone.sample : '']))
+    .digest('hex')
+    .slice(0, 16);
 
 /** 초안을 쓸 수 없는 이유. 고른 답이 없으면 null(근거 부족으로 알림) */
 export function draftProblem(c: ClassRec, s: StudentRec, p: Prepared): string | null {
@@ -560,6 +580,16 @@ export function summaryView(c: ClassRec, st: ClassState) {
   });
   const n = (f: (s: (typeof students)[number]) => boolean): number => students.filter(f).length;
   const total = students.length;
+  const curStyle = styleBasisOf(c);
+  const styleStaleOf = (s: StudentRec, draft: DraftStatus): boolean =>
+    draft === 'ok' && !!s.draft?.styleBasis && s.draft.styleBasis !== curStyle;
+  let styleStale = 0;
+  let styleStaleEdited = 0;
+  for (const s of c.students) {
+    if (!styleStaleOf(s, draftStatus(s, st))) continue;
+    if (s.draft!.text !== s.draft!.original) styleStaleEdited++;
+    else styleStale++;
+  }
   return {
     steps: {
       namesLeft: nameChecks(c).filter((x) => !x.decision).length, toneLeft: TONE_COUNT - Object.keys(c.tone.picks).length,
@@ -573,6 +603,7 @@ export function summaryView(c: ClassRec, st: ClassState) {
       unchecked: n((s) => s.draft === 'ok' && !s.checked), pending: n((s) => s.draft === 'none'), writing: n((s) => s.draft === 'writing'),
       insufficient: n((s) => s.draft === 'insufficient'), editedPending: n((s) => s.hadEdited), charLimit: CHAR_LIMIT,
     },
+    styleSync: { stale: styleStale, edited: styleStaleEdited },
   };
 }
 

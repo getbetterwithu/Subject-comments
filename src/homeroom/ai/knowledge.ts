@@ -34,6 +34,8 @@ export interface ToneSide {
   text: string;
   /** text 가운데 다른 부분 */
   diff: string;
+  /** 판단이 놓인 자리(front: 문장 앞 / back: 문장 뒤) */
+  judgmentPos?: 'front' | 'back';
 }
 export interface TonePair {
   id: number;

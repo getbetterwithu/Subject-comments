@@ -8,7 +8,7 @@ import { hasBlock } from '../rules/types';
 import { JudgmentBook } from '../verify/judgments';
 import { writeVerified, type AiCall, type VerifyResult } from '../verify/pipeline';
 import type { JudgedSentence } from '../verify/plan';
-import { basisOf, budgetOf, draftProblem, prepare, type ClassRec, type SavedDraft, type SavedSentence, type StudentRec } from './model';
+import { basisOf, budgetOf, draftProblem, prepare, styleBasisOf, type ClassRec, type SavedDraft, type SavedSentence, type StudentRec } from './model';
 
 /** 한꺼번에 쓰는 학생 수. 한 학생이 많게는 AI 둘을 함께 부름 */
 const AT_ONCE = 3;
@@ -17,6 +17,7 @@ interface Job {
   c: ClassRec;
   s: StudentRec;
   basis: string;
+  styleBasis: string;
   stop: AbortController;
 }
 
@@ -74,14 +75,14 @@ export class DraftQueue {
   }
 
   /** 지금 재료로 새로 씀. 이미 같은 재료로 쓰는 중이면 그대로 둠 */
-  start(c: ClassRec, s: StudentRec, basis: string): void {
-    if (s.draft?.status === 'writing' && s.draft.basis === basis) return;
+  start(c: ClassRec, s: StudentRec, basis: string, styleBasis: string = styleBasisOf(c)): void {
+    if (s.draft?.status === 'writing' && s.draft.basis === basis && s.draft.styleBasis === styleBasis) return;
     const old = s.draft;
     // 통과한 초안은 고치지 않았어도 다시 쓰기 전 글로 남겨 되돌릴 수 있게 함
     const previousText = old?.status === 'ok' && old.text.trim() ? old.text : (old?.previousText ?? '');
     this.cancel(c, s);
-    s.draft = blank(basis, { previousText });
-    this.waiting.push({ c, s, basis, stop: new AbortController() });
+    s.draft = blank(basis, { previousText, styleBasis });
+    this.waiting.push({ c, s, basis, styleBasis, stop: new AbortController() });
     queueMicrotask(() => this.pump());
   }
 
@@ -104,7 +105,7 @@ export class DraftQueue {
     const { c, s, basis } = job;
     // 쓰는 사이 고른 것이 바뀌었거나 새 글을 쓰기 시작했으면 버림
     if (job.stop.signal.aborted || this.closed || s.draft?.status !== 'writing' || s.draft.basis !== basis) return;
-    s.draft = blank(basis, { previousText: s.draft.previousText, ...over });
+    s.draft = blank(basis, { previousText: s.draft.previousText, styleBasis: job.styleBasis, ...over });
     this.note(c, s);
     this.save(c);
   }
