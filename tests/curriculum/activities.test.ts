@@ -47,7 +47,7 @@ describe('체험 표본', () => {
     const units = unitsOf(subject, '2022')!.units;
     for (const x of items) {
       const unit = units.find((u) => u.id === x.unitId)!;
-      expect(x).toMatchObject({ group: unit.name, choice: { question: unitPickQuestion(unit.name), multiple: false, other: true }, write: { question: unitReasonQuestion(unit.name) } });
+      expect(x).toMatchObject({ group: unit.name, choice: { question: unitPickQuestion(unit.name), multiple: true, maxSelect: 2, other: true }, write: { question: unitReasonQuestion(unit.name) } });
       expect(x.choice!.options).toEqual(x.activities);
       expect(x.activities.length).toBeGreaterThanOrEqual(2);
       for (const a of x.activities) expect(bank.items.some((b) => b.unitId === x.unitId && b.activity === a), a).toBe(true);

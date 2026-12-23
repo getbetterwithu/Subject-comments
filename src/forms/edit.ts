@@ -203,6 +203,7 @@ export function checkSurvey(template: SurveyTemplate): SurveyIssue[] {
 /** 구글로 보내기 전에 막을 이유. 없으면 빈 배열 */
 export function creationBlocks(template: SurveyTemplate): string[] {
   const msgs = checkSurvey(template).map((issue) => issue.message);
+  if (!template.items.length) msgs.unshift('단원을 하나 이상 골라 주세요.');
   if (template.title.trim() === '') msgs.unshift('설문 제목이 비어 있습니다.');
   return msgs;
 }

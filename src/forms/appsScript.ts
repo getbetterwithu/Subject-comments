@@ -13,6 +13,7 @@ interface ScriptItem {
   group: string;
   other: boolean;
   multiple: boolean;
+  maxSelect: number;
   choiceQuestion: string;
   options: string[];
   writeQuestion: string;
@@ -38,6 +39,7 @@ export function buildAppsScript(template: SurveyTemplate): string {
       group: item.group?.trim() ?? '',
       other: hasChoice(item) && !!item.choice.other,
       multiple: hasChoice(item) && item.choice.multiple,
+      maxSelect: hasChoice(item) && item.choice.multiple && item.choice.maxSelect && item.choice.maxSelect > 0 ? Math.floor(item.choice.maxSelect) : 0,
       choiceQuestion: hasChoice(item) ? item.choice.question.trim() : '',
       options: hasChoice(item) ? item.choice.options.map((o) => o.trim()).filter((o) => o !== '') : [],
       writeQuestion: item.write.question.trim(),
@@ -62,6 +64,9 @@ function createSurvey() {
     if (item.choiceQuestion) {
       var choice = item.multiple ? form.addCheckboxItem() : form.addMultipleChoiceItem();
       choice.setTitle(item.choiceQuestion).setChoiceValues(item.options).setRequired(true);
+      if (item.multiple && item.maxSelect > 0) {
+        choice.setValidation(FormApp.createCheckboxValidation().requireSelectAtMost(item.maxSelect).setHelpText('최대 ' + item.maxSelect + '개까지 고를 수 있습니다.').build());
+      }
       if (item.other) choice.showOtherOption(true);
     }
     var write = form.addParagraphTextItem().setTitle(item.writeQuestion).setRequired(false);

@@ -15,7 +15,7 @@ import { clearAll, emptyState, exportJson, importJson, loadSaved, replaceState, 
 import { setMock, setRealAi } from '../../src/app/ai';
 import { createJob, isDemo, openJob, startDemo } from '../../src/app/jobs';
 import { lockReason, stepState } from '../../src/app/steps.logic';
-import { addOwn, fixUnits, planKey, picksOf, revisionNow, revisionOf, schoolYearOf } from '../../src/app/screens/units.logic';
+import { addOwn, fixUnits, planKey, planOf, picksOf, putUnits, revisionNow, revisionOf, schoolYearOf } from '../../src/app/screens/units.logic';
 import { matchSurveyTemplate } from '../../src/app/screens/upload.logic';
 import { takeFile } from '../../src/app/screens/upload';
 import { ACTIVITY_PRESET_DATA } from '../../src/app/activityPresets';
@@ -218,7 +218,7 @@ describe('활동 고르기', () => {
     expect(items.map((x) => x.group)).toEqual(units.map((u) => unitName(u)));
     expect(items.map((x) => x.choice!.question)).toEqual(units.map((u) => unitPickQuestion(unitName(u)!)));
     expect(items.map((x) => x.write.question)).toEqual(units.map((u) => unitReasonQuestion(unitName(u)!)));
-    expect(items.every((x) => x.choice!.other && !x.choice!.multiple)).toBe(true);
+    expect(items.every((x) => x.choice!.other && x.choice!.multiple && x.choice!.maxSelect === 2)).toBe(true);
     // 고른 활동이 그 단원 고르기의 보기
     expect(items.flatMap((x) => x.choice!.options)).toEqual(want.map((a) => a.name));
     expect(actsOf().flat()).toEqual(want.map((a) => a.name));
@@ -281,13 +281,15 @@ describe('활동 고르기', () => {
     expect(sent).not.toMatch(/9수\d\d-\d\d/);
   });
 
-  it('활동을 고르지 않고 기본 문항으로 시작할 수 있음', async () => {
+  it('단원을 하나도 고르지 않으면 기본 문항으로 대신하지 않고 막으며 안내를 띄움(접수44)', async () => {
     await begin();
-    $('[data-act="basic"]').click();
-    expect(state().screen).toBe('questions');
-    expect(form().template.items).toEqual(templateOf('수학')!.items);
-    expect(stepState(work(), 'units', state())).toBe('skip');
-    expect($('[data-reset]').textContent).toBe('기본 문항으로 되돌리기');
+    expect($('[data-act="basic"]')).toBeNull();
+    expect(next().disabled).toBe(true);
+    expect($('#un-hint').textContent).toContain('단원을 하나 이상');
+    expect(stepState(work(), 'units', state())).toBe('todo');
+    const f = form();
+    putUnits(f, planOf(f), [], []);
+    expect(f.template.items).toEqual([]);
   });
 
   it('새로 열어도 고른 활동이 그대로이고, 아직 넣지 않았으면 단원 고르기로 돌아옴', async () => {
@@ -498,7 +500,7 @@ describe('예전 방식으로 만든 설문', () => {
     expect(state().screen).toBe('questions');
     expect($('[data-reset]').textContent).toBe('기본 문항으로 되돌리기');
     show('units');
-    expect(next().disabled).toBe(false);
+    expect(next().disabled).toBe(true);
     $('[data-grade="1"]').click();
     await new Promise((r) => setTimeout(r, 20));
     pick(A, 1);

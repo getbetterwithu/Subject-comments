@@ -125,7 +125,7 @@ registerScreen({
       root.innerHTML = html`<div class="sj-page"><div class="sj-grid">
         <section class="sj-panel" aria-labelledby="sj-title">
           <div class="sj-head"><h2 class="sj-title" id="sj-title">가르치는 과목 고르기</h2>
-            <p class="sj-lead">과목을 고르고 수업한 단원을 담으면 그 단원의 문항으로 설문을 시작합니다. 단원을 고르지 않고 기본 문항으로 시작할 수도 있습니다.</p></div>
+            <p class="sj-lead">과목을 고르고 수업한 단원과 활동을 담으면 그 단원의 문항으로 설문을 시작합니다.</p></div>
           ${ask}
           <div class="sj-cards">${TEMPLATES.map((t) => {
             const look = LOOK[t.subject];

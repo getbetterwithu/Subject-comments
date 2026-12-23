@@ -163,7 +163,7 @@ export const fromUnits = (job: FormJob): boolean => !!job.units?.used?.source.le
 
 /* ───── 설문틀에 넣고 빼기 ───── */
 
-/** 고른 활동의 문항을 설문틀에 넣음. 넣을 문항이 없으면 과목의 기본 문항으로 시작. fresh는 이번에 AI가 만든 문항(id는 활동의 id) */
+/** 고른 활동의 문항을 설문틀에 넣음. 단원을 고르지 않으면 기본 문항으로 대신하지 않고 빈 목록으로 둠. fresh는 이번에 AI가 만든 문항(id는 활동의 id) */
 export function putUnits(job: FormJob, plan: FormUnits, picks: readonly Picked[], entries: readonly Entry[], fresh: readonly SurveyItem[] = []): void {
   const made: Record<string, string> = {};
   const items = entries.map(({ item, acts }): SurveyItem => {
@@ -174,7 +174,7 @@ export function putUnits(job: FormJob, plan: FormUnits, picks: readonly Picked[]
     return rest;
   });
   const picked = clone(plan.picked.filter((p) => p.acts?.length !== 0));
-  job.template.items = items.length ? items : clone(basicItems(job.template.subject));
+  job.template.items = items;
   job.units = {
     ...(plan.grade ? { grade: plan.grade } : {}), ...(plan.revision ? { revision: plan.revision } : {}),
     picked,

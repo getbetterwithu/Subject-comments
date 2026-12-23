@@ -38,11 +38,11 @@ describe('단원마다 한 묶음(묶음 제목, 가장 기억에 남는 활동 
     for (const [i, it] of items.entries()) {
       expect(it.id).toBe(`${units[i]!.id}-q`);
       expect(it.group).toBe(units[i]!.name);
-      expect(it.choice).toEqual({ question: unitPickQuestion(units[i]!.name), multiple: false, options: picked[i]!.acts!.map((a) => a.name), other: true });
+      expect(it.choice).toEqual({ question: unitPickQuestion(units[i]!.name), multiple: true, maxSelect: 2, options: picked[i]!.acts!.map((a) => a.name), other: true });
       expect(it.write.question).toBe(unitReasonQuestion(units[i]!.name));
       expect(it.example).toBe(unitExample('과학'));
     }
-    expect(items[0]!.choice!.question).toBe('‘생물의 구성과 다양성’ 단원에서 가장 기억에 남는 활동은 무엇인가요?');
+    expect(items[0]!.choice!.question).toBe('‘생물의 구성과 다양성’ 단원에서 가장 기억에 남는 활동을 2개까지 골라 주세요.');
     expect(items[0]!.choice!.options[0]).toBe('양파 표피와 입안 상피세포를 현미경으로 관찰하기');
   });
 
@@ -174,8 +174,8 @@ describe('3칸 설문 응답 맞추기와 옛 응답 읽기', () => {
 
 describe('질문 틀의 단원 이름 따옴표(전수조사 판단 2)', () => {
   it('새 문항은 단원 이름을 작은따옴표로 감싸고, 묶음 제목은 원문 이름 그대로', () => {
-    expect(unitPickQuestion('이해')).toBe('‘이해’ 단원에서 가장 기억에 남는 활동은 무엇인가요?');
-    expect(unitReasonQuestion('문장').startsWith('‘문장’ 단원에서 그 활동을 고른 이유')).toBe(true);
+    expect(unitPickQuestion('이해')).toBe('‘이해’ 단원에서 가장 기억에 남는 활동을 2개까지 골라 주세요.');
+    expect(unitReasonQuestion('문장').startsWith('‘문장’ 단원에서 고른 활동(1~2개)을 고른 이유')).toBe(true);
   });
 
   it('따옴표 없이 만든 a4acbbb 3칸 설문의 응답도 그 설문으로 알아보고 고른 활동을 읽음', async () => {
@@ -192,7 +192,7 @@ describe('질문 틀의 단원 이름 따옴표(전수조사 판단 2)', () => {
       it.write.question = it.write.question.replace(/[‘’]/g, '');
     }
     const titles = job.template.items.flatMap((it) => [it.choice!.question, it.write.question]);
-    expect(titles[0]).toBe('생물의 구성과 다양성 단원에서 가장 기억에 남는 활동은 무엇인가요?');
+    expect(titles[0]).toBe('생물의 구성과 다양성 단원에서 가장 기억에 남는 활동을 2개까지 골라 주세요.');
     const qs = titles.map((title, i) => ({ no: i + 1, title, col: i + 1 }));
     const m = matchSurveyTemplate(qs as never, [job], job.id)!;
     expect(m.subject).toBe('과학');

@@ -2,10 +2,11 @@ export interface SurveyItem {
   id: string;            // 문항을 고쳐도 바뀌지 않는 이름
   competency: string;    // 이 문항이 드러내는 역량
   /**
-   * 고르기 질문. 단원 문항(접수39)과 예전 설문에 있음. 과목 기본 문항과 ec1f340의 단원 서술형 문항에는 없음.
-   * other면 보기 맨 끝에 학생이 직접 쓰는 「기타」 칸이 붙음(구글 설문의 기타 칸)
+   * 고르기 질문. 단원 문항(접수39·44)과 예전 설문에 있음. 과목 기본 문항과 ec1f340의 단원 서술형 문항에는 없음.
+   * other면 보기 맨 끝에 학생이 직접 쓰는 「기타」 칸이 붙음(구글 설문의 기타 칸).
+   * maxSelect가 있으면 체크박스에서 고를 수 있는 최대 개수(예: 2)
    */
-  choice?: { question: string; multiple: boolean; options: string[]; other?: boolean };
+  choice?: { question: string; multiple: boolean; options: string[]; other?: boolean; maxSelect?: number };
   write: { question: string };
   example?: string;      // 답의 예. 선생님만 봄
   teacherHint?: string;  // 선생님이 바꿀 곳. 선생님만 봄
