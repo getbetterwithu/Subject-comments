@@ -61,11 +61,11 @@ describe('246-B launch.vbs · 알림 영역(tray)', () => {
     expect(resolveTrayIcon('C:\\app', () => false)).toBe('C:\\app\\studio.ico');
   });
 
-  it('트레이 스크립트에 「열기」, 구분선, 「끄기」가 들어 있고 기존 창 찾기 스크립트가 두 앱 제목을 모두 확인한다', () => {
+  it('트레이 스크립트에 「열기」, 구분선, 「종료」가 들어 있고 기존 창 찾기 스크립트가 두 앱 제목을 모두 확인한다', () => {
     const s = buildTrayScript('C:\\app\\tray.ico');
     expect(s).toContain("'열기'");
     expect(s).toContain('ToolStripSeparator');
-    expect(s).toContain("'끄기'");
+    expect(s).toContain("'종료'");
     const f = buildFocusScript();
     expect(f).toContain('학생부 작업실');
     expect(f).toContain('세특 작업실');

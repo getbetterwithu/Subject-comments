@@ -1,4 +1,4 @@
-﻿<#
+<#
 학생부 작업실 설치(윈도우). 관리자 권한이 필요 없고(모두 %LOCALAPPDATA%와 내 바탕화면에만 씀), 다시 돌리면 새 판으로 바꾸기만 합니다.
 그냥 돌리면 설치 창(시작 → AI 고르기 → 설치 중 → 완료)이 뜨고, 설치 일은 창 없는 파워셸이 이 파일을 -StatusFile로 다시 돌려 합니다.
   -Ai gpt|claude|google|none   함께 준비할 AI. 이미 있으면 건드리지 않습니다. 없으면 단추 창에서 고릅니다.
@@ -176,7 +176,7 @@ function Stop-OldStudio([string]$NewVersion, [int]$ListenPort = $Port, [int]$Wai
   if (-not $probe.Running) { return 'none' }
   if ($probe.HasApi -and $probe.Version -and $probe.Version -eq $NewVersion) { return 'same' }
   $oldLabel = if ($probe.Version) { $probe.Version } else { '이전 판' }
-  Say "학생부 작업실: 켜져 있는 옛 판 서버($oldLabel)를 끕니다."
+  Say "학생부 작업실: 켜져 있는 옛 판 서버($oldLabel)를 종료합니다."
   if ($probe.HasApi) {
     $deadline = (Get-Date).AddSeconds($WaitActiveSec)
     while ($probe.Running -and $probe.HasApi -and $probe.Active -gt 0 -and (Get-Date) -lt $deadline) {
@@ -1045,8 +1045,8 @@ try {
   $whole = @('server.mjs', 'index.html', 'start.cmd', 'login-window.mjs', 'studio.ico' | Where-Object { -not [IO.File]::Exists((Join-Path $App $_)) }).Count -eq 0
   # 파일이 이미 새 판이더라도 옛 판 서버가 포트에 남아 있을 수 있으므로 먼저 판을 비교해 끈다.
   $stopState = Stop-OldStudio $new.version $Port
-  if ($stopState -eq 'busy') { throw '진행 중인 AI 요청이 아직 끝나지 않아 실행 중인 학생부 작업실을 끄지 못했습니다. 작업이 끝난 뒤 다시 설치해 주세요.' }
-  if ($stopState -eq 'failed') { throw '켜져 있는 옛 판 학생부 작업실 서버를 끄지 못했습니다. 열려 있는 창을 닫은 뒤 다시 설치해 주세요.' }
+  if ($stopState -eq 'busy') { throw '진행 중인 AI 요청이 아직 끝나지 않아 실행 중인 학생부 작업실을 종료하지 못했습니다. 작업이 끝난 뒤 다시 설치해 주세요.' }
+  if ($stopState -eq 'failed') { throw '켜져 있는 옛 판 학생부 작업실 서버를 종료하지 못했습니다. 열려 있는 창을 닫은 뒤 다시 설치해 주세요.' }
   if ($have -eq $new.version -and $whole) {
     Say "학생부 작업실: 이미 새 판입니다($have)."
     if ($stopState -eq 'stopped') { Say '학생부 작업실: 남아 있던 옛 판 서버를 껐습니다. 다시 열면 새 판으로 실행됩니다.' }
