@@ -36,7 +36,11 @@ describe('과목 기본 문항의 공식 근거(접수40)', () => {
     expect(q('techhome-6')).not.toMatch(/앞으로|다짐|써 보고 싶은/);
     expect(q('social-5')).not.toContain('그 지역');
     expect(q('art-4')).not.toContain('눈에 띈 점이 준 느낌');
-    expect(q('music-5')).toContain('곡 이름');
+    // 음악5: 질문은 연습 방법 하나만 묻고(교차 검토 반영), 곡 이름은 선생님이 바꿀 곳과 답의 예에 둠
+    const music5 = items.find((x) => x.id === 'music-5')!;
+    expect(q('music-5')).toContain('연습 방법');
+    expect(music5.teacherHint).toContain('곡 이름');
+    expect(music5.example).toMatch(/「.+」/);
   });
 
   it('문항 id는 그대로(활동 자료가 id로 역량을 찾음)', () => {
