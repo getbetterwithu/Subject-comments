@@ -9,6 +9,8 @@ export interface SurveyItem {
   write: { question: string };
   example?: string;      // 답의 예. 선생님만 봄
   teacherHint?: string;  // 선생님이 바꿀 곳. 선생님만 봄
+  /** 이 문항의 공식 근거(교육과정 원문 구절). 선생님 화면에만 보이고 구글 설문에는 보내지 않음 */
+  basis?: string;
   unitId?: string;       // 단원과 엮어 만든 문항이면 그 단원(src/curriculum의 id)
   codes?: string[];      // 그 단원에서 고른 성취기준 부호
   activity?: string;     // 이 문항이 묻는 수업 활동의 이름. 선생님 화면에만 보이고 구글 설문에는 보내지 않음

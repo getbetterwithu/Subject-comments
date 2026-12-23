@@ -176,3 +176,21 @@ describe('문항 고치기', () => {
     expect(reg.shown).toEqual(['subject']);
   });
 });
+
+describe('문항의 공식 근거(접수40)', () => {
+  it('선생님 카드에는 근거가 보이고, 학생이 보는 미리 보기에는 없음', () => {
+    const r = withForm('과학');
+    const base = templateOf('과학')!.items[0]!;
+    const card = q(r, '.qe-card .qe-basis');
+    expect(card.textContent).toContain('근거');
+    expect(card.textContent).toContain(base.basis!);
+    expect(q(r, '#qe-pv').textContent).not.toContain(base.basis!.slice(base.basis!.indexOf('‘') + 1, -1));
+  });
+
+  it('근거가 없는 문항(직접 더한 문항, 예전 설문)은 근거 줄이 없음', () => {
+    const t = structuredClone(templateOf('과학')!);
+    for (const it of t.items) delete it.basis;
+    const r = withForm('과학', t);
+    expect(r.querySelector('.qe-basis')).toBeNull();
+  });
+});

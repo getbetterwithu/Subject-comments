@@ -60,6 +60,7 @@ registerScreen({
         ${it.group ? html`<p class="qe-act"><span class="qe-label">묶음 제목</span> ${it.group}</p>` : ''}
         ${it.activities?.length && !it.choice ? html`<p class="qe-act"><span class="qe-label">떠올릴 활동</span> ${it.activities.join(', ')}</p>` : ''}
         ${it.teacherHint && !it.activity ? html`<div class="qe-hint"><b>선생님이 바꿀 곳</b> ${it.teacherHint}</div>` : ''}
+        ${it.basis ? html`<p class="qe-basis"><b>근거</b> ${it.basis}</p>` : ''}
         ${it.choice ? html`${field(`${i}.pick`, '고르기 질문', html`<textarea class="input qe-ta" id="qe-${i}.pick" data-f="${i}.pick" rows="2" aria-describedby="qe-e-${i}.pick">${it.choice.question}</textarea>`, issues)}
         <div class="qe-seg" role="group" aria-label="문항 ${i + 1} 고르는 방식">
           <button type="button" class="${it.choice.multiple ? '' : 'on'}" data-multi="${i}:0" aria-pressed="${String(!it.choice.multiple)}">하나만</button>

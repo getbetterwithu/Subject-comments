@@ -82,7 +82,7 @@ describe('활동 문항 검사기', () => {
   it('맞는 문항은 앱 자료로 만듦', () => {
     const { items, problems } = build([good]);
     expect(problems).toEqual([]);
-    expect(items[0]).toMatchObject({ id: `${unitId}-a1`, unitId, activity: good.activity, codes: ['9국01-07'], focus: 'change', competency: '경청과 의견 조정' });
+    expect(items[0]).toMatchObject({ id: `${unitId}-a1`, unitId, activity: good.activity, codes: ['9국01-07'], focus: 'change', competency: '대안 탐색하기' });
     // 접수35: 고르기 없이 단원 서술형 질문. 초안의 질문 글은 쓰지 않음
     expect(items[0]!.choice).toBeUndefined();
     expect(items[0]!.write.question).toBe(unitWriteQuestion(data.units[0]!.name));

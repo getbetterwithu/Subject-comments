@@ -76,10 +76,10 @@ describe('과목 기본 문항(14과목)', () => {
     for (const t of TEMPLATES) expect(checkSurvey(t), t.subject).toEqual([]);
   });
 
-  it('고르기 답을 전제하지 않고 혼자 읽히며, 「써 주세요」로 장면을 묻는다', () => {
+  it('고르기 답을 전제하지 않고 혼자 읽히며, 수업 장면 하나를 묻는다(접수40: 「떠올려 … 써 주세요」 틀을 걷어 냄)', () => {
     for (const { it } of all) {
       expect(it.write.question, it.id).not.toMatch(/^그 (?:일|때|활동)|위에서 고른|고른 것|그 일을 했던/);
-      expect(it.write.question, it.id).toMatch(/써 주세요|적어 주세요/);
+      expect(it.write.question, it.id).toMatch(/(\?|주세요\.)$/);
       expect(hasBanned(it.write.question), it.id).toBe(false);
     }
   });
