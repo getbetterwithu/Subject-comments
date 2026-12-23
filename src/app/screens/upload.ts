@@ -9,7 +9,7 @@ import { parseSurveyFile, detectSurvey, type SheetTable } from '../../survey';
 import { driveAvailable } from '../../drive/config';
 import { readSheetResponses } from '../driveFlow';
 import { createJob, currentJob, isDemo, readSavedForms } from '../jobs';
-import { byteLimit, niceBytes } from '../../rules/check';
+import { byteLimit, niceBytes, toleratedMax, toleratedMin } from '../../rules/check';
 import { ai } from '../ai';
 import {
   guessTitle, matchSurveyTemplate, extractActivityNamesFromQuestions, applyTemplateChoiceKinds, changeRole, needsCheck, roleChoiceOf, ROLE_CHOICES, ROLE_LABEL,
@@ -277,13 +277,15 @@ function emptyView(t: Tab): Safe {
 
 function limitChip(sv: SurveySlice, t: Tab): Safe {
   if (t === 'club') return html`<span class="chip line">${byteLimit('club').toLocaleString('ko-KR')}바이트</span>`;
+  // 280b: 과목은 기준 ±10%가 맞는 범위(중학교 한 학기 675~825, 고등학교 1,350~1,650)
+  const range = (base: number): string => `${toleratedMin(base).toLocaleString('ko-KR')}~${toleratedMax(base).toLocaleString('ko-KR')}바이트`;
   if (!sv.common) return sv.level === 'middle'
-    ? html`<span class="chip line">한 학기 ${byteLimit('middleSubject').toLocaleString('ko-KR')}바이트</span>`
-    : html`<span class="chip line">${byteLimit('subject').toLocaleString('ko-KR')}바이트</span>`;
+    ? html`<span class="chip line">한 학기 ${range(byteLimit('middleSubject'))}</span>`
+    : html`<span class="chip line">${range(byteLimit('subject'))}</span>`;
   const left = byteLimit('commonSubject', sv.firstSemester);
   return sv.firstSemester.trim()
-    ? html`<span class="chip acc">남은 한도 ${left.toLocaleString('ko-KR')}바이트</span>`
-    : html`<span class="chip line">한 학기 ${left.toLocaleString('ko-KR')}바이트</span>`;
+    ? html`<span class="chip acc">남은 분량 ${range(left)}</span>`
+    : html`<span class="chip line">한 학기 ${range(left)}</span>`;
 }
 
 /** 초안이 있을 때 고른 역할: 한 번 더 눌러야 바뀜(초안이 옛 칸 역할로 만들어졌으므로) */

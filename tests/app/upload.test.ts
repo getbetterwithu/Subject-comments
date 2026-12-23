@@ -97,26 +97,27 @@ describe('설문 올리기 화면', () => {
     // 280: 새로 올린 설문은 중학교 한 학기 750바이트가 기본. 교사가 끄면 고등학교 1,500
     expect(work().survey!.level).toBe('middle');
     expect($('[data-act=level]')?.getAttribute('aria-pressed')).toBe('true');
-    expect($('#limitChip .chip')?.textContent).toBe('한 학기 750바이트');
+    expect($('#limitChip .chip')?.textContent).toBe('한 학기 675~825바이트');
     $('[data-act=level]')!.click();
     expect(work().survey!.level).toBe('high');
-    expect($('#limitChip .chip')?.textContent).toBe('1,500바이트');
+    expect($('#limitChip .chip')?.textContent).toBe('1,350~1,650바이트');
     $('[data-act=level]')!.click();
     expect(work().survey!.level).toBe('middle');
-    // 통년·공통과목: 1학기 세특 없음 → 한 학기 750바이트, 입력 → 남은 한도
+    // 통년·공통과목(280b: 중학교와 함께 켜도 됨): 1학기 세특 없음 → 한 학기 675~825바이트, 입력 → 남은 분량
     $('[data-act=common]')!.click();
     expect($('[data-act=common]')?.textContent).toContain('1·2학기 합산(통년·공통과목)');
-    expect($('#limitChip .chip')?.textContent).toBe('한 학기 750바이트');
+    expect(work().survey!.level).toBe('middle');
+    expect($('#limitChip .chip')?.textContent).toBe('한 학기 675~825바이트');
     const ta = $('[data-act=first]') as HTMLTextAreaElement;
     ta.value = '가'.repeat(100); // 1학기 300B → 한 학기 상한 750
     ta.dispatchEvent(new Event('input', { bubbles: true }));
-    expect($('#limitChip .chip')?.textContent).toBe('남은 한도 750바이트');
+    expect($('#limitChip .chip')?.textContent).toBe('남은 분량 675~825바이트');
     ta.value = '가'.repeat(300); // 1학기 900B → 600
     ta.dispatchEvent(new Event('input', { bubbles: true }));
-    expect($('#limitChip .chip')?.textContent).toBe('남은 한도 600바이트');
+    expect($('#limitChip .chip')?.textContent).toBe('남은 분량 540~660바이트');
     ta.value = '가'.repeat(250);
     ta.dispatchEvent(new Event('input', { bubbles: true }));
-    expect($('#limitChip .chip')?.textContent).toBe('남은 한도 750바이트');
+    expect($('#limitChip .chip')?.textContent).toBe('남은 분량 675~825바이트');
     // 다음 → 역량 월드컵
     $('.task-nav [data-nav="next"]')!.click();
     expect(state().screen).toBe('cup');

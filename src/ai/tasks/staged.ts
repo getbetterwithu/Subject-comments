@@ -435,7 +435,7 @@ function skippedMeans(input: WriteInput): string {
  * 280 부풀림(판정기준 2-1): 말하지 않은 방법·순서·주도성 덧붙이기와 한 번 한 일을 습관·변화로, 일부를 전부로, 실패를 성공으로 바꾸기만 막도록 쓰기·다시 쓰기·글감 판단 지시문에 넣는 말(낱말 금지 목록이 아니라 지시문).
  * 보기는 지어낸 문장이며 학생 답을 옮기지 않음.
  */
-const NO_PUFF = '학생이 말한 만큼만 쓴다. 학생이 말하지 않은 방법, 순서, 주도성을 덧붙이지 않는다(「단위를 빠뜨려 고침」을 「다시 훑어보며 스스로 찾아내어 고침」으로, 「짝이 설명해 줌」을 「짝에게 설명을 부탁함」으로 쓰지 않는다). 한 번 한 일을 지속하는 습관이나 변화로 바꾸지 않고(「그래프로 그려 봄」을 「그래프로 정리하는 습관을 기름」으로 쓰지 않는다), 일부를 전부로, 실패를 성공으로 바꾸지 않는다. 답에 있는 행동을 교사가 평가어로 묶거나 답에서 바로 따라 나오는 뜻으로 풀어 쓰는 것, 학생이 한 말을 교사가 지켜본 모습으로 바꿔 쓰는 것은 된다.';
+const NO_PUFF = '학생이 말한 만큼만 쓴다. 학생이 말하지 않은 방법, 순서, 주도성을 덧붙이지 않는다(「단위를 빠뜨려 고침」을 「다시 훑어보며 스스로 찾아내어 고침」으로, 「짝이 설명해 줌」을 「짝에게 설명을 부탁함」으로, 「고쳐서 맞춤」을 「처음부터 바로 맞춤」으로 쓰지 않는다). 한 번 한 일을 지속하는 습관이나 변화로 바꾸지 않고(「그래프로 그려 봄」을 「그래프로 정리하는 습관을 기름」으로 쓰지 않는다), 일부를 전부로(「우리 조는」을 「모두」로), 실패를 성공으로 바꾸지 않는다. 답에 있는 행동을 교사가 평가어로 묶거나 답에서 바로 따라 나오는 뜻으로 풀어 쓰는 것, 학생이 한 말을 교사가 지켜본 모습으로 바꿔 쓰는 것은 된다.';
 
 /**
  * 276b #3·280: 회복 후보의 fixed를 받아도 되는지 검사
@@ -488,10 +488,10 @@ export const writeTask: TaskDef<WriteInput, WriteOutput> = {
 - 장면마다 세 가지를 잇는다: 학생이 한 일과 알아낸 것(근거) → 그 일에서 드러난 역량 → 그 역량에 대한 교사의 판단. 판단은 글감의 「판단」 구절을 낱말을 바꾸지 않고 문장 속에 녹여 넣고, 그 판단을 뒷받침하는 한 일과 같은 문장에 둔다. 판단이 명사로 끝나면 그 명사를 문장 가운데 두어 뒤의 한 일로 맺거나(「~하는 탐구력으로 ~을 찾아냄」), 그 명사를 바로 동사로 풀어 맺는다(「점검」은 「점검함」). 판단의 끝 명사에 뜻을 보태지 않는 서술어만 덧붙여 맺지 않는다. 한 일만 늘어놓고 판단이 없는 장면, 판단만 있고 한 일이 없는 문장은 쓰지 않는다. 다만 글감에 「판단」이 적히지 않은 장면은 판단을 지어 붙이지 않고 한 일만으로 쓴다(judgment는 빈 문자열).
 - 판단은 한 일을 다시 말하지 않고 한 일에 바로 이어 붙인다. 판단을 맺는 서술어는 정해 둔 목록에서 돌려 고르지 않고, 그 문장의 한 일에서 직접 고른다(무엇을 짚어 냈으면 「~을 짚어 냄」, 고쳐 나갔으면 「~을 바로잡음」처럼 한 일과 잇는다). 명사 하나를 서술어 하나와 묶어 쓰지 않고, 한 글에서 같은 판단 명사(태도, 방식, 힘, 감각, 점, 눈 등)나 같은 「명사+서술어」 맺음은 ${MAX_JEOM_COUNT}번까지만 쓴다. 「~하는 점이 뚜렷함/돋보임/엿보임/분명함」처럼 「점이/강점을 + 평가하는 말」 꼴도 한 글에 ${MAX_JEOM_COUNT}번까지만 쓴다. 한 글에 「모습」은 2번까지만 쓰고, 「~모습을 보임/돋보임/드러남/나타남」 같은 같은 틀을 문장마다 돌려 쓰지 않는다. 판단만 따로 떼어 새 문장으로 시작하지 않는다.
 - 판단을 놓는 자리는 선생님의 말투(문장 끝맺음)를 따른다. 판단을 앞에 두고 한 일로 맺거나(「~하는 탐구력을 바탕으로 ~을 찾아냄」, 「~하는 학생으로, ~을 밝혀냄」), 한 일을 쓴 뒤 판단으로 맺는다(「~을 찾아내며 ~하는 탐구력을 보임」). 정한 것이 없으면 장면마다 어울리는 쪽으로 쓰되 같은 꼴을 잇달아 쓰지 않는다.
-- 장면 1이 역량 순서가 가장 앞선 장면이다. 장면 차례를 바꾸지 않는다. 앞 장면일수록 자세히 쓴다. 장면 1은 두 문장까지 쓸 수 있고, 나머지는 한 문장으로 쓴다(분량 안내가 장면마다 두 문장까지 쓰라고 하면 그것을 따른다). 장면은 분량이 넘치지 않는 한 모두 쓴다.
-- 글감에 있는 사실만 쓴다. 교사가 고른 활동 목록에 없는 활동 이름을 새로 지어내지 않고, 문항의 활동 제목을 학생이 직접 「한 일」이나 근거처럼 옮겨 쓰지 않는다(「수업 맥락」은 무엇에 관한 단원인지 참고만 하고, 「~을 다룬 활동에서」처럼 맥락으로만 쓰며 학생 반응·과정은 지어내지 않는다). 글감의 판단 말고는 태도와 정도를 보태지 않고, 글감의 말이 가리키는 범위를 넓히거나 좁히지 않는다(제목은 제목으로, 우리 반은 우리 반으로). 이유와 결과는 글감이 그렇다고 한 것만 쓰고, 두 일을 매끄럽게 이으려고 사정이나 움직임을 지어 넣지 않는다. 학생의 입말은 교사가 쓰는 말로 바꾼다. 문장을 어색하게 만드는 자잘한 사실은 분량이 넘칠 때만 버린다.
+- 장면 1이 역량 순서가 가장 앞선 장면이다. 장면 차례를 바꾸지 않는다. 앞 장면일수록 자세히 쓴다. 장면 1은 두 문장까지 쓸 수 있고(두 문장은 서로 다른 일이나 배움을 담고, 같은 답을 말만 바꾸어 두 번 쓰지 않는다), 나머지는 한 문장으로 쓴다(분량 안내가 장면마다 두 문장까지 쓰라고 하면 그것을 따른다). 장면은 분량이 넘치지 않는 한 모두 쓴다.
+- 글감에 있는 사실만 쓴다. 교사가 고른 활동 목록에 없는 활동 이름을 새로 지어내지 않고, 문항의 활동 제목을 학생이 직접 「한 일」이나 근거처럼 옮겨 쓰지 않는다(「수업 맥락」은 무엇에 관한 단원인지 참고만 하고, 「~을 다룬 활동에서」처럼 맥락으로만 쓰며 학생 반응·과정은 지어내지 않는다). 글감의 판단 말고는 태도와 정도를 보태지 않고, 글감의 말이 가리키는 범위를 넓히거나 좁히지 않는다(제목은 제목으로, 우리 반은 우리 반으로). 이유와 결과는 글감이 그렇다고 한 것만 쓰고, 두 일을 매끄럽게 이으려고 사정이나 움직임을 지어 넣지 않는다. 학생이 한 일 뒤에 따로 적은 말(들은 말, 놀란 일, 알게 된 것)을 그 일의 이유나 계기로 앞에 끌어오지 않는다(「종이를 반으로 접었음. 더 튼튼하다고 해서 놀람」을 「더 튼튼하다는 말을 듣고 반으로 접음」으로 쓰지 않는다). 차례가 분명하지 않으면 「~을 듣고」, 「~하자」로 엮지 않고 두 일을 나란히 쓴다. 학생의 입말은 교사가 쓰는 말로 바꾼다. 문장을 어색하게 만드는 자잘한 사실은 분량이 넘칠 때만 버린다.
 - ${NO_PUFF}
-- 문장 하나에 무엇을 다루었고, 무엇을 했고, 무엇을 알아냈는지가 함께 있어야 한다. 판단까지 넣어 대개 70~120자다. 다룬 것은 무엇을 했는지 알 만큼만 줄여 학생이 한 일 속에 넣고, 활동 이름이나 문항의 말을 길게 옮긴 첫머리로 문장마다 시작하지 않는다. 한 일과 거기서 알아낸 것을 두 문장으로 끊지 않는다. 120자가 넘을 때만 둘로 나누고, 그때는 두 문장 모두 무엇을 해서 무엇을 알아냈는지 갖추고 판단은 그 근거와 같은 문장에 둔다. 이를 통해, 이 과정에서처럼 앞 문장에 기대어 시작하지 않는다. 서로 다른 장면은 한 문장에 잇지 않는다.
+- 문장 하나에 무엇을 다루었고, 무엇을 했고, 무엇을 알아냈는지가 함께 있어야 한다. 판단까지 넣어 대개 70~120자다. 다룬 것은 무엇을 했는지 알 만큼만 줄여 학생이 한 일 속에 넣고, 활동 이름이나 문항의 말을 길게 옮긴 첫머리로 문장을 시작하지 않는다(첫 문장도 같다. 활동 제목은 통째로 옮기지 않고 「~ 활동에서」처럼 무엇을 다뤘는지 알 만큼만 줄인다). 한 일과 거기서 알아낸 것을 두 문장으로 끊지 않는다. 120자가 넘을 때만 둘로 나누고, 그때는 두 문장 모두 무엇을 해서 무엇을 알아냈는지 갖추고 판단은 그 근거와 같은 문장에 둔다. 이를 통해, 이 과정에서처럼 앞 문장에 기대어 시작하지 않는다. 서로 다른 장면은 한 문장에 잇지 않는다.
 - 두 자료를 비교함, 결과를 표로 정리함, 토의에 참여함처럼 했다는 말로 끝나는 빈 문장을 두지 않는다. 짧게 끊는 말투라도 그렇다.
 - 글감의 1), 2), 3)은 일이 일어난 차례다. 순서를 바꾸어 써도 되지만 원인과 결과가 뒤집히거나 사실과 다르게 읽히면 안 된다. 이유는 그 판단 바로 앞에 쓴다. 생각이나 방법이 바뀐 장면은 바뀐 뒤까지 쓴다. 처음 생각에서 멈추면 사실과 반대로 읽힌다.
 - 교사가 곁에서 본 일을 쓴다. 속마음만으로 문장을 맺지 않는다. 학생을 가리키는 주어는 쓰지 않는다. 문장 끝에는 이 학생이 한 일, 알아낸 것, 또는 교사의 판단이 온다. 친구나 물건이 어떻게 되었다는 말로 끝내지 않는다.
@@ -552,7 +552,7 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
         ...endingFix,
         // 271a #6·#7: 같은 맺음 되풀이, 판단이 같은 문장의 한 일을 다시 말함
         ...units.flatMap((u, i) => (judgmentEchoesAction(u.text, u.judgment) ? [`${i + 1}번 문장: 판단 「${u.judgment}」이 같은 문장의 한 일을 다시 말함. 한 일에 없는 역량의 성질로 쓰거나 한 일 쪽 군말을 덜 것`] : [])),
-        ...unsupportedEmotionFlags(text, input.base),
+        // 280b: 감정어 낱말 깃발로 다시 쓰게 하던 것을 거둠(사실 확인에 힌트로만 넘김)
         ...surveyWordingFlags(text),
         ...inventedActivityFlags(text, input.base),
         ...repeatedActivityProblems(text, input.base, input.scenes),
@@ -699,7 +699,7 @@ export const verifyTask: TaskDef<VerifyInput, VerifyOutput> = {
 
 근거는 낱말이 아니라 뜻으로 찾는다. 근거가 되는 것은 네 가지다: 학생이 직접 쓴 서술 답, 학생이 고른 보기 칸(고른 칸의 뜻), 문항 제목에 나온 활동, 선생님이 확인한 활동. 문장의 일과 생각이 이 넷 중 어디에든 뜻으로 있으면 낱말이 달라도 근거가 있는 것이다. 근거가 없다고 내기 전에 그 학생의 모든 답(고른 칸 포함)을 처음부터 다시 읽고, 가장 가까운 답과 뜻이 어떻게 다른지 reason에 적는다. 헷갈리면 내지 않는다.
 
-- not_in_response: 위 네 근거 어디에도 뜻으로 없는 사건, 행동, 생각, 결과, 이유, 수치, 역할을 썼거나, 횟수나 수치가 무엇을 센 것인지가 문항과 고른 답에 비추어 다르거나, 누가 무엇을 했는지가 응답과 다르다. 성어와 고유한 이름의 글자를 하나씩 확인해 틀린 글자도 낸다. 차례가 달라져 원인과 결과가 뒤집히거나 응답과 다른 사실로 읽히거나, 생각이 바뀌었는데 처음 생각만 적어 반대로 읽히거나, 응답이 잇지 않은 두 일을 이유와 결과로 엮었거나, 응답에 없는 움직임이나 사정을 덧붙였다. 차례만 다르고 뜻이 그대로면 틀린 것이 아니다.
+- not_in_response: 위 네 근거 어디에도 뜻으로 없는 사건, 행동, 생각, 결과, 이유, 수치, 역할을 썼거나, 횟수나 수치가 무엇을 센 것인지가 문항과 고른 답에 비추어 다르거나, 누가 무엇을 했는지가 응답과 다르다. 성어와 고유한 이름의 글자를 하나씩 확인해 틀린 글자도 낸다. 차례가 달라져 원인과 결과가 뒤집히거나 응답과 다른 사실로 읽히거나, 생각이 바뀌었는데 처음 생각만 적어 반대로 읽히거나, 응답이 잇지 않은 두 일을 이유와 결과로 엮었거나(「종이를 반으로 접었음. 더 튼튼하다고 해서 놀람」을 「더 튼튼하다는 말을 듣고 반으로 접음」으로 써서 뒤에 안 일을 앞 행동의 계기로 만든 것), 응답에 없는 움직임이나 사정을 덧붙였다. 차례만 다르고 뜻이 그대로면 틀린 것이 아니다.
 - exaggerated: 근거는 있으나 뜻이 분명히 커졌다. 학생이 말하지 않은 방법, 순서, 주도성을 덧붙였거나(다시 읽으며, 스스로, 친구에게 부탁해), 한 번 한 일을 지속하는 습관이나 변화로 바꾸었거나, 일부를 전부로, 실패를 성공으로 바꾸었거나, 학생이 어림하거나 그렇게 여긴 것을 확인한 사실로 썼거나, 응답에 없는 수치나 정도를 붙여 잰 것의 뜻을 바꾸었다(「더 버팀」을 「더 오래 버팀」으로). 교사의 판단이 같은 문장의 한 일보다 크면(한 번 한 일을 늘, 꾸준히로, 근거 없이 탁월함, 매우 뛰어남으로) 여기에 낸다. 답에 있는 행동을 평가어로 묶은 것, 답에서 바로 따라 나오는 해석, 학생 답의 뜻을 일반화한 것은 exaggerated가 아니다.
 - rule: 위 기재요령에 어긋난다(clause에 조항 번호). 성적과 등급, 교사가 볼 수 없는 속마음만으로 된 문장, 교사를 높인 말도 여기에 넣고 clause는 「선생님 기준」으로 적는다.
 
@@ -725,7 +725,7 @@ no는 quote가 들어 있는 문장의 번호, quote는 글에서 그대로 옮�
 
 /** 280: stage·kind는 왜 바뀌었는지를 학생 글 없이 셀 수 있게 붙이는 표시 */
 export type StagedChangeStage = 'read' | 'verify' | 'tidy' | 'recover';
-export type StagedChangeKind = 'drop' | 'rewrite' | 'ungrounded' | 'exaggerated' | 'rule' | 'repeat' | 'add';
+export type StagedChangeKind = 'drop' | 'rewrite' | 'ungrounded' | 'exaggerated' | 'rule' | 'repeat' | 'add' | 'cap';
 export interface StagedChange { before: string; after: string; reason: string; stage?: StagedChangeStage; kind?: StagedChangeKind }
 /** 268d #5: 하한 회복 결과 요약(학생 글 원문 없음) */
 export interface StagedRecovery {
@@ -1174,23 +1174,6 @@ export function inventedActivityFlags(
   return out;
 }
 
-/** 264e #1·268b #2: 지어내기 제거가 분량 보호보다 앞서는 깃발(감정어·정도/과장·설문 말투·지어낸 수단·지어낸 활동 이름) */
-function fabricationFlags(
-  s: string,
-  input: Pick<StagedInput, 'classActivities' | 'questions' | 'student' | 'instructions'>,
-  scenes: readonly Scene[] = [],
-  grounds: ReadonlyMap<string, ActivityGround> = new Map(),
-): string[] {
-  const checked = cleanList(input.classActivities);
-  return [
-    ...unsupportedEmotionFlags(s, input),
-    ...unsupportedDegreeFlags(s, input),
-    ...surveyWordingFlags(s),
-    ...inventedActivityFlags(s, input),
-    ...(grounds.size || checked.length ? misplacedActivity(s, scenes, grounds, checked) : []),
-  ];
-}
-
 /** 문장 하나만 보고 코드가 확실히 재는 것. 끝까지 남으면 선생님 확인으로 감 */
 export function sentenceFlags(s: string, input: StagedInput): string[] {
   const choice = new Set(input.questions.filter((q) => q.choice).map((q) => q.no));
@@ -1591,6 +1574,8 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
   const blocked: StagedBlocked[] = [];
   let recovery: StagedRecovery | undefined;
   const removedByVerify: string[] = [];
+  /** 280b: 다시 써도 글이 비었을 때 선생님에게 보일 과정 안내 */
+  let emptyWhy = '';
   const tier = materialTier(input);
   const softFlags = (s: string): string[] => [...sentenceFlags(s, input), ...misplacedActivity(s, scenes, grounds, checked)];
   const flagsOf = (s: string): string[] => [...hardHits(s, input), ...softFlags(s)];
@@ -1603,10 +1588,9 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     }
     return m;
   };
-  const fabCount = (s: string): number => fabricationFlags(s, input, scenes, grounds).length;
   const done = (rescued?: unknown): StagedResult => (rescued === undefined && !texts().length ? {
     // 273a #3: 쓸 문장이 하나도 남지 않으면 오류가 아니라 「답이 모자람」으로 돌려 선생님이 보충하게 함(응답에 없는 말로 채우지 않음)
-    ...none, enough: false, insufficientReason: EMPTY_DRAFT_NOTE, changes,
+    ...none, enough: false, insufficientReason: emptyWhy || EMPTY_DRAFT_NOTE, changes,
     materialTier: tier, materialTierLabel: MATERIAL_TIER_LABEL[tier], checkedActivities: checked.length,
     ...(blocked.length ? { blocked } : {}),
     ...(recovery ? { recovery } : {}),
@@ -1663,9 +1647,8 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     // 한 문장에 여럿이면 고친 문장이 하나로 모일 때만 씀
     const fixes = [...new Set(xs.map((x) => tidy(x.fixed)).filter(Boolean))];
     const fixed = fixes.length === 1 ? fixes[0]! : '';
-    // 254·264·264e: 틀린 사실·과장을 바로잡거나 지어내기 깃발을 실제로 없애는 고침은 분량 보호보다 먼저 허용
-    const removesFab = !!fixed && fabCount(fixed) < fabCount(l.text);
-    const shrinks = !!fixed && !removesFab && xs.every((x) => x.kind === 'rule') && cuts(l.text, fixed, curTotal);
+    // 254·264·280b: 틀린 사실·과장을 바로잡는 고침(사실 확인이 뜻으로 짚은 것)은 분량 보호보다 먼저 허용. 낱말 깃발로는 보호를 풀지 않음
+    const shrinks = !!fixed && xs.every((x) => x.kind === 'rule') && cuts(l.text, fixed, curTotal);
     if (shrinks) {
       blocked.push({ stage: 'verify', reason: `규칙 고침으로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만에서 크게 줄어 원문 유지`, before: l.text, after: fixed, beforeBytes: niceBytes(l.text), afterBytes: niceBytes(fixed) });
     }
@@ -1680,7 +1663,12 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       changes.push({ stage: 'verify', kind: 'ungrounded', before: l.text, after: '', reason: xs.map((x) => x.reason.trim()).join(' ') });
       return { line: { text: '', issues: [] }, total: nextTotalAfter(curTotal, l.text, '', true) };
     }
-    if (!fixed || fixed === l.text || shrinks || !acceptable(l.text, fixed, input, judgments, loose)) return { line: { ...l, issues: [...l.issues, ...xs] }, total: curTotal };
+    // 280b: 고친 문장을 받으면 나이스 한도를 넘는 경우(이미 넘은 글은 더 늘지 않을 때만 받음)는 원문을 두고 선생님이 보게 남김
+    const overLimit = !!fixed && input.maxBytes > 0 && nextTotalAfter(curTotal, l.text, fixed, false) > Math.max(input.maxBytes, curTotal);
+    if (overLimit) {
+      blocked.push({ stage: 'verify', reason: `고친 문장을 받으면 한도(${input.maxBytes}바이트)를 넘어 원문 유지`, before: l.text, after: fixed, beforeBytes: niceBytes(l.text), afterBytes: niceBytes(fixed) });
+    }
+    if (!fixed || fixed === l.text || shrinks || overLimit || !acceptable(l.text, fixed, input, judgments, loose)) return { line: { ...l, issues: [...l.issues, ...xs] }, total: curTotal };
     if (factIssues.length && niceBytes(fixed) < niceBytes(l.text)) {
       // 268d #1: 사실 확인이 뺀 문장·인용은 「안 쓴 사실」로 되살리지 않도록 제외 목록에 기록
       removedByVerify.push(l.text);
@@ -1704,24 +1692,27 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
         if (r.nos.length === seen.length || judgments.some((j) => judgmentKept(s, j) && !judgmentKept(rest, j))) return keep;
         // 264 #1·보충 C·264e #1: 지어내기 깃발이 있는 문장 삭제는 하한 보호보다 먼저 받고, 아니면 보호
         // 271a #7: 이웃 문장과 같은 장면을 되풀이한 문장 삭제도 분량 보호 없이 받음(되풀이로 분량을 채우지 않음. 모자라면 회복이 학생 답으로 채움)
-        // 273a #2·280: 매우 짧은 글의 drop은 지어내기 깃발이 있는 문장만 하한 없이 받음(학생 답 낱말이 있는지로는 보지 않음)
-        const veryThinDroppable = tier === 'veryThin' && fabCount(s) > 0;
-        if (fabCount(s) === 0 && !veryThinDroppable && !neighborEcho(s, seen, r.nos, dropping) && cuts(s, '', readTotal, true)) {
+        // 280b: 감정어·정도어·숫자 낱말 깃발로 하한 보호를 풀던 길(264e #1, 273a #2)을 거둠. 근거 없는 문장은 ④ 사실 확인이 뜻으로 보고 뺌
+        if (!neighborEcho(s, seen, r.nos, dropping) && cuts(s, '', readTotal, true)) {
           blocked.push({ stage: 'read', reason: `문장 삭제로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만이어서 원문 유지`, before: s, after: '', beforeBytes: niceBytes(s), afterBytes: 0 });
           return keep;
         }
         readTotal = nextTotalAfter(readTotal, s, '', true);
         // 265g(271a 검토 #2): 지어낸 말이 있거나 근거 없는 말이라며 지운 문장은 회복이 다시 올리지 않게 제외 목록에 남김
-        if (fabCount(s) > 0 || UNGROUNDED_SNAG_RE.test(r.snag)) removedByVerify.push(s);
+        if (UNGROUNDED_SNAG_RE.test(r.snag)) removedByVerify.push(s);
         changes.push({ stage: 'read', kind: 'drop', before: s, after: '', reason: r.snag.trim() });
         return [];
       }
       const neat = split([r.rewrite]);
       const joined = neat.join(' ');
-      const removesFab = fabCount(joined) < fabCount(s);
-      // 273a #1: 서로 되풀이하는 문장들을 더 적은 문장으로 합치는 고침은(지어내기 깃발이 늘지 않으면) 분량 보호 없이 받음. 모자라면 회복이 학생 답으로 채움
-      const mergesEcho = neat.length < own.length && fabCount(joined) <= fabCount(s) && echoWithin(own);
-      if (!removesFab && !mergesEcho && cuts(s, joined, readTotal)) {
+      // 273a #1·280b: 서로 되풀이하는 문장들을 더 적은 문장으로 합치는 고침은 분량 보호 없이 받음. 모자라면 회복이 학생 답으로 채움
+      const mergesEcho = neat.length < own.length && echoWithin(own);
+      // 280b(과학 10113): 문체 고침이 글을 나이스 한도 위로 늘리면 받지 않음(이미 넘은 글은 더 늘지 않을 때만 받음)
+      if (input.maxBytes > 0 && nextTotalAfter(readTotal, s, joined, false) > Math.max(input.maxBytes, readTotal)) {
+        blocked.push({ stage: 'read', reason: `문체 고침으로 한도(${input.maxBytes}바이트)를 넘어 원문 유지`, before: s, after: joined, beforeBytes: niceBytes(s), afterBytes: niceBytes(joined) });
+        return keep;
+      }
+      if (!mergesEcho && cuts(s, joined, readTotal)) {
         blocked.push({ stage: 'read', reason: `문체 고침으로 분량이 하한(${minBytes}바이트) 밑으로 줄거나 하한 미만에서 크게 줄어 원문 유지`, before: s, after: joined, beforeBytes: niceBytes(s), afterBytes: niceBytes(joined) });
         return keep;
       }
@@ -1772,6 +1763,31 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       lines = lines.filter((l) => l.text);
     }
     lines = lines.flatMap((l) => splitSentences(l.text).map((text, k) => ({ text, issues: k ? [] : l.issues })));
+    // 280b 소유자 결정: 사실 확인이 모든 문장을 근거 없다고 빼서 글이 비면 한 번 다시 씀. 다시 써도 비면 그 과정을 선생님에게 알림
+    const ungrounded = (): StagedChange[] => changes.filter((c) => c.stage === 'verify' && c.kind === 'ungrounded' && !c.after);
+    if (!lines.length && ungrounded().length) {
+      const firstGone = ungrounded();
+      const note = `앞에 쓴 문장 ${firstGone.length}개가 모두 학생 답에 근거가 없다고 보여 빠졌습니다(${[...new Set(firstGone.map((c) => c.reason.trim()).filter(Boolean))].slice(0, 3).join(' / ')}). 글감 가운데 학생 답에 실제로 있는 일과 생각만으로 다시 쓰고, 답에 없는 일은 쓰지 않습니다. 쓸 것이 적으면 짧게 씁니다.`;
+      const rewrote = await run(writeTask, { base: { ...input, instructions: [...cleanList(input.instructions), note] }, scenes }, 'write')
+        .catch((err: unknown) => { if (!canRescue(err)) throw err; return { parts: [] } as WriteOutput; });
+      lines = split(textsOf(rewrote)).map((text) => ({ text, issues: [] }));
+      if (lines.length) {
+        const seenRe = texts();
+        const ver2 = await verify(seenRe, seenRe.flatMap((t, i) => [...flagsOf(t), ...wordProblems(t)].map((m) => `${i + 1}번 문장: ${verifyHintOf(m)}`)))
+          .catch((err: unknown) => { if (!canRescue(err)) throw err; return { issues: [] }; });
+        const found2 = ver2.issues.map((x) => placed(x, seenRe));
+        let reTotal = niceBytes(seenRe.join(' '));
+        lines = lines.map((l, i) => {
+          const next = apply(l, found2.filter((x) => x.no === i + 1), reTotal);
+          reTotal = next.total;
+          return next.line;
+        }).filter((l) => l.text);
+      }
+      if (!lines.length) {
+        const all = ungrounded();
+        emptyWhy = `${EMPTY_DRAFT_NOTE} 사실 확인에서 문장 ${all.length}개가 학생 답에 근거가 없다고 보여 빠졌고, 한 번 다시 썼지만 학생 답에서 세특에 쓸 글감을 찾지 못했습니다. 빠진 이유: ${[...new Set(all.map((c) => c.reason.trim()).filter(Boolean))].slice(0, 4).join(' / ')}`;
+      }
+    }
     // 280: 보기 되풀이·활동 이름만 적은 문장을 낱말로 지우던 반복(271a #1·#2, 273a #3)을 거둠. 근거 없는 문장은 ④ 사실 확인이 뜻으로 보고 뺌
     const gone = repeated(texts(), judgments);
     for (const i of gone) changes.push({ stage: 'tidy', kind: 'repeat', before: lines[i]!.text, after: '', reason: '거의 같은 문장이 이 글에 이미 있음' });
@@ -1780,7 +1796,8 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     // 처음부터 모자란 글까지 한 번 회복함. 재료는 아직 안 쓴 글감 사실과 글감에 들지 못한 학생의 직접 답이고,
     // 뺀 사실은 제외함. 쓸 답이 없으면 활동 이름만 잇는 문장을 붙이지 않고 짧게 둠. 보탠 문장은 반드시 사실 확인(verify)을 거침.
     const curBytes = niceBytes(texts().join(' '));
-    if (tier !== 'veryThin' && minBytes > 0 && curBytes < minBytes) {
+    // 280b: 매우 짧은 답도 글감에 들지 못한 직접 답이 남았으면 회복함(보탠 문장은 사실 확인을 거침. 과학 10116 문항 4 유형)
+    if (minBytes > 0 && curBytes < minBytes) {
       const { unusedFacts, unusedActivities } = unusedMaterialOf(texts(), scenes, checked, removedByVerify, ownAnswers(input));
       if (!unusedFacts.length) {
         recovery = { attempted: false, addedCount: 0, addedBytes: 0, droppedCount: 0, skippedReason: '안 쓴 학생 답 없음' };
@@ -1863,6 +1880,19 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
           addedBytes += delta;
         });
         recovery = { attempted: true, addedCount, addedBytes, droppedCount };
+      }
+    }
+    // 280b: 마지막 안전망. 어떤 단계를 거쳐도 나이스 한도를 넘으면 뒤 문장부터 뺌(다른 문장에 남지 않는 판단이 든 문장은 되도록 남김)
+    if (input.maxBytes > 0) {
+      const total = (): number => niceBytes(texts().join(' '));
+      while (lines.length > 1 && total() > input.maxBytes) {
+        const all = texts();
+        const onlyHere = (i: number): boolean => judgments.some((j) => judgmentKept(all[i]!, j) && !judgmentKept(all.filter((_, k) => k !== i).join(' '), j));
+        let at = all.length - 1;
+        while (at > 0 && onlyHere(at)) at--;
+        if (onlyHere(at)) at = all.length - 1;
+        changes.push({ stage: 'tidy', kind: 'cap', before: all[at]!, after: '', reason: `한도(${input.maxBytes}바이트)를 넘어 뒤 문장을 뺌` });
+        lines = lines.filter((_, k) => k !== at);
       }
     }
   } catch (err) {

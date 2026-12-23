@@ -6,7 +6,7 @@ import { findNameLeaks, type NameLeak } from '../survey/nameGuard';
 import { scrubStagedOutput } from './leakSanitize';
 import { leakKinds, noteDecision } from './decisionLog';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
-import { checkText, byteLimit, niceBytes, type CheckResult, type RecordKind } from '../rules/check';
+import { checkText, byteLimit, niceBytes, toleratedMax, type CheckResult, type RecordKind } from '../rules/check';
 import { SHORT_RUN_CHARS } from '../rules/naturalFlow';
 import { checkQuality, shortSentenceIssues, splitSentences as qualitySplit, type QualityIssue } from '../rules/qualityRules';
 import { activityMissingReason, groundedActivities, isTopRich, meansProblems, planMeans, richnessScore, rotateActivities, sizeFixable, sizeReason, type MeansPlan } from '../rules/activityUse';
@@ -37,9 +37,18 @@ export function recordKind(kind: Tab, w: Work): RecordKind {
   return w.survey?.level === 'middle' ? 'middleSubject' : 'subject';
 }
 
-/** 넘으면 안 되는 한도(바이트) */
-export function limitBytes(kind: Tab, w: Work): number {
+/** 기준 분량(바이트): 일반 과목 1,500 / 중학교 한 학기 750 / 합산 과목 한 학기 min(750, 1,500 − 1학기) / 동아리 1,500 */
+export function baseBytes(kind: Tab, w: Work): number {
   return byteLimit(recordKind(kind, w), w.survey?.firstSemester ?? '');
+}
+
+/**
+ * 넘으면 줄이는 한도(바이트). 280b 소유자 결정: 과목 세특은 기준의 +10%까지 맞음(중학교 825, 고등학교 1,650).
+ * 동아리는 지금처럼 기준 그대로.
+ */
+export function limitBytes(kind: Tab, w: Work): number {
+  const base = baseBytes(kind, w);
+  return recordKind(kind, w) === 'club' ? base : toleratedMax(base);
 }
 
 /** 공통과목인데 1학기 세특을 넣지 않았을 때의 기본 목표(1·2학기 합산 1,500의 절반) */
@@ -52,9 +61,9 @@ export const COMMON_HALF_BYTES = 750;
  * 학생별로 늘리고 줄이는 것은 「다시 만들기」 지시로 함
  */
 export function targetBytes(kind: Tab, w: Work): number {
-  const limit = limitBytes(kind, w);
-  if (recordKind(kind, w) === 'commonSubject' && !(w.survey?.firstSemester ?? '').trim()) return Math.min(COMMON_HALF_BYTES, limit);
-  return limit;
+  const base = baseBytes(kind, w);
+  if (recordKind(kind, w) === 'commonSubject' && !(w.survey?.firstSemester ?? '').trim()) return Math.min(COMMON_HALF_BYTES, base);
+  return base;
 }
 
 /** 설정의 「쓰지 않을 말」 목록이 검사·교정에 들어갈 때의 분류 이름 */
@@ -65,6 +74,8 @@ export function ruleCheck(kind: Tab, w: Work, text: string): CheckResult {
   return checkText(text, {
     kind: recordKind(kind, w),
     firstSemesterText: w.survey?.firstSemester ?? '',
+    // 280b: 규칙 검사의 바이트 한도도 ±10% 기준(넘으면 줄일 곳으로 잡음)
+    limit: limitBytes(kind, w),
     // 쓰지 않을 말이 초안에 있으면 1단계 규칙에서 「쓰면 안 되는 말」로 잡음(확인할 곳)
     custom: [{ words: s.avoidWords, category: AVOID_CATEGORY }],
   });

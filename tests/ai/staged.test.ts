@@ -66,7 +66,7 @@ describe('단계를 나누어 쓰기', () => {
   it('네 번 부르고, 읽는 단계에는 응답과 글감을 주지 않음', async () => {
     const { run, calls } = runner();
     const out = await runStaged(run, input);
-    expect(calls.map((c) => `${c.name}:${c.weight}`)).toEqual(['material:light', 'write:write', 'read:write', 'verify:light']);
+    expect(calls.filter((c) => c.name !== 'recover').map((c) => `${c.name}:${c.weight}`)).toEqual(['material:light', 'write:write', 'read:write', 'verify:light']);
     expect(out).toMatchObject({ enough: true, picked: ['탐구'], sentences: [S1, S2, S3], changes: [], open: [] });
     expect(JSON.stringify(calls[2]!.input)).not.toMatch(/student|scenes|tone/);
     const read = readTask.build(calls[2]!.input as never);
@@ -328,7 +328,7 @@ describe('고치지 못한 자리는 추려서 한 번 더', () => {
     expect(out.open).toEqual([]);
     const b = twice([S3, X], [{ issues: [{ ...issue, no: 2 }] }, { issues: [] }]);
     expect((await runStaged(b.run, input)).open).toMatchObject([{ no: 2, reason: '차례가 바뀜' }]);
-    expect(b.calls).toHaveLength(5);
+    expect(b.calls.filter((c) => c.name !== 'recover')).toHaveLength(5); // 280b: 매우 짧은 답도 회복을 부를 수 있어 회복 호출은 셈에서 뺌
   });
   it('지적의 번호가 어긋나면 인용이 든 문장을 고침(다른 문장을 덮어쓰지 않음)', async () => {
     const fixed = '알갱이가 크면 물이 빨리 빠진다고 정리함.';
@@ -342,7 +342,7 @@ describe('고치지 못한 자리는 추려서 한 번 더', () => {
     const a = twice([S1, other], [{ issues: [] }]);
     expect((await runStaged(a.run, input)).open).toEqual([]);
     expect((a.calls[3]!.input as { hints: string[] }).hints.join()).toMatch(/2번 문장: 「친구가 득점함」처럼 남이 한 일로 끝남/);
-    expect(a.calls).toHaveLength(4);
+    expect(a.calls.filter((c) => c.name !== 'recover')).toHaveLength(4);
   });
   it('같은 문장이 되풀이되면 긴 쪽만 남기고, 한 활동의 다른 두 문장은 둠', async () => {
     const [p, q] = ['팀 활동에서 공을 몰고 가다 친구에게 패스하여 득점을 도움.', '농구 경기에서 공을 몰고 가다 친구에게 패스하여 득점을 도움.'];
@@ -352,7 +352,7 @@ describe('고치지 못한 자리는 추려서 한 번 더', () => {
     const res = await runStaged(a.run, input);
     expect(res.sentences).toEqual([S1, q]);
     expect(res.changes.at(-1)).toMatchObject({ before: p, after: '' });
-    expect(a.calls).toHaveLength(4);
+    expect(a.calls.filter((c) => c.name !== 'recover')).toHaveLength(4);
   });
   it('한 문장에 되풀이한 「~는 것」을 짚음', () => {
     expect(sentenceFlags('후기를 보는 것보다 직접 가 보는 것이 낫다는 사례와 연결함.', input).join()).toContain('「보는 것」 같은 말이');
@@ -372,7 +372,7 @@ describe('고치지 못한 자리는 추려서 한 번 더', () => {
     const fixed = '2. 알갱이가 크면 물이 빨리 빠진다고 정리함.';
     const a = twice([S1, S3], [{ issues: [{ ...issue, no: 2, quote: '매우', fixed }] }]);
     expect((await runStaged(a.run, input)).sentences[1]).toBe(fixed.slice(3));
-    expect(a.calls).toHaveLength(4);
+    expect(a.calls.filter((c) => c.name !== 'recover')).toHaveLength(4);
   });
   it('「이를 통해」로 기댄 문장은 부르지 않고 잇고, 잇지 못하면 앞 문장과 한 덩이로 고침', async () => {
     expect(joinLeaning(['중간 결과를 출력해 확인함.', '이를 통해 더하는 부분이 잘못되었음을 찾아냄.'])).toEqual(['중간 결과를 출력해 확인하여 더하는 부분이 잘못되었음을 찾아냄.']);
@@ -970,7 +970,7 @@ describe('264: 쓰기 단계 분량·품질 고치기(누적 보호·위쪽 범�
     expect(verifyTask.build({ mode: 'subject', subjectName: '과학', questions: input.questions, student: input.student, sentences: [S1] }).system).toContain('근거가 없는 학생에게 기계적으로 붙였거나');
   });
 
-  it('264e #1. 지어낸 말(감정어·과장·설문 말투) 빼는 고침은 분량 보호보다 먼저 허용하고, 깃발 없는 줄임은 막음', async () => {
+  it('264e #1·280b. 사실 확인이 뜻으로 짚은 고침은 분량 보호보다 먼저 받고, 감정어 낱말 깃발만으로는 보호를 풀지 않음', async () => {
     // 1) 1,100B 글(하한 1,350B 미만)에서 「흥미를 느끼며」 빼기(200B → 160B, -40B·20%) → read·verify(rule) 모두 허용
     const sFab = '모래와 진흙에 물을 부어 빠지는 시간을 재고 흥미를 느끼며 알갱이가 큰 모래가 더 빠르다는 점을 정리해 적음.';
     const sClean = '모래와 진흙에 물을 부어 빠지는 시간을 재고 알갱이가 큰 모래가 더 빠르다는 점을 정리해 적음.';
@@ -1013,7 +1013,16 @@ describe('264: 쓰기 단계 분량·품질 고치기(누적 보호·위쪽 범�
       write: W([...all8.slice(0, 7), s8WithFab]),
       read: { whole: '', parts: [...all8.slice(0, 7).map((_, i) => keep(i + 1)), { nos: [8], snag: '감정어', verdict: 'rewrite', rewrite: s8Clean }] },
     }).run, edgeInput);
-    expect(sixOut.sentences.at(-1)).toBe(s8Clean);
+    // 280b: 감정어 낱말 깃발만으로는 분량 보호를 풀지 않음(읽기 고침은 막힘)
+    expect(sixOut.sentences.at(-1)).toBe(s8WithFab);
+    expect(sixOut.blocked?.some((b) => b.stage === 'read')).toBe(true);
+    // 사실 확인이 뜻으로 짚어(not_in_response) 고친 문장은 하한 밑으로 내려가도 받음
+    const semOut = await runStaged(runner({
+      write: W([...all8.slice(0, 7), s8WithFab]),
+      read: { whole: '', parts: all8.map((_, i) => keep(i + 1)) },
+      verify: { issues: [{ no: 8, kind: 'not_in_response', quote: '흥미를 바탕으로', reason: '응답에 흥미를 말한 데가 없음', clause: '', fixed: s8Clean }] },
+    }).run, edgeInput);
+    expect(semOut.sentences.at(-1)).toBe(s8Clean);
 
     // 깃발 없는 문장 줄임(하한 밑으로 내려감) → 차단
     const plainTrim = '모래와 진흙의 물 빠짐 시간을 측정하여 정리함.';
@@ -1645,7 +1654,7 @@ describe('273a: 되풀이 합침·매우 짧은 글의 삭제는 하한 보호 �
       const out = await runStaged(run, st);
       expect(out.sentences).toEqual(ws);
       expect(out.blocked?.some((b) => b.stage === 'read')).toBe(true);
-      expect(calls.some((c) => c.name === 'recover')).toBe(false);
+      expect(calls.some((c) => c.name === 'recover')).toBe(true); // 280b: 매우 짧은 답도 안 쓴 직접 답이 있으면 회복을 부름
     });
   }
 
@@ -1674,10 +1683,27 @@ describe('273a: 되풀이 합침·매우 짧은 글의 삭제는 하한 보호 �
     const out = await runStaged(run, m6);
     expect(out.enough).toBe(false);
     expect(out.sentences).toEqual([]);
-    expect(out.insufficientReason).toBe(EMPTY_DRAFT_NOTE);
+    // 280b: 글이 비면 한 번 다시 쓰고, 그래도 비면 과정(빠진 수·이유, 다시 썼다는 것)을 알림
+    expect(out.insufficientReason.startsWith(EMPTY_DRAFT_NOTE)).toBe(true);
+    expect(out.insufficientReason).toContain('한 번 다시 썼지만');
+    expect(out.insufficientReason).toContain('응답에 없음');
+    expect(calls.filter((c) => c.name === 'write')).toHaveLength(2);
+    expect((calls.filter((c) => c.name === 'write')[1]!.input as WriteInput).base.instructions?.at(-1)).toContain('근거가 없다고 보여 빠졌습니다');
     expect(out.changes.at(-1)).toMatchObject({ stage: 'verify', kind: 'ungrounded', before: w6, after: '' });
     expect(out.materialTier).toBe('veryThin');
-    expect(calls.some((c) => c.name === 'recover')).toBe(false);
+    // 280b: 매우 짧은 답도 회복을 부를 수 있음(이 시험의 회복은 보탤 문장을 내지 않음)
+    // 다시 쓴 글이 사실 확인을 통과하면 그 글을 씀
+    const own = '양파 표피와 입안 상피세포를 현미경으로 관찰하는 활동을 재밌었다고 돌아봄.';
+    let writes = 0;
+    let verifies = 0;
+    const base = runner({ material: mat6, read: { whole: '', parts: [keep(1)] } });
+    const again = await runStaged(async (task, i, wgt) => {
+      if (task.name === 'write') return (writes++ ? W([own]) : W([w6])) as never;
+      if (task.name === 'verify') return (verifies++ ? { issues: [] } : { issues: [whole] }) as never;
+      return base.run(task, i, wgt);
+    }, m6);
+    expect(again.enough).toBe(true);
+    expect(again.sentences).toEqual([own]);
   });
 
   it('3. 학생 답이 든 마지막 한 문장은 그대로 둠', async () => {
@@ -1962,5 +1988,35 @@ describe('276b 쓰기·읽기·회복 지어내기 막기', () => {
     expect(ruleHint).toBeDefined();
     expect(ruleHint).toContain('(rule)');
     expect(ruleHint).not.toContain('(not_in_response)');
+  });
+});
+
+describe('280b: 나이스 한도를 넘는 초안이 나오지 않음(과학 10113 유형)', () => {
+  const nb = (s: string): number => [...s].reduce((n, c) => n + (c.codePointAt(0)! < 128 ? 1 : 3), 0);
+  const max = nb(`${S1} ${S3}`);
+  const tight: StagedInput = { ...input, targetBytes: max, maxBytes: max };
+  const longer = S3.replace('정리함.', '표로 다시 정리함.');
+
+  it('읽기 문체 고침이 글을 한도 위로 늘리면 받지 않음', async () => {
+    const out = await runStaged(runner({ write: W([S1, S3]), read: { whole: '', parts: [keep(1), { nos: [2], snag: '고침', verdict: 'rewrite', rewrite: longer }] } }).run, tight);
+    expect(out.sentences).toEqual([S1, S3]);
+    expect(out.blocked?.some((b) => b.stage === 'read' && b.reason.includes('한도'))).toBe(true);
+  });
+
+  it('사실 확인이 낸 고친 문장도 한도 위로 늘리면 받지 않고 선생님이 보게 남김', async () => {
+    const out = await runStaged(runner({
+      write: W([S1, S3]),
+      read: { whole: '', parts: [keep(1), keep(2)] },
+      verify: { issues: [{ no: 2, kind: 'rule', quote: '매우', reason: '군말', clause: '선생님 기준', fixed: longer }] },
+    }).run, tight);
+    expect(out.sentences).toEqual([S1, S3]);
+    expect(out.blocked?.some((b) => b.stage === 'verify' && b.reason.includes('한도'))).toBe(true);
+    expect(out.open.some((x) => x.no === 2)).toBe(true);
+  });
+
+  it('어떤 길로든 한도를 넘으면 마지막에 뒤 문장부터 빼서 한도 안으로 맞춤', async () => {
+    const out = await runStaged(runner({ write: W([S1, S3, S2]), read: { whole: '', parts: [keep(1), keep(2), keep(3)] } }).run, tight);
+    expect(nb(out.sentences.join(' '))).toBeLessThanOrEqual(max);
+    expect(out.changes).toContainEqual(expect.objectContaining({ stage: 'tidy', kind: 'cap', after: '' }));
   });
 });

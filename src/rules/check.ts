@@ -77,6 +77,15 @@ export function byteLimit(kind: RecordKind, firstSemesterText = ''): number {
   return kind === 'club' ? BYTE_LIMIT.club : BYTE_LIMIT.subject;
 }
 
+/** 280b 소유자 결정: 과목 세특은 기준 분량의 ±10%가 맞는 범위(중학교 한 학기 675~825, 고등학교 1,350~1,650). 넘으면 줄이는 선 */
+export const BYTE_TOLERANCE = 0.1;
+export function toleratedMax(base: number): number {
+  return Math.floor(base * (1 + BYTE_TOLERANCE) + 1e-9);
+}
+export function toleratedMin(base: number): number {
+  return Math.ceil(base * (1 - BYTE_TOLERANCE) - 1e-9);
+}
+
 function byteIssue(text: string, limit: number): CheckIssue | null {
   let n = 0;
   let i = 0;

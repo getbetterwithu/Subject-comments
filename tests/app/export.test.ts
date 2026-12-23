@@ -43,7 +43,7 @@ function fill(): void {
     w.survey = survey('통합과학');
     student(w, 0).draft = '실험 결과를 정리함.';
     student(w, 0).status = '초안';
-    student(w, 1).draft = '가'.repeat(499) + '함.'; // 1,501바이트: 초과
+    student(w, 1).draft = '가'.repeat(550) + '함.'; // 1,654바이트: 한도(1,500 +10% = 1,650) 초과
     student(w, 1).status = '초안';
     student(w, 2).draft = '교내 대회에 참가함.'; // 금지어
     student(w, 2).status = '초안';
