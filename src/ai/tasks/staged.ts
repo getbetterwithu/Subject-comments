@@ -1723,6 +1723,8 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     const read = await run(readTask, { mode: input.mode, subjectName: input.subjectName, sentences: texts(), hints: [...readHints(texts(), input), ...repeatWholeFlags()], instructions: input.instructions, judgments }, 'write');
     const seen = texts();
     let readTotal = niceBytes(seen.join(' '));
+    /** 280c: 「빈약」 장면을 쓴 문장(쓰기 결과에서 장면 번호로 찾음) */
+    const thinTexts = new Set(wrote.parts.filter((p) => scenes[p.scene - 1]?.substance === '빈약').flatMap((p) => split([p.text])));
     const dropping = new Set(read.parts.filter((r) => r.verdict === 'drop').flatMap((r) => r.nos));
     lines = read.parts.flatMap((r): Line[] => {
       const own = r.nos.map((n) => seen[n - 1]!);
@@ -1733,6 +1735,11 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
       if (r.verdict === 'hollow') {
         const rest = seen.filter((_, k) => !r.nos.includes(k + 1)).join(' ');
         if (r.nos.length === seen.length || judgments.some((j) => judgmentKept(s, j) && !judgmentKept(rest, j))) return keep;
+        // 「빈약」 장면에서 나온 문장은 빼지 않고 선생님 보충 경고로 둠(280c 경계 결정: 활동에 관한 짧은 감정은 쓰되 경고)
+        if (own.every((t) => thinTexts.has(t))) {
+          blocked.push({ stage: 'read', reason: '빈약 장면의 문장이라 빼지 않고 선생님 보충 경고로 둠', before: s, after: '', beforeBytes: niceBytes(s), afterBytes: 0 });
+          return keep;
+        }
         readTotal = nextTotalAfter(readTotal, s, '', true);
         removedByVerify.push(s);
         changes.push({ stage: 'read', kind: 'hollow', before: s, after: '', reason: r.snag.trim() || '이 학생의 배움이나 행동을 보여 주지 않음' });

@@ -2108,6 +2108,18 @@ describe('280c: 짧고 무성의한 답(글감 substance·읽기 hollow)', () =>
     if (rec) expect(JSON.stringify(rec.input)).not.toContain(S2);
   });
 
+  it('「빈약」 장면을 쓴 문장은 읽기가 hollow로 보아도 빼지 않고 경고로 둠', async () => {
+    const write = { parts: [{ scene: 1, text: S1, judgment: '' }, { scene: 2, text: S2, judgment: '' }, { scene: 1, text: S3, judgment: '' }] };
+    const out = await runStaged(runner({
+      material: matOf([sc({ substance: '있음' }), sc({ topic: '자갈', questionNos: [4], substance: '빈약', substanceReason: '짧은 감정뿐' })]),
+      write,
+      read: { whole: '', parts: [keep(1), { nos: [2], snag: '느낌뿐', verdict: 'hollow', rewrite: '' }, keep(3)] },
+    }).run, midIn);
+    expect(out.sentences).toContain(S2);
+    expect(out.blocked?.some((b) => b.stage === 'read' && b.reason.includes('빈약'))).toBe(true);
+    expect(out.open.some((x) => x.reason.startsWith('내용 빈약: 4번 문항') && x.quote === S2)).toBe(true);
+  });
+
   it('읽기가 모든 문장을 hollow로 보아도 글 전체는 비우지 않음(학생 답을 보지 않는 단계이므로)', async () => {
     const out = await runStaged(runner({ write: W([S1, S3]), read: { whole: '', parts: [1, 2].map((no) => ({ nos: [no], snag: '활동을 했다는 말뿐', verdict: 'hollow' as const, rewrite: '' })) } }).run, input);
     expect(out.enough).toBe(true);
