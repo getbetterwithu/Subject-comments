@@ -25,7 +25,8 @@ param(
   [int]$LoginWaitSec = 180,
   [switch]$OwnNode,
   [string]$TestSnap = '',
-  [switch]$TestChild
+  [switch]$TestChild,
+  [int]$Port = 4780
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
@@ -106,6 +107,83 @@ function Test-Node([string]$Exe) {
 function Test-Running {
   $all = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue)
   return @($all | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf((Join-Path $App 'server.mjs'), [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0
+}
+function Get-StudioListenerPids([int]$ListenPort = $Port) {
+  if ($ListenPort -le 0) { return @() }
+  $target = (Join-Path $App 'server.mjs').Replace('/', '\')
+  $ids = @()
+  try {
+    $ids = @(Get-NetTCPConnection -LocalPort $ListenPort -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+  } catch { }
+  if (-not $ids.Count) { return @() }
+  $out = @()
+  foreach ($procId in $ids) {
+    $p = Get-CimInstance Win32_Process -Filter "ProcessId=$procId" -ErrorAction SilentlyContinue
+    if ($p -and $p.Name -eq 'node.exe' -and $p.CommandLine -and $p.CommandLine.Replace('/', '\').IndexOf($target, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+      $out += [int]$procId
+    }
+  }
+  return @($out)
+}
+function Get-StudioProbe([int]$ListenPort = $Port) {
+  if ($ListenPort -le 0) { return @{ Running = $false; HasApi = $false; Version = ''; Active = 0 } }
+  $base = "http://127.0.0.1:$ListenPort"
+  try {
+    $res = Invoke-RestMethod -Uri "$base/api/version" -Method Get -TimeoutSec 2 -ErrorAction Stop
+    if ($res -and $res.app -eq 'seteuk-studio') {
+      $ver = if ($res.version) { [string]$res.version } else { '' }
+      $act = 0
+      try { $act = [Math]::Max(0, [int]$res.active) } catch { }
+      return @{ Running = $true; HasApi = $true; Version = $ver; Active = $act }
+    }
+  } catch { }
+  try {
+    $page = Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop
+    $html = [string]$page.Content
+    if ($html.Contains('<title>학생부 작업실</title>') -or $html.Contains('<title>세특 작업실</title>')) {
+      return @{ Running = $true; HasApi = $false; Version = ''; Active = 0 }
+    }
+  } catch { }
+  return @{ Running = $false; HasApi = $false; Version = ''; Active = 0 }
+}
+# 설치할 판과 다른 판의 학생부 작업실 서버가 떠 있으면 안전하게 끕니다. 다른 프로그램은 절대 끄지 않습니다.
+function Stop-OldStudio([string]$NewVersion, [int]$ListenPort = $Port, [int]$WaitActiveSec = 15) {
+  $probe = Get-StudioProbe $ListenPort
+  if (-not $probe.Running) { return 'none' }
+  if ($probe.HasApi -and $probe.Version -and $probe.Version -eq $NewVersion) { return 'same' }
+  $oldLabel = if ($probe.Version) { $probe.Version } else { '이전 판' }
+  Say "학생부 작업실: 켜져 있는 옛 판 서버($oldLabel)를 끕니다."
+  if ($probe.HasApi) {
+    $deadline = (Get-Date).AddSeconds($WaitActiveSec)
+    while ($probe.Running -and $probe.HasApi -and $probe.Active -gt 0 -and (Get-Date) -lt $deadline) {
+      Say "진행 중인 AI 요청($($probe.Active)건)이 끝나기를 기다립니다."
+      Start-Sleep -Milliseconds 1000
+      $probe = Get-StudioProbe $ListenPort
+    }
+    if (-not $probe.Running) { return 'stopped' }
+    if ($probe.HasApi -and $probe.Active -gt 0) { return 'busy' }
+    try {
+      $null = Invoke-RestMethod -Uri "http://127.0.0.1:$ListenPort/api/stop" -Method Post -Headers @{ 'X-Seteuk-Control' = '1' } -ContentType 'application/json' -Body '{}' -TimeoutSec 4 -ErrorAction Stop
+      $stopEnd = (Get-Date).AddSeconds(10)
+      while ((Get-Date) -lt $stopEnd) {
+        Start-Sleep -Milliseconds 300
+        if (-not (Get-StudioProbe $ListenPort).Running) { return 'stopped' }
+      }
+    } catch {
+      if (-not (Get-StudioProbe $ListenPort).Running) { return 'stopped' }
+    }
+  }
+  $pids = @(Get-StudioListenerPids $ListenPort)
+  if (-not $pids.Count) { return 'failed' }
+  foreach ($procId in $pids) {
+    try { Stop-Process -Id $procId -Force -ErrorAction Stop } catch { }
+  }
+  $killEnd = (Get-Date).AddSeconds(5)
+  while ((Get-Date) -lt $killEnd) {
+    Start-Sleep -Milliseconds 250
+    if (-not (Get-StudioProbe $ListenPort).Running) { return 'stopped' }
+  }
+  return 'failed'
 }
 # 안에 다른 곳으로 이어진 폴더가 있으면 따라가지 않도록 링크는 그대로 둡니다.
 function Remove-Own([string]$Path) {
@@ -737,6 +815,7 @@ function Start-Install {
   if ($SearchPath) { $argv += @('-SearchPath', (& $q $SearchPath)) }
   if ($TestAiInstaller) { $argv += @('-TestAiInstaller', (& $q $TestAiInstaller)) }
   if ($OwnNode) { $argv += '-OwnNode' }
+  if ($Port -ne 4780) { $argv += @('-Port', [string]$Port) }
   $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
   try {
     $script:W.Proc = Start-Process -FilePath $ps -ArgumentList ($argv -join ' ') -WindowStyle Hidden -PassThru
@@ -940,7 +1019,14 @@ try {
   $have = ''
   try { $have = ([IO.File]::ReadAllText((Join-Path $App 'version.json')) | ConvertFrom-Json).version } catch { }
   $whole = @('server.mjs', 'index.html', 'start.cmd', 'login-window.mjs', 'studio.ico' | Where-Object { -not [IO.File]::Exists((Join-Path $App $_)) }).Count -eq 0
-  if ($have -eq $new.version -and $whole) { Say "학생부 작업실: 이미 새 판입니다($have)." }
+  # 파일이 이미 새 판이더라도 옛 판 서버가 포트에 남아 있을 수 있으므로 먼저 판을 비교해 끈다.
+  $stopState = Stop-OldStudio $new.version $Port
+  if ($stopState -eq 'busy') { throw '진행 중인 AI 요청이 아직 끝나지 않아 실행 중인 학생부 작업실을 끄지 못했습니다. 작업이 끝난 뒤 다시 설치해 주세요.' }
+  if ($stopState -eq 'failed') { throw '켜져 있는 옛 판 학생부 작업실 서버를 끄지 못했습니다. 열려 있는 창을 닫은 뒤 다시 설치해 주세요.' }
+  if ($have -eq $new.version -and $whole) {
+    Say "학생부 작업실: 이미 새 판입니다($have)."
+    if ($stopState -eq 'stopped') { Say '학생부 작업실: 남아 있던 옛 판 서버를 껐습니다. 다시 열면 새 판으로 실행됩니다.' }
+  }
   else {
     Say '학생부 작업실: 받는 중입니다.'
     $zip = Join-Path $Work $new.file
@@ -954,7 +1040,7 @@ try {
     try { Move-Own $fresh $App } catch { if (Test-Path -LiteralPath $old) { Move-Own $old $App }; throw }
     try { Remove-Own $old } catch { }
     Say "학생부 작업실: 설치했습니다($($new.version))."
-    if ($have -and (Test-Running)) { Say '켜져 있던 학생부 작업실 창은 닫고 다시 눌러야 새 판으로 바뀝니다.' }
+    if ($stopState -eq 'stopped') { Say '학생부 작업실: 켜져 있던 옛 판 서버를 껐습니다. 작업 자료는 브라우저에 그대로 있습니다.' }
   }
 
   # 2. Node(없거나 오래됐을 때만, 이 폴더 안에만)

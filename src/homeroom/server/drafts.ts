@@ -47,6 +47,10 @@ export class DraftQueue {
 
   constructor(private readonly ai: AiLink, private readonly save: (c: ClassRec) => void) {}
 
+  get activeCount(): number {
+    return this.running.size + this.waiting.length;
+  }
+
   private book(c: ClassRec): JudgmentBook {
     let b = this.books.get(c);
     if (!b) {

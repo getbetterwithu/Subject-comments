@@ -155,7 +155,7 @@ describe.skipIf(!win)('창 없이 설치해 봄(윈도우)', () => {
       powershell(['-Command', `$s = (New-Object -ComObject WScript.Shell).CreateShortcut('${old}'); $s.TargetPath = Join-Path $env:SystemRoot 'System32\\conhost.exe'; $s.Arguments = 'cmd.exe /d /c app\\start.cmd'; $s.Save()`]);
       expect(existsSync(old)).toBe(true);
       const status = join(tmp, 'status.json');
-      const run = () => powershell(['-File', resolve('setup/setup.ps1'), '-Ai', 'none', '-StatusFile', status, '-From', dl, '-Desktop', desk, '-SearchPath', dirname(process.execPath)], { LOCALAPPDATA: local });
+      const run = () => powershell(['-File', resolve('setup/setup.ps1'), '-Ai', 'none', '-Port', '0', '-StatusFile', status, '-From', dl, '-Desktop', desk, '-SearchPath', dirname(process.execPath)], { LOCALAPPDATA: local });
       const r = run();
       expect(r.status, r.stdout + r.stderr).toBe(0);
       expect(JSON.parse(readFileSync(status, 'utf8').replace(/^\uFEFF/, ''))).toMatchObject({ step: 'done', error: '' });
@@ -195,7 +195,7 @@ describe.skipIf(!win)('창 없이 설치해 봄(윈도우)', () => {
       const desk = join(base, '바탕 화면');
       for (const d of [dl, local, desk]) mkdirSync(d, { recursive: true });
       makeDownload(dl, 't1', true);
-      const r = powershell(['-File', resolve('setup/setup.ps1'), '-TestChild', '-Ai', 'none', '-From', dl, '-Desktop', desk, '-SearchPath', dirname(process.execPath)], { LOCALAPPDATA: local });
+      const r = powershell(['-File', resolve('setup/setup.ps1'), '-TestChild', '-Ai', 'none', '-Port', '0', '-From', dl, '-Desktop', desk, '-SearchPath', dirname(process.execPath)], { LOCALAPPDATA: local });
       expect(r.status, r.stdout + r.stderr).toBe(0);
       const out = JSON.parse(r.stdout.trim().split('\n').pop()!) as { page: string; code: number; error: string; seen: string[] };
       expect(out, r.stdout).toMatchObject({ page: 'done', code: 0, error: '' });

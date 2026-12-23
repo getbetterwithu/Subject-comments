@@ -41,6 +41,8 @@ export interface HomeroomMount {
   handle(req: IncomingMessage, res: ServerResponse, path: string): boolean;
   /** 쓰던 초안 작업을 멈춤 */
   close(): void;
+  /** 진행 중이거나 기다리는 종합의견 초안 작업 수 */
+  activeCount(): number;
   /** 학생 자료를 두는 곳 */
   readonly root: string;
 }
@@ -114,6 +116,9 @@ export function mountHomeroom(o: MountOptions): HomeroomMount {
     },
     close() {
       ready?.queue.close();
+    },
+    activeCount() {
+      return ready?.queue.activeCount ?? 0;
     },
   };
 }
