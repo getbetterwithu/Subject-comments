@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type StagedInput, type ToneDecision, type TwoCallRunner, canRescue, runTwoCall } from '../../src/ai/tasks';
 
 const tone: ToneDecision = { version: 1, undecided: [], summary: '', requests: [], samples: [], rejected: [], rules: [] };
-import { dropJudgment, missingScenes, sameSentence } from '../../src/ai/tasks/twoCall';
+import { dropJudgment, judgmentOnlyIssue, missingScenes, sameSentence } from '../../src/ai/tasks/twoCall';
 
 const base: StagedInput = {
   mode: 'subject',
@@ -116,5 +116,86 @@ describe('도움 함수', () => {
   it('sameSentence: 띄어쓰기·마침표만 다르면 같은 문장', () => {
     expect(sameSentence(S_READ, S_READ.replace('.', '').replace('밑줄을 그어', '밑줄을  그어'))).toBe(true);
     expect(sameSentence(S_READ, S_TONE)).toBe(false);
+  });
+});
+
+describe('407 교차 검토', () => {
+  const extra = '체육관을 쓰게 해 달라는 글의 말투를 비 오는 날 점심시간에만 열어 달라는 부탁으로 바꾸어 씀.';
+
+  it('1. 2바퀴 검증이 응답에 없는 말(지어냄)로 걸러 낸 지킨 문장은 되살리지 않고, 다 빠지면 근거 부족으로 돌려줌', async () => {
+    const { run } = fake(
+      [[{ text: S_READ, judgment: '', questionNos: [3, 4] }], []],
+      [allOk, (x) => x.map((_, i) => ({ no: i + 1, ok: false, kind: 'not_in_response', reason: '「셋째 문단」은 응답에 없음' }))],
+    );
+    const res = await runTwoCall(run, base, canRescue);
+    expect(res.enough).toBe(false);
+    expect(res.sentences).toEqual([]);
+    expect(res.insufficientReason).toContain('응답에 없는 내용');
+  });
+
+  it('1. 과장으로만 걸려 되살린 문장은 2바퀴 지적을 선생님 확인(open)으로 넘김', async () => {
+    const { run } = fake(
+      [[{ text: S_READ, judgment: '없는 구절', questionNos: [4] }], []],
+      [allOk, allBad],
+    );
+    const res = await runTwoCall(run, { ...base, targetBytes: 2000, maxBytes: 2200 }, canRescue);
+    expect(res.enough).toBe(true);
+    expect(res.sentences).toEqual([S_READ]);
+    expect(res.open.map((o) => [o.kind, o.quote])).toEqual([['exaggerated', S_READ]]);
+  });
+
+  it('1. 지어낸 문장과 과장 문장이 섞여 모두 떨어지면 과장 문장만 되살림', async () => {
+    const { run } = fake(
+      [[{ text: S_READ, judgment: '없는 구절', questionNos: [3, 4] }, { text: extra, judgment: '', questionNos: [5] }], []],
+      [allOk, (x) => x.map((t, i) => (t === extra ? { no: i + 1, ok: false, kind: 'not_in_response', reason: '「체육관」 응답과 다름' } : { no: i + 1, ok: false, kind: 'exaggerated', reason: '넓음' }))],
+    );
+    const res = await runTwoCall(run, { ...base, targetBytes: 2000, maxBytes: 2200 }, canRescue);
+    expect(res.sentences).toEqual([S_READ]);
+  });
+
+  it('2. 과장 이유가 한 일 쪽 말을 인용하면 판단 구절을 자르지 않고 그 문장을 뺌', async () => {
+    const { run } = fake(
+      [[{ text: S_TONE, judgment: S_TONE_JUDGE, questionNos: [5, 6] }], [{ text: S_READ, judgment: '', questionNos: [3, 4] }]],
+      [allOk, (x) => x.map((t, i) => (t === S_TONE ? { no: i + 1, ok: false, kind: 'exaggerated', reason: '「점심시간에만」은 응답보다 부풀림' } : { no: i + 1, ok: true, kind: 'ok', reason: '' }))],
+    );
+    const res = await runTwoCall(run, { ...base, targetBytes: 300 }, canRescue);
+    expect(res.sentences).toEqual([S_READ]);
+  });
+
+  it('2. 과장 이유에 인용이 없으면(어디가 문제인지 모르면) 자르지 않음', async () => {
+    const { run } = fake(
+      [[{ text: S_TONE, judgment: S_TONE_JUDGE, questionNos: [5, 6] }], [{ text: S_READ, judgment: '', questionNos: [3, 4] }]],
+      [allOk, (x) => x.map((t, i) => (t === S_TONE ? { no: i + 1, ok: false, kind: 'exaggerated', reason: '횟수를 부풀림' } : { no: i + 1, ok: true, kind: 'ok', reason: '' }))],
+    );
+    const res = await runTwoCall(run, { ...base, targetBytes: 300 }, canRescue);
+    expect(res.sentences).toEqual([S_READ]);
+  });
+
+  it('2. judgmentOnlyIssue: 인용한 말이 모두 판단 구절 안에 있을 때만 true', () => {
+    const s = { text: '한 달 동안 매일 관찰하고 탐구력을 보임.', judgment: '탐구력을 보임' };
+    expect(judgmentOnlyIssue(s, '「탐구력」은 응답에 없는 능력')).toBe(true);
+    expect(judgmentOnlyIssue(s, '「매일」은 응답에 없는 횟수')).toBe(false);
+    expect(judgmentOnlyIssue(s, '「매일」 부풀림, 「탐구력」도 넓음')).toBe(false);
+    expect(judgmentOnlyIssue(s, '횟수와 기간을 부풀림')).toBe(false);
+    expect(judgmentOnlyIssue({ ...s, judgment: '관찰하고' }, '「탐구력」')).toBe(false);
+  });
+
+  it('3. 불규칙 활용 받침(ㅅ·ㄷ·ㅂ)과 ㄹ이 떨어진 「~는」은 자르지 않고, 맞게 바꿀 수 있는 꼴은 맞게 바꿈', () => {
+    const cut = (head: string) => dropJudgment({ text: `관찰한 내용을 바탕으로 새 이름을 ${head} 표현력을 보임.`, judgment: '표현력을 보임' })?.text ?? null;
+    expect(cut('짓고')).toBeNull();
+    expect(cut('짓는')).toBeNull();
+    expect(cut('듣고')).toBeNull();
+    expect(cut('돕고')).toBeNull();
+    expect(cut('낫고')).toBeNull();
+    expect(cut('붓고')).toBeNull();
+    expect(cut('걷고')).toBeNull();
+    expect(cut('만드는')).toBeNull();
+    expect(cut('지으며')).toBe('관찰한 내용을 바탕으로 새 이름을 지음.');
+    expect(cut('들으며')).toBe('관찰한 내용을 바탕으로 새 이름을 들음.');
+    expect(cut('도우며')).toBe('관찰한 내용을 바탕으로 새 이름을 도움.');
+    expect(cut('받고')).toBe('관찰한 내용을 바탕으로 새 이름을 받음.');
+    expect(cut('씻고')).toBe('관찰한 내용을 바탕으로 새 이름을 씻음.');
+    expect(cut('만들며')).toBe('관찰한 내용을 바탕으로 새 이름을 만듦.');
+    expect(cut('찾아내는')).toBe('관찰한 내용을 바탕으로 새 이름을 찾아냄.');
   });
 });

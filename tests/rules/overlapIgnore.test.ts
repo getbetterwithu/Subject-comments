@@ -1,6 +1,6 @@
 // 접수52: 겹침 검사에서 선생님이 정한 수업 활동 이름·설문 글을 빼고, 한 학생 안의 조각은 한 건으로 합침
 import { describe, it, expect } from 'vitest';
-import { coveredWords, findOverlaps, mergeOverlapsIn, words } from '../../src/rules/overlap';
+import { coveredWords, findOverlaps, looseSame, mergeOverlapsIn, words } from '../../src/rules/overlap';
 
 const ACTS = [
   '설명하는 글을 읽고 중심 내용을 골라 요약하기',
@@ -67,5 +67,36 @@ describe('한 학생 안의 조각 합치기', () => {
       { phrase: '자 차 카', ids: ['1', '3'] },
     ]);
     expect(merged.map((m) => m.phrase)).toEqual(['가 나 다', '자 차 카']);
+  });
+});
+
+describe('407 교차 검토: 덮음 판단 좁히기', () => {
+  it('7. 끝 글자 차이는 조사·어미일 때만 같은 낱말로 봄', () => {
+    expect(looseSame('글', '글을')).toBe(true);
+    expect(looseSame('요약하기', '요약하는')).toBe(true);
+    expect(looseSame('요약하기', '요약하며')).toBe(true);
+    expect(looseSame('요약하기', '요약해')).toBe(true);
+    expect(looseSame('비', '비율')).toBe(false);
+    expect(looseSame('물', '물질')).toBe(false);
+    expect(looseSame('과학실', '과학자')).toBe(false);
+    expect(looseSame('학생', '학교')).toBe(false);
+  });
+
+  it('7. 「비」로 시작하는 문구가 있어도 「비율」 구절은 빼지 않음', () => {
+    const fixed = [words('비 오는 날 관찰하기')];
+    expect(coveredWords(words('비율 오는 날 관찰함'), fixed)[0]).toBe(false);
+  });
+
+  it('7. 두 문구의 조각을 이어 붙여야만 덮이는 구절은 빼지 않음(한 문구 안에 통째로 드는 조각만 뺌)', () => {
+    const ignore = ['중심 내용을 골라 요약하기', '요약하기 결과를 친구와 나누기'];
+    const docs = [
+      { id: '0', text: '중심 내용을 골라 요약하기 결과를 친구와 나눔.' },
+      { id: '1', text: '중심 내용을 골라 요약하기 결과를 친구와 맞춰 봄.' },
+    ];
+    const found = findOverlaps(docs, { minWords: 4, ignore });
+    expect(found.length).toBe(1);
+    expect(found[0]!.phrase).toContain('골라 요약하기 결과를 친구와');
+    // 한 문구 안에만 든 조각만 있는 글은 여전히 빠짐
+    expect(findOverlaps([{ id: '0', text: '중심 내용을 골라 요약하기 활동' }, { id: '1', text: '중심 내용을 골라 요약하기 활동' }], { minWords: 4, ignore })).toEqual([]);
   });
 });

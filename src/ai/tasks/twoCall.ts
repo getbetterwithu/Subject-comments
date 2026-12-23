@@ -261,6 +261,7 @@ export const twoCallVerifyTask: TaskDef<TwoCallVerifyInput, TwoCallVerifyOutput>
 - rule: 명사형 어미 아님, 설문 말투(‘~라고 답함/적음’), 특수문자·금지어(대회·수상·학교명·학생 이름 등), 문법이 깨져 뜻이 통하지 않음.
 - 위 문제가 없으면 ok=true, kind='ok', reason=''. (표현을 바꾼 것은 통과. 응답에 적힌 행동을 그대로 옮기고 짧은 역량 이름만 붙인 것도 통과.)${input.shortAnswer ? `
 - 이 학생은 직접 쓴 답이 짧다(약 ${input.writtenBytes ?? 0}바이트). 판단 구절 하나하나를 응답의 낱말과 맞대어 보고, 응답에 없는 이해·원리·능력을 말하면 exaggerated로 판정한다.` : ''}
+- 불합격이면 reason에 문제가 된 말을 문장에서 그대로 따와 「」로 감싸 적는다(예: 「매일」은 응답에 없는 횟수).
 - 모든 문장 번호(1~${input.sentences.length})를 빠짐없이 한 번씩 낸다.`,
     user: [
       `## 교사 체크 활동\n${cleanList(input.classActivities).join(', ') || '(없음)'}`,
@@ -382,6 +383,8 @@ export async function runTwoCall(
     const nextFeedback: string[] = [];
     const nextOpen: VerifyIssue[] = [];
     const loggedVerify: { no: number; kind: string; reason: string }[] = [];
+    /** 2바퀴 검증이 응답에 없는 말(지어냄)로 걸러 낸 1바퀴 통과 문장 번호(되살리지 않음) */
+    const fabricatedKept = new Set<number>();
 
     candidates.forEach((c, i) => {
       const no = i + 1;
@@ -394,8 +397,10 @@ export async function runTwoCall(
       }
       const kind = v?.kind && v.kind !== 'ok' ? v.kind : 'not_in_response';
       const reason = v?.reason?.trim() || '검증 불합격';
-      // 1바퀴 통과 문장이 2바퀴 검증에서 판단 구절 때문에 떨어지면: 판단 구절만 덜어 내고 한 일은 남김
-      if (i < keptCount && !cIssues.length && kind === 'exaggerated') {
+      if (i < keptCount && failedVerify && v && kind === 'not_in_response') fabricatedKept.add(i);
+      // 1바퀴 통과 문장이 2바퀴 검증에서 판단 구절 때문에 떨어지면: 판단 구절만 덜어 내고 한 일은 남김.
+      // 검증이 인용한 말이 모두 판단 구절 안에 있을 때만(한 일 쪽 부풀림이면 자르지 않고 뺌)
+      if (i < keptCount && !cIssues.length && kind === 'exaggerated' && judgmentOnlyIssue(c, reason)) {
         const cut = dropJudgment(c);
         if (cut && !twoCallCodeIssues(cut.text, input).length) {
           surviving.push(cut);
@@ -427,8 +432,11 @@ export async function runTwoCall(
       verifyIssues: loggedVerify,
     });
 
-    // 2바퀴에서 지킨 문장까지 모두 떨어졌으면(판단 구절을 덜 수도 없으면) 1바퀴 통과 글을 그대로 씀. 남는 문장이 없어지지 않게
-    finalItems = surviving.length ? surviving : keptItems;
+    // 2바퀴에서 지킨 문장까지 모두 떨어졌으면(판단 구절을 덜 수도 없으면) 1바퀴 통과 글을 되살림.
+    // 단, 2바퀴 검증이 응답에 없는 말(지어냄)로 걸러 낸 문장은 되살리지 않음. 다 빠지면 근거 부족으로 돌려줌
+    const restored = surviving.length ? [] : keptItems.filter((_, k) => !fabricatedKept.has(k));
+    if (!surviving.length && keptItems.length && !restored.length) insufficientReason = '다시 맞대어 보니 학생 응답에 없는 내용이 있어 남길 문장이 없습니다.';
+    finalItems = surviving.length ? surviving : restored;
     keptItems = finalItems;
     openIssues = nextOpen;
 
@@ -462,6 +470,8 @@ export async function runTwoCall(
     };
   }
 
+  // 되살린 문장에 남은 2바퀴 지적은 선생님 확인으로 넘김(글에 남은 문장의 지적만)
+  const finalTexts = new Set(finalItems.map((s) => s.text));
   return {
     enough: true,
     insufficientReason: '',
@@ -475,7 +485,7 @@ export async function runTwoCall(
     })),
     rounds: roundLogs.length,
     roundLogs,
-    open: [],
+    open: openIssues.filter((o) => finalTexts.has(o.quote)),
     materialTier: tier,
     materialTierLabel: MATERIAL_TIER_LABEL[tier],
   };
@@ -501,6 +511,13 @@ export function missingScenes(input: Pick<StagedInput, 'questions' | 'student'>,
 }
 
 const HANGUL_BASE = 0xac00;
+/** ㄷ·ㅂ·ㅅ 받침이지만 규칙 활용인 줄기 끝 글자(받음, 잡음, 씻음). 나머지 ㄷ·ㅂ·ㅅ 받침은 불규칙일 수 있어 자르지 않음(짓고→지음, 듣고→들음, 돕고→도움) */
+const REGULAR_DBS = new Set([...'받얻믿닫쏟뜯잡뽑입씹업접집좁씻벗빗솟웃']);
+/** 「~는」 앞에서 ㄹ 받침이 떨어진 꼴로 흔한 끝 글자(만드는·이끄는·사는·아는·노는·여는·거는·부는·떠는·파는·푸는·머는·미는) */
+const L_DROPPED = new Set([...'드끄사아노여거부떠파푸머미']);
+const JONG_D = 7;
+const JONG_B = 17;
+const JONG_S = 19;
 /** 받침에 ㅁ을 붙여 명사형으로(쓰→씀, 하→함, 만들→만듦). 다른 받침이 있으면 「음」(찾→찾음) */
 function nominal(stem: string): string | null {
   const last = stem.at(-1);
@@ -512,6 +529,7 @@ function nominal(stem: string): string | null {
   if (jong === 0) return head + String.fromCharCode(last.charCodeAt(0) + 16);
   // ㄹ 받침(8) → ㄻ 받침(10)
   if (jong === 8) return head + String.fromCharCode(last.charCodeAt(0) + 2);
+  if ((jong === JONG_D || jong === JONG_B || jong === JONG_S) && !REGULAR_DBS.has(last)) return null;
   return `${stem}음`;
 }
 
@@ -534,11 +552,35 @@ export function dropJudgment<T extends { text: string; judgment: string }>(s: T)
   let stem: string | null = null;
   if (/(?:며|고)$/.test(word)) stem = word.slice(0, -1);
   else if (/하여$/.test(word)) stem = word.slice(0, -1);
-  else if (/는$/.test(word) && word.length > 1) stem = word.slice(0, -1);
+  else if (/는$/.test(word) && word.length > 1) {
+    stem = word.slice(0, -1);
+    // 「만드는」(만들다)·「사는」(살다)·「아는」(알다)처럼 ㄹ이 떨어진 꼴로 흔한 끝 글자면 자르지 않음(만듬·삼·암이 되므로)
+    if (L_DROPPED.has(stem.at(-1) ?? '')) stem = null;
+  }
   if (!stem) return null;
   const end = nominal(stem);
   if (!end) return null;
   const body = `${before.slice(0, before.length - word.length)}${end}`.trim();
   if ([...body].length < 15) return null;
   return { ...s, text: `${body}.`, judgment: '' };
+}
+
+/** 인용 부호 안의 말(「」·‘’·''·""·“”·『』) */
+const QUOTED = /[「『‘“"']([^」』’”"']{2,})[」』’”"']/g;
+const squash = (x: string): string => x.replace(/[\s.,]/g, '');
+
+/**
+ * 과장 판정이 판단 구절만의 문제인지: 검증 이유가 인용한 말이 하나 이상 있고, 모두 판단 구절 안에만 있을 때 true.
+ * 인용이 없거나 한 일 쪽 말을 인용하면 false(한 일 쪽 부풀림이 남을 수 있으므로 자르지 않음). AI를 더 부르지 않음
+ */
+export function judgmentOnlyIssue(s: { text: string; judgment: string }, reason: string): boolean {
+  const j = squash(s.judgment);
+  if (j.length < 4) return false;
+  const text = squash(s.text);
+  const at = text.lastIndexOf(j);
+  if (at < 0 || at + j.length !== text.length) return false;
+  const action = text.slice(0, at);
+  const quotes = [...reason.matchAll(QUOTED)].map((m) => squash(m[1]!)).filter(Boolean);
+  if (!quotes.length) return false;
+  return quotes.every((q) => j.includes(q) && !action.includes(q));
 }

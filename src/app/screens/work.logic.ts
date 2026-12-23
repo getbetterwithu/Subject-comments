@@ -188,12 +188,12 @@ export interface WeightedCheck { quote: string; reason: string; weight: CheckWei
 
 /**
  * 화면에 내보내는 지적 글에서 내부 말과 기호를 걷어 냄(접수53).
- * 「quote」「reason」 같은 칸 이름, 규칙 id 괄호, 중괄호·대괄호 묶음을 빼고 공백을 정리
+ * 「quote」「reason」 같은 칸 이름, 규칙 id 괄호, 중괄호 묶음을 빼고 공백을 정리.
+ * 따옴표는 JSON 꼴(「{"quote": …}」)일 때만 지움. 보통 글의 인용 따옴표·대괄호는 그대로 둠
  */
 export function teacherText(s: string): string {
-  return s
-    .replace(/[{}[\]]/g, ' ')
-    .replace(/"/g, '')
+  const jsonish = /\{\s*"?[A-Za-z_]+"?\s*:/.test(s);
+  return (jsonish ? s.replace(/[{}]/g, ' ').replace(/"/g, '') : s.replace(/[{}]/g, ' '))
     .replace(/["']?\b(?:quote|reason|message|kind|clause|basis|stage|sentenceNo|id|level|weight)\b["']?\s*[:=]\s*/gi, '')
     .replace(/\((?:[a-z]+(?:[-_][a-z0-9]+)+|not_in_response|exaggerated|rule|ending|symbol|numbering|banned|custom|bytes)\)/gi, '')
     .replace(/\b(?:not_in_response|exaggerated)\b/gi, '')

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyWork, student } from '../../src/app/store';
 import { stepState } from '../../src/app/steps.logic';
-import { byWeight } from '../../src/app/workLogic';
+import { byWeight, reviewSummary } from '../../src/app/workLogic';
 import { reviewLines, teacherText, weightedChecks } from '../../src/app/screens/work.logic';
 import type { Work } from '../../src/types';
 
@@ -69,5 +69,26 @@ describe('선생님 말', () => {
     expect(teacherText('2번 문장(fact-suspect-cue): 교과 사실과 다를 수 있음')).toBe('2번 문장: 교과 사실과 다를 수 있음');
     expect(teacherText('부풀림(exaggerated): 넓은 판단')).toBe('부풀림: 넓은 판단');
     expect(teacherText('분량: 분량 부족(284바이트)')).toBe('분량: 분량 부족(284바이트)');
+  });
+});
+
+describe('407 교차 검토: 무게와 선생님 말', () => {
+  it('4. 기재요령 금지어(대회·수상 등)는 「꼭 고칠 것」', () => {
+    const w = workWith(1);
+    const draft = '교내 과학 경진대회에 나가 실험 결과를 정리하여 최우수상을 수상함.';
+    const st = student(w, 0);
+    st.draft = draft;
+    st.reviewedDraft = draft;
+    st.review = [];
+    const sum = reviewSummary('subj', w, 0, false);
+    const banned = sum.items.filter((x) => /대회|수상/.test(x.quote));
+    expect(banned.length).toBeGreaterThan(0);
+    expect(banned.every((x) => x.weight === 'must')).toBe(true);
+  });
+
+  it('8. 보통 글의 따옴표·대괄호는 지우지 않고, JSON 꼴일 때만 걷어 냄', () => {
+    expect(teacherText('「"열심히"라고 적음」 [참고] 표현을 고칠 것')).toBe('「"열심히"라고 적음」 [참고] 표현을 고칠 것');
+    expect(teacherText('{"quote": "실험함", "reason": "응답에 없는 말"}')).toBe('실험함, 응답에 없는 말');
+    expect(teacherText('quote: 실험함')).toBe('실험함');
   });
 });

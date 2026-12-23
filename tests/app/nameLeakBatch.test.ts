@@ -74,8 +74,9 @@ describe('다른 사람 이름이 남은 초안은 받지 않음', () => {
     expect(student(w, 0).error).toBe('');
     expect(student(w, 0).draftWarnings).toEqual([leakDroppedNote(1)]);
     const sum = reviewSummary('subj', w, 0, false);
-    // 접수53: 문장을 빼고 저장했다는 알림은 안내로 보임
-    expect(sum.notes.map((x) => x.reason)).toContain(leakDroppedNote(1));
+    // 407 검토: 문장이 통째로 빠졌으므로 「보면 좋은 것」으로 확인할 곳에 셈
+    expect(sum.items.filter((x) => x.weight === 'should').map((x) => x.reason)).toContain(leakDroppedNote(1));
+    expect(sum.notes.map((x) => x.reason)).not.toContain(leakDroppedNote(1));
     expect(JSON.stringify(student(w, 0))).not.toContain('다라솔');
   });
 

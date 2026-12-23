@@ -1211,7 +1211,8 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   // 분량 초과는 품질 문제가 아니므로 안내로만(소유자 기준)
   for (const i of ruleCheck(kind, w, draft).issues) {
     if (i.kind === 'bytes') notes.push({ quote: '', reason: i.rule, weight: 'info' });
-    else items.push({ quote: i.text, reason: i.rule, weight: 'should' });
+    // 기재요령 금지어(대회명·수상·부모 직업 등)와 선생님이 정한 금지어는 학생부에 적으면 안 되므로 꼭 고칠 것
+    else items.push({ quote: i.text, reason: i.rule, weight: i.kind === 'banned' || i.kind === 'custom' ? 'must' : 'should' });
   }
   const acts = checkedActivities(w, row);
   const questionTexts = usedQuestions(w).map((q) => q.title);
@@ -1244,10 +1245,13 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
     if (!sizeFixable(draftBytes, target, matBytes, limit) && [...draft].length < 500 && answerTier(w, row, target) === 'veryThin') shortNote = sentences.filter((x) => x.trim()).length <= 2 ? '답이 짧아 글도 짧습니다' : '응답이 적어 글이 짧습니다';
   }
   // 264: 이름으로 보이는 말 때문에 문장을 빼고 받은 글은 선생님이 확인
-  for (const x of st.draftWarnings ?? []) if (x.startsWith(LEAK_DROPPED_HEAD)) notes.push({ quote: '', reason: x, weight: 'info' });
+  // 문장이 통째로 빠진 것이므로 「확인할 곳」에 셈(보면 좋은 것)
+  for (const x of st.draftWarnings ?? []) if (x.startsWith(LEAK_DROPPED_HEAD)) items.push({ quote: '', reason: x, weight: 'should' });
   if (kind !== 'club' && acts.length) {
     const top = isTopStudent(w, row);
-    for (const x of [...meansProblems(draft, acts, top).block, ...(toneOf(w) ? [] : meansProblems(draft, answeredActivities(w, row), top, optionalActivities(w, row)).warn)]) {
+    // 막음 수준(block)은 보면 좋은 것으로 셈, 알림 수준(warn)만 안내
+    for (const x of meansProblems(draft, acts, top).block) items.push({ quote: '', reason: `수단 순위: ${x}`, weight: 'should' });
+    for (const x of toneOf(w) ? [] : meansProblems(draft, answeredActivities(w, row), top, optionalActivities(w, row)).warn) {
       notes.push({ quote: '', reason: `수단 순위: ${x}`, weight: 'info' });
     }
   }

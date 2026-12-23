@@ -59,57 +59,73 @@ export interface OverlapOptions {
   ignore?: readonly string[];
 }
 
-/** 첫 글자가 같고, 짧은 쪽에서 끝 글자 하나만 달라도 같은 낱말로 봄(「요약하기」·「요약하는」, 「글」·「글을」) */
-function looseSame(a: string, b: string): boolean {
+/** 낱말 뒤에 붙어 낱말을 바꾸지 않는 조사·어미(「글」→「글을」, 「요약」→「요약하는」) */
+const TAIL_ADD = new Set(['을', '를', '이', '가', '은', '는', '의', '에', '에서', '에서는', '에서도', '와', '과', '로', '으로', '도', '만', '하기', '하는', '하며', '하고', '하여', '한', '함', '해']);
+/** 끝말을 바꿀 때 바뀐 끝이 조사·어미로 시작하는지 볼 첫 글자(「요약하기」↔「요약하는」·「요약하며」) */
+const TAIL_HEAD = new Set([...'기는며고여해한하을를이가은의에와과로도만음함던게서']);
+
+/**
+ * 같은 낱말의 다른 꼴로 볼 만한지. 앞이 같고 바뀐 끝이 조사·어미일 때만 같게 봄.
+ * 「글」·「글을」(조사가 붙음), 「요약하기」·「요약하는」(어미만 바뀜)은 같고, 「비」·「비율」, 「과학실」·「과학자」는 다름
+ */
+export function looseSame(a: string, b: string): boolean {
   if (a === b) return true;
   let p = 0;
   while (p < a.length && p < b.length && a[p] === b[p]) p++;
-  return p >= 1 && p >= Math.min(a.length, b.length) - 1;
+  if (p < 1) return false;
+  const ta = a.slice(p);
+  const tb = b.slice(p);
+  // 한쪽이 다른 쪽에 조사·어미를 붙인 꼴
+  if (!ta || !tb) return TAIL_ADD.has(ta || tb);
+  // 둘 다 끝이 바뀜: 줄기가 두 글자 이상 같고, 바뀐 끝이 짧은 조사·어미
+  return p >= 2 && ta.length <= 3 && tb.length <= 3 && TAIL_HEAD.has(ta[0]!) && TAIL_HEAD.has(tb[0]!);
 }
 
 /**
- * 글의 어절마다 정해진 문구 안에 드는지 표시.
+ * 글에서 정해진 문구 하나와 맞는 구간들 [시작, 끝) (끝 어절 다음 번호).
  * 문구와 2어절 이상 이어서 맞아야 하고(가운데 어절은 똑같아야 함, 처음과 끝 어절만 끝말이 달라도 됨),
- * 그 가운데 하나는 똑같아야 함. 이어서 바로 뒤의 「활동…」 어절도 문구에 붙은 말로 봄.
+ * 그 가운데 하나는 똑같아야 함. 바로 뒤의 「활동…」 어절도 문구에 붙은 말로 보아 구간에 넣음.
+ * 구간은 문구 하나에서 나온 것만 하나로 침(여러 문구 조각을 이어 붙여 넓히지 않음)
  */
-export function coveredWords(ws: readonly string[], phrases: readonly (readonly string[])[]): boolean[] {
-  const covered = ws.map(() => false);
-  if (!phrases.length) return covered;
-  const byHead = new Map<string, { p: readonly string[]; k: number }[]>();
-  for (const p of phrases) {
-    p.forEach((w, k) => {
-      const head = w[0] ?? '';
-      let list = byHead.get(head);
-      if (!list) byHead.set(head, (list = []));
-      list.push({ p, k });
-    });
-  }
+export function coveredRanges(ws: readonly string[], phrases: readonly (readonly string[])[]): [number, number][] {
+  const out: [number, number][] = [];
+  if (!phrases.length) return out;
   for (let i = 0; i < ws.length; i++) {
-    for (const { p, k } of byHead.get(ws[i]![0] ?? '') ?? []) {
-      let t = 0;
-      let exact = 0;
-      while (i + t < ws.length && k + t < p.length) {
-        const a = ws[i + t]!;
-        const b = p[k + t]!;
-        if (a === b) {
-          exact++;
-          t++;
-          continue;
+    for (const p of phrases) {
+      for (let k = 0; k < p.length; k++) {
+        if (!looseSame(ws[i]!, p[k]!)) continue;
+        let t = 0;
+        let exact = 0;
+        while (i + t < ws.length && k + t < p.length) {
+          const a = ws[i + t]!;
+          const b = p[k + t]!;
+          if (a === b) {
+            exact++;
+            t++;
+            continue;
+          }
+          if (looseSame(a, b)) {
+            t++;
+            // 처음 어절은 끝말이 달라도 이어 가고, 그 뒤에서 다르면 거기서 끝(끝 어절)
+            if (t > 1) break;
+            continue;
+          }
+          break;
         }
-        if (looseSame(a, b)) {
-          t++;
-          // 처음 어절은 끝말이 달라도 이어 가고, 그 뒤에서 다르면 거기서 끝(끝 어절)
-          if (t > 1) break;
-          continue;
-        }
-        break;
+        if (t < 2 || exact < 1) continue;
+        let e = i + t;
+        if (ws[e]?.startsWith('활동')) e++;
+        out.push([i, e]);
       }
-      if (t < 2 || exact < 1) continue;
-      for (let x = i; x < i + t; x++) covered[x] = true;
-      const next = ws[i + t];
-      if (next && next.startsWith('활동')) covered[i + t] = true;
     }
   }
+  return out;
+}
+
+/** 글의 어절마다 정해진 문구 구간 안에 드는지 표시(coveredRanges를 어절 단위로 편 것) */
+export function coveredWords(ws: readonly string[], phrases: readonly (readonly string[])[]): boolean[] {
+  const covered = ws.map(() => false);
+  for (const [a, b] of coveredRanges(ws, phrases)) for (let x = a; x < b; x++) covered[x] = true;
   return covered;
 }
 
@@ -126,14 +142,16 @@ export function findOverlaps(docs: OverlapDoc[], opts: OverlapOptions = {}): Ove
   const minDocs = Math.max(2, opts.minDocs ?? 2);
   const tokens = docs.map((d) => words(d.text));
   const fixed = (opts.ignore ?? []).map((t) => words(t)).filter((p) => p.length >= 2);
-  const covers = tokens.map((ws) => coveredWords(ws, fixed));
+  const covers = tokens.map((ws) => coveredRanges(ws, fixed));
+  /** [i, i+n) 조각이 문구 하나의 구간 안에 통째로 드는가 */
+  const inside = (ranges: [number, number][], i: number): boolean => ranges.some(([a, b]) => a <= i && i + n <= b);
 
   // n-그램 → 나온 글 번호들(정해진 문구 안에 통째로 드는 조각은 셈에 넣지 않음)
   const where = new Map<string, Set<number>>();
   tokens.forEach((ws, di) => {
     const cov = covers[di]!;
     for (let i = 0; i + n <= ws.length; i++) {
-      if (fixed.length && cov.slice(i, i + n).every(Boolean)) continue;
+      if (fixed.length && inside(cov, i)) continue;
       const key = ws.slice(i, i + n).join(' ');
       let set = where.get(key);
       if (!set) where.set(key, (set = new Set()));
