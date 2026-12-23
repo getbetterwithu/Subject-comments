@@ -14,7 +14,7 @@ import {
   surveyKeywordsTask, virtualStudentsTask, sentencePairTask, sentencePairReviewTask, styleGuideTask, draftTask, reviewTask,
   tonePairsTask, finalizeTonePairs, toneDecisionTask, finalizeToneDecision, tonePreviewTask, tonePreviewText,
   sanitizeReviewOutput, reconcileReviewIssues, draftText, obj,
-  runStaged, canRescue, UNPOLISHED_NOTE,
+  runStaged, canRescue, UNPOLISHED_NOTE, runTwoCall,
   writeUnitQuestions,
   columnRolesTask, needsColumnRoles, chooseGeminiModels, listGeminiModels, claudeModelFor,
   isAiError,
@@ -253,6 +253,54 @@ export function setStagedDraft(on: boolean): void {
   stagedDraft = on;
 }
 
+/** 접수41 시험판: 생성 1번 + 검증 1번 경로(기본 꺼짐). 기존 앱 경로(runStaged)는 건드리지 않음 */
+let twoCallDraft = false;
+export function setTwoCallDraft(on: boolean): void {
+  twoCallDraft = on;
+}
+export function isTwoCallDraft(): boolean {
+  return twoCallDraft;
+}
+
+/** 시험판(생성 1번 + 검증 1번)으로 초안을 씀 */
+async function draftInTwoCalls(a: DraftInput, tone: ToneDecision, deps: RealAiDeps): Promise<DraftOutput> {
+  let calls = 0;
+  const res = await runTwoCall(
+    async (task, input, weight) => {
+      if (task.name === 'twoCallGenerate') a.onPhase?.('write');
+      if (task.name === 'twoCallVerify') a.onPhase?.('verify');
+      const r = await runWithKeysFull(task, input, weight, deps);
+      calls += r.calls;
+      return r.data;
+    },
+    {
+      mode: modeOf(a.kind),
+      subjectName: a.title,
+      ...(a.school ? { school: a.school } : schoolFor(a.kind)),
+      questions: toQuestions(a.questions),
+      student: toStudent(a.student, a.questions),
+      competencyOrder: a.order,
+      targetBytes: a.targetBytes,
+      maxBytes: a.limitBytes,
+      tone,
+      classActivities: a.classActivities,
+      meansPlan: a.meansPlan,
+      instructions: a.instructions,
+    },
+    (err) => err instanceof AiUnavailable || canRescue(err),
+  );
+  if (!res.enough) {
+    const reason = res.insufficientReason.trim();
+    return noteCalls({ enough: false, comps: [], picked: [], draft: '', ...(reason ? { warnings: [reason] } : {}) }, calls);
+  }
+  return noteCalls({
+    enough: true,
+    comps: res.judged.map((j) => ({ name: j.competency, reason: j.judgment, questions: j.questionNos })),
+    picked: res.picked,
+    draft: res.sentences.join(' '),
+  }, calls);
+}
+
 const STAGE3_NAME = { not_in_response: '응답에 없음', exaggerated: '부풀림' } as const;
 
 /** 단계를 나누어 쓰기: 단계마다 키 순환을 거치고, 검수까지 끝난 글을 돌려줌 */
@@ -470,6 +518,7 @@ export function makeRealAi(deps: RealAiDeps = {}): AiTasks & ToneTasks {
     },
 
     async draft(a) {
+      if (twoCallDraft && a.tone) return draftInTwoCalls(a, a.tone, deps);
       if (stagedDraft && a.tone) return draftInStages(a, a.tone, deps);
       const { data: out, warnings, calls, rescued } = await runWithKeysFull(
         draftTask,
