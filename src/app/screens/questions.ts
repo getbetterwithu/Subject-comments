@@ -6,6 +6,7 @@ import { copyTemplate, templateOf } from '../../forms/templates';
 import { registerScreen, show, setStepNext, refreshNav } from '../router';
 import { fitText, html, on, pressTwice, raw, type Safe } from '../ui';
 import { unitName } from '../../curriculum';
+import { basisQuote, unitCompetencies } from '../../curriculum/unitCompetency';
 import { jobFrom } from './subject.logic';
 import { fromUnits, matchPicks, restorePicks } from './units.logic';
 import { activityNote } from '../../forms/googleForm';
@@ -42,6 +43,12 @@ registerScreen({
       return html`<div class="qe-field"><label class="qe-label" for="qe-${key}">${label}</label>${control}<div class="qe-err" data-err="${key}" id="qe-e-${key}" role="alert">${e}</div></div>`;
     };
 
+    /** 접수44: 단원 문항에는 그 단원과 짝지은 역량과 근거를 작은 글씨로(짝이 없으면 안 보임) */
+    const unitBasis = (unitId: string): Safe | string => {
+      const comps = unitCompetencies(unitId.split('-')[1] ?? '', unitId);
+      return comps.length ? html`<p class="qe-basis"><b>단원 역량</b> ${comps.map((c) => `${c.competency}(‘${basisQuote(c.basis)}’)`).join(' · ')}</p>` : '';
+    };
+
     const card = (it: SurveyItem, i: number, n: number, issues: FormIssue[]): Safe => {
       const optErr = errOf(issues, `${i}.opts`);
       return html`<article class="qe-card" aria-label="문항 ${i + 1}">
@@ -61,6 +68,7 @@ registerScreen({
         ${it.activities?.length && !it.choice ? html`<p class="qe-act"><span class="qe-label">떠올릴 활동</span> ${it.activities.join(', ')}</p>` : ''}
         ${it.teacherHint && !it.activity ? html`<div class="qe-hint"><b>선생님이 바꿀 곳</b> ${it.teacherHint}</div>` : ''}
         ${it.basis ? html`<p class="qe-basis"><b>근거</b> ${it.basis}</p>` : ''}
+        ${!it.basis && it.unitId ? unitBasis(it.unitId) : ''}
         ${it.choice ? html`${field(`${i}.pick`, '고르기 질문', html`<textarea class="input qe-ta" id="qe-${i}.pick" data-f="${i}.pick" rows="2" aria-describedby="qe-e-${i}.pick">${it.choice.question}</textarea>`, issues)}
         <div class="qe-seg" role="group" aria-label="문항 ${i + 1} 고르는 방식">
           <button type="button" class="${it.choice.multiple ? '' : 'on'}" data-multi="${i}:0" aria-pressed="${String(!it.choice.multiple)}">하나만</button>

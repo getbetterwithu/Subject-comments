@@ -51,6 +51,8 @@ export interface DraftInput {
   classActivities?: string[];
   /** 4회차: 수단 순위 계획 */
   meansPlan?: import('../rules/activityUse').MeansPlan;
+  /** 접수44: 단원의 역량과 살펴볼 점(장면을 알아보는 단서. 역량 순서는 바꾸지 않음) */
+  unitHints?: import('../ai/tasks/unitHints').UnitHint[];
   /** 문장 고르기로 정한 말투(가린 글). 있으면 styleGuide·samples 대신 이것을 따름 */
   tone?: ToneDecision;
   /** 이 학생이 든 작업의 학교급·학년. 없으면 그 탭의 지금 작업에서 읽음 */

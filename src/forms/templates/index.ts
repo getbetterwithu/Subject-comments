@@ -16,6 +16,7 @@ import moral from './도덕.json';
 import career from './진로.json';
 import past from './past.json';
 import past966770f from './past-966770f.json';
+import lookFor from './lookFor.json';
 
 export const TEMPLATES: readonly SurveyTemplate[] = [
   korean, english, math, social, history, science, techHome, informatics, hanmun, music, art, pe, moral, career,
@@ -27,6 +28,13 @@ export const TEMPLATES: readonly SurveyTemplate[] = [
  * 새 설문에는 쓰지 않음
  */
 export const PAST_TEMPLATES: readonly SurveyTemplate[] = [...(past as SurveyTemplate[]), ...(past966770f as SurveyTemplate[])];
+
+/**
+ * 기본 문항마다 그 질문이 노리는 장면 한 줄(살펴볼 점, 접수44). 선생님 화면과 AI만 씀(설문에는 보내지 않음).
+ * 설문틀 JSON은 만드는 스크립트가 통째로 다시 쓰므로 문항 id를 열쇠로 따로 둠
+ */
+export const LOOK_FOR = lookFor as Record<string, string>;
+export const lookForOf = (itemId: string): string => LOOK_FOR[itemId] ?? '';
 
 /** 과목 이름으로 기본 설문틀 찾기(목록에 없으면 null) */
 export const templateOf = (subject: string): SurveyTemplate | null => TEMPLATES.find((t) => t.subject === subject) ?? null;

@@ -14,6 +14,7 @@ import {
   obj, renderQuestions, renderRequests, renderStudent, requestFailMessage, str, strArr,
 } from './common';
 import { type ToneDecision, NATURAL_FIRST, renderToneDecision, toneTargets } from './tone';
+import { type UnitHint, renderUnitHints } from './unitHints';
 
 export interface DraftInput {
   mode: WritingMode;
@@ -43,6 +44,8 @@ export interface DraftInput {
   instructions?: string[];
   /** 예전 한 개짜리 지시 칸. 있으면 instructions 끝에 붙음. */
   instruction?: string;
+  /** 접수44: 단원의 역량과 살펴볼 점(장면을 알아보는 단서. 역량 순서는 바꾸지 않음) */
+  unitHints?: UnitHint[];
 }
 
 /** 넘긴 활동이 모두 학생 답에 근거 없는 「쓸 수 있음」 활동뿐인가(접수42·43 남은 위험 1) */
@@ -500,6 +503,7 @@ ${CUMULATIVE_REQUEST_RULES}
         input.meansPlan && activities.length ? `## 수단 계획(순위 규칙)\n${renderMeansPlan(input.meansPlan)}` : '',
         `## 문항\n${renderQuestions(input.questions)}`,
         `## 학생 응답\n${input.tone && input.questions.some((q) => q.choice) ? renderSplit(input) : renderStudent(input.student)}`,
+        renderUnitHints(input.unitHints),
         input.tone && materialBytes(input) < input.targetBytes
           ? `## 이 학생의 분량\n응답이 모두 ${materialBytes(input)}바이트로 목표보다 적다. 목표와 허용 범위에 맞추지 말고 응답보다 길지 않게 쓴다.`
           : '',

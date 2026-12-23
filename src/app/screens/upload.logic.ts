@@ -30,7 +30,7 @@ export function guessTitle(fileName: string): string {
   return base.split(/\s+/)[0] ?? '';
 }
 
-const normQTitle = (s: string): string =>
+export const normQTitle = (s: string): string =>
   // 이미 나눠 준 설문에는 바꾸기 전 말이 남아 있을 수 있어 같은 말로 맞춘 뒤 비교
   plainWords(s, true).replace(/^\s*\d{1,2}\s*[.)]\s*/, '').replace(/\s+/g, '').replace(/[?？.!()[\]「」'"*]/g, '');
 
