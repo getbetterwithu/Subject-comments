@@ -291,7 +291,17 @@ function render(root: HTMLElement): void {
       </div>`;
   }
 
-  root.innerHTML = html`${title}${banner()}
+  const sync = sum.styleSync ?? { stale: 0, edited: 0 };
+  const styleBanner = sync.stale > 0 || sync.edited > 0
+    ? html`<div class="card soft hr-style-sync" style="margin-bottom:10px" role="status">
+        <div class="title-row" style="flex-wrap:wrap;gap:8px">
+          <span>순서·표현을 바꾸기 전에 쓴 초안 <strong>${sync.stale}명</strong>${sync.edited > 0 ? html` (직접 고친 글 ${sync.edited}명 제외)` : ''}이 있습니다.</span>
+          <span style="flex:1"></span>
+          <button type="button" class="btn sm primary" data-act="rerun-style" ${!sync.stale || c7.writing > 0 || hr.busy ? 'disabled' : ''}>바뀐 기준으로 다시 만들기</button>
+        </div>
+      </div>`
+    : '';
+  root.innerHTML = html`${title}${banner()}${styleBanner}
     <div class="title-row" style="flex-wrap:wrap;gap:10px;margin-bottom:12px">
       ${detailOpen ? html`<button type="button" class="btn sm" data-act="back">← 반 전체 초안</button>` : ''}
       <span class="prog"><span class="lab">읽고 확인</span><span class="fig">${c7.checked}<span>/${c7.ok}</span></span><span class="bar"><i style="width:${pct}%"></i></span></span>
@@ -341,6 +351,14 @@ function render(root: HTMLElement): void {
   });
   on(root, 'click', '[data-act=batch]', () => {
     if (!hr.busy) void startPending(false);
+  });
+  on(root, 'click', '[data-act=rerun-style]', async () => {
+    if (hr.busy) return;
+    const res = await act('바뀐 순서·표현으로 다시 만들기 시작하는 중입니다…', () => hrCall().postDrafts(id, undefined, false, true), view.redraw, ['nothing']);
+    if (res?.started) {
+      hr.notice = `${res.started}명의 초안을 바뀐 기준으로 다시 만들기 시작했습니다. 이전 글은 되돌리기로 볼 수 있습니다.`;
+      view.redraw();
+    }
   });
   on(root, 'click', '[data-act=export]', async () => {
     await flushDraft();

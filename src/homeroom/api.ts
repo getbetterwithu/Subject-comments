@@ -115,9 +115,9 @@ export const hrApi = {
   putStudentItem: (id: string, sid: string, itemId: string, text: string) =>
     call<StudentReply>(`${s(id, sid)}/items/${encodeURIComponent(itemId)}`, { method: 'PUT', body: { text } }),
 
-  /* 2단계: 초안·내보내기. 학생을 고르지 않으면 반 전체(이미 지금 재료로 쓴 글은 덮지 않음). fresh면 실패한 학생은 다시 부르지 않음 */
-  postDrafts: (id: string, studentIds?: string[], fresh = false) =>
-    call<{ started: number; summary: Summary }>(`${c(id)}/drafts`, { method: 'POST', body: { ...(studentIds ? { studentIds } : {}), ...(fresh ? { fresh: true } : {}) } }),
+  /* 2단계: 초안·내보내기. 학생을 고르지 않으면 반 전체(이미 지금 재료로 쓴 글은 덮지 않음). fresh면 실패한 학생은 다시 부르지 않음. forceStyle이면 순서·표현 변경 전 미수정 초안만 다시 씀 */
+  postDrafts: (id: string, studentIds?: string[], fresh = false, forceStyle = false) =>
+    call<{ started: number; summary: Summary }>(`${c(id)}/drafts`, { method: 'POST', body: { ...(studentIds ? { studentIds } : {}), ...(fresh ? { fresh: true } : {}), ...(forceStyle ? { forceStyle: true } : {}) } }),
   putDraft: (id: string, sid: string, text: string) => call<StudentReply>(`${s(id, sid)}/draft`, { method: 'PUT', body: { text } }),
   restoreDraft: (id: string, sid: string) => call<StudentReply>(`${s(id, sid)}/draft/restore`, { method: 'POST' }),
   resolveOverlap: (id: string, sid: string, sentence: number) => call<StudentReply>(`${s(id, sid)}/draft/overlap`, { method: 'POST', body: { sentence } }),

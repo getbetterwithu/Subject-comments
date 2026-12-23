@@ -176,17 +176,18 @@ export function readPlan(reply: unknown, sources: Outgoing['sources'], onMissing
 export const MAX_ROWS = 3;
 const MAX_FACTS = 2;
 
-/** 뼈대: 담임이 정한 역량 순서, 오래 한 일, 자세히 적힌 일의 차례로 2~3개. 같은 역량의 일은 한 줄에 둘까지 */
+/** 뼈대: 근거 세기(오래·반복 먼저), 같은 세기면 담임이 정한 역량 순서, 그다음 자세히 적힌 일의 차례로 2~3개. 같은 역량의 일은 한 줄에 둘까지 */
 export function buildSkeleton(plan: Plan, order: readonly string[] = []): { rows: SkeletonRow[]; spare: Unused[] } {
   const groups = new Map<string, Fact[]>();
   for (const f of plan.facts) groups.set(f.competency, [...(groups.get(f.competency) ?? []), f]);
   const rank = (c: string): number => (order.includes(c) ? order.indexOf(c) : order.length);
   const weight = (f: Fact): number => (f.strength === 'repeated' ? 1000 : 0) + charCount(f.quote);
+  const tier = (r: SkeletonRow): number => (r.strength === 'repeated' ? 0 : 1);
   const rows = [...groups].map(([competency, facts]): SkeletonRow => {
     const best = [...facts].sort((a, b) => weight(b) - weight(a)).slice(0, MAX_FACTS);
     return { competency, strength: best[0]!.strength, facts: best };
   });
-  rows.sort((a, b) => rank(a.competency) - rank(b.competency) || weight(b.facts[0]!) - weight(a.facts[0]!));
+  rows.sort((a, b) => tier(a) - tier(b) || rank(a.competency) - rank(b.competency) || weight(b.facts[0]!) - weight(a.facts[0]!));
   const kept = rows.slice(0, MAX_ROWS);
   const used = new Set(kept.flatMap((r) => r.facts.map((f) => f.source)));
   const spare = [...new Set(plan.facts.map((f) => f.source))].filter((s) => !used.has(s)).map((source) => ({ source, reason: '고른 역량에 들지 않음' }));
