@@ -160,6 +160,8 @@ describe('접수51 문장 고르기 화면', () => {
     expect(document.querySelector('.pr-no')?.textContent).toContain('1 / 10');
     expect(document.querySelector('.pr-no')?.textContent).not.toContain('문제');
     expect(document.querySelector('.pr-no')?.textContent).not.toContain('집계');
-    expect(document.querySelector('[data-left]')?.textContent).toBe('남은 문제 9개');
+    expect(document.querySelector('[data-act="fresh"]')).toBeNull();
+    expect(document.querySelector('.pr-bar-note')?.textContent).not.toContain('새 문제 받기');
+    expect(document.querySelector('[data-left]')?.textContent).toBe('9개 남았습니다');
   });
 });
