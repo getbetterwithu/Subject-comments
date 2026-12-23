@@ -821,7 +821,7 @@ export function openQuitModal(): void {
     }
     void quitApp({ fetch: (u, i) => fetch(u, i), isDirty, saveNow }).then(
       () => {
-        if (descEl) descEl.textContent = '학생부 작업실을 종료했습니다. 이 창을 닫으셔도 됩니다.';
+        if (descEl) descEl.textContent = '학생부 작업실을 종료하고 있습니다. 잠시 뒤 이 창을 닫으셔도 됩니다.';
         if (confirmBtn) confirmBtn.textContent = '종료됨';
       },
       (e: unknown) => {

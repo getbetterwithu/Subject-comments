@@ -190,7 +190,7 @@ describe('종합의견 1단계', () => {
     const screen = $('#screen')!.textContent!;
     expect(screen).not.toMatch(/학교급|중학교|고등학교|작성 시기|학기|300자|900바이트|지어낸/);
     expect(screen).toContain('샘플 응답 20명');
-    expect($$('#steps .step-label').map((x) => x.textContent)).toEqual(['학년·반', '문항 고치기', '설문 만들기', '응답 올리기']);
+    expect($$('#steps .step-label').map((x) => x.textContent)).toEqual(['학년·반', '문항 고치기', '설문 만들기']);
     expect($$('#tabs button .phase-label').map((x) => x.textContent)).toEqual(['1단계 설문 만들기', '2단계 종합의견 쓰기']);
     // 반이 없으면 문항 고치기·설문 만들기는 잠김
     expect(($('#steps [data-go="hrQuestions"]') as HTMLButtonElement).disabled).toBe(true);
@@ -303,7 +303,7 @@ describe('종합의견 1단계', () => {
     await until(() => state().screen === 'hrRank');
     expect(hrView()!.summary.students.length).toBe(20);
     expect(hrView()!.settings.classNo).toBe('연습');
-    expect($$('#steps .step-label').map((x) => x.textContent)).toEqual(['생활역량 순서', '표현 정하기', '항목·메모', '초안·내보내기']);
+    expect($$('#steps .step-label').map((x) => x.textContent)).toEqual(['응답 올리기', '생활역량 순서', '표현 정하기', '항목·메모', '초안·내보내기']);
     show('hrClass');
     await until(() => !!$('[data-hr-act="practice"]'));
     $('[data-hr-act="practice"]')!.click();

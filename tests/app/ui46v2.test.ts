@@ -15,6 +15,9 @@ import { formDonePanel } from '../../src/app/screens/formDone';
 import { resetHomeForTest } from '../../src/app/screens/home';
 import { startJob } from '../../src/app/screens/subject.logic';
 import { CLOSE_NOTICE } from '../../src/app/quitSave';
+import { HR_FORM_STEPS, HR_WRITE_STEPS, hrGroupOf } from '../../src/homeroom/steps';
+import { hrLockReason } from '../../src/homeroom/nav';
+import type { ClassView } from '../../src/homeroom/api';
 import { setMock } from '../../src/app/ai';
 import { templateOf } from '../../src/forms/templates';
 import { clearAll, emptyState, replaceState, state, update } from '../../src/app/store';
@@ -135,8 +138,18 @@ describe('작업군46 2안 실제 화면', () => {
     globalThis.fetch = vi.fn(async () => new Response('{}', { status: 200 })) as typeof fetch;
     $('#quitConfirm')!.click();
     await new Promise((r) => setTimeout(r, 20));
-    expect($('#quitModalDesc')?.textContent).toContain('종료했습니다');
+    expect($('#quitModalDesc')?.textContent).toContain('종료하고 있습니다');
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/quit', expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('종합의견 단계: hrUpload가 2단계 첫 칸이고 응답 0명일 때도 열림(나머지 2단계는 잠김)', () => {
+    expect(HR_FORM_STEPS.map((s) => s.id)).toEqual(['hrClass', 'hrQuestions', 'hrSurvey']);
+    expect(HR_WRITE_STEPS[0]?.id).toBe('hrUpload');
+    expect(hrGroupOf('hrUpload')).toBe('write');
+    const emptyClass = { summary: { students: [] } } as unknown as ClassView;
+    expect(hrLockReason('hrUpload', emptyClass)).toBeNull();
+    expect(hrLockReason('hrRank', emptyClass)).toBe('응답을 올리거나 「연습 반」으로 해 보세요');
+    expect(hrLockReason('hrUpload', null)).toBe('학년·반을 먼저 정해 주세요');
   });
 
   it('대문에서 세특 「시작하기」를 누르면 중간 화면(start)을 거치지 않고 바로 1단계로 감', () => {
