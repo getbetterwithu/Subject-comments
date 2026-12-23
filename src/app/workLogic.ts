@@ -438,9 +438,10 @@ export function answeredActivities(w: Work, row: number, kind: Tab = 'subj'): st
   if (kind === 'club') return checkedActivities(w, row);
   const answered = answeredOf(w, row);
   if (!answered) return [];
-  // 접수39: 단원 3칸 설문에서 이 학생이 고른 활동(기타에 쓴 글 포함)은 체크하지 않아도 이 학생의 수업 활동
+  // 접수39·44: 단원 3칸 설문에서 이 학생이 고른 활동(최대 2개, 기타에 쓴 글 포함)은 체크하지 않아도 이 학생의 수업 활동
   const checked = checkedActivities(w, row);
-  return groundedActivities([...checked, ...chosenActivities(answered).filter((a) => !checked.includes(a))], answered);
+  const known = w.activities ?? [];
+  return groundedActivities([...checked, ...chosenActivities(answered, known).filter((a) => !checked.includes(a))], answered, known);
 }
 
 /**

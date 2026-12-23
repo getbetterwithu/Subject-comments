@@ -21,8 +21,8 @@ const read = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const at = process.argv.indexOf('--from');
 const from = at > 0 ? process.argv[at + 1] : join(src, 'samples');
 /** unitQuestions.ts의 unitPickQuestion·unitReasonQuestion과 같은 글 */
-const pick = (name) => `‘${name.trim()}’ 단원에서 가장 기억에 남는 활동은 무엇인가요?`;
-const reason = (name) => `‘${name.trim()}’ 단원에서 그 활동을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.`;
+const pick = (name) => `‘${name.trim()}’ 단원에서 가장 기억에 남는 활동을 2개까지 골라 주세요.`;
+const reason = (name) => `‘${name.trim()}’ 단원에서 고른 활동(1~2개)을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.`;
 const OLD_TAIL = '배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 같이 적었어요.';
 const OPTION_COUNT = 3;
 
@@ -66,7 +66,7 @@ for (const file of readdirSync(from).filter((f) => f.endsWith('.json'))) {
       unitId: g.unit.id,
       codes: g.unit.standards.map((s) => s.code),
       group: g.unit.name.trim(),
-      choice: { question: pick(g.unit.name), multiple: false, options, other: true },
+      choice: { question: pick(g.unit.name), multiple: true, maxSelect: 2, options, other: true },
       write: { question: reason(g.unit.name) },
       activities: options,
     };

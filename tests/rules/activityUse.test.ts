@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityGround, activityUsed, chosenActivities } from '../../src/rules/activityUse';
+import { activityGround, activityUsed, chosenActivities, splitPickedActivities } from '../../src/rules/activityUse';
 import { checkQuality } from '../../src/rules/qualityRules';
 
 describe('활동이 글에 쓰였는가', () => {
@@ -111,5 +111,55 @@ describe('접수39 교차 검토: 기타 입력', () => {
     // 그 쓰기 답에 「발표」가 있어도 다른 활동(모둠 발표)에 붙지 않고, 기타에 쓴 활동에만 붙음
     expect(activityGround('모둠 발표', answered)).toBeNull();
     expect(activityGround('냉장고 문 열어 두고 온도 재 보기', answered)).toEqual({ nos: [1, 2], quote: '모둠 발표 때 그래프를 그려 설명했어요.' });
+  });
+});
+
+describe('접수44 체크박스 최대 2개 응답 읽기와 쉼표 포함 활동 이름', () => {
+  const pick2 = (u: string) => `‘${u}’ 단원에서 가장 기억에 남는 활동을 2개까지 골라 주세요.`;
+  const write2 = (u: string) => `‘${u}’ 단원에서 고른 활동(1~2개)을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.`;
+
+  it('활동 이름 안에 쉼표가 있거나 기타 글에 쉼표가 있어도 knownOptions로 바르게 나눔', () => {
+    const known = ['소수, 합성수 찾기', '정수와 유리수 비교하기'];
+    expect(splitPickedActivities('소수, 합성수 찾기, 정수와 유리수 비교하기', known)).toEqual(['소수, 합성수 찾기', '정수와 유리수 비교하기']);
+    expect(splitPickedActivities('소수, 합성수 찾기, 집에서 물, 소금 섞어 보기', known)).toEqual(['소수, 합성수 찾기', '집에서 물, 소금 섞어 보기']);
+    expect(splitPickedActivities('집에서 물, 소금 섞어 보기, 소수, 합성수 찾기', known)).toEqual(['집에서 물, 소금 섞어 보기', '소수, 합성수 찾기']);
+  });
+
+  it('한 단원에서 2개를 고르면 두 활동 모두 그 단원의 쓰기 답에 근거로 붙고, 예전 하나 고르기 쉼표 포함 답도 통째로 유지함', () => {
+    const known = ['소수, 합성수 찾기', '정수와 유리수 비교하기'];
+    const answered = [
+      { no: 1, title: pick2('수의 체계'), answer: '소수, 합성수 찾기, 정수와 유리수 비교하기', choice: true },
+      { no: 2, title: write2('수의 체계'), answer: '직접 나누어 보며 규칙을 찾았어요.' },
+      { no: 3, title: '열 단원에서 가장 기억에 남는 활동은 무엇인가요?', answer: '물, 얼음 온도 비교하기', choice: true },
+      { no: 4, title: '열 단원에서 그 활동을 고른 이유를 써 주세요.', answer: '온도가 멈추는 구간을 봤어요.' },
+    ];
+    expect(chosenActivities(answered, known)).toEqual(['소수, 합성수 찾기', '정수와 유리수 비교하기', '물, 얼음 온도 비교하기']);
+    expect(activityGround('소수, 합성수 찾기', answered, known)).toEqual({ nos: [1, 2], quote: '직접 나누어 보며 규칙을 찾았어요.' });
+    expect(activityGround('정수와 유리수 비교하기', answered, known)).toEqual({ nos: [1, 2], quote: '직접 나누어 보며 규칙을 찾았어요.' });
+    expect(activityGround('물, 얼음 온도 비교하기', answered, known)).toEqual({ nos: [3, 4], quote: '온도가 멈추는 구간을 봤어요.' });
+  });
+
+  it('보기 목록(knownOptions)을 넘기지 않아도(staged.ts·optionalOpenActivities 경로) 쉼표가 든 활동 이름의 근거를 찾음', async () => {
+    const { optionalOpenActivities } = await import('../../src/rules/activityUse');
+    const commaAct = '화산과 지진, 태풍 지도 읽기';
+    const answered = [
+      { no: 1, title: pick2('지구와 변화'), answer: `${commaAct}, 다른 활동`, choice: true },
+      { no: 2, title: write2('지구와 변화'), answer: '진앙 위치를 점으로 찍어 보니 띠 모양으로 모였어요.' },
+    ];
+    expect(activityGround(commaAct, answered)).toEqual({ nos: [1, 2], quote: '진앙 위치를 점으로 찍어 보니 띠 모양으로 모였어요.' });
+    // 순서가 뒤쪽이어도 찾음
+    const reversed = [
+      { no: 1, title: pick2('지구와 변화'), answer: `기타로 한 관찰, ${commaAct}`, choice: true },
+      { no: 2, title: write2('지구와 변화'), answer: '태풍 이동 경로를 선으로 이어 보았어요.' },
+    ];
+    expect(activityGround(commaAct, reversed)).toEqual({ nos: [1, 2], quote: '태풍 이동 경로를 선으로 이어 보았어요.' });
+    // optionalOpenActivities 경로에서도 쉼표가 든 이름 및 open 활동을 올바르게 판정
+    expect(optionalOpenActivities([commaAct, '발표'], answered)).toEqual(['발표']);
+    // 다른 활동과 짧은 접두사가 함께 있을 때도 긴 이름이 우선
+    const withPrefix = [
+      { no: 1, title: pick2('지구와 변화'), answer: commaAct, choice: true },
+      { no: 2, title: write2('지구와 변화'), answer: '지도를 겹쳐 보았어요.' },
+    ];
+    expect(optionalOpenActivities(['화산과 지진', commaAct, '발표'], withPrefix)).toEqual(['발표']);
   });
 });

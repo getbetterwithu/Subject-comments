@@ -143,6 +143,7 @@ function choiceRequest(choice: NonNullable<SurveyItem['choice']>): ChoiceRequest
 
 /**
  * 학번·이름 다음에, 문항마다 쓰기(장문)를 넣는 요청. 고르기 질문이 있는 문항은 그 앞에 고르기(하나면 RADIO, 여러 개면 CHECKBOX, other면 기타 칸)를 넣는다.
+ * 참고: Google Forms API v1의 ChoiceQuestion은 type·options·shuffle만 지원해 「최대 N개 선택」 검증(requireSelectAtMost)은 설정할 수 없으므로 질문 글로만 안내한다.
  * 묶음 제목(group)이 있으면 그 문항 앞에 제목만 있는 칸을 넣는다.
  * 단원 문항에 떠올릴 활동이 있으면 쓰기 문항의 설명으로 작게 보인다.
  * 빈 설문은 맨 앞(위치 0)에 끼워 넣는 것만 문서와 예시가 같다.

@@ -30,15 +30,15 @@ export type Focus = 'stuck' | 'choice' | 'change';
 export const NONE_OPTION = '해당 없음';
 
 /**
- * 단원 문항(접수39 소유자 승인): 단원마다 한 묶음. 묶음 제목은 단원 이름, 고르기(하나만)는 그 단원에서 가장 기억에 남는 활동,
- * 보기는 선생님이 고른 활동 이름과 맨 끝의 기타(직접 쓰기), 쓰기는 고른 이유·알게 되거나 생각이 바뀐 점·더 해 본 것.
+ * 단원 문항(접수39·44 소유자 승인): 단원마다 한 묶음. 묶음 제목은 단원 이름, 고르기(체크박스, 최대 2개)는 그 단원에서 가장 기억에 남는 활동,
+ * 보기는 선생님이 고른 활동 이름과 맨 끝의 기타(직접 쓰기), 쓰기는 고른 활동(1~2개)을 고른 이유·알게 되거나 생각이 바뀐 점·더 해 본 것.
  * 쓰기 질문에 단원 이름을 넣어 단원마다 글이 달라야 응답 칸이 섞이지 않는다.
  */
-export const unitPickQuestion = (unitName: string): string => `‘${unitName.trim()}’ 단원에서 가장 기억에 남는 활동은 무엇인가요?`;
+export const unitPickQuestion = (unitName: string): string => `‘${unitName.trim()}’ 단원에서 가장 기억에 남는 활동을 2개까지 골라 주세요.`;
 export const unitReasonQuestion = (unitName: string): string =>
-  `‘${unitName.trim()}’ 단원에서 그 활동을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.`;
-/** 단원 고르기 질문인지(예전 접은 설문의 「이번 수업에서 한 활동 가운데 …」는 아님) */
-export const UNIT_PICK_RE = /단원에서 가장 기억에 남는 활동은 무엇인가요/;
+  `‘${unitName.trim()}’ 단원에서 고른 활동(1~2개)을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.`;
+/** 단원 고르기 질문인지(예전 하나 고르기와 접수44의 2개까지 고르기 모두 인정) */
+export const UNIT_PICK_RE = /단원에서 가장 기억에 남는 활동(?:은 무엇인가요|을\s*2개까지\s*골라\s*주세요)/;
 
 /** 고른 활동이 없을 때(또는 ec1f340 서술형 설문)의 쓰기 질문. 활동 자료의 문항 글도 이것 */
 export const unitWriteQuestion = (unitName: string): string => `${unitName.trim()} 단원을 통해 배운 것 중 가장 기억에 남는 것을 써 주세요.`;
@@ -79,7 +79,7 @@ export function unitItem(unit: Pick<Unit, 'id' | 'name' | 'standards'>, subject:
   return {
     ...base,
     group: unit.name.trim(),
-    choice: { question: unitPickQuestion(unit.name), multiple: false, options: names, other: true },
+    choice: { question: unitPickQuestion(unit.name), multiple: true, maxSelect: 2, options: names, other: true },
     write: { question: unitReasonQuestion(unit.name) },
     example: unitExample(subject),
     activities: names,

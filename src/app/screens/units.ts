@@ -84,13 +84,13 @@ registerScreen({
 
     const nav = (v: View): StepNext => {
       const onNext = (): void => go();
-      if (!v.picks.length) return changed(v) ? { why: '활동을 고르거나 「기본 문항으로 시작」을 눌러 주세요' } : { why: '', onNext };
+      if (!v.picks.length) return { why: '단원을 하나 이상 골라 주세요' };
       return v.bank === undefined ? { why: '활동 목록을 불러오는 중입니다' } : { why: '', onNext };
     };
 
     /** 단추 위 한 줄: 다음으로 가면 무엇이 일어나는지 */
     const hint = (v: View): { text: string } => {
-      if (!v.picks.length) return { text: '활동을 고르면 단원마다 「가장 기억에 남는 활동」 고르기와 그 활동에 대한 쓰기가 설문에 들어갑니다. 고른 활동이 보기가 됩니다.' };
+      if (!v.picks.length) return { text: '단원을 하나 이상 고르고 활동을 골라 주세요. 단원마다 학생이 가장 기억에 남는 활동을 2개까지 고르고 그 활동에 대해 씁니다.' };
       if (v.bank === undefined) return { text: '활동 목록을 불러오는 중입니다.' };
       if (!changed(v)) return { text: '고른 활동의 문항이 설문에 들어 있습니다. 바꾸지 않고 넘어가면 고친 문항도 그대로 남습니다.' };
       return { text: '기다리지 않고 바로 넘어갑니다.' };
@@ -146,8 +146,7 @@ registerScreen({
     const goHtml = (v: View): Safe => {
       const h = hint(v);
       return html`<p class="un-hint" id="un-hint">${h.text}</p>
-        <button type="button" class="btn primary" data-act="go" ${nav(v).why || !v.picks.length ? raw('disabled') : ''}>문항 고치기로</button>
-        ${v.picks.length ? '' : html`<button type="button" class="btn" data-act="basic">활동을 고르지 않고 기본 문항으로 시작</button>`}`;
+        <button type="button" class="btn primary" data-act="go" ${nav(v).why || !v.picks.length ? raw('disabled') : ''}>문항 고치기로</button>`;
     };
 
     /** 좁은 화면에서 아래에 붙는 띠(넓은 화면에서는 숨김) */
@@ -170,7 +169,7 @@ registerScreen({
 
     const askHtml = (): Safe => html`<div class="un-ask" role="group" aria-labelledby="un-ask-t">
       <p class="un-ask-t" id="un-ask-t">고친 문항이 새 문항으로 바뀝니다</p>
-      <p>단원마다 「가장 기억에 남는 활동」 고르기(보기는 고른 활동과 기타)와 그 활동에 대한 쓰기 문항이 들어갑니다. 문항 고치기에서 고친 내용은 남지 않습니다. 설문 제목과 학생 안내문은 그대로 둡니다.</p>
+      <p>단원마다 「가장 기억에 남는 활동」 2개까지 고르기(보기는 고른 활동과 기타)와 그 활동에 대한 쓰기 문항이 들어갑니다. 문항 고치기에서 고친 내용은 남지 않습니다. 설문 제목과 학생 안내문은 그대로 둡니다.</p>
       <div class="un-acts"><button type="button" class="btn primary" data-act="ask-ok">새 문항으로 바꾸기</button><button type="button" class="btn" data-act="ask-keep">고친 문항 그대로 쓰기</button><button type="button" class="btn ghost" data-act="ask-cancel">취소</button></div></div>`;
 
     const setNav = (n: StepNext): void => {
@@ -210,8 +209,8 @@ registerScreen({
           <section class="un-card" aria-labelledby="un-list-t">
             <div class="un-head"><h2 class="un-title" id="un-list-t">이번 학기에 수업한 단원</h2>${units.length ? html`<span class="chip">${units.length}개 단원</span>` : ''}</div>
             ${units.length
-              ? html`<p class="un-lead">수업한 단원을 누르고 주로 한 활동을 골라 주세요. 단원마다 학생이 가장 기억에 남는 활동을 고르고 그 활동에 대해 씁니다. 고른 활동이 보기가 되고, 보기에 없는 활동은 학생이 「기타」에 직접 씁니다.</p>${listHtml(seen, v)}`
-              : html`<div class="un-empty">${v.grade ? '이 학년의 단원 자료가 없습니다. 기본 문항으로 시작해 주세요.' : '학년을 고르면 그 학년이 배우는 단원이 나옵니다'}</div>`}
+              ? html`<p class="un-lead">수업한 단원을 누르고 주로 한 활동을 골라 주세요. 단원마다 학생이 가장 기억에 남는 활동을 2개까지 고르고 그 활동에 대해 씁니다. 고른 활동이 보기가 되고, 보기에 없는 활동은 학생이 「기타」에 직접 씁니다.</p>${listHtml(seen, v)}`
+              : html`<div class="un-empty">${v.grade ? '이 학년의 단원 자료가 없습니다.' : '학년을 고르면 그 학년이 배우는 단원이 나옵니다'}</div>`}
           </section>
           <div class="un-side">
             <section class="un-card" aria-labelledby="un-basket-t">
@@ -257,18 +256,6 @@ registerScreen({
       asking = null;
       put(v, []);
     }
-
-    /** 단원 없이 과목의 기본 문항으로 시작 */
-    const basic = (sure = false): void => {
-      const v = look();
-      if (!v || v.picks.length) return;
-      if (!changed(v)) return show('questions');
-      if (!sure && edited(v.f)) {
-        asking = { basic: true };
-        return draw('[data-act="ask-ok"]');
-      }
-      put(v, []);
-    };
 
     on(root, 'click', '[data-grade]', (b) => {
       const grade = Number(b.dataset.grade) as Grade;
@@ -351,7 +338,6 @@ registerScreen({
     on(root, 'click', '[data-act]', (b) => {
       const act = b.dataset.act;
       if (act === 'go') go();
-      else if (act === 'basic') basic();
       else if (act === 'others') {
         othersOpen = b.getAttribute('aria-expanded') !== 'true';
         draw('[data-act="others"]');
@@ -363,8 +349,7 @@ registerScreen({
         asking = null;
         draw('[data-act="go"]');
       } else if (act === 'ask-ok' && asking) {
-        if (asking.basic) basic(true);
-        else go({ sure: true });
+        go({ sure: true });
       } else if (act === 'ask-keep') {
         update((_w, s) => {
           const f = (s.forms ?? []).find((x) => x.id === s.formId);

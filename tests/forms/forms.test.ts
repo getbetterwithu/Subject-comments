@@ -413,3 +413,48 @@ describe('접수39 교차 검토: 같은 질문 글 미리 막기', () => {
     expect(issuesOf(t as never)).toEqual([]);
   });
 });
+
+describe('접수44: 활동 최대 2개 체크박스와 단원 0개 막기', () => {
+  it('Google Forms API v1은 CHECKBOX로 만들고 질문에 2개까지 안내하며, Apps Script는 requireSelectAtMost(2)를 붙임', () => {
+    const tpl = {
+      subject: '과학',
+      title: '과학 설문',
+      intro: '',
+      items: [
+        {
+          id: 'u1-q',
+          competency: '탐구',
+          group: '열과 우리 생활',
+          choice: {
+            question: '‘열과 우리 생활’ 단원에서 가장 기억에 남는 활동을 2개까지 골라 주세요.',
+            multiple: true,
+            maxSelect: 2,
+            options: ['열평형 실험하기', '단열재 비교하기', '열화상 관찰하기'],
+            other: true,
+          },
+          write: {
+            question: '‘열과 우리 생활’ 단원에서 고른 활동(1~2개)을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.',
+          },
+        },
+      ],
+    };
+    const reqs = buildFormRequests(tpl as never);
+    const choiceReq = reqs.batchBody.requests.find((r) => 'createItem' in r && 'questionItem' in r.createItem.item && 'choiceQuestion' in r.createItem.item.questionItem.question);
+    const cq = choiceReq && 'createItem' in choiceReq && 'questionItem' in choiceReq.createItem.item && 'choiceQuestion' in choiceReq.createItem.item.questionItem.question
+      ? choiceReq.createItem.item.questionItem.question.choiceQuestion
+      : undefined;
+    expect(cq?.type).toBe('CHECKBOX');
+    expect(cq?.options).toHaveLength(4);
+    const code = buildAppsScript(tpl as never);
+    expect(code).toContain('\\"multiple\\":true');
+    expect(code).toContain('\\"maxSelect\\":2');
+    expect(code).toContain('FormApp.createCheckboxValidation().requireSelectAtMost(item.maxSelect)');
+    expect(code).toContain('최대 ');
+  });
+
+  it('단원이 0개(items가 빈 배열)면 설문 만들기를 막음', async () => {
+    const { creationBlocks } = await import('../../src/forms/edit');
+    const empty = { subject: '과학', title: '과학 설문', intro: '', items: [] };
+    expect(creationBlocks(empty as never)).toContain('단원을 하나 이상 골라 주세요.');
+  });
+});

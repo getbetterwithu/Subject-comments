@@ -133,35 +133,105 @@ function groundTest(activity: string): (text: string) => boolean {
   return (t) => res.length > 0 && res.every((re) => re.test(t) || (!re.source.startsWith('(?<!') && re.test(t.replace(/\s+/g, ''))));
 }
 
-/** 접은 설문(활동 이름 하나를 고르고 그 활동을 씀)의 고르기 제목. 이 문항의 답은 활동 이름 자체다 */
-const MEMORABLE_CHOICE_RE = /가장 기억에 남는 활동은 무엇인가요/;
+/** 접은 설문(활동 이름 하나를 고르고 그 활동을 씀)과 단원 설문(하나 또는 최대 2개 고르기)의 고르기 제목 */
+const MEMORABLE_CHOICE_RE = /가장 기억에 남는 활동(?:은 무엇인가요|을\s*2개까지\s*골라\s*주세요)/;
 /** 활동 이름을 고르는 문항(접은 설문, 단원 3칸 설문). 기타 칸에 쓴 글 때문에 고르기로 잡히지 않았어도 제목으로 알아봄 */
 export const isPick = (q: Pick<AnsweredQuestion, 'title' | 'choice'>): boolean => !!q.choice || MEMORABLE_CHOICE_RE.test(q.title);
-/** 단원 3칸 설문의 고르기 제목(「<단원> 단원에서 가장 기억에 남는 활동은 무엇인가요?」) */
-const UNIT_PICK_TITLE_RE = /단원에서 가장 기억에 남는 활동은 무엇인가요/;
+/** 예전 하나만 고르기 단원 설문 제목(쉼표가 활동 이름 안에 있을 수 있어 쪼개지 않음) */
+const UNIT_PICK_SINGLE_RE = /단원에서 가장 기억에 남는 활동은 무엇인가요/;
+/** 단원 3칸 설문의 고르기 제목(예전 하나 고르기 + 접수44 최대 2개 고르기) */
+const UNIT_PICK_TITLE_RE = /단원에서 가장 기억에 남는 활동(?:은 무엇인가요|을\s*2개까지\s*골라\s*주세요)/;
 
 /**
- * 단원 3칸 설문에서 학생이 고른 활동(기타 칸에 쓴 글은 쓴 그대로). 이 학생의 수업 활동으로 초안 근거에 넘김.
- * 지어 붙이지 않도록 답을 다듬지 않고 앞뒤 공백만 뗌. 빈 답, 해당 없음은 뺌
+ * 체크박스 응답(구글 설문이 「활동A, 활동B」처럼 쉼표로 이어 줌)을 활동 이름 배열로 나눔.
+ * 활동 이름이나 기타 글 안에 쉼표가 있을 수 있으므로 knownOptions(알려진 보기 이름)와 가장 긴 일치를 우선함.
  */
-export function chosenActivities(answered: readonly AnsweredQuestion[]): string[] {
+export function splitPickedActivities(raw: string, knownOptions: readonly string[] = []): string[] {
+  const s = raw.trim();
+  if (!s) return [];
+  const opts = [...new Set(knownOptions.map((o) => o.trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
   const out: string[] = [];
-  for (const q of answered) {
-    if (!UNIT_PICK_TITLE_RE.test(q.title)) continue;
-    const a = q.answer.trim();
-    if (!a || /^해당\s*없음$/.test(a) || out.includes(a)) continue;
-    out.push(a);
+  const push = (v: string): void => {
+    const t = v.trim();
+    if (t && !out.includes(t)) out.push(t);
+  };
+  if (!opts.length) {
+    if (!s.includes(',')) return [s];
+    for (const part of s.split(/,\s*/)) push(part);
+    return out;
+  }
+  const matchAt = (pos: number): string | null => {
+    for (const o of opts) {
+      if (!s.startsWith(o, pos)) continue;
+      const end = pos + o.length;
+      if (end === s.length || /^,\s*/.test(s.slice(end))) return o;
+    }
+    return null;
+  };
+  let i = 0;
+  while (i < s.length) {
+    while (i < s.length && /\s/.test(s[i]!)) i++;
+    if (i >= s.length) break;
+    const hit = matchAt(i);
+    if (hit) {
+      push(hit);
+      i += hit.length;
+      const sep = /^,\s*/.exec(s.slice(i));
+      i += sep ? sep[0].length : 0;
+      continue;
+    }
+    // 알려진 보기로 시작하지 않으면 기타 글로 봄. 뒤에 알려진 보기가 ", <보기>"로 이어질 때만 거기서 끊음
+    let cut = s.length;
+    let nextPos = s.length;
+    for (let j = i; j < s.length; j++) {
+      if (s[j] !== ',') continue;
+      let k = j + 1;
+      while (k < s.length && /\s/.test(s[k]!)) k++;
+      if (matchAt(k)) {
+        cut = j;
+        nextPos = k;
+        break;
+      }
+    }
+    push(s.slice(i, cut));
+    i = nextPos;
   }
   return out;
 }
 
-/** 고르기 답이 이 활동 이름이면, 바로 뒤의 쓴 글이 그 활동의 근거. 없으면 null */
-function chosenGround(activity: string, answered: readonly AnsweredQuestion[]): ActivityGround | null {
+/** 한 고르기 문항 답을 활동 배열로 읽음. 예전 하나만 고르기 문항은 쉼표가 있어도 통째로 둠 */
+function pickedFromAnswer(q: Pick<AnsweredQuestion, 'title' | 'answer'>, knownOptions: readonly string[] = []): string[] {
+  const a = q.answer.trim();
+  if (!a) return [];
+  if (UNIT_PICK_SINGLE_RE.test(q.title)) return [a];
+  return splitPickedActivities(a, knownOptions);
+}
+
+/**
+ * 단원 3칸 설문에서 학생이 고른 활동(체크박스 1~2개, 기타 칸에 쓴 글은 쓴 그대로). 이 학생의 수업 활동으로 초안 근거에 넘김.
+ * 활동 이름 안에 쉼표가 있어도 knownOptions로 먼저 맞춰 깨지지 않게 함. 빈 답, 해당 없음은 뺌
+ */
+export function chosenActivities(answered: readonly AnsweredQuestion[], knownOptions: readonly string[] = []): string[] {
+  const out: string[] = [];
+  for (const q of answered) {
+    if (!UNIT_PICK_TITLE_RE.test(q.title)) continue;
+    for (const a of pickedFromAnswer(q, knownOptions)) {
+      if (!a || /^해당\s*없음$/.test(a) || out.includes(a)) continue;
+      out.push(a);
+    }
+  }
+  return out;
+}
+
+/** 고르기 답에 이 활동 이름이 들어 있으면, 바로 뒤의 쓴 글이 그 활동의 근거. 없으면 null */
+function chosenGround(activity: string, answered: readonly AnsweredQuestion[], knownOptions: readonly string[] = []): ActivityGround | null {
   const name = activity.trim();
   if (!name) return null;
   for (let i = 0; i < answered.length; i++) {
     const q = answered[i]!;
-    if (!isPick(q) || q.answer.trim() !== name) continue;
+    if (!isPick(q)) continue;
+    const picks = UNIT_PICK_TITLE_RE.test(q.title) ? pickedFromAnswer(q, [name, ...knownOptions]) : [q.answer.trim()];
+    if (!picks.includes(name)) continue;
     const next = answered[i + 1];
     const write = next && !isPick(next) && !next.choice ? next : undefined;
     return { nos: write ? [q.no, write.no] : [q.no], quote: write?.answer.trim() ?? '' };
@@ -170,8 +240,8 @@ function chosenGround(activity: string, answered: readonly AnsweredQuestion[]): 
 }
 
 /** 학생 답(과 그 문항)이 이 활동에서 한 일임을 보여 주는가. 보기 문항과 바로 뒤의 쓰는 문항은 한 묶음으로 봄. 아니면 null */
-export function activityGround(activity: string, answered: readonly AnsweredQuestion[]): ActivityGround | null {
-  const chosen = chosenGround(activity, answered);
+export function activityGround(activity: string, answered: readonly AnsweredQuestion[], knownOptions: readonly string[] = []): ActivityGround | null {
+  const chosen = chosenGround(activity, answered, knownOptions);
   if (chosen) return chosen;
   const test = groundTest(activity);
   const nos: number[] = [];
@@ -200,14 +270,15 @@ export function activityGround(activity: string, answered: readonly AnsweredQues
   return { nos: answered.filter((q) => q.answer.trim()).map((q) => q.no), quote: '', open: true };
 }
 
-export const groundedActivities = (activities: readonly string[], answered: readonly AnsweredQuestion[]): string[] => activities.filter((a) => activityGround(a, answered));
+export const groundedActivities = (activities: readonly string[], answered: readonly AnsweredQuestion[], knownOptions: readonly string[] = []): string[] =>
+  activities.filter((a) => activityGround(a, answered, knownOptions));
 
 /**
  * 접수42·43 남은 위험 1(공격대장 결정 (가), 2026-12-23): 학생 답에 근거가 없는 발표·보고서 제출(open)은 「쓸 수 있음」일 뿐 「꼭 하나」가 아님.
  * 활동을 모두 켠 뒤로, 활동 이야기가 없는 학생 글에도 이것들이 억지로 들어가지 않게 함(단계 쓰기와 같은 규칙). 넣을 때는 한 편에 한 번까지(2026-12-21 결정 그대로)
  */
 export const optionalOpenActivities = (activities: readonly string[], answered: readonly AnsweredQuestion[]): string[] =>
-  activities.filter((a) => activityGround(a, answered)?.open);
+  activities.filter((a) => activityGround(a, answered, activities)?.open);
 
 /** 꼭 써야 하는 활동: 넘긴 활동에서 「쓸 수 있음」만인 것을 뺀 것 */
 export const requiredActivities = (activities: readonly string[], optional: readonly string[] = []): string[] =>

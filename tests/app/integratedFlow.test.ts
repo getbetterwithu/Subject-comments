@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import {beforeEach,it,expect} from 'vitest';
+import {beforeEach,it,expect,vi} from 'vitest';
 import '../../src/app/screens/subject';
 import '../../src/app/screens/questions';
 import '../../src/app/screens/cup';
@@ -16,11 +16,18 @@ import {setMock} from '../../src/app/ai';
 const q=(s:string)=>document.querySelector(s) as HTMLElement;
 beforeEach(async()=>{await clearAll();replaceState(emptyState());setMock(true);document.body.innerHTML='<div id="app"></div>';mountShell(q('#app'))});
 it('실제 과목과 문항 화면에서 편집하고 새로 열어도 같은 문항이 남으며 이동 단추는 한 벌',async()=>{
- show('subject');q('[data-pick="국어"]').click();q('[data-act="basic"]').click();expect(state().screen).toBe('questions');
+ show('subject');q('[data-pick="국어"]').click();
+ q('[data-grade="1"]').click();
+ await vi.waitFor(()=>expect(document.querySelector('[data-unit]')).not.toBeNull(),{timeout:5000});
+ const u=q('[data-unit]');u.click();
+ await vi.waitFor(()=>expect(document.querySelector('[data-pick^="'+(u.dataset.unit??'')+'|"]')).not.toBeNull(),{timeout:5000});
+ const cb=q('[data-pick^="'+(u.dataset.unit??'')+'|"]') as HTMLInputElement;cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}));
+ q('#todo [data-nav="next"]').click();
+ expect(state().screen).toBe('questions');
  const field=q('[data-f="0.comp"]') as HTMLInputElement;field.value='관찰 비교';field.dispatchEvent(new Event('input',{bubbles:true}));
  expect(document.querySelectorAll('#todo [data-nav="prev"], #screen [data-go="subject"]')).toHaveLength(1);
  expect(document.querySelectorAll('#todo [data-nav="next"], #screen [data-go="formMake"]')).toHaveLength(1);
- expect(document.querySelector('[data-addo="0"]')).toBeNull();
+ expect(document.querySelector('[data-addo="0"]')).not.toBeNull();
  const write=q('[data-f="0.write"]') as HTMLTextAreaElement;write.value='  ';write.dispatchEvent(new Event('input',{bubbles:true}));expect((q('#todo [data-nav="next"]') as HTMLButtonElement).disabled).toBe(true);
  write.value='이번 수업에서 가장 기억에 남는 장면을 써 주세요.';write.dispatchEvent(new Event('input',{bubbles:true}));
  expect((q('#todo [data-nav="next"]') as HTMLButtonElement).disabled).toBe(false);
@@ -40,10 +47,16 @@ import '../../src/app/screens/pairs';import '../../src/app/screens/toneCheck';im
 import {createGoogleForm} from '../../src/forms/googleForm';
 import {takeFile} from '../../src/app/screens/upload';
 import {runDraft,setPolishRunner} from '../../src/app/workLogic';
-import {vi} from 'vitest';
 import {exportJson,importJson} from '../../src/app/store';
 it('설문 생성 부품→응답→문장→말투→초안→내보내기, 중간 재실행과 새 말투 보존',async()=>{
- setMockDelay(0);show('subject');q('[data-pick="과학"]').click();q('[data-act="basic"]').click();q('#todo [data-nav="next"]').click();expect(state().screen).toBe('formMake');
+ setMockDelay(0);show('subject');q('[data-pick="과학"]').click();
+ q('[data-grade="1"]').click();
+ await vi.waitFor(()=>expect(document.querySelector('[data-unit]')).not.toBeNull(),{timeout:5000});
+ const u=q('[data-unit]');u.click();
+ await vi.waitFor(()=>expect(document.querySelector('[data-pick^="'+(u.dataset.unit??'')+'|"]')).not.toBeNull(),{timeout:5000});
+ const cb=q('[data-pick^="'+(u.dataset.unit??'')+'|"]') as HTMLInputElement;cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}));
+ q('#todo [data-nav="next"]').click();expect(state().screen).toBe('questions');
+ q('#todo [data-nav="next"]').click();expect(state().screen).toBe('formMake');
  const f=state().forms![0]!;
  const made=await createGoogleForm(f.template,'fictional-token',async url=>({ok:true,status:200,json:async()=>url.endsWith('?unpublished=true')?{formId:'fictional-form',responderUri:'https://example.invalid/respond'}:{},text:async()=>''}));
  update(()=>{f.made={formId:made.formId,editUrl:made.editUrl,shareUrl:made.responderUrl,at:'2026-12-21'}});
