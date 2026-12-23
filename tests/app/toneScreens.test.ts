@@ -9,7 +9,7 @@ import { clearAll, emptyState, replaceState, state, update, work } from '../../s
 import { setMock, setRealAi, type AiTasks, type DraftInput, type ToneTasks } from '../../src/app/ai';
 import { mockAi, setMockDelay } from '../../src/app/mockAi';
 import { decideTone, diffWords, readToneWork, toneError, toneMaterials, toneStale } from '../../src/app/toneFlow';
-import { FIXED_SEED, fixedTonePairs } from '../../src/app/tonePairsFixed';
+import { FIXED_SEED, defaultTonePairs, fixedTonePairs } from '../../src/app/tonePairsFixed';
 import { stepState } from '../../src/app/steps.logic';
 import { pressTwice, CONFIRM_MS } from '../../src/app/ui';
 import { runDraft, toneForAi, toneOf } from '../../src/app/workLogic';
@@ -89,6 +89,7 @@ async function decided(): Promise<void> {
 
 describe('문장 고르기', () => {
   it('새 문제 확인은 8초 유지하고 취소하면 선택을 보존함', async () => {
+    update((w) => void (w.survey!.title = '철학'));
     await readyPairs();
     $$('.pr-opt')[0]!.click();
     vi.useFakeTimers();
@@ -116,6 +117,7 @@ describe('문장 고르기', () => {
   });
 
   it('새 문제를 만드는 동안 이전 보기는 사라지고 문제 자리에 진행 표시가 나옴', async () => {
+    update((w) => void (w.survey!.title = '철학'));
     await readyPairs();
     const old = work().pairs!.pairs;
     const option = $$('.pr-opt')[0]!;
@@ -126,7 +128,7 @@ describe('문장 고르기', () => {
     $('[data-act="fresh"]')!.click();
     expect($$('.pr-opt')).toHaveLength(0);
     expect($('.pr-list')!.getAttribute('aria-busy')).toBe('true');
-    expect($('.pr-list')!.textContent).toContain('10문제를 만들고 있어요');
+    expect($('.pr-list')!.textContent).toContain('새 보기를 만들고 있어요');
     option.click();
     expect(work().pairs!.picks).toHaveLength(1);
     finish(old);
@@ -142,9 +144,14 @@ describe('문장 고르기', () => {
     expect($('[data-act="make"]')).toBeNull();
     expect($$('.pr-card')).toHaveLength(10);
     expect(work().pairs!.seed).toBe(FIXED_SEED);
-    // 과목 이름이 「통합과학」이므로 과학 소재의 쌍
-    expect(work().pairs!.pairs.map((p) => [p.a, p.b])).toEqual(fixedTonePairs('과학').map((p) => [p.a, p.b]));
+    // 과목 이름이 「통합과학」이므로 과학 소재의 3축 묶음 10판 — 「새 문제 받기」 단추와 설명을 숨김
+    expect(work().pairs!.pairs.map((p) => [p.a, p.b])).toEqual(defaultTonePairs('통합과학').map((p) => [p.a, p.b]));
     expect($('.pr-list')!.textContent).not.toMatch(/opening|ending|문장 끝맺음|잇기와 나누기|문장을 여는 순서|꾸미는 말|판단의 자리/);
+    expect($('[data-act="fresh"]')).toBeNull();
+    // 새 자료가 없는 과목(철학)은 예전 고정 쌍과 「새 문제 받기」를 그대로 둠
+    update((w) => void (w.survey!.title = '철학'));
+    open('pairs');
+    expect($('[data-act="fresh"]')).not.toBeNull();
     $('[data-act="fresh"]')!.click();
     await flush();
     expect(seen.calls).toEqual(['pairs']);
@@ -161,7 +168,7 @@ describe('문장 고르기', () => {
     const [a, b] = $$('.pr-card')[0]!.querySelectorAll<HTMLElement>('.pr-opt');
     a!.click();
     expect(a!.getAttribute('aria-pressed')).toBe('true');
-    expect($('[data-left]')!.textContent).toBe('남은 문제 9개');
+    expect($('[data-left]')!.textContent).toBe('9개 남았습니다');
     b!.click();
     expect(a!.isConnected).toBe(true);
     expect([a!, b!].map((x) => x.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
@@ -184,6 +191,7 @@ describe('문장 고르기', () => {
   });
 
   it('새 문제는 두 번 눌러야 받고, 고친 말과 확정한 말투는 남음', async () => {
+    update((w) => void (w.survey!.title = '철학'));
     await decided();
     $('[data-act="confirm"]')!.click();
     update((w) => void (w.pairs!.requests = ['짧게 써 주세요']));
@@ -200,6 +208,7 @@ describe('문장 고르기', () => {
 
   it('새 문제를 받지 못하면 이유를 보이고 보던 10문제는 그대로 남음', async () => {
     stub({ tonePairs: () => Promise.reject(new Error('잠시 뒤 다시 해 주세요')) });
+    update((w) => void (w.survey!.title = '철학'));
     await readyPairs();
     const before = structuredClone(work().pairs!.pairs);
     $('[data-act="fresh"]')!.click();
@@ -220,11 +229,11 @@ describe('문장 고르기', () => {
     await readyPairs();
     update((w) => void (w.survey!.title = '2학년 수학'));
     refresh();
-    expect(work().pairs!.pairs.map((p) => p.a)).toEqual(fixedTonePairs('수학').map((p) => p.a));
+    expect(work().pairs!.pairs.map((p) => p.a)).toEqual(defaultTonePairs('2학년 수학').map((p) => p.a));
     $$('.pr-opt')[0]!.click();
     update((w) => void (w.survey!.title = '음악'));
     refresh();
-    expect(work().pairs!.pairs.map((p) => p.a)).toEqual(fixedTonePairs('수학').map((p) => p.a));
+    expect(work().pairs!.pairs.map((p) => p.a)).toEqual(defaultTonePairs('2학년 수학').map((p) => p.a));
     expect(work().pairs!.picks).toHaveLength(1);
   });
 
@@ -279,9 +288,11 @@ describe('말투 확인', () => {
     await decideTone('subj', refresh);
     expect(seen.calls).toEqual(['decide', 'preview']);
     open('toneCheck');
-    // 모두 왼쪽만 고르면 자리를 바꿔 물은 네 축은 엇갈림 → 정하지 않음
-    expect($$('.tc-rules.open > li')).toHaveLength(4);
-    expect($$('.tc-rules:not(.open) > li')).toHaveLength(2);
+    // 새 3축 묶음 10판에서 모두 왼쪽만 고르면, 3:2로 갈린 축(undecided)과 4:1·5:0 확정 축(rules)을 합쳐 6축 모두 표시됨
+    const d = work().pairs!.decision!;
+    expect($$('.tc-rules.open > li')).toHaveLength(d.undecided.length);
+    expect($$('.tc-rules:not(.open) > li')).toHaveLength(d.rules.length);
+    expect(d.undecided.length + d.rules.length).toBe(6);
     expect($('.tc-ev')!.textContent).toMatch(/번에서 고른 문장/);
     expect($('.tc-sample p')!.textContent!.length).toBeGreaterThan(20);
     // 다시 열어도 또 부르지 않음

@@ -1,8 +1,8 @@
 /** 문장 고르기 → 말투 확인의 계산과 AI 실행(화면과 떨어져 있어 시험하기 쉬움) */
 import type { Tab, ToneWork, Work } from '../types';
-import { addToneRequest, readToneDecision, type TonePair, type TonePick } from '../ai/tasks';
+import { addToneRequest, isToneAxisId, readToneDecision, type ToneAxisId, type TonePair, type TonePick } from '../ai/tasks';
 import { toneAi } from './ai';
-import { FIXED_SEED, fixedTonePairs } from './tonePairsFixed';
+import { FIXED_SEED, defaultTonePairs } from './tonePairsFixed';
 import { state, update } from './store';
 import { isBusy, setBusy } from './ui';
 import { aiQuestions, aiStudents, maskTexts, toneSamplesForAi } from './workLogic';
@@ -59,13 +59,18 @@ export function previewActivities(t: Tab, w: Work): string[] {
   return (w.activities ?? []).filter((a) => a.trim() && !preset.has(a));
 }
 
-export const allPicked = (tw: ToneWork | undefined): boolean => !!tw && tw.pairs.length === 10 && new Set(tw.pairs.map(p=>p.no)).size === 10 && tw.pairs.every(p=>tw.picks.some(x=>x.no===p.no && (x.picked==='a'||x.picked==='b')));
+export const isPairPicked = (p: TonePick | undefined): boolean =>
+  !!p && (p.picked === 'a' || p.picked === 'b' || (p.picked === 'own' && !!p.text?.trim()));
+
+export const allPicked = (tw: ToneWork | undefined): boolean =>
+  !!tw && tw.pairs.length === 10 && new Set(tw.pairs.map((p) => p.no)).size === 10 &&
+  tw.pairs.every((p) => isPairPicked(tw.picks.find((x) => x.no === p.no)));
 
 /** 말투를 정할 때 쓴 것들의 표시. 하나라도 바뀌면 값이 달라짐 */
 export function decideKey(w: Work): string {
   const tw = w.pairs;
   if (!tw) return '';
-  const picks = [...tw.picks].sort((a, b) => a.no - b.no).map((p) => `${p.no}${p.picked}`);
+  const picks = [...tw.picks].sort((a, b) => a.no - b.no).map((p) => (p.picked === 'own' ? `${p.no}own:${p.text ?? ''}` : `${p.no}${p.picked}`));
   const src = JSON.stringify([picks, tw.pairs.map((p) => p.a), tw.requests, w.tone.samples.filter((x) => x.trim())]);
   let h = 5381;
   for (let i = 0; i < src.length; i++) h = ((h * 33) ^ src.charCodeAt(i)) >>> 0;
@@ -107,7 +112,7 @@ export async function makePairs(t: Tab, redraw: () => void): Promise<void> {
 /** 문장 고르기 전의 방식으로 표현을 정해 둔 옛 작업인가. 이런 작업에는 고정 문제를 저절로 넣지 않음(단계 표시가 바뀌므로) */
 export const hasOldTone = (w: Work): boolean => !w.pairs && (!!w.expr || !!w.styleGuide.trim() || !!w.tone.skipped);
 
-const fixedFor = (t: Tab, w: Work): TonePair[] => fixedTonePairs(w.survey?.title ?? '', t === 'club');
+const fixedFor = (t: Tab, w: Work): TonePair[] => defaultTonePairs(w.survey?.title ?? '', t === 'club');
 
 /**
  * 화면에 들어오면 바로: 과목의 고정 10문제를 넣음(AI를 부르지 않음). 넣었거나 바꿨으면 true.
@@ -124,7 +129,7 @@ export function ensureFixedPairs(t: Tab): boolean {
   }
   if (tw.seed !== FIXED_SEED || tw.picks.length || tw.decision || isBusy(PAIRS_BUSY)) return false;
   const next = fixedFor(t, w);
-  if (next.length === tw.pairs.length && next.every((p, i) => p.a === tw.pairs[i]!.a && p.b === tw.pairs[i]!.b)) return false;
+  if (next.length === tw.pairs.length && next.every((p, i) => p.a === tw.pairs[i]!.a && p.b === tw.pairs[i]!.b && JSON.stringify(p.aSides ?? null) === JSON.stringify(tw.pairs[i]!.aSides ?? null))) return false;
   update(() => void (tw.pairs = next));
   return true;
 }
@@ -136,10 +141,12 @@ export function takeReadyPairs(t: Tab): void {
   update(() => setPairs(w, fixedFor(t, w), FIXED_SEED));
 }
 
-export function pickPair(w: Work, no: number, picked: TonePick['picked']): void {
+export function pickPair(w: Work, no: number, picked: TonePick['picked'], text?: string): void {
   update(() => {
     const tw = w.pairs;
-    if (tw) tw.picks = [...tw.picks.filter((p) => p.no !== no), { no, picked }].sort((a, b) => a.no - b.no);
+    if (!tw) return;
+    const entry: TonePick = picked === 'own' ? { no, picked, text: (text ?? '').trim() } : { no, picked };
+    tw.picks = [...tw.picks.filter((p) => p.no !== no), entry].sort((a, b) => a.no - b.no);
   });
 }
 
@@ -237,14 +244,21 @@ export function readToneWork(v: unknown): ToneWork | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const o = v as Partial<Record<keyof ToneWork, unknown>>;
   if (!Array.isArray(o.pairs)) return undefined;
-  const pairs = (o.pairs as (Partial<TonePair> | null)[]).flatMap((p): TonePair[] =>
-    p && Number.isInteger(p.no) && typeof p.axis === 'string' && typeof p.a === 'string' && typeof p.b === 'string' && p.a && p.b
-      ? [{ no: p.no!, axis: p.axis, a: p.a, b: p.b }] : []);
+  const pairs = (o.pairs as (Partial<TonePair> | null)[]).flatMap((p): TonePair[] => {
+    if (!p || !Number.isInteger(p.no) || typeof p.axis !== 'string' || typeof p.a !== 'string' || typeof p.b !== 'string' || !p.a || !p.b) return [];
+    const aSides: Partial<Record<ToneAxisId, string>> = {};
+    if (p.aSides && typeof p.aSides === 'object') {
+      for (const [k, val] of Object.entries(p.aSides)) if (isToneAxisId(k) && typeof val === 'string') aSides[k] = val;
+    }
+    return [{ no: p.no!, axis: p.axis, a: p.a, b: p.b, ...(Object.keys(aSides).length ? { aSides } : {}) }];
+  });
   if (!pairs.length) return undefined;
   const nos = new Set(pairs.map((p) => p.no));
   const picks = new Map<number, TonePick>();
   for (const p of (Array.isArray(o.picks) ? o.picks : []) as (Partial<TonePick> | null)[]) {
-    if (p && nos.has(p.no!) && (p.picked === 'a' || p.picked === 'b')) picks.set(p.no!, { no: p.no!, picked: p.picked });
+    if (!p || !nos.has(p.no!)) continue;
+    if (p.picked === 'a' || p.picked === 'b') picks.set(p.no!, { no: p.no!, picked: p.picked });
+    else if (p.picked === 'own' && typeof p.text === 'string' && p.text.trim()) picks.set(p.no!, { no: p.no!, picked: 'own', text: p.text.trim() });
   }
   const decision = readToneDecision(o.decision);
   const applied = readToneDecision(o.applied);

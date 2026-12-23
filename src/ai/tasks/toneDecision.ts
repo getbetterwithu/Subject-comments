@@ -8,7 +8,7 @@ import {
 } from './common';
 import {
   type AxisTally, type ToneDecision, type TonePair, type TonePick, type ToneReading, type ToneRule, type ToneUndecided,
-  TONE_AXES, answeredPairs, axisName, codeReadings, isToneAxisId, measurePicks, pastTargets, sideHow, sideName, tallyReadings, toneSummary,
+  TONE_AXES, answeredPairs, axisName, codeReadings, isToneAxisId, measurePicks, ownToneSamples, pastTargets, sideHow, sideName, tallyReadings, toneSummary,
 } from './tone';
 
 export interface ToneDecisionInput {
@@ -69,9 +69,10 @@ const nosText = (nos: readonly number[]): string => nos.map((n) => `${n}번`).jo
 
 function tallyLine(t: AxisTally): string {
   const sides = t.sides.map((s) => `「${sideName(t.axis, s.side)}」 ${s.nos.length}번(${nosText(s.nos)})`).join(', ');
+  const ratio = t.sides.length ? `${t.sides[0]!.nos.length}:${t.sides[1]?.nos.length ?? 0}` : '0:0';
   const verdict = t.winner === undefined
-    ? '엇갈림 → 정하지 않음'
-    : `${sideName(t.axis, t.winner)} 쪽${t.result === 'once' ? '(한 번만 물음)' : ''} [axis: ${t.axis}, side: ${t.winner}]`;
+    ? `약함·엇갈림(${ratio}) → 정하지 않음`
+    : `${sideName(t.axis, t.winner)} 쪽(${t.result === 'once' ? '한 번만 물음' : `확정 ${ratio}`}) [axis: ${t.axis}, side: ${t.winner}]`;
   return `- ${axisName(t.axis)}: ${sides} → ${verdict}`;
 }
 
@@ -133,6 +134,9 @@ export const toneDecisionTask: TaskDef<ToneDecisionInput, ToneDecisionRaw> = {
         `## 코드가 잰 값(참고)\n${measurePicks(answered).map((l) => `- ${l}`).join('\n') || '(없음)'}`,
         `## 예전에 쓴 글\n${past.length ? past.map((w, i) => `<글 ${i + 1}>\n${w}`).join('\n\n') : '(없음)'}`,
         `## 선생님이 말로 고친 것(1번이 가장 오래됨)\n${renderRequests(requestsOf(input))}`,
+        ownToneSamples(input.picks).length
+          ? `## 선생님이 직접 쓴 문장(말투 예시, 축 집계에서 제외됨)\n${ownToneSamples(input.picks).map((o) => `- ${o.no}번: ${o.text}`).join('\n')}`
+          : '',
       ].filter(Boolean).join('\n\n'),
     };
   },
@@ -255,7 +259,7 @@ export function finalizeToneDecision(input: ToneDecisionInput, raw: ToneDecision
   return {
     decision: {
       version: 1, rules, undecided, summary: toneSummary(rules, undecided, requests), requests,
-      samples: answered.map((p) => ({ no: p.no, text: p.chosen })),
+      samples: [...answered.map((p) => ({ no: p.no, text: p.chosen })), ...ownToneSamples(input.picks)].sort((a, b) => a.no - b.no),
       rejected: answered.map((p) => ({ no: p.no, text: p.rejected })),
     },
     dropped,
