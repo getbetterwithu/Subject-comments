@@ -108,6 +108,17 @@ function Test-Running {
   $all = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue)
   return @($all | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf((Join-Path $App 'server.mjs'), [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0
 }
+function Test-OldStartCmd([string]$CmdLine, [string]$AppDir) {
+  if (-not $CmdLine) { return $false }
+  $norm = $CmdLine.Replace('/', '\')
+  $abs = (Join-Path $AppDir 'start.cmd').Replace('/', '\')
+  if ($norm.IndexOf($abs, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+  # 옛 바로가기: conhost.exe cmd.exe /d /c app\start.cmd (작업 폴더 %LOCALAPPDATA%\SeteukStudio)
+  # 슬래시를 바꾸기 전 원문에서 /c를 확인해야 합니다(Replace('/', '\')는 /c를 \c로 바꿈).
+  if ($CmdLine -match '(?i)(?:^|\s)/c\s+"?(?:\.[\\/])?app[\\/]start\.cmd"?(?:\s|$)') { return $true }
+  return $false
+}
+# 이 포트를 연 우리 앱의 node.exe(server.mjs) PID와, 그 부모가 옛 바로가기의 cmd.exe(app\start.cmd)일 때 그 cmd.exe·conhost.exe PID만 찾습니다.
 function Get-StudioListenerPids([int]$ListenPort = $Port) {
   if ($ListenPort -le 0) { return @() }
   $target = (Join-Path $App 'server.mjs').Replace('/', '\')
@@ -116,14 +127,27 @@ function Get-StudioListenerPids([int]$ListenPort = $Port) {
     $ids = @(Get-NetTCPConnection -LocalPort $ListenPort -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
   } catch { }
   if (-not $ids.Count) { return @() }
-  $out = @()
+  $nodePids = @()
+  $extraPids = @()
   foreach ($procId in $ids) {
     $p = Get-CimInstance Win32_Process -Filter "ProcessId=$procId" -ErrorAction SilentlyContinue
     if ($p -and $p.Name -eq 'node.exe' -and $p.CommandLine -and $p.CommandLine.Replace('/', '\').IndexOf($target, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
-      $out += [int]$procId
+      $nodePids += [int]$procId
+      if ($p.ParentProcessId -gt 0) {
+        $par = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)" -ErrorAction SilentlyContinue
+        if ($par -and $par.Name -ieq 'cmd.exe' -and (Test-OldStartCmd $par.CommandLine $App)) {
+          $extraPids += [int]$par.ProcessId
+          if ($par.ParentProcessId -gt 0) {
+            $gp = Get-CimInstance Win32_Process -Filter "ProcessId=$($par.ParentProcessId)" -ErrorAction SilentlyContinue
+            if ($gp -and $gp.Name -ieq 'conhost.exe' -and (Test-OldStartCmd $gp.CommandLine $App)) {
+              $extraPids += [int]$gp.ProcessId
+            }
+          }
+        }
+      }
     }
   }
-  return @($out)
+  return @($nodePids + ($extraPids | Select-Object -Unique))
 }
 function Get-StudioProbe([int]$ListenPort = $Port) {
   if ($ListenPort -le 0) { return @{ Running = $false; HasApi = $false; Version = ''; Active = 0 } }

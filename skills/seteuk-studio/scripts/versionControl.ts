@@ -134,20 +134,39 @@ export async function probeStudio(url: string, timeoutMs = 2500): Promise<Studio
   }
 }
 
-/** 해당 포트를 열고 있는 우리 앱(node + server.mjs) 프로세스 번호만 찾는다. 다른 프로그램은 제외한다. */
+/** 해당 포트를 열고 있는 우리 앱(node + server.mjs) 프로세스 번호와, 옛 바로가기(cmd.exe /d /c app\start.cmd) 부모 창 PID만 찾는다. */
 export function findOwnStudioPids(port: number, appServerPath: string, platform: NodeJS.Platform = process.platform): number[] {
   if (!Number.isInteger(port) || port <= 0 || port > 65535 || !appServerPath) return [];
   if (platform === 'win32') {
-    const needle = appServerPath.replace(/\//g, '\\').replace(/'/g, "''");
+    const normServer = appServerPath.replace(/\//g, '\\');
+    const needle = normServer.replace(/'/g, "''");
+    const appDir = normServer.replace(/\\[^\\]+$/, '');
+    const startCmd = `${appDir}\\start.cmd`.replace(/'/g, "''");
     const ps = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     const script = [
       `$needle = '${needle}'`,
+      `$startCmd = '${startCmd}'`,
+      `function Test-OldStart([string]$cl) { if (-not $cl) { return $false }; $n = $cl.Replace('/', '\\'); if ($n.IndexOf($startCmd, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }; return ($cl -match '(?i)(?:^|\\s)/c\\s+"?(?:\\.[\\\\/])?app[\\\\/]start\\.cmd"?(?:\\s|$)') }`,
       `$ids = @(Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)`,
       `if (-not $ids.Count) { exit 0 }`,
+      `$nodes = @(); $extra = @()`,
       `foreach ($id in $ids) {`,
       `  $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue`,
-      `  if ($p -and $p.Name -eq 'node.exe' -and $p.CommandLine -and $p.CommandLine.Replace('/', '\\').IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0) { Write-Output $id }`,
+      `  if ($p -and $p.Name -eq 'node.exe' -and $p.CommandLine -and $p.CommandLine.Replace('/', '\\').IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0) {`,
+      `    $nodes += [int]$id`,
+      `    if ($p.ParentProcessId -gt 0) {`,
+      `      $par = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)" -ErrorAction SilentlyContinue`,
+      `      if ($par -and $par.Name -ieq 'cmd.exe' -and (Test-OldStart $par.CommandLine)) {`,
+      `        $extra += [int]$par.ProcessId`,
+      `        if ($par.ParentProcessId -gt 0) {`,
+      `          $gp = Get-CimInstance Win32_Process -Filter "ProcessId=$($par.ParentProcessId)" -ErrorAction SilentlyContinue`,
+      `          if ($gp -and $gp.Name -ieq 'conhost.exe' -and (Test-OldStart $gp.CommandLine)) { $extra += [int]$gp.ProcessId }`,
+      `        }`,
+      `      }`,
+      `    }`,
+      `  }`,
       `}`,
+      `foreach ($x in @($nodes + ($extra | Select-Object -Unique))) { Write-Output $x }`,
     ].join('; ');
     try {
       const r = spawnSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], { encoding: 'utf8', windowsHide: true, timeout: 8000 });

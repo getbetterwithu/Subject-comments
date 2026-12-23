@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONTROL_HEADER, handleControl, isDifferentVersion, probeStudio, replaceOldStudio } from '../../skills/seteuk-studio/scripts/versionControl';
+import { CONTROL_HEADER, findOwnStudioPids, handleControl, isDifferentVersion, probeStudio, replaceOldStudio } from '../../skills/seteuk-studio/scripts/versionControl';
 
 const win = process.platform === 'win32';
 
@@ -289,6 +289,97 @@ s.listen(port, '127.0.0.1', () => console.log('READY'));
     } finally {
       await closeServer(other);
       rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 90_000);
+
+  it('옛 바로가기(cmd.exe /d /c app\\start.cmd, if errorlevel 1 pause)로 켠 경우 부모 cmd 창도 닫고 무관한 cmd 창은 그대로 둔다', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'seteuk-oldcmd-'));
+    const local = join(tmp, 'local');
+    const root = join(local, 'SeteukStudio');
+    const appDir = join(root, 'app');
+    const desk = join(tmp, 'desk');
+    const from = join(tmp, 'from');
+    const pkgSrc = join(tmp, 'pkg');
+    for (const d of [appDir, desk, from, pkgSrc]) mkdirSync(d, { recursive: true });
+
+    const probeSrv = createServer();
+    const { port } = await listen(probeSrv);
+    await closeServer(probeSrv);
+
+    const serverPath = join(appDir, 'server.mjs');
+    writeFileSync(serverPath, `
+import { createServer } from 'node:http';
+const s = createServer((_req, res) => {
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  res.end('<title>세특 작업실</title>');
+});
+s.listen(${port}, '127.0.0.1', () => console.log('READY'));
+`, 'utf8');
+    // 옛 판 start.cmd와 똑같이 if errorlevel 1 pause 포함
+    writeFileSync(join(appDir, 'start.cmd'), `@echo off\r\n"${process.execPath}" "${serverPath}"\r\nif errorlevel 1 pause\r\n`, 'utf8');
+    writeFileSync(join(appDir, 'index.html'), '<title>학생부 작업실</title>', 'utf8');
+    writeFileSync(join(appDir, 'login-window.mjs'), '', 'utf8');
+    writeFileSync(join(appDir, 'studio.ico'), '', 'utf8');
+    writeFileSync(join(appDir, 'launch.vbs'), '', 'utf8');
+    writeFileSync(join(appDir, 'version.json'), JSON.stringify({ version: '2026.12.23-new', builtAt: '2026-12-23T05:00:00Z' }), 'utf8');
+
+    for (const f of ['server.mjs', 'index.html', 'start.cmd', 'login-window.mjs', 'studio.ico', 'launch.vbs', 'version.json']) {
+      writeFileSync(join(pkgSrc, f), readFileSync(join(appDir, f)));
+    }
+    const zipName = 'seteuk-studio-test.zip';
+    const sha = makeZip(pkgSrc, join(from, zipName));
+    writeFileSync(join(from, 'version.json'), JSON.stringify({ version: '2026.12.23-new', file: zipName, sha256: sha }), 'utf8');
+
+    const cmdExe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
+    // 실제 옛 바로가기 명령줄(상대 경로 app\start.cmd, 작업 폴더 root)
+    const oldCmd = spawn(cmdExe, ['/d', '/c', 'app\\start.cmd'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    // 무관한 cmd 창 (절대 건드리면 안 됨, 임시 폴더 잠금 방지를 위해 tmpdir()에서 실행)
+    const otherCmd = spawn(cmdExe, ['/d', '/c', 'ping -n 30 127.0.0.1 >nul'], { cwd: tmpdir(), stdio: 'ignore', windowsHide: true });
+    try {
+      await new Promise<void>((ok, no) => {
+        const timer = setTimeout(() => no(new Error('old cmd server timeout')), 5000);
+        oldCmd.stdout.on('data', (chunk) => {
+          if (chunk.toString().includes('READY')) { clearTimeout(timer); ok(); }
+        });
+        oldCmd.once('exit', (code) => { clearTimeout(timer); no(new Error(`old cmd exited early: ${code}`)); });
+      });
+
+      // versionControl.ts의 findOwnStudioPids도 node.exe와 부모 cmd.exe PID를 함께 찾는지 확인
+      const foundPids = findOwnStudioPids(port, serverPath);
+      expect(foundPids.length).toBeGreaterThanOrEqual(2);
+      expect(foundPids).toContain(oldCmd.pid);
+      expect(foundPids).not.toContain(otherCmd.pid);
+
+      const ps = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const exited = new Promise<boolean>((ok) => {
+        const timer = setTimeout(() => ok(false), 15_000);
+        oldCmd.once('exit', () => { clearTimeout(timer); ok(true); });
+      });
+      const r = spawnSync(
+        ps,
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', resolve('setup/setup.ps1'), '-NoGui', '-Ai', 'none', '-Port', String(port), '-From', from, '-Desktop', desk],
+        { env: { ...process.env, LOCALAPPDATA: local, USERPROFILE: tmp, APPDATA: join(tmp, 'roaming') }, encoding: 'utf8', windowsHide: true, timeout: 60_000 },
+      );
+      expect(r.status, r.stdout + r.stderr).toBe(0);
+      expect(await exited).toBe(true);
+      expect((await probeStudio(`http://127.0.0.1:${port}/`)).running).toBe(false);
+      // 무관한 cmd 창은 여전히 살아 있어야 함
+      expect(otherCmd.exitCode).toBeNull();
+    } finally {
+      oldCmd.stdout?.destroy();
+      oldCmd.stderr?.destroy();
+      try { oldCmd.kill(); } catch { /* already stopped */ }
+      if (otherCmd.pid) {
+        try {
+          spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/PID', String(otherCmd.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+        } catch { /* cleanup */ }
+      }
+      // Windows가 종료된 cmd/conhost의 작업 폴더 핸들을 놓을 때까지 잠깐 기다림 (잠깐 남는 임시 폴더는 무시)
+      try {
+        rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch {
+        // Windows에서 방금 닫힌 cmd.exe의 작업 폴더 핸들이 수 초간 남을 수 있음(시험 검증은 위에서 모두 통과)
+      }
     }
   }, 90_000);
 });
