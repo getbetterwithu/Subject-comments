@@ -1,7 +1,7 @@
 /**
  * Windows 알림 영역(트레이) 아이콘과 기존 앱 창 앞으로 가져오기.
  * - 검은 창 없이 숨긴 PowerShell(-WindowStyle Hidden, windowsHide: true)에서 WinForms NotifyIcon으로 돈다.
- * - 메뉴: 「열기」, 구분선, 「끄기」.
+ * - 메뉴: 「열기」, 구분선, 「종료」.
  * - 임시 .ps1 파일을 남기지 않기 위해 스크립트를 -EncodedCommand(UTF-16LE base64)로 넘긴다.
  *   표준 입력(-Command -)으로 넘기면 여러 줄 Add-Type이 돌지 않고 한글도 코드 페이지에 따라 깨져, 창 찾기가 늘 「못 찾음」이 됐다.
  */
@@ -54,7 +54,7 @@ export function buildTrayScript(iconPath: string, tooltip = '학생부 작업실
     '$menu = New-Object Windows.Forms.ContextMenuStrip',
     "$openItem = New-Object Windows.Forms.ToolStripMenuItem('열기')",
     "$sep = New-Object Windows.Forms.ToolStripSeparator",
-    "$quitItem = New-Object Windows.Forms.ToolStripMenuItem('끄기')",
+    "$quitItem = New-Object Windows.Forms.ToolStripMenuItem('종료')",
     "$openItem.Add_Click({ [Console]::Out.WriteLine('OPEN'); [Console]::Out.Flush() })",
     "$quitItem.Add_Click({ [Console]::Out.WriteLine('QUIT'); [Console]::Out.Flush(); $tray.Visible = $false; $tray.Dispose(); [Windows.Forms.Application]::Exit() })",
     '$tray.Add_DoubleClick({ [Console]::Out.WriteLine("OPEN"); [Console]::Out.Flush() })',

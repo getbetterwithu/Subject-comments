@@ -59,7 +59,7 @@ try {
       console.error('종합의견 작성기를 붙이지 못했습니다. 세특만 켭니다.');
     }
     running = await m.serve(argv.slice(1), { build: buildApp, pick, ai, extra: hr && ((req, res, path) => hr.handle(req, res, path)) });
-    console.log(`${running.url}  (연결: ${running.backend ?? '화면에서 고르세요'}, 끄기: Ctrl+C)`);
+    console.log(`${running.url}  (연결: ${running.backend ?? '화면에서 고르세요'}, 종료: Ctrl+C)`);
   } else {
     const { module: studio } = await runnerImport(resolve(skill, 'scripts/studio.ts'), {
       root, configFile: false, envDir: false,

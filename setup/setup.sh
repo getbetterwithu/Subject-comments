@@ -58,13 +58,13 @@ stop_old_studio() {
   if printf '%s' "$ver_json" | grep -Eq '"app":[[:space:]]*"seteuk-studio"'; then
     cur_ver=$(printf '%s' "$ver_json" | sed -n 's/.*"version":[[:space:]]*"\([^"]*\)".*/\1/p')
     [ -n "$cur_ver" ] && [ "$cur_ver" = "$want_ver" ] && return 0
-    say "학생부 작업실: 켜져 있는 옛 판 서버(${cur_ver:-이전 판})를 끕니다."
+    say "학생부 작업실: 켜져 있는 옛 판 서버(${cur_ver:-이전 판})를 종료합니다."
     waited=0
     while true; do
       act=$(printf '%s' "$ver_json" | sed -n 's/.*"active":[[:space:]]*\([0-9][0-9]*\).*/\1/p')
       [ -z "$act" ] && act=0
       [ "$act" -eq 0 ] && break
-      [ "$waited" -ge 15 ] && fail '진행 중인 AI 요청이 아직 끝나지 않아 실행 중인 학생부 작업실을 끄지 못했습니다. 작업이 끝난 뒤 다시 설치해 주세요.'
+      [ "$waited" -ge 15 ] && fail '진행 중인 AI 요청이 아직 끝나지 않아 실행 중인 학생부 작업실을 종료하지 못했습니다. 작업이 끝난 뒤 다시 설치해 주세요.'
       say "진행 중인 AI 요청(${act}건)이 끝나기를 기다립니다."
       sleep 1
       waited=$((waited + 1))
@@ -81,7 +81,7 @@ stop_old_studio() {
   else
     page=$(curl -fsS --max-time 2 "$base/" 2>/dev/null || true)
     printf '%s' "$page" | grep -Eq '<title>(학생부 작업실|세특 작업실)</title>' || return 0
-    say '학생부 작업실: 켜져 있는 옛 판 서버(이전 판)를 끕니다.'
+    say '학생부 작업실: 켜져 있는 옛 판 서버(이전 판)를 종료합니다.'
   fi
   if command -v lsof >/dev/null 2>&1; then
     for pid in $(lsof -nP -iTCP:"$studio_port" -sTCP:LISTEN -t 2>/dev/null || true); do
@@ -98,7 +98,7 @@ stop_old_studio() {
       i=$((i + 1))
     done
   fi
-  fail '켜져 있는 옛 판 학생부 작업실 서버를 끄지 못했습니다. 열려 있는 창을 닫은 뒤 다시 설치해 주세요.'
+  fail '켜져 있는 옛 판 학생부 작업실 서버를 종료하지 못했습니다. 열려 있는 창을 닫은 뒤 다시 설치해 주세요.'
 }
 stop_old_studio "$version"
 have=''; [ -f "$root/app/version.json" ] && have=$(field version "$root/app/version.json")

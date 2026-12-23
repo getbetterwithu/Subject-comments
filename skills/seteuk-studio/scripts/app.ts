@@ -271,19 +271,19 @@ async function main(): Promise<void> {
     const outcome = await replaceOldStudio(url, args.port, appServerPath, myVersion, { log });
     if (outcome === 'same') return await already();
     if (outcome === 'busy') {
-      say('진행 중인 AI 요청이 있어 실행 중인 창을 끄지 않았습니다. 작업이 끝난 뒤 다시 열어 주세요.');
+      say('진행 중인 AI 요청이 있어 실행 중인 창을 종료하지 않았습니다. 작업이 끝난 뒤 다시 열어 주세요.');
       await bringForwardOrOpen();
       return;
     }
     if (outcome === 'failed') {
-      say('다른 판 학생부 작업실이 켜져 있어 자동으로 끄지 못했습니다. 알림 영역 아이콘의 「끄기」로 끈 뒤 다시 눌러 주세요.');
+      say('다른 판 학생부 작업실이 켜져 있어 자동으로 종료하지 못했습니다. 알림 영역 아이콘의 「종료」로 종료한 뒤 다시 눌러 주세요.');
       await bringForwardOrOpen();
       return;
     }
   }
 
   extendCliPath();
-  // 「끄기」 전에 열린 화면에 저장을 한 번 시킴(/api/bye)
+  // 「종료」 전에 열린 화면에 저장을 한 번 시킴(/api/bye)
   const farewell = createFarewell(undefined, () => stopWithSave());
   const ai = new AiChoice({
     adapters: BACKENDS,
@@ -349,7 +349,7 @@ async function main(): Promise<void> {
   }
   // 화면이 물을 때 바로 답하도록 어떤 AI를 쓸 수 있는지 미리 본다.
   void ai.status();
-  say(`학생부 작업실이 켜져 있습니다.\n작업 중에는 알림 영역의 아이콘을 끄지 마세요.\n\n화면을 닫았다면 바탕화면의 「학생부 작업실」을 다시 누르세요.`);
+  say(`학생부 작업실이 켜져 있습니다.\n작업 중에는 알림 영역의 아이콘에서 종료하지 마세요.\n\n화면을 닫았다면 바탕화면의 「학생부 작업실」을 다시 누르세요.`);
   log(`켜짐: ${running.url} (Node ${process.versions.node})`);
   if (args.open) {
     openBrowser(running.url, args.home, log);
