@@ -66,7 +66,7 @@ describe('단계를 나누어 쓰기', () => {
   it('네 번 부르고, 읽는 단계에는 응답과 글감을 주지 않음', async () => {
     const { run, calls } = runner();
     const out = await runStaged(run, input);
-    expect(calls.filter((c) => c.name !== 'recover').map((c) => `${c.name}:${c.weight}`)).toEqual(['material:light', 'write:write', 'read:write', 'verify:light']);
+    expect(calls.filter((c) => c.name !== 'recover').map((c) => `${c.name}:${c.weight}`)).toEqual(['material:light', 'write:write', 'read:light', 'verify:light']);
     expect(out).toMatchObject({ enough: true, picked: ['탐구'], sentences: [S1, S2, S3], changes: [], open: [] });
     expect(JSON.stringify(calls[2]!.input)).not.toMatch(/student|scenes|tone/);
     const read = readTask.build(calls[2]!.input as never);
@@ -124,8 +124,8 @@ describe('단계를 나누어 쓰기', () => {
 
   it('알맹이가 없는 장면은 다른 장면이 넉넉할 때만 뺌(254: 분량에 맞는 수보다 모자라면 뒤에 다시 붙임)', async () => {
     const empty: MaterialOutput['scenes'][number] = { topic: '토의', steps: [{ kind: '한 일', what: '토의에 참여함' }], questionNos: [3], competency: '해석', judgment: '', activity: '' };
-    // 750바이트면 장면 두 개로 넉넉함
-    const scenesOf = async (scenes: MaterialOutput['scenes'], targetBytes = 750): Promise<number> => {
+    // 500바이트(장면 두 개 자리)면 알맹이 없는 장면을 빼고, 750바이트(세 개 자리) 이상에서는 뒤에 붙임
+    const scenesOf = async (scenes: MaterialOutput['scenes'], targetBytes = 500): Promise<number> => {
       const { run, calls } = runner({ material: { ...material, scenes } });
       await runStaged(run, { ...input, targetBytes, maxBytes: Math.floor(targetBytes * 1.1) });
       return (calls[1]!.input as { scenes: unknown[] }).scenes.length;
@@ -144,7 +144,7 @@ describe('단계를 나누어 쓰기', () => {
     for (const x of [steps('조사할 장소를 고름'), steps('발표에 참여해서 친구와 이야기함'), steps('같은 모둠과 지도를 만듦')]) expect(await scenesOf([...material.scenes, x])).toBe(2);
   });
   it('무엇을 고쳤는지 빠진 답으로 만든 장면은 다른 장면이 둘 이상이면 뺌', async () => {
-    const count = async (text: string, others = material.scenes, targetBytes = 750): Promise<number> => {
+    const count = async (text: string, others = material.scenes, targetBytes = 500): Promise<number> => {
       const fix: MaterialOutput['scenes'][number] = { topic: '회로', steps: [{ kind: '알맹이', what: '직렬로 잘못 이은 것을 병렬로 고침' }], questionNos: [5], competency: '해석', judgment: '', activity: '' };
       const { run, calls } = runner({ material: { ...material, scenes: [...others, fix] } });
       await runStaged(run, { ...input, targetBytes, maxBytes: Math.floor(targetBytes * 1.1), questions: [...input.questions, { no: 5, text: '막힌 곳' }], student: { ...input.student, answers: [...input.student.answers, { no: 5, text }] } });
@@ -467,7 +467,7 @@ describe('170: 장면마다 한 일 → 역량 → 교사의 판단, 역량 순�
   });
 
   it('분량에 맞는 장면 수: 750바이트면 2개, 1500바이트면 4개', () => {
-    expect(sceneLimit(750)).toBe(2);
+    expect(sceneLimit(750)).toBe(3);
     expect(sceneLimit(1500)).toBe(4);
     expect(sceneLimit(4000)).toBe(4);
   });
@@ -2245,6 +2245,22 @@ describe('280e: 평가어 끝맺음 되풀이 줄이기, 문장 길이 검사(�
     expect(sentenceCharLimit(tone)).toBe(160);
     const long = '가'.repeat(140) + '.';
     expect(longSentenceProblems([long, '짧은 문장.'], 130)).toEqual([expect.stringContaining('1번 문장이 141자로 너무 김')]);
+    // 접수38: 750B에 장면이 2개뿐이면 하한(675B=276자) 충족에 문장당 138자가 필요하므로, split(95자)이어도 138자까지는 재시도시키지 않음
+    const s135 = '가'.repeat(134) + '함.';
+    const twoSceneSplit = writeTask.softCheck!(
+      { parts: [{ scene: 1, text: s135, judgment: '' }, { scene: 2, text: '나'.repeat(134) + '임.', judgment: '' }] },
+      {
+        base: {
+          mode: 'subject', subjectName: '수학', questions: [], student: { label: 's1', answers: [] },
+          competencyOrder: [], targetBytes: 750, maxBytes: 825, tone: rule('split'),
+        },
+        scenes: [
+          { topic: 't1', steps: [{ kind: '한 일', what: 'w1' }], questionNos: [1], competency: '', judgment: '', activity: '' },
+          { topic: 't2', steps: [{ kind: '한 일', what: 'w2' }], questionNos: [2], competency: '', judgment: '', activity: '' },
+        ],
+      },
+    );
+    expect(twoSceneSplit.fix.some((m) => m.includes('너무 김'))).toBe(false);
     const fix = writeTask.softCheck!({ parts: [{ scene: 1, text: long, judgment: '' }] }, { base: { ...input, tone: rule('joined') }, scenes: material.scenes.slice(0, 1) }).fix.join('\n');
     expect(fix).toContain('너무 김(130자 넘음)');
   });

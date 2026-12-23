@@ -163,8 +163,8 @@ const MAX_SCENES = 4;
 const MAX_POINT_JUDGMENTS = MAX_JEOM_COUNT;
 /** 한 장면(근거 → 역량 → 판단)을 쓰는 데 드는 글자 수 어림 */
 const SCENE_CHARS = 120;
-/** 분량에 맞는 장면 수: 750바이트면 2개, 1500바이트면 4개. 활동을 늘어놓지 않도록 많아야 4개 */
-export const sceneLimit = (targetBytes: number): number => Math.max(2, Math.min(MAX_SCENES, Math.round(targetBytes / 3 / SCENE_CHARS)));
+/** 분량에 맞는 장면 수: 750바이트면 3개(한 문장 90~110자 안팎), 1500바이트면 4개. 활동을 늘어놓지 않도록 많아야 4개 */
+export const sceneLimit = (targetBytes: number): number => Math.max(2, Math.min(MAX_SCENES, Math.ceil(targetBytes / AVG_BYTES_PER_CHAR / SCENE_CHARS)));
 /** 한 역량에 장면은 하나까지(둘째 장면은 다른 역량이 모자랄 때만) */
 const SCENES_PER_COMPETENCY = 1;
 const factsOf = (s: Scene): string[] => cleanList(s.steps.map((x) => x.what));
@@ -523,7 +523,7 @@ export const writeTask: TaskDef<WriteInput, WriteOutput> = {
 - 장면 1이 역량 순서가 가장 앞선 장면이다. 장면 차례를 바꾸지 않는다. 앞 장면일수록 자세히 쓴다. 장면마다 한 문장으로 쓴다. 한 일, 알아낸 것, 판단을 그 한 문장에 묶고, 한 장면을 한 일 문장과 평가 문장으로 나누거나 같은 뜻을 두 문장에 되풀이하지 않는다. 장면은 분량이 넘치지 않는 한 모두 쓴다.
 - 글감에 있는 사실만 쓴다. 교사가 고른 활동 목록에 없는 활동 이름을 새로 지어내지 않고, 문항의 활동 제목을 학생이 직접 「한 일」이나 근거처럼 옮겨 쓰지 않는다(「수업 맥락」은 무엇에 관한 단원인지 참고만 하고, 「~을 다룬 활동에서」처럼 맥락으로만 쓰며 학생 반응·과정은 지어내지 않는다). 글감의 판단 말고는 태도와 정도를 보태지 않고, 글감의 말이 가리키는 범위를 넓히거나 좁히지 않는다(제목은 제목으로, 우리 반은 우리 반으로). 이유와 결과는 글감이 그렇다고 한 것만 쓰고, 두 일을 매끄럽게 이으려고 사정이나 움직임을 지어 넣지 않는다. 학생이 한 일 뒤에 따로 적은 말(들은 말, 놀란 일, 알게 된 것)을 그 일의 이유나 계기로 앞에 끌어오지 않는다(「종이를 반으로 접었음. 더 튼튼하다고 해서 놀람」을 「더 튼튼하다는 말을 듣고 반으로 접음」으로 쓰지 않는다). 차례가 분명하지 않으면 「~을 듣고」, 「~하자」로 엮지 않고 두 일을 나란히 쓴다. 학생의 입말은 교사가 쓰는 말로 바꾼다. 문장을 어색하게 만드는 자잘한 사실은 분량이 넘칠 때만 버린다.
 - ${NO_PUFF}
-- 문장 하나에 무엇을 다루었고, 무엇을 했고, 무엇을 알아냈는지가 함께 있어야 한다. 판단까지 넣어 대개 70~120자다. 다룬 것은 무엇을 했는지 알 만큼만 줄여 학생이 한 일 속에 넣고, 활동 이름이나 문항의 말을 길게 옮긴 첫머리로 문장을 시작하지 않는다(첫 문장도 같다. 활동 제목은 통째로 옮기지 않고 「~ 활동에서」처럼 무엇을 다뤘는지 알 만큼만 줄인다). 한 일과 거기서 알아낸 것을 두 문장으로 끊지 않는다. 120자가 넘으면 둘로 나누지 말고 같은 뜻의 말과 군말을 덜어 한 문장에 담는다. 이를 통해, 이 과정에서처럼 앞 문장에 기대어 시작하지 않는다. 서로 다른 장면은 한 문장에 잇지 않는다.
+- 문장 하나에 무엇을 다루었고, 무엇을 했고, 무엇을 알아냈는지가 함께 있어야 한다. 판단까지 넣어 대개 70~120자다(장면 수가 적어 「## 분량」을 채우기 어렵다면 그 문장 길이를 맞춘다). 다룬 것은 무엇을 했는지 알 만큼만 줄여 학생이 한 일 속에 넣고, 활동 이름이나 문항의 말을 길게 옮긴 첫머리로 문장을 시작하지 않는다(첫 문장도 같다. 활동 제목은 통째로 옮기지 않고 「~ 활동에서」처럼 무엇을 다뤘는지 알 만큼만 줄인다). 한 일과 거기서 알아낸 것을 두 문장으로 끊지 않는다. 문장 상한을 넘으면 둘로 나누지 말고 같은 뜻의 말과 군말을 덜어 한 문장에 담는다. 이를 통해, 이 과정에서처럼 앞 문장에 기대어 시작하지 않는다. 서로 다른 장면은 한 문장에 잇지 않는다.
 - 두 자료를 비교함, 결과를 표로 정리함, 토의에 참여함처럼 했다는 말로 끝나는 빈 문장을 두지 않는다. 짧게 끊는 말투라도 그렇다.
 - 글감의 1), 2), 3)은 일이 일어난 차례다. 순서를 바꾸어 써도 되지만 원인과 결과가 뒤집히거나 사실과 다르게 읽히면 안 된다. 이유는 그 판단 바로 앞에 쓴다. 생각이나 방법이 바뀐 장면은 바뀐 뒤까지 쓴다. 처음 생각에서 멈추면 사실과 반대로 읽힌다.
 - 교사가 곁에서 본 일을 쓴다. 속마음만으로 문장을 맺지 않는다. 학생을 가리키는 주어는 쓰지 않는다. 문장 끝에는 이 학생이 한 일, 알아낸 것, 또는 교사의 판단이 온다. 친구나 물건이 어떻게 되었다는 말로 끝내지 않는다.
@@ -574,6 +574,10 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
       },
       deferredNounNotes,
     );
+    // 280e·접수38: 장면이 2개 이상인데 장면 수가 적어 하한(minBytes)을 맞추려면 문장당 글자 수가 말투 상한을 넘어야 할 때,
+    // 쓰기 재시도가 글을 줄여 하한 회복(+recover·verify)까지 연쇄 호출하지 않도록 하한/장면 수(최대 160자)로 상한을 맞춘다.
+    const minNeededPerScene = input.scenes.length >= 2 ? Math.min(160, Math.ceil(minCharsOf(writeMinBytes(input)) / input.scenes.length)) : 0;
+    const effectiveCharLimit = Math.max(sentenceCharLimit(input.base.tone), minNeededPerScene);
     return {
       fix: [
         ...linkProblems(units, input.scenes.length).filter((m) => !input.scenes.some((s, i) => !s.judgment.trim() && m.startsWith(`장면 ${i + 1}: 교사의 판단이 없음`))),
@@ -581,7 +585,7 @@ parts에 한 문장씩 차례로 넣는다. scene은 그 문장이 쓴 장면 �
         ...endingFix,
         // 271a #6·#7: 같은 맺음 되풀이, 판단이 같은 문장의 한 일을 다시 말함
         ...sceneSplitProblems(units),
-        ...longSentenceProblems(units.map((u) => u.text), sentenceCharLimit(input.base.tone)),
+        ...longSentenceProblems(units.map((u) => u.text), effectiveCharLimit),
         ...judgmentMeansProblems(units.map((u) => u.text), [...new Set(units.map((u) => u.judgment).filter(Boolean))]),
         ...units.flatMap((u, i) => (judgmentEchoesAction(u.text, u.judgment) ? [`${i + 1}번 문장: 판단 「${u.judgment}」이 같은 문장의 한 일을 다시 말함. 한 일에 없는 역량의 성질로 쓰거나 한 일 쪽 군말을 덜 것`] : [])),
         // 280b: 감정어 낱말 깃발로 다시 쓰게 하던 것을 거둠(사실 확인에 힌트로만 넘김)
@@ -1755,7 +1759,7 @@ export async function runStaged(run: StageRunner, given: StagedInput, canRescue:
     return { line: { text: fixed, issues: [] }, total: nextTotalAfter(curTotal, l.text, fixed, false) };
   };
   try {
-    const read = await run(readTask, { mode: input.mode, subjectName: input.subjectName, ...(input.school ? { school: input.school } : {}), sentences: texts(), hints: [...readHints(texts(), input), ...judgmentMeansProblems(texts(), judgments), ...repeatWholeFlags()], instructions: input.instructions, judgments }, 'write');
+    const read = await run(readTask, { mode: input.mode, subjectName: input.subjectName, ...(input.school ? { school: input.school } : {}), sentences: texts(), hints: [...readHints(texts(), input), ...judgmentMeansProblems(texts(), judgments), ...repeatWholeFlags()], instructions: input.instructions, judgments }, 'light');
     const seen = texts();
     let readTotal = niceBytes(seen.join(' '));
     /** 280c: 「빈약」 장면을 쓴 문장(쓰기 결과에서 장면 번호로 찾음) */
