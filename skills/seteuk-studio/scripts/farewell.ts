@@ -34,12 +34,22 @@ export interface Farewell {
   askSave(limitMs: number): Promise<{ asked: number; saved: number }>;
 }
 
-export function createFarewell(holdMs = HOLD_MS): Farewell {
+export function createFarewell(holdMs = HOLD_MS, quit?: () => void): Farewell {
   const waiting = new Set<ServerResponse>();
   let asking: { asked: number; saved: number; done: () => void } | null = null;
 
   return {
     handle(req, res, path) {
+      if (path === '/api/quit') {
+        if (!sameOrigin(req)) { reply(res, 403, '{}'); return true; }
+        if (req.method !== 'POST') { reply(res, 405, '{}'); return true; }
+        if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) { reply(res, 415, '{}'); return true; }
+        if (!quit) { reply(res, 503, '{}'); return true; }
+        req.resume();
+        reply(res, 200, '{"ok":true}');
+        setImmediate(quit);
+        return true;
+      }
       if (path !== '/api/bye') return false;
       if (!sameOrigin(req)) {
         reply(res, 403, '{}');

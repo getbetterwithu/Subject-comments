@@ -284,7 +284,7 @@ async function main(): Promise<void> {
 
   extendCliPath();
   // 「끄기」 전에 열린 화면에 저장을 한 번 시킴(/api/bye)
-  const farewell = createFarewell();
+  const farewell = createFarewell(undefined, () => stopWithSave());
   const ai = new AiChoice({
     adapters: BACKENDS,
     store: fileStore(join(args.home, 'settings', 'settings.json')),

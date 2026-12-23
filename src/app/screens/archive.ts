@@ -76,6 +76,7 @@ export function bindArchive(root: HTMLElement, close = () => {}): void {
       ? JSON.stringify({ ...sanitizeStateForSave(snapshot), screen: resumeStep(tab()), exportedAt: new Date().toISOString() }, null, 2)
       : exportJson();
     download(copyOf(tab()).saveFileName, new Blob([data], { type: 'application/json' }));
+    notify(`${copyOf(tab()).saveFileName} 파일을 내려받도록 보냈습니다. 나중에 「작업 불러오기」로 이 파일을 고르세요.`);
   });
   on(root, 'click', '[data-act="load"]', async (b) => {
     if (hasDrafts() && !pressTwice(b, '새 작업으로 열기')) return;
@@ -101,8 +102,17 @@ export function bindArchive(root: HTMLElement, close = () => {}): void {
         await continueFromDrive(url);
         resume();
       } else {
-        await saveToDrive();
-        notify('드라이브에 저장했습니다.');
+        const saved = await saveToDrive();
+        const status = root.querySelector('.sc-message');
+        if (status) {
+          status.replaceChildren();
+          const link = document.createElement('a');
+          link.href = saved.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+          link.textContent = saved.title ? `${saved.title} 바로 열기` : '저장한 스프레드시트 바로 열기';
+          const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'btn sm'; copy.textContent = '주소 복사';
+          copy.onclick = () => { void navigator.clipboard.writeText(saved.url).then(() => { copy.textContent = '복사했습니다'; }, () => { copy.textContent = '주소를 직접 복사해 주세요'; }); };
+          status.append(document.createTextNode('드라이브에 저장했습니다. '), link, document.createTextNode(' '), copy, document.createTextNode(' 나중에 이어서 하려면: 「세특 작성」 첫 화면 또는 「설정」의 「드라이브에서 불러오기」 칸에 이 주소를 넣으세요. 같은 작업을 다시 저장하면 같은 스프레드시트에 덮어씁니다.'));
+        }
       }
     } catch (e) {
       notify(e instanceof Error ? e.message : '드라이브 연결을 확인하세요.');
