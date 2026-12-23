@@ -230,7 +230,7 @@ function chosenGround(activity: string, answered: readonly AnsweredQuestion[], k
   for (let i = 0; i < answered.length; i++) {
     const q = answered[i]!;
     if (!isPick(q)) continue;
-    const picks = UNIT_PICK_TITLE_RE.test(q.title) ? pickedFromAnswer(q, knownOptions) : [q.answer.trim()];
+    const picks = UNIT_PICK_TITLE_RE.test(q.title) ? pickedFromAnswer(q, [name, ...knownOptions]) : [q.answer.trim()];
     if (!picks.includes(name)) continue;
     const next = answered[i + 1];
     const write = next && !isPick(next) && !next.choice ? next : undefined;
@@ -278,7 +278,7 @@ export const groundedActivities = (activities: readonly string[], answered: read
  * 활동을 모두 켠 뒤로, 활동 이야기가 없는 학생 글에도 이것들이 억지로 들어가지 않게 함(단계 쓰기와 같은 규칙). 넣을 때는 한 편에 한 번까지(2026-12-21 결정 그대로)
  */
 export const optionalOpenActivities = (activities: readonly string[], answered: readonly AnsweredQuestion[]): string[] =>
-  activities.filter((a) => activityGround(a, answered)?.open);
+  activities.filter((a) => activityGround(a, answered, activities)?.open);
 
 /** 꼭 써야 하는 활동: 넘긴 활동에서 「쓸 수 있음」만인 것을 뺀 것 */
 export const requiredActivities = (activities: readonly string[], optional: readonly string[] = []): string[] =>

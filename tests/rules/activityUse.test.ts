@@ -138,4 +138,28 @@ describe('접수44 체크박스 최대 2개 응답 읽기와 쉼표 포함 활�
     expect(activityGround('정수와 유리수 비교하기', answered, known)).toEqual({ nos: [1, 2], quote: '직접 나누어 보며 규칙을 찾았어요.' });
     expect(activityGround('물, 얼음 온도 비교하기', answered, known)).toEqual({ nos: [3, 4], quote: '온도가 멈추는 구간을 봤어요.' });
   });
+
+  it('보기 목록(knownOptions)을 넘기지 않아도(staged.ts·optionalOpenActivities 경로) 쉼표가 든 활동 이름의 근거를 찾음', async () => {
+    const { optionalOpenActivities } = await import('../../src/rules/activityUse');
+    const commaAct = '화산과 지진, 태풍 지도 읽기';
+    const answered = [
+      { no: 1, title: pick2('지구와 변화'), answer: `${commaAct}, 다른 활동`, choice: true },
+      { no: 2, title: write2('지구와 변화'), answer: '진앙 위치를 점으로 찍어 보니 띠 모양으로 모였어요.' },
+    ];
+    expect(activityGround(commaAct, answered)).toEqual({ nos: [1, 2], quote: '진앙 위치를 점으로 찍어 보니 띠 모양으로 모였어요.' });
+    // 순서가 뒤쪽이어도 찾음
+    const reversed = [
+      { no: 1, title: pick2('지구와 변화'), answer: `기타로 한 관찰, ${commaAct}`, choice: true },
+      { no: 2, title: write2('지구와 변화'), answer: '태풍 이동 경로를 선으로 이어 보았어요.' },
+    ];
+    expect(activityGround(commaAct, reversed)).toEqual({ nos: [1, 2], quote: '태풍 이동 경로를 선으로 이어 보았어요.' });
+    // optionalOpenActivities 경로에서도 쉼표가 든 이름 및 open 활동을 올바르게 판정
+    expect(optionalOpenActivities([commaAct, '발표'], answered)).toEqual(['발표']);
+    // 다른 활동과 짧은 접두사가 함께 있을 때도 긴 이름이 우선
+    const withPrefix = [
+      { no: 1, title: pick2('지구와 변화'), answer: commaAct, choice: true },
+      { no: 2, title: write2('지구와 변화'), answer: '지도를 겹쳐 보았어요.' },
+    ];
+    expect(optionalOpenActivities(['화산과 지진', commaAct, '발표'], withPrefix)).toEqual(['발표']);
+  });
 });
