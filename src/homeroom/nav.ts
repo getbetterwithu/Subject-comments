@@ -1,6 +1,6 @@
 /**
  * 종합의견 단계 막대의 판단(완료·잠금·지금 할 일). 그리기는 세특 router.ts가 함.
- * 2단계는 응답을 올리거나 「연습 반」을 열면 열림(응답 전에도 해 볼 수 있게).
+ * 2단계 첫 화면(응답 올리기)은 반을 정하면 열리고, 나머지는 응답을 올리거나 「연습 반」을 열면 열림(응답 전에도 해 볼 수 있게).
  */
 import type { HrScreenId } from '../types';
 import type { ClassView } from './api';
@@ -51,7 +51,7 @@ export function hrStepState(id: HrScreenId, v: ClassView | null): HrStepState {
 export function hrLockReason(id: HrScreenId, v: ClassView | null): string | null {
   if (id === 'hrClass') return null;
   if (!v) return '학년·반을 먼저 정해 주세요';
-  if (hrGroupOf(id) === 'write' && studentsOf(v) === 0) return '응답을 올리거나 「연습 반」으로 해 보세요';
+  if (id !== 'hrUpload' && hrGroupOf(id) === 'write' && studentsOf(v) === 0) return '응답을 올리거나 「연습 반」으로 해 보세요';
   return null;
 }
 
