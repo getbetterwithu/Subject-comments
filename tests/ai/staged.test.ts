@@ -2152,6 +2152,13 @@ describe('280d: 판단을 한 일의 수단처럼 끼우지 않기, 활동 이�
     expect(judgmentAsMeans(`종이 다리의 접는 모양을 바꾸어 비교하며 ${J}을 보임.`, J)).toBe(false);
     expect(judgmentAsMeans(`${J}을 지닌 학생으로, 접는 모양을 바꾸어 비교함.`, J)).toBe(false);
     expect(judgmentAsMeans('접는 모양을 바꾸어 비교함.', '')).toBe(false);
+    // 끝 명사가 한 글자거나 「시선」이어도 같은 꼴이면 짚음(가상 예문)
+    const eye = '처음 생각의 틀린 곳을 걸러 내는 눈';
+    expect(judgmentAsMeans(`표의 결과에 비추어 ${eye}으로, 짝수라고 모두 4의 배수는 아님을 알아냄.`, eye)).toBe(true);
+    expect(judgmentAsMeans('조건을 먼저 살피는 시선으로 양쪽에서 같은 수를 뺌.', '조건을 먼저 살피는 시선')).toBe(true);
+    expect(judgmentAsMeans(`짝수와 4의 배수를 나란히 적어 보며 ${eye}을 보임.`, eye)).toBe(false);
+    // 다른 낱말 속 같은 글자(맨눈)는 짚지 않음
+    expect(judgmentAsMeans(`맨눈으로 별을 세어 보며 ${eye}을 보임.`, eye)).toBe(false);
     const msg = judgmentMeansProblems([`${J}으로 접는 모양을 바꾸어 비교함.`, '물결 모양이 더 버팀을 찾아냄.'], [J]);
     expect(msg).toHaveLength(1);
     expect(msg[0]).toMatch(/^1번 문장: /);
@@ -2177,5 +2184,15 @@ describe('280d: 판단을 한 일의 수단처럼 끼우지 않기, 활동 이�
     const r = readTask.build({ mode: 'subject', subjectName: '과학', sentences: ['가상 문장.'], hints: [] } as never).system;
     expect(r).toContain('수단처럼 끼웠다');
     expect(r).toContain('활동 이름만 잇고 그 활동에서 한 일이 없는 것');
+  });
+
+  it('교과와 무관한 답은 활동 안의 일로 엮지 않고, 사실 확인은 보탠 절차와 뜻을 뒤집은 정도 말을 짚음', () => {
+    const m = materialTask.build(input).system;
+    expect(m).toContain('문항이 물은 활동과 관계없는 일');
+    expect(m).toContain('수업 안에서 한 일로 만들지 않는다');
+    const v = verifyTask.build({ ...input, sentences: ['가상 문장.'] } as never).system;
+    expect(v).toContain('어느 활동에 관한 것인지만 알려 준다');
+    expect(v).toContain('활동 제목이나 문항 글에서 끌어온 절차');
+    expect(v).toContain('아직 못 한 것을 해낸 것처럼');
   });
 });
