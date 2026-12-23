@@ -7,7 +7,7 @@ import {
   inventedActivityFlags, questionActivityEchoProblems, unusedMaterialOf, recoverActivityActionFlags,
   chosenEcho, hasOwnFact, titleOnly, dropChosenEchoes, judgmentEchoesAction, neighborEcho, RECOVER_REASON, ownAnswers,
   echoWithin, EMPTY_DRAFT_NOTE,
-  recoverFixedAllowed,
+  recoverFixedAllowed, isEmptyScene,
 } from '../../src/ai/tasks';
 import { MAX_JEOM_COUNT, MAX_MOSEUP_COUNT, judgmentEnding, repeatedEndingProblems, spareSceneProblems } from '../../src/rules/judgment';
 import { checkQuality } from '../../src/rules/qualityRules';
@@ -699,7 +699,10 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
     };
     const short: StagedInput = { ...unit, student: { label: '학생 B', answers: [{ no: 1, text: '' }, { no: 2, text: '물방울이 맺힘' }, { no: 3, text: '' }] } };
     const insufficient = { material: { ...material, status: 'insufficient' as const, insufficientReason: '직접 쓴 답이 없음', scenes: [] } };
-    for (const [st, facts] of [[unit, ['비닐 덮개에 맺힌 물방울 관찰', '물의 순환 모형 만들기, 발표']], [short, ['물방울이 맺힘']]] as const) {
+    // 280c: 고르기만 한 학생은 AI가 장면을 못 내면 고른 칸으로 되메우지 않고 빈 초안(선생님 보충)
+    const chosenOnly = await runStaged(runner({ ...insufficient }).run, unit);
+    expect(chosenOnly.enough).toBe(false);
+    for (const [st, facts] of [[short, ['물방울이 맺힘']]] as const) {
       const { run, calls } = runner({ ...insufficient, write: W(['물의 순환 모형 만들기에서 비닐 덮개에 맺힌 물방울을 관찰함.']), read: { whole: '', parts: [keep(1)] } });
       const out = await runStaged(run, st);
       expect(out.enough).toBe(true);
@@ -710,7 +713,6 @@ describe('254: 응답이 적어도 정한 분량 범위를 채움(지어내지 �
       // 분량은 기준 범위를 알리되, 매우 짧은 답은 억지로 채우지 않게 함. 문항 제목 대신 짧은 주제로 넘김
       expect(user).toContain('612자 안팎(552~673자)이 기준이나, 글감이 매우 적으므로 억지로 채우지 않고');
       expect(user).toContain('- 활동: 물의 순환 모형 만들기');
-      if (st === unit) expect(user).toContain('- 주제: 수업에서 한 활동');
       expect(user).not.toContain('가장 기억에 남는 것');
       expect(user).toContain(FILL_FORBIDDEN);
       // 답에 드러나지 않은 보고서 제출은 채울 거리에도 넣지 않음
@@ -758,7 +760,7 @@ describe('254-C: 지어내기 압력 없애기', () => {
     expect(user).not.toContain('- 활동: 발표');
   });
 
-  it('2. 내용 없는 답 기준은 충실도 검사와 같고, 「ㅋㅋㅋ」·「그냥」을 쓰고 활동을 고른 학생은 고른 활동으로 초안이 나옴', async () => {
+  it('2. 내용 없는 답 기준은 충실도 검사와 같고, 「ㅋㅋㅋ」·「그냥」을 쓰고 활동만 고른 학생은 고른 칸으로 되메우지 않음(280c)', async () => {
     for (const t of ['ㅋㅋㅋㅋ', '그냥', '별로 없음', '기억 안 남', 'ㅁㄴㅇㄹ', '---', '...', '모르겠어요']) expect(usefulAnswer(t, '한 일')).toBe(false);
     expect(usefulAnswer('폭을 바꿈', '한 일')).toBe(true);
     const picked: StagedInput = {
@@ -768,11 +770,11 @@ describe('254-C: 지어내기 압력 없애기', () => {
     };
     for (const junk of ['ㅋㅋㅋㅋ', '그냥']) {
       const st = { ...picked, student: { label: '학생 A', answers: [{ no: 3, text: '물 빠짐 실험' }, { no: 4, text: junk }] } };
-      expect(fallbackScenes(st, groundsOf(st)).map((x) => x.steps[0]!.what)).toEqual(['물 빠짐 실험']);
+      expect(fallbackScenes(st, groundsOf(st))).toEqual([]);
       const { run, calls } = runner({ ...insufficient, write: W(['물 빠짐 실험에 참여함.']), read: { whole: '', parts: [keep(1)] } });
       const out = await runStaged(run, st);
-      expect(out.enough).toBe(true);
-      expect(JSON.stringify((calls[1]!.input as WriteInput).scenes)).not.toContain(junk);
+      expect(out.enough).toBe(false);
+      expect(calls.some((c) => c.name === 'write')).toBe(false);
     }
   });
 
@@ -1325,10 +1327,10 @@ describe('271a: 보기·활동 제목을 사실로 쓰지 않기, 회복 재료 
     expect(facts).toContain('느낀 점');
   });
 
-  it('1. 되메우기는 직접 쓴 답만 장면으로 삼고, 고르기만 한 학생은 전처럼 고른 답으로 되메움', () => {
+  it('1. 되메우기는 직접 쓴 답만 장면으로 삼고, 고르기만 한 학생도 고른 답으로 되메우지 않음(280c)', () => {
     expect(fallbackScenes(echoIn, groundsOf(echoIn)).map((x) => x.steps[0]!.what)).toEqual(['추를 하나씩 더 달며 용수철 길이를 재어 표에 적었다']);
     const pickedOnly: StagedInput = { ...echoIn, student: { label: '학생 B', answers: [{ no: 1, text: '새로 배운 점' }, { no: 2, text: '' }] } };
-    expect(fallbackScenes(pickedOnly, groundsOf(pickedOnly)).map((x) => x.steps[0]!.what)).toEqual(['새로 배운 점']);
+    expect(fallbackScenes(pickedOnly, groundsOf(pickedOnly))).toEqual([]);
     // 고르기만 한 학생은 보기 말이 유일한 근거이므로 거르지 않음
     expect(chosenEcho('새로 배운 점을 정리함.', pickedOnly)).toBe(false);
   });
@@ -2018,5 +2020,109 @@ describe('280b: 나이스 한도를 넘는 초안이 나오지 않음(과학 101
     const out = await runStaged(runner({ write: W([S1, S3, S2]), read: { whole: '', parts: [keep(1), keep(2), keep(3)] } }).run, tight);
     expect(nb(out.sentences.join(' '))).toBeLessThanOrEqual(max);
     expect(out.changes).toContainEqual(expect.objectContaining({ stage: 'tidy', kind: 'cap', after: '' }));
+  });
+});
+
+describe('280c: 짧고 무성의한 답(글감 substance·읽기 hollow)', () => {
+  type Sc = MaterialOutput['scenes'][number];
+  const sc = (over: Partial<Sc>): Sc => ({ topic: '물 빠짐', steps: [{ kind: '한 일', what: '모래와 진흙에 물을 부어 시간을 잼' }], questionNos: [2], competency: '탐구', judgment: '', activity: '', ...over });
+  const matOf = (scenes: Sc[]): MaterialOutput => ({ ...material, scenes });
+  const emptyScene = sc({ topic: '자갈', steps: [{ kind: '한 일', what: '다리가 아팠음' }], questionNos: [4], competency: '', substance: '없음', substanceReason: '활동과 상관없는 몸의 느낌' });
+
+  it('글감 지시가 장면마다 쓸 만한지를 뜻으로 판정하게 하고, 고른 칸 이름뿐이면 없음, 짧은 감정은 빈약으로 둠(길이 기준 없음)', () => {
+    const b = materialTask.build(input);
+    expect(b.system).toContain('substance');
+    expect(b.system).toContain('글자 수나 낱말 수로 정하지 않는다');
+    expect(b.system).toContain('고른 칸 이름뿐인 것');
+    expect(b.system).toMatch(/짧은 감정이나 평가뿐이면 빈약/);
+    expect(b.system).toContain('「핵심어에 동그라미 치고 묶음」');
+    expect(b.system).not.toContain('고른 답으로 장면을 만들되');
+    expect(JSON.stringify(b.schema)).toContain('substance');
+    expect(isEmptyScene({ substance: '없음' })).toBe(true);
+    expect(isEmptyScene({ substance: '빈약' })).toBe(false);
+    expect(isEmptyScene({})).toBe(false);
+    // 모르는 값은 있음으로 되돌림
+    const cleaned = materialTask.clean!(matOf([sc({ substance: '모름' as never })]));
+    expect(cleaned.scenes[0]!.substance).toBe('있음');
+  });
+
+  it('「없음」 장면은 쓰지 않고, 그 문항의 직접 답은 하한 회복 재료에서도 뺌', async () => {
+    const { run, calls } = runner({ material: matOf([sc({ substance: '있음' }), emptyScene]), write: W([S1]), read: { whole: '', parts: [keep(1)] } });
+    const out = await runStaged(run, input);
+    expect(out.enough).toBe(true);
+    const w = calls.find((c) => c.name === 'write')!.input as WriteInput;
+    expect(w.scenes.map((x) => x.topic)).toEqual(['물 빠짐']);
+    const rec = calls.find((c) => c.name === 'recover');
+    expect(rec).toBeTruthy();
+    expect(JSON.stringify(rec!.input)).not.toContain('자갈을 섞으면');
+    expect(JSON.stringify(rec!.input)).not.toContain('다리가 아팠음');
+  });
+
+  it('짧지만 쓸 만한 답(있음)은 그대로 쓰임', async () => {
+    const shortOk: StagedInput = { ...input, student: { ...input.student, answers: [{ no: 1, text: '표로 정리함' }, { no: 2, text: '핵심어에 동그라미 치고 묶음' }] } };
+    const { run, calls } = runner({ material: matOf([sc({ steps: [{ kind: '한 일', what: '핵심어에 동그라미 치고 묶음' }], substance: '있음', substanceReason: '무엇을 어떻게 했는지 있음' })]), write: W([S1]), read: { whole: '', parts: [keep(1)] } });
+    const out = await runStaged(run, shortOk);
+    expect(out.enough).toBe(true);
+    expect(calls.filter((c) => c.name === 'material')).toHaveLength(1);
+    expect((calls.find((c) => c.name === 'write')!.input as WriteInput).scenes[0]!.steps[0]!.what).toBe('핵심어에 동그라미 치고 묶음');
+  });
+
+  it('장면이 모두 「없음」이면 한 번 더 판정받고, 그래도 없음이면 답으로 되메우지 않고 문항별 이유를 알림', async () => {
+    const { run, calls } = runner({ material: matOf([{ ...emptyScene, questionNos: [2] }, emptyScene]) });
+    const out = await runStaged(run, input);
+    expect(out.enough).toBe(false);
+    expect(calls.map((c) => c.name)).toEqual(['material', 'material']);
+    expect((calls[1]!.input as StagedInput).instructions?.at(-1)).toContain('모두 「없음」');
+    expect(out.insufficientReason.startsWith(EMPTY_DRAFT_NOTE)).toBe(true);
+    expect(out.insufficientReason).toContain('한 번 더 살폈지만');
+    expect(out.insufficientReason).toContain('4번 문항(활동과 상관없는 몸의 느낌)');
+    // 두 번째 판정이 쓸 만한 장면을 찾으면 그것으로 씀
+    let n = 0;
+    const base = runner({ write: W([S1]), read: { whole: '', parts: [keep(1)] } });
+    const again = await runStaged(async (task, i, wgt) => {
+      if (task.name === 'material') return (n++ ? matOf([sc({ substance: '빈약', substanceReason: '짧은 감정뿐' })]) : matOf([emptyScene])) as never;
+      return base.run(task, i, wgt);
+    }, input);
+    expect(again.enough).toBe(true);
+    // 빈약 장면으로 쓴 문장에는 선생님 보충 경고
+    expect(again.open.some((x) => x.reason.startsWith('내용 빈약: 2번 문항') && x.reason.includes('짧은 감정뿐'))).toBe(true);
+  });
+
+  it('고르기만 한 학생은 AI가 장면을 못 내도 고른 칸으로 되메우지 않음', () => {
+    const chosenOnly: StagedInput = { ...input, questions: [{ no: 1, text: '한 일', choice: true }, { no: 2, text: '알게 된 것', choice: true }], student: { ...input.student, answers: [{ no: 1, text: '인상 깊은 점' }, { no: 2, text: '더 알고 싶은 것' }] } };
+    expect(fallbackScenes(chosenOnly, new Map())).toEqual([]);
+    const withOwn = fallbackScenes(input, new Map());
+    expect(withOwn.flatMap((x) => x.questionNos)).not.toContain(1);
+  });
+
+  it('읽기가 hollow로 본 문장은 하한 보호보다 먼저 빠지고, 회복이 되살리지 않음(같은 문장의 drop은 막힘)', async () => {
+    const parts = (v: 'hollow' | 'drop') => ({ whole: '', parts: [keep(1), { nos: [2], snag: '했다는 말뿐', verdict: v, rewrite: '' }, keep(3)] });
+    const dropped = await runStaged(runner({ read: parts('drop') }).run, midIn);
+    expect(dropped.sentences).toContain(S2);
+    const { run, calls } = runner({ read: parts('hollow') });
+    const out = await runStaged(run, midIn);
+    expect(out.sentences).not.toContain(S2);
+    expect(out.changes).toContainEqual(expect.objectContaining({ stage: 'read', kind: 'hollow', before: S2, after: '' }));
+    const rec = calls.find((c) => c.name === 'recover');
+    if (rec) expect(JSON.stringify(rec.input)).not.toContain(S2);
+  });
+
+  it('읽기가 모든 문장을 hollow로 보아도 글 전체는 비우지 않음(학생 답을 보지 않는 단계이므로)', async () => {
+    const out = await runStaged(runner({ write: W([S1, S3]), read: { whole: '', parts: [1, 2].map((no) => ({ nos: [no], snag: '활동을 했다는 말뿐', verdict: 'hollow' as const, rewrite: '' })) } }).run, input);
+    expect(out.enough).toBe(true);
+    expect(out.sentences).toEqual([S1, S3]);
+    expect(out.changes.some((c) => c.kind === 'hollow')).toBe(false);
+  });
+
+  it('소극적인 반응이나 고른 칸 이름을 적극적인 행동으로 바꾸지 않게 읽기·사실 확인·쓰기 지시에 넣음', () => {
+    const r = readTask.build({ mode: 'subject', subjectName: '과학', sentences: [S1], hints: [] } as never);
+    expect(r.system).toContain('hollow');
+    expect(r.system).toContain('적극적인 행동(골라 다룸, 선정함, 되새김)으로 바꾸지 않고');
+    expect(JSON.stringify(r.schema)).toContain('hollow');
+    const v = verifyTask.build({ mode: 'subject', subjectName: '과학', questions: input.questions, student: input.student, classActivities: [], sentences: [S1], hints: [] } as never);
+    expect(v.system).toContain('고른 칸이 가리키는 내용');
+    expect(v.system).toContain('「지루했음」을 「내용을 차분히 되짚음」으로');
+    const w = writeTask.build({ base: input, scenes: material.scenes } as WriteInput);
+    expect(w.system).toContain('고른 칸 이름을 적극적인 행동으로 바꾸지 않는다');
   });
 });

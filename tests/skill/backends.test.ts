@@ -836,6 +836,35 @@ describe('antigravity 어댑터', () => {
     expect(feed(tool('ACTIVE'), tool('ERROR', { tool_info: { error: { message: 'network: denied by pre-tool hook' } } })).violation).toBe(true);
   });
 
+  it('280c: 도구 사건 차례를 글 내용 없이 남기고, 본 요청이 멈추면 무엇이 켰는지 ai-trace에 남김', async () => {
+    const i = createStreamInspector();
+    i.push(tool('ACTIVE'));
+    i.push(denied());
+    i.push(tool('ACTIVE', { step_index: 3, tool_name: '비밀문장 도구' }));
+    i.finish();
+    expect(i.toolEvents.map((e) => [e.step, e.tool, e.state])).toEqual([[2, 'search_web', 'ACTIVE'], [2, 'search_web', 'DENIED'], [3, '?', 'ACTIVE']]);
+    expect(i.toolEvents.every((e) => typeof e.ms === 'number' && e.ms >= 0)).toBe(true);
+    expect(JSON.stringify(i.toolEvents)).not.toContain('비밀문장');
+    await withTempWorkdir('trace-', async (dir) => {
+      setAiTraceConfig({ enabled: true, dir });
+      try {
+        const { backend } = make([probeOk, { stdout: init + tool('ACTIVE'), exitCode: 1, stderr: 'boom' }]);
+        await expect(backend.run(REQ)).rejects.toMatchObject({ code: 'guard_failed' });
+        const rows = readFileSync(join(dir, 'ai-trace.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+        const stop = rows.find((r) => r.task === 'agy-guard-stop');
+        expect(stop).toMatchObject({ ok: false, errorCode: 'unsafe' });
+        expect(stop.meta.flaws[0]).toMatchObject({ stuck: false, violation: false, openTool: true, halted: false, garbled: false, mixedIds: false, unsafe: true });
+        expect(stop.meta.flaws[0].toolEvents).toEqual([expect.objectContaining({ step: 2, tool: 'search_web', state: 'ACTIVE' })]);
+        const probe = rows.find((r) => r.task === 'agy-guard-probe');
+        expect(probe.meta.flaws[0]).toMatchObject({ stuck: false, violation: false, openTool: false, halted: false });
+        expect(probe.meta.flaws[0].toolEvents.map((e: { state: string }) => e.state)).toEqual(['ACTIVE', 'DENIED']);
+        expect(JSON.stringify(rows)).not.toContain('비밀문장');
+      } finally {
+        resetAiTraceConfig();
+      }
+    });
+  });
+
   it('JSON이 아닌 줄이 오면 한 번 더 해 보고, 또 그러면 그 요청만 실패하고 대화는 모두 지운다', async () => {
     for (const bad of ['비밀문장 그냥 글\n', '123\n', '[]\n', '{"event":"result"']) {
       const strange = init + result('{"a":1}') + bad;

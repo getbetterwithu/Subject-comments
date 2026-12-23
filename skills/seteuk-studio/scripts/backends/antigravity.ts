@@ -199,8 +199,23 @@ export interface StreamInspector {
   /** ACTIVE 없이 온 거부 문구의 ERROR 수(통과로도 위반으로도 세지 않음, 기록용) */
   readonly orphanDenied: number;
   readonly violation: boolean;
+  /** 280c: 도구 사건 차례(번호·도구 이름·상태·그 번호가 ACTIVE로 열린 뒤 걸린 ms). 글 내용은 담지 않음. 앞 TOOL_EVENT_CAP개만 */
+  readonly toolEvents: readonly ToolEventNote[];
   readonly result: AgyResult | undefined;
 }
+
+/** 280c: 검사 기록에 남기는 도구 사건 하나(글 내용 없음) */
+export interface ToolEventNote {
+  step: number | null;
+  tool: string;
+  state: string;
+  /** 같은 번호가 ACTIVE로 열린 때부터 걸린 ms(열린 적 없으면 null) */
+  ms: number | null;
+}
+/** 280c: 검사 기록에 남길 도구 사건 수 */
+export const TOOL_EVENT_CAP = 30;
+/** 도구 이름·상태는 짧은 영문 이름만 옮기고, 아니면 「?」(글 내용이 섞이지 않게) */
+const safeName = (v: unknown): string => (typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,40}$/.test(v) ? v : '?');
 
 export function createStreamInspector(): StreamInspector {
   let buffer = '';
@@ -214,6 +229,16 @@ export function createStreamInspector(): StreamInspector {
   let violation = false;
   let result: AgyResult | undefined;
   const open = new Map<number, { tool: unknown; at: number }>();
+  const toolEvents: ToolEventNote[] = [];
+  const firstActive = new Map<number, number>();
+  const noteTool = (su: Record<string, any>, index: unknown): void => {
+    if (toolEvents.length >= TOOL_EVENT_CAP) return;
+    const step = typeof index === 'number' && Number.isInteger(index) ? index : null;
+    const denial = su.state === 'ERROR' && /^tool call denied by pre-tool hook\b/i.test(String(su.tool_info?.error?.message ?? ''));
+    if (step !== null && su.state === 'ACTIVE' && !firstActive.has(step)) firstActive.set(step, Date.now());
+    const at = step === null ? undefined : firstActive.get(step);
+    toolEvents.push({ step, tool: safeName(su.tool_name), state: denial ? 'DENIED' : safeName(su.state), ms: at === undefined ? null : Date.now() - at });
+  };
 
   const takeId = (v: unknown): void => {
     if (v === undefined || v === null || v === '') return;
@@ -224,6 +249,7 @@ export function createStreamInspector(): StreamInspector {
 
   const handleTool = (su: Record<string, any>): void => {
     const index: unknown = su.step_index;
+    noteTool(su, index);
     // 번호가 없으면 어느 도구가 거부됐는지 알 수 없다.
     if (typeof index !== 'number' || !Number.isInteger(index)) {
       violation = true;
@@ -320,6 +346,9 @@ export function createStreamInspector(): StreamInspector {
     },
     get violation() {
       return violation;
+    },
+    get toolEvents() {
+      return toolEvents;
     },
     get result() {
       return result;
@@ -492,10 +521,12 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     workdirCleanupError?: string;
     /** 263b: 정리 재시도 횟수 */
     cleanupRetries?: number;
+    /** 280c: 열린 도구가 제때 거부로 닫히지 않아 우리가 끊음 */
+    stuck?: boolean;
   }
 
   /** 훅이 든 임시 폴더에서 agy를 한 번 실행한다. 끝나면 임시 폴더와 대화를 지운다. */
-  const invoke = async (prompt: string, timeoutMs: number, signal?: AbortSignal, model?: string): Promise<Invocation> => {
+  const invoke = async (prompt: string, timeoutMs: number, signal?: AbortSignal, model?: string, forRun = false): Promise<Invocation> => {
     const inspector = createStreamInspector();
     const halt = new AbortController();
     let timer: NodeJS.Timeout | undefined;
@@ -588,6 +619,8 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     }
 
     if (!res) {
+      // 280c: 본 요청이 예외로 끝났는데 멈춤이 켜졌으면 기록(검사는 note가 남김)
+      if (forRun && (unsafe || leftover)) guardTrace('invoke-failed', { inspector, stuck, unsafe, leftover, started });
       if (unsafe) throw unsafeError(leftover);
       if (leftover) throw leftoverError();
       throw failure;
@@ -597,10 +630,44 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       inspector,
       unsafe,
       leftover,
+      ...(stuck ? { stuck } : {}),
       ...(cleanupNotFound ? { cleanupNotFound } : {}),
       ...(wd.cleanupError !== undefined ? { workdirCleanupError: wd.cleanupError } : {}),
       ...(cleanupRetries ? { cleanupRetries } : {}),
     };
+  };
+
+  /** 280c: 안전 장치가 무엇을 보고 멈췄는지(stuck·violation·열린 도구·halted·읽지 못한 줄·번호 섞임·도구 사건 차례). 글 내용은 담지 않음 */
+  const guardFacts = (inv?: Invocation): Record<string, unknown> => inv ? {
+    stuck: !!inv.stuck,
+    violation: inv.inspector.violation,
+    openTool: inv.inspector.openSince !== undefined,
+    halted: !!inv.res.halted,
+    garbled: inv.inspector.garbled,
+    mixedIds: inv.inspector.mixedIds,
+    conversationId: !!inv.inspector.conversationId,
+    toolEvents: inv.inspector.toolEvents,
+  } : {};
+
+  /** 280c: 본 요청에서 안전 장치가 멈췄을 때 ai-trace.jsonl에 한 줄(검사 기록과 같은 항목, 글 내용 없음) */
+  const guardTrace = (branch: string, facts: Record<string, unknown> & { inspector?: StreamInspector }): void => {
+    const { inspector: ins, ...rest } = facts;
+    const detail = ins ? {
+      violation: ins.violation, openTool: ins.openSince !== undefined, garbled: ins.garbled, mixedIds: ins.mixedIds,
+      conversationId: !!ins.conversationId, toolEvents: ins.toolEvents, ...rest,
+    } : rest;
+    log(`[안티그래비티 멈춤] 갈래=${branch} ${Object.entries(detail).filter(([k, v]) => k !== 'toolEvents' && typeof v === 'boolean' && v).map(([k]) => k).join(',') || '-'} 도구사건=${Array.isArray(detail.toolEvents) ? detail.toolEvents.length : 0}`);
+    recordAiTrace({
+      app: 'seteuk',
+      task: 'agy-guard-stop',
+      backend: NAME,
+      model: '',
+      ms: 0,
+      ok: false,
+      exitCode: typeof detail.exitCode === 'number' ? detail.exitCode : null,
+      errorCode: branch,
+      meta: { status: branch, attempts: 1, flaws: [detail] },
+    });
   };
 
   const leftoverDetail = (): string =>
@@ -703,6 +770,8 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
       toolGarbled: !!e.inv?.inspector.toolGarbled,
       unsafe: !!e.inv?.unsafe,
       leftover: !!e.inv?.leftover,
+      // 280c: 무엇이 unsafe·leftover를 켰는지 가리는 기록(글 내용 없음)
+      ...guardFacts(e.inv),
       ...(e.thrown !== undefined ? { error: e.thrown instanceof BackendError ? e.thrown.code : 'exception' } : {}),
       ...(e.inv?.cleanupNotFound ? { cleanupNotFound: true } : {}),
       ...(e.inv?.workdirCleanupError !== undefined ? { workdirCleanupFailed: true } : {}),
@@ -865,7 +934,8 @@ export function createAntigravityBackend(exec: ExecRunner = defaultExecRunner, o
     const asked = mapAntigravityModel(params.model);
     const mapped = asked === AGY_WRITE_MODEL ? await writeModel() : asked;
     const once = async (): Promise<Invocation> => {
-      const got = await invoke(buildPrompt(params), params.timeoutMs ?? DEFAULT_TIMEOUT_MS, params.signal, mapped);
+      const got = await invoke(buildPrompt(params), params.timeoutMs ?? DEFAULT_TIMEOUT_MS, params.signal, mapped, true);
+      if (got.unsafe || got.leftover) guardTrace(got.unsafe ? 'unsafe' : 'leftover', { ...guardFacts(got), exitCode: got.res.exitCode, timedOut: !!got.res.timedOut, aborted: !!got.res.aborted, unsafe: got.unsafe, leftover: got.leftover });
       if (got.unsafe) throw unsafeError(got.leftover);
       if (got.leftover) throw leftoverError();
       return got;
