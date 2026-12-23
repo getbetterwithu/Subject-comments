@@ -27,7 +27,9 @@ describe('활동 이름', () => {
     d.units.forEach(({ unitId, activities }, i) => {
       const codes = units[i]!.standards.map((s) => s.code);
       const max = codes.length > 7 ? 8 : 6;
-      if (activities.length < 4 || activities.length > max) bad.push(`${unitId}: 활동 ${activities.length}개(4~${max}개)`);
+      // 성취기준이 셋 이하인 단원은 근거 없는 활동을 채우지 않도록 3개까지 둠(전수조사: 2015 음악 생활화)
+      const min = codes.length <= 3 ? 3 : 4;
+      if (activities.length < min || activities.length > max) bad.push(`${unitId}: 활동 ${activities.length}개(${min}~${max}개)`);
       if (new Set(activities.map((a) => flat(a.activity))).size !== activities.length) bad.push(`${unitId}: 겹치는 이름`);
       for (const a of activities) {
         const at = `${unitId} 「${a.activity}」`;

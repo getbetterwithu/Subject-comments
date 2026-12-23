@@ -22,7 +22,7 @@ describe('활동 문항', () => {
       expect(await loadActivityBank(bank.subject, bank.revision)).toEqual(bank);
       const names = read<ActivityNames>(`scripts/activity-names/${file}`);
       expect(file).toBe(`${bank.revision}-${bank.subject}.json`);
-      for (const u of names.units) expect(bank.items.filter((x) => x.unitId === u.unitId).length, u.unitId).toBeGreaterThanOrEqual(4);
+      for (const u of names.units) expect(bank.items.filter((x) => x.unitId === u.unitId).length, u.unitId).toBeGreaterThanOrEqual(3);
       const back: ActivityDrafts = { subject: bank.subject, revision: bank.revision, items: bank.items.map(draftOf) };
       const { items, problems } = buildActivities(names, back, unitsOf(bank.subject, bank.revision)!, templateOf(bank.subject)!.items);
       expect(problems).toEqual([]);

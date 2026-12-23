@@ -34,9 +34,9 @@ export const NONE_OPTION = '해당 없음';
  * 보기는 선생님이 고른 활동 이름과 맨 끝의 기타(직접 쓰기), 쓰기는 고른 이유·알게 되거나 생각이 바뀐 점·더 해 본 것.
  * 쓰기 질문에 단원 이름을 넣어 단원마다 글이 달라야 응답 칸이 섞이지 않는다.
  */
-export const unitPickQuestion = (unitName: string): string => `${unitName.trim()} 단원에서 가장 기억에 남는 활동은 무엇인가요?`;
+export const unitPickQuestion = (unitName: string): string => `‘${unitName.trim()}’ 단원에서 가장 기억에 남는 활동은 무엇인가요?`;
 export const unitReasonQuestion = (unitName: string): string =>
-  `${unitName.trim()} 단원에서 그 활동을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.`;
+  `‘${unitName.trim()}’ 단원에서 그 활동을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.`;
 /** 단원 고르기 질문인지(예전 접은 설문의 「이번 수업에서 한 활동 가운데 …」는 아님) */
 export const UNIT_PICK_RE = /단원에서 가장 기억에 남는 활동은 무엇인가요/;
 

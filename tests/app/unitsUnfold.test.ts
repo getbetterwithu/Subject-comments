@@ -42,7 +42,7 @@ describe('단원마다 한 묶음(묶음 제목, 가장 기억에 남는 활동 
       expect(it.write.question).toBe(unitReasonQuestion(units[i]!.name));
       expect(it.example).toBe(unitExample('과학'));
     }
-    expect(items[0]!.choice!.question).toBe('생물의 구성과 다양성 단원에서 가장 기억에 남는 활동은 무엇인가요?');
+    expect(items[0]!.choice!.question).toBe('‘생물의 구성과 다양성’ 단원에서 가장 기억에 남는 활동은 무엇인가요?');
     expect(items[0]!.choice!.options[0]).toBe('양파 표피와 입안 상피세포를 현미경으로 관찰하기');
   });
 
@@ -169,5 +169,39 @@ describe('3칸 설문 응답 맞추기와 옛 응답 읽기', () => {
     const fm = matchSurveyTemplate(fq as never, [{ id: 'f', template: ft, createdAt: '' }], 'f')!;
     expect(fm.activities).toEqual(['가 활동', '나 활동']);
     expect([...fm.choiceMap.entries()]).toEqual([[1, true], [2, false]]);
+  });
+});
+
+describe('질문 틀의 단원 이름 따옴표(전수조사 판단 2)', () => {
+  it('새 문항은 단원 이름을 작은따옴표로 감싸고, 묶음 제목은 원문 이름 그대로', () => {
+    expect(unitPickQuestion('이해')).toBe('‘이해’ 단원에서 가장 기억에 남는 활동은 무엇인가요?');
+    expect(unitReasonQuestion('문장').startsWith('‘문장’ 단원에서 그 활동을 고른 이유')).toBe(true);
+  });
+
+  it('따옴표 없이 만든 a4acbbb 3칸 설문의 응답도 그 설문으로 알아보고 고른 활동을 읽음', async () => {
+    const bank = (await loadActivityBank('과학', '2022'))!;
+    const units = scienceUnits();
+    const picked: UnitPick[] = units.map((u) => ({ id: u.id, acts: activitiesOf(bank, u.id).slice(0, 2).map((a) => ({ id: a.id, name: a.activity })) }));
+    const plan = { picked, revision: '2022' as const };
+    const picks = picksOf(unitsOf('과학', '2022'), plan);
+    const job = newJob();
+    putUnits(job, plan, picks, entriesOf('과학', plan, picks, bank));
+    // a4acbbb 때 저장된 설문: 질문 글에 따옴표가 없음
+    for (const it of job.template.items) {
+      it.choice!.question = it.choice!.question.replace(/[‘’]/g, '');
+      it.write.question = it.write.question.replace(/[‘’]/g, '');
+    }
+    const titles = job.template.items.flatMap((it) => [it.choice!.question, it.write.question]);
+    expect(titles[0]).toBe('생물의 구성과 다양성 단원에서 가장 기억에 남는 활동은 무엇인가요?');
+    const qs = titles.map((title, i) => ({ no: i + 1, title, col: i + 1 }));
+    const m = matchSurveyTemplate(qs as never, [job], job.id)!;
+    expect(m.subject).toBe('과학');
+    expect([...m.choiceMap.entries()]).toEqual(titles.map((_, i) => [i + 1, i % 2 === 0]));
+    const { chosenActivities } = await import('../../src/rules/activityUse');
+    const answered = titles.map((title, i) => ({ no: i + 1, title, answer: i % 2 === 0 ? picked[i / 2]!.acts![0]!.name : '쓴 답' }));
+    expect(chosenActivities(answered)).toEqual(picked.map((p) => p.acts![0]!.name));
+    // 새(따옴표) 제목도 같은 길로 읽음
+    const quoted = answered.map((a, i) => ({ ...a, title: i % 2 === 0 ? unitPickQuestion(units[i / 2]!.name) : unitReasonQuestion(units[(i - 1) / 2]!.name) }));
+    expect(chosenActivities(quoted)).toEqual(picked.map((p) => p.acts![0]!.name));
   });
 });
