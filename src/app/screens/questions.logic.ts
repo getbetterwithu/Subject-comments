@@ -40,6 +40,17 @@ export function issuesOf(t: SurveyTemplate): FormIssue[] {
     });
     if (filled + (it.choice.other ? 1 : 0) < 2) out.push({ key: `${i}.opts`, text: '보기는 2개 이상 있어야 합니다', why: `문항 ${n}은 보기가 2개 이상 있어야 합니다` });
   });
+  // 질문 글이 같은 칸이 둘이면 응답 시트 칸 제목이 겹침
+  const asked = new Map<string, number>();
+  t.items.forEach((it, i) => {
+    for (const [f, text] of [['pick', it.choice?.question], ['write', it.write.question]] as const) {
+      const k = norm(text ?? '');
+      if (!k) continue;
+      const first = asked.get(k);
+      if (first !== undefined) out.push({ key: `${i}.${f}`, text: `문항 ${first + 1}과 질문 글이 같습니다`, why: `문항 ${i + 1}의 질문이 문항 ${first + 1}과 같아 응답 칸이 겹칩니다` });
+      else asked.set(k, i);
+    }
+  });
   return out;
 }
 

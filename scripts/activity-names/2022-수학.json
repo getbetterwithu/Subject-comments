@@ -7,7 +7,7 @@
    "activities": [
     { "activity": "소수를 체로 걸러 가며 100까지의 소수 찾기", "competencyId": "math-3", "codes": ["9수01-01"], "focus": "change" },
     { "activity": "소인수분해 나무를 그려 숨은 소수 찾기", "competencyId": "math-1", "codes": ["9수01-01"], "focus": "stuck" },
-    { "activity": "소인수 카드로 최대공약수와 최소공배수 만들기", "competencyId": "math-5", "codes": ["9수01-02"], "focus": "choice" },
+    { "activity": "소인수 카드로 최대공약수와 최소공배수 구하기", "competencyId": "math-5", "codes": ["9수01-02"], "focus": "choice" },
     { "activity": "약수의 개수가 같은 수를 모아 공통점 찾기", "competencyId": "math-3", "codes": ["9수01-01"], "focus": "change" },
     { "activity": "소인수분해가 덜 끝난 풀이를 찾아 고쳐 주기", "competencyId": "math-6", "codes": ["9수01-01", "9수01-02"], "focus": "stuck" }
    ]
@@ -16,7 +16,7 @@
    "unitId": "2022-수학-01-2",
    "activities": [
     { "activity": "기온과 해발 고도에서 음수가 쓰인 예 모으기", "competencyId": "math-4", "codes": ["9수01-03"], "focus": "choice" },
-    { "activity": "수직선 위를 걸으며 정수의 덧셈과 뺄셈 해 보기", "competencyId": "math-5", "codes": ["9수01-05"], "focus": "stuck" },
+    { "activity": "수직선 위를 걸으며 정수의 덧셈과 뺄셈해 보기", "competencyId": "math-5", "codes": ["9수01-05"], "focus": "stuck" },
     { "activity": "음수 곱하기 음수가 양수인 이유 설명하기", "competencyId": "math-2", "codes": ["9수01-05"], "focus": "change" },
     { "activity": "정수와 유리수 카드로 큰 수 내기 놀이하기", "competencyId": "math-2", "codes": ["9수01-03", "9수01-04"], "focus": "choice" },
     { "activity": "수 카드 네 장과 사칙계산으로 목표한 수 만들기", "competencyId": "math-1", "codes": ["9수01-05"], "focus": "stuck" }
@@ -48,7 +48,7 @@
     { "activity": "성냥개비로 이어 만든 도형의 개수를 식으로 나타내기", "competencyId": "math-3", "codes": ["9수02-01"], "focus": "change" },
     { "activity": "생각한 수를 알아맞히는 수 마술의 비밀 밝히기", "competencyId": "math-2", "codes": ["9수02-01", "9수02-02"], "focus": "change" },
     { "activity": "입장료와 할인 안내를 문자를 쓴 식으로 바꾸기", "competencyId": "math-4", "codes": ["9수02-01"], "focus": "choice" },
-    { "activity": "대수 막대를 놓아 일차식의 덧셈과 뺄셈 하기", "competencyId": "math-5", "codes": ["9수02-02"], "focus": "stuck" },
+    { "activity": "대수 타일을 놓아 일차식의 덧셈과 뺄셈하기", "competencyId": "math-5", "codes": ["9수02-02"], "focus": "stuck" },
     { "activity": "일차식 계산 문제를 만들어 짝과 바꿔 풀기", "competencyId": "math-6", "codes": ["9수02-02"], "focus": "stuck" }
    ]
   },
@@ -118,7 +118,7 @@
    "unitId": "2022-수학-02-8",
    "activities": [
     { "activity": "일차방정식의 해를 점으로 찍어 직선이 되는지 보기", "competencyId": "math-3", "codes": ["9수02-17"], "focus": "change" },
-    { "activity": "일차방정식 카드와 같은 직선 그래프 짝 맞추기", "competencyId": "math-1", "codes": ["9수02-17"], "focus": "stuck" },
+    { "activity": "일차방정식 카드와 그 직선 그래프 카드 짝 맞추기", "competencyId": "math-1", "codes": ["9수02-17"], "focus": "stuck" },
     { "activity": "두 이동 그래프의 교점으로 만나는 때 알아내기", "competencyId": "math-4", "codes": ["9수02-18"], "focus": "choice" },
     { "activity": "공학 도구로 두 직선을 움직여 해의 개수 알아보기", "competencyId": "math-5", "codes": ["9수02-18"], "focus": "change" },
     { "activity": "해가 없거나 무수히 많은 이유를 그래프로 설명하기", "competencyId": "math-2", "codes": ["9수02-18"], "focus": "choice" }
@@ -173,7 +173,7 @@
     { "activity": "길이가 다른 막대로 삼각형이 되는 조건 찾기", "competencyId": "math-3", "codes": ["9수03-03"], "focus": "change" },
     { "activity": "세 가지 조건만 듣고 합동인 삼각형 그려 보기", "competencyId": "math-1", "codes": ["9수03-04"], "focus": "stuck" },
     { "activity": "합동 조건 하나를 골라 두 삼각형의 합동 설명하기", "competencyId": "math-2", "codes": ["9수03-04"], "focus": "choice" },
-    { "activity": "합동인 삼각형을 이용해 못 건너는 거리 재기", "competencyId": "math-4", "codes": ["9수03-04"], "focus": "choice" }
+    { "activity": "합동인 삼각형을 이용해 직접 잴 수 없는 거리 구하기", "competencyId": "math-4", "codes": ["9수03-04"], "focus": "choice" }
    ]
   },
   {
@@ -288,7 +288,7 @@
    "unitId": "2022-수학-04-4",
    "activities": [
     { "activity": "평균이 같은 두 양궁 선수의 기록 비교하기", "competencyId": "math-4", "codes": ["9수04-07"], "focus": "choice" },
-    { "activity": "십 초 알아맞히기 기록의 산포도 구하기", "competencyId": "math-1", "codes": ["9수04-07"], "focus": "stuck" },
+    { "activity": "십 초 알아맞히기 기록의 분산과 표준편차 구하기", "competencyId": "math-1", "codes": ["9수04-07"], "focus": "stuck" },
     { "activity": "평균은 같고 표준편차가 다른 자료 만들기", "competencyId": "math-3", "codes": ["9수04-07"], "focus": "stuck" },
     { "activity": "편차의 합이 늘 0이 되는 이유 설명하기", "competencyId": "math-2", "codes": ["9수04-07"], "focus": "change" },
     { "activity": "공학 도구로 두 도시 기온의 흩어진 정도 비교하기", "competencyId": "math-5", "codes": ["9수04-07"], "focus": "change" }

@@ -6,16 +6,16 @@
    "unitId": "2022-진로-01-1",
    "activities": [
     { "activity": "다양한 직업인의 하루 일과와 필요한 역량 조사하기", "competencyId": "career-2", "codes": ["9진로01-01"], "focus": "choice" },
-    { "activity": "흥미 검사를 해 보고 수업 중 잘한 일과 짝짓기", "competencyId": "career-1", "codes": ["9진로01-02"], "focus": "stuck" },
+    { "activity": "흥미 검사 결과를 수업 중 잘한 일과 이어 보기", "competencyId": "career-1", "codes": ["9진로01-02"], "focus": "stuck" },
     { "activity": "모둠 활동에서 친구가 본 나의 강점 듣고 정리하기", "competencyId": "career-1", "codes": ["9진로01-02"], "focus": "change" },
     { "activity": "직업 소개 글에서 협력과 책임감 사례 찾아 발표하기", "competencyId": "career-2", "codes": ["9진로01-03"], "focus": "choice" },
-    { "activity": "일과 여가가 어울리는 한 주 시간표를 그려 비교하기", "competencyId": "career-4", "codes": ["9진로01-04"], "focus": "change" }
+    { "activity": "일과 여가가 어울리는 나의 한 주 시간표 짜 보기", "competencyId": "career-4", "codes": ["9진로01-04"], "focus": "change" }
    ]
   },
   {
    "unitId": "2022-진로-02-1",
    "activities": [
-    { "activity": "기술이나 기후 변화로 달라진 직업 업무 표로 정리하기", "competencyId": "career-2", "codes": ["9진로02-01"], "focus": "choice" },
+    { "activity": "기술이나 기후 변화로 달라진 직업의 일을 표로 정리하기", "competencyId": "career-2", "codes": ["9진로02-01"], "focus": "choice" },
     { "activity": "같은 직업으로 가는 여러 진로 경로를 사례로 비교하기", "competencyId": "career-5", "codes": ["9진로02-02"], "focus": "change" },
     { "activity": "직업 소개 누리집 두 곳의 작성 날짜와 출처 대조하기", "competencyId": "career-3", "codes": ["9진로02-03"], "focus": "stuck" },
     { "activity": "내가 좋아하는 교과 수업과 이어지는 직업 찾아 적기", "competencyId": "career-1", "codes": ["9진로02-04"], "focus": "change" },
@@ -30,7 +30,7 @@
     { "activity": "관심 분야의 주된 진로 경로와 대안 경로 그려 보기", "competencyId": "career-5", "codes": ["9진로03-02"], "focus": "choice" },
     { "activity": "관심 직업에 필요한 교과 학습 방법 정해 실천하기", "competencyId": "career-4", "codes": ["9진로03-03"], "focus": "choice" },
     { "activity": "진로 준비 단계별 목표와 실천 시기 계획표 세우기", "competencyId": "career-6", "codes": ["9진로03-04"], "focus": "change" },
-    { "activity": "진로 인터뷰 질문을 짜서 짝과 모의 면접 해 보기", "competencyId": "career-4", "codes": ["9진로03-04"], "focus": "choice" }
+    { "activity": "면접 예상 질문을 짜서 짝과 모의 면접 해 보기", "competencyId": "career-4", "codes": ["9진로03-04"], "focus": "choice" }
    ]
   }
  ]

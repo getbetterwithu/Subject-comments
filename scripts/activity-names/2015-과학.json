@@ -17,7 +17,7 @@
    "unitId": "2015-과학-02-1",
    "activities": [
     { "activity": "용수철이 늘어난 길이로 물체의 무게 재기", "competencyId": "science-3", "codes": ["9과02-01"], "focus": "stuck", "from": "2022-과학-05-1" },
-    { "activity": "바닥의 재질을 바꾸며 마찰력의 크기 비교하기", "competencyId": "science-2", "codes": ["9과02-03"], "focus": "choice", "from": "2022-과학-05-1" },
+    { "activity": "빗면을 기울여 미끄러지는 각도로 마찰력 비교하기", "competencyId": "science-2", "codes": ["9과02-03"], "focus": "choice" },
     { "activity": "물속에 넣은 추의 무게로 부력 알아보기", "competencyId": "science-1", "codes": ["9과02-04"], "focus": "change", "from": "2022-과학-05-1" },
     { "activity": "부력이나 탄성력을 이용한 생활 장치 설계하기", "competencyId": "science-5", "codes": ["9과02-02", "9과02-04"], "focus": "choice", "from": "2022-과학-05-1" }
    ]
@@ -68,14 +68,14 @@
     { "activity": "과학과 관련된 직업인이 하는 일 조사해 발표하기", "competencyId": "science-6", "codes": ["9과07-01"], "focus": "change", "from": "2022-과학-23-1" },
     { "activity": "과학기술의 발달로 생길 미래 직업 소개하기", "competencyId": "science-5", "codes": ["9과07-02"], "focus": "choice", "from": "2022-과학-23-1" },
     { "activity": "관심 있는 직업에 쓰이는 과학 찾아보기", "competencyId": "science-6", "codes": ["9과07-02"], "focus": "change", "from": "2022-과학-23-1" },
-    { "activity": "내 진로에 맞춘 과학 학습 계획표 만들기", "competencyId": "science-6", "codes": ["9과07-01"], "focus": "stuck", "from": "2022-과학-23-1" }
+    { "activity": "관심 있는 과학 직업에 필요한 역량 토의하기", "competencyId": "science-6", "codes": ["9과07-01"], "focus": "stuck" }
    ]
   },
   {
    "unitId": "2015-과학-08-1",
    "activities": [
     { "activity": "불꽃색과 선 스펙트럼을 관찰해 원소 구별하기", "competencyId": "science-3", "codes": ["9과08-01"], "focus": "stuck" },
-    { "activity": "바둑알로 원자 모형을 만들어 원소 구별하기", "competencyId": "science-4", "codes": ["9과08-02"], "focus": "change", "from": "2022-과학-11-1" },
+    { "activity": "바둑알로 원자핵과 전자를 놓아 원자 모형 만들기", "competencyId": "science-4", "codes": ["9과08-02"], "focus": "change" },
     { "activity": "분자 모형을 만들고 화학식으로 나타내기", "competencyId": "science-4", "codes": ["9과08-03"], "focus": "stuck", "from": "2022-과학-11-1" },
     { "activity": "이온 음료의 성분표에서 이온 찾아보기", "competencyId": "science-6", "codes": ["9과08-04"], "focus": "change", "from": "2022-과학-11-1" }
    ]
@@ -115,7 +115,7 @@
   {
    "unitId": "2015-과학-12-1",
    "activities": [
-    { "activity": "동물과 식물의 구성 단계를 카드로 배열하기", "competencyId": "science-4", "codes": ["9과12-01"], "focus": "stuck", "from": "2022-과학-02-1" },
+    { "activity": "동물의 구성 단계를 세포부터 개체까지 카드로 배열하기", "competencyId": "science-4", "codes": ["9과12-01"], "focus": "stuck" },
     { "activity": "침이 녹말을 분해하는지 실험으로 확인하기", "competencyId": "science-2", "codes": ["9과12-02"], "focus": "stuck", "from": "2022-과학-13-1" },
     { "activity": "혈액이 온몸을 도는 길을 그림으로 발표하기", "competencyId": "science-4", "codes": ["9과12-03"], "focus": "stuck", "from": "2022-과학-13-1" },
     { "activity": "페트병과 풍선으로 호흡 운동 모형 만들기", "competencyId": "science-4", "codes": ["9과12-04"], "focus": "change", "from": "2022-과학-13-1" },
@@ -162,7 +162,7 @@
     { "activity": "감염병이 퍼지는 과정을 모의 활동으로 알아보기", "competencyId": "science-4", "codes": ["9과16-01"], "focus": "change", "from": "2022-과학-22-1" },
     { "activity": "흔들림에 강한 건물 모형을 만들고 시험하기", "competencyId": "science-2", "codes": ["9과16-02"], "focus": "stuck", "from": "2022-과학-22-1" },
     { "activity": "우리 학교의 재난 대피 계획 살펴보고 고치기", "competencyId": "science-5", "codes": ["9과16-02"], "focus": "choice", "from": "2022-과학-22-1" },
-    { "activity": "화학물질 누출 때 바람을 따져 대피 방향 정하기", "competencyId": "science-5", "codes": ["9과16-02"], "focus": "change", "from": "2022-과학-22-1" }
+    { "activity": "화학물질이 유출될 때 바람을 따져 대피 방향 정하기", "competencyId": "science-5", "codes": ["9과16-02"], "focus": "change", "from": "2022-과학-22-1" }
    ]
   },
   {
@@ -183,7 +183,7 @@
     { "activity": "지구 기온과 이산화 탄소 자료로 온난화 토의하기", "competencyId": "science-5", "codes": ["9과18-01"], "focus": "change", "from": "2022-과학-17-1" },
     { "activity": "이슬점을 재어 교실의 상대습도 구하기", "competencyId": "science-3", "codes": ["9과18-02"], "focus": "stuck", "from": "2022-과학-17-1" },
     { "activity": "페트병 속에 구름을 만들고 과정 설명하기", "competencyId": "science-1", "codes": ["9과18-02"], "focus": "stuck", "from": "2022-과학-17-1" },
-    { "activity": "낮과 밤 바닷가의 온도 차로 바람 방향 설명하기", "competencyId": "science-4", "codes": ["9과18-03"], "focus": "change" },
+    { "activity": "바닷가의 낮과 밤 온도 차로 바람 방향 설명하기", "competencyId": "science-4", "codes": ["9과18-03"], "focus": "change" },
     { "activity": "일기도의 기압과 전선을 보고 날씨 해석하기", "competencyId": "science-3", "codes": ["9과18-04"], "focus": "change", "from": "2022-과학-17-1" }
    ]
   },
@@ -192,7 +192,7 @@
    "activities": [
     { "activity": "걷는 모습을 시간에 따른 거리 그래프로 나타내기", "competencyId": "science-3", "codes": ["9과19-01"], "focus": "stuck", "from": "2022-과학-19-1" },
     { "activity": "떨어지는 공의 영상에서 속력 변화 분석하기", "competencyId": "science-3", "codes": ["9과19-02"], "focus": "stuck", "from": "2022-과학-19-1" },
-    { "activity": "질량이 다른 물체를 함께 떨어뜨려 비교하기", "competencyId": "science-1", "codes": ["9과19-02"], "focus": "change", "from": "2022-과학-19-1" },
+    { "activity": "질량이 다른 물체를 함께 떨어뜨려 속력 변화 비교하기", "competencyId": "science-1", "codes": ["9과19-02"], "focus": "change", "from": "2022-과학-19-1" },
     { "activity": "추의 높이를 바꾸며 위치 에너지 비교하기", "competencyId": "science-2", "codes": ["9과19-03"], "focus": "choice", "from": "2022-과학-19-1" }
    ]
   },
@@ -210,7 +210,7 @@
   {
    "unitId": "2015-과학-21-1",
    "activities": [
-    { "activity": "우무 조각에 색이 스며든 정도로 세포 크기 따지기", "competencyId": "science-3", "codes": ["9과21-01"], "focus": "change", "from": "2022-과학-21-1" },
+    { "activity": "우무 조각으로 세포가 분열하는 이유 추론하기", "competencyId": "science-3", "codes": ["9과21-01"], "focus": "change", "from": "2022-과학-21-1" },
     { "activity": "현미경으로 양파 뿌리 끝의 세포분열 관찰하기", "competencyId": "science-3", "codes": ["9과21-02"], "focus": "stuck", "from": "2022-과학-21-1" },
     { "activity": "모루 철사로 염색체를 만들어 세포분열 나타내기", "competencyId": "science-4", "codes": ["9과21-02"], "focus": "stuck", "from": "2022-과학-21-1" },
     { "activity": "점토로 수정란의 난할 과정 나타내기", "competencyId": "science-4", "codes": ["9과21-03"], "focus": "change", "from": "2022-과학-21-1" },
@@ -244,7 +244,7 @@
    "activities": [
     { "activity": "인류의 생활을 바꾼 과학 발견을 연표로 정리하기", "competencyId": "science-3", "codes": ["9과24-01"], "focus": "change", "from": "2022-과학-01-1" },
     { "activity": "인공지능이 바꿀 미래 생활을 조사해 발표하기", "competencyId": "science-6", "codes": ["9과24-01"], "focus": "change", "from": "2022-과학-01-1" },
-    { "activity": "탄소 배출을 줄일 과학기술을 두고 토의하기", "competencyId": "science-5", "codes": ["9과24-02"], "focus": "choice", "from": "2022-과학-01-1" },
+    { "activity": "생활을 편리하게 할 과학기술의 유용성 토론하기", "competencyId": "science-5", "codes": ["9과24-02"], "focus": "choice" },
     { "activity": "우리 주변의 불편을 줄일 과학적 해결책 고안하기", "competencyId": "science-2", "codes": ["9과24-02"], "focus": "choice" }
    ]
   }

@@ -96,7 +96,7 @@
     { "activity": "남부 지역의 여행 장소를 골라 안내 지도 만들기", "competencyId": "social-5", "codes": ["9사(지리)10-01"], "focus": "choice" },
     { "activity": "울산과 광양에 공업이 발달한 이유를 지도로 찾기", "competencyId": "social-1", "codes": ["9사(지리)10-02"], "focus": "stuck" },
     { "activity": "조선업이나 자동차 산업의 변화와 과제 조사하기", "competencyId": "social-3", "codes": ["9사(지리)10-02"], "focus": "choice" },
-    { "activity": "제주도 개발을 주민과 여행객의 입장에서 살피기", "competencyId": "social-2", "codes": ["9사(지리)10-03"], "focus": "change" },
+    { "activity": "제주도의 옛 모습과 지금 모습으로 지역 변화 찾기", "competencyId": "social-2", "codes": ["9사(지리)10-03"], "focus": "change" },
     { "activity": "제주도 관광 개발에 대한 내 의견을 근거로 말하기", "competencyId": "social-4", "codes": ["9사(지리)10-03"], "focus": "stuck" }
    ]
   },
@@ -214,7 +214,7 @@
   {
    "unitId": "2022-사회-일사-10-1",
    "activities": [
-    { "activity": "국내 총생산 그래프로 경제 성장 전후 읽기", "competencyId": "social-1", "codes": ["9사(일사)10-01"], "focus": "stuck" },
+    { "activity": "국내 총생산 그래프로 경제 성장 전후 변화 읽기", "competencyId": "social-1", "codes": ["9사(일사)10-01"], "focus": "stuck" },
     { "activity": "국내 총생산이 보여 주지 못하는 것 토의하기", "competencyId": "social-4", "codes": ["9사(일사)10-01"], "focus": "change" },
     { "activity": "소비자 물가 통계로 간식값의 변화 살펴보기", "competencyId": "social-1", "codes": ["9사(일사)10-02"], "focus": "change" },
     { "activity": "실업률 통계를 읽고 생활에 주는 영향 찾기", "competencyId": "social-1", "codes": ["9사(일사)10-02"], "focus": "stuck" },
@@ -239,7 +239,7 @@
     { "activity": "인공지능이 바꾼 직업을 조사해 앞날 짐작하기", "competencyId": "social-3", "codes": ["9사(일사)12-01"], "focus": "change" },
     { "activity": "사회문제 하나를 골라 설문으로 의견 조사하기", "competencyId": "social-3", "codes": ["9사(일사)12-02"], "focus": "choice" },
     { "activity": "기후위기 문제를 여러 세대의 입장에서 살피기", "competencyId": "social-2", "codes": ["9사(일사)12-02"], "focus": "change" },
-    { "activity": "다른 나라의 대응 사례로 실천 방안 제안하기", "competencyId": "social-4", "codes": ["9사(일사)12-03"], "focus": "choice" }
+    { "activity": "사회문제에 대응한 다른 나라 사례로 실천 방안 제안하기", "competencyId": "social-4", "codes": ["9사(일사)12-03"], "focus": "choice" }
    ]
   }
  ]

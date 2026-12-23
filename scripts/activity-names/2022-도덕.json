@@ -21,7 +21,7 @@
     { "activity": "악성 댓글 사례의 원인을 찾고 해결 방안 내기", "competencyId": "moral-1", "codes": ["9도02-03"], "focus": "choice" },
     { "activity": "이야기 속 인물의 처지가 되어 공감 일기 쓰기", "competencyId": "moral-2", "codes": ["9도02-04"], "focus": "change" },
     { "activity": "또래의 다툼을 다룬 사례로 평화로운 중재 연습하기", "competencyId": "moral-6", "codes": ["9도02-05"], "focus": "stuck" },
-    { "activity": "광고나 드라마에 담긴 성 역할 편견 찾아 바꾸기", "competencyId": "moral-3", "codes": ["9도02-06"], "focus": "change" }
+    { "activity": "광고나 드라마 속 성 역할 편견을 찾아 바로잡기", "competencyId": "moral-3", "codes": ["9도02-06"], "focus": "change" }
    ]
   },
   {
@@ -31,7 +31,7 @@
     { "activity": "내가 바라는 통일의 모습을 쓰고 의견 나누기", "competencyId": "moral-4", "codes": ["9도03-03"], "focus": "change" },
     { "activity": "정의로운 분배의 원칙을 모둠 토론으로 정하기", "competencyId": "moral-4", "codes": ["9도03-04"], "focus": "change" },
     { "activity": "시민 불복종 사례를 두고 찬성과 반대 근거 세우기", "competencyId": "moral-1", "codes": ["9도03-05"], "focus": "stuck" },
-    { "activity": "지구촌 빈곤을 줄이는 캠페인을 맡아 준비하기", "competencyId": "moral-5", "codes": ["9도03-06"], "focus": "choice" },
+    { "activity": "지구촌 빈곤을 줄이는 캠페인 자료 만들기", "competencyId": "moral-5", "codes": ["9도03-06"], "focus": "choice" },
     { "activity": "인공지능이 내린 판단의 책임을 두고 토론하기", "competencyId": "moral-1", "codes": ["9도03-07"], "focus": "stuck" }
    ]
   },

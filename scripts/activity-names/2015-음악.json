@@ -25,10 +25,10 @@
   {
    "unitId": "2015-음악-03-1",
    "activities": [
-    { "activity": "우리 동네나 학교 음악 행사에 참여해 감상평 쓰기", "competencyId": "music-6", "codes": ["9음03-01"], "focus": "choice" },
+    { "activity": "학교 음악 행사에 참여해 감상평 쓰기", "competencyId": "music-6", "codes": ["9음03-01"], "focus": "choice" },
     { "activity": "음반 제작이나 공연 같은 음악 산업 분야 조사하기", "competencyId": "music-4", "codes": ["9음03-02"], "focus": "change" },
     { "activity": "세계 무대에 오른 국악 공연 사례를 찾아 소개하기", "competencyId": "music-5", "codes": ["9음03-03"], "focus": "choice" },
-    { "activity": "전통 음악을 현대와 이은 공연을 보고 장점 정리하기", "competencyId": "music-5", "codes": ["9음03-03"], "focus": "stuck" }
+    { "activity": "국악과 현대 음악을 함께 쓴 공연 영상 보고 특징 정리하기", "competencyId": "music-5", "codes": ["9음03-03"], "focus": "stuck" }
    ]
   }
  ]

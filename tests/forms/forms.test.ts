@@ -393,3 +393,23 @@ describe('접수39 단원 3칸 문항(묶음 제목, 고르기와 기타, 쓰기
     expect(checkSurvey(one).map((x) => x.code)).toEqual(['few-options']);
   });
 });
+
+describe('접수39 교차 검토: 같은 질문 글 미리 막기', () => {
+  it('두 문항의 질문 글이 같으면 만들기 전에 알려 줌(설문 만들기와 문항 고치기 화면 모두)', async () => {
+    const { checkSurvey } = await import('../../src/forms/edit');
+    const { issuesOf } = await import('../../src/app/screens/questions.logic');
+    const t = {
+      subject: '과학', title: '과학 설문', intro: '',
+      items: [
+        { id: 'a', competency: '가', write: { question: '열 단원에서 그 활동을 고른 이유를 써 주세요.' } },
+        { id: 'b', competency: '나', write: { question: ' 열 단원에서  그 활동을 고른 이유를 써 주세요. ' } },
+        { id: 'c', competency: '다', write: { question: '다른 질문입니다.' } },
+      ],
+    };
+    expect(checkSurvey(t as never).filter((x) => x.code === 'duplicate-question').map((x) => x.itemId)).toEqual(['b']);
+    expect(issuesOf(t as never).map((x) => x.key)).toEqual(['1.write']);
+    t.items[1]!.write.question = '고친 질문입니다.';
+    expect(checkSurvey(t as never)).toEqual([]);
+    expect(issuesOf(t as never)).toEqual([]);
+  });
+});

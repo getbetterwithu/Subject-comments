@@ -9,7 +9,7 @@ import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/
 import { checkText, byteLimit, niceBytes, toleratedMax, type CheckResult, type RecordKind } from '../rules/check';
 import { SHORT_RUN_CHARS } from '../rules/naturalFlow';
 import { checkQuality, shortSentenceIssues, splitSentences as qualitySplit, type QualityIssue } from '../rules/qualityRules';
-import { activityMissingReason, chosenActivities, groundedActivities, isTopRich, meansProblems, planMeans, richnessScore, rotateActivities, sizeFixable, sizeReason, type MeansPlan } from '../rules/activityUse';
+import { activityMissingReason, chosenActivities, groundedActivities, isPick, isTopRich, meansProblems, planMeans, richnessScore, rotateActivities, sizeFixable, sizeReason, type MeansPlan } from '../rules/activityUse';
 import { fixResponseTypos } from '../rules/typo';
 import { polishTask, type PolishOutput } from '../ai/tasks/polish';
 import type { ToneDecision } from '../ai/tasks/tone';
@@ -712,7 +712,7 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
     const plan = meansPlanOf(w, row, kind);
     // 분량 부족은 학생 응답(바이트)이 목표 이상일 때만 다시 씀(모자라면 선생님 확인으로 남김)
     // 새 말투로 쓸 때는 보기에서 고른 답을 빼고 직접 쓴 답만 셈(고른 문구로 분량을 채우지 않게)
-    const chosenNos = new Set(toneOf(w) ? usedQuestions(w).filter((q) => q.choice).map((q) => q.no) : []);
+    const chosenNos = new Set(toneOf(w) ? usedQuestions(w).filter((q) => isPick(q)).map((q) => q.no) : []);
     const material = niceBytes(Object.entries(first.me.answers).filter(([no]) => !chosenNos.has(Number(no))).map(([, a]) => a).join(' '));
     const owner = { top: plan?.top ?? false, target: targetBytes(kind, w), material, limit: limitBytes(kind, w) };
     const st0 = student(w, row);
@@ -1112,7 +1112,7 @@ export interface ReviewSummary {
 export function studentMaterialBytes(w: Work, row: number): number {
   const src = w.survey?.detected.students.find((s) => s.row === row);
   if (!src) return 0;
-  const chosenNos = new Set(toneOf(w) ? usedQuestions(w).filter((q) => q.choice).map((q) => q.no) : []);
+  const chosenNos = new Set(toneOf(w) ? usedQuestions(w).filter((q) => isPick(q)).map((q) => q.no) : []);
   return niceBytes(
     usedQuestions(w)
       .filter((q) => !chosenNos.has(q.no))

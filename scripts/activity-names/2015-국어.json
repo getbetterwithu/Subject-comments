@@ -18,7 +18,7 @@
   {
    "unitId": "2015-국어-02-1",
    "activities": [
-    { "activity": "한 책을 함께 읽고 모둠에서 독서 대화 나누기", "competencyId": "korean-4", "codes": ["9국02-08", "9국02-10"], "focus": "change", "from": "2022-국어-02-1" },
+    { "activity": "책 한 권을 함께 읽고 모둠에서 독서 대화 나누기", "competencyId": "korean-4", "codes": ["9국02-08", "9국02-10"], "focus": "change", "from": "2022-국어-02-1" },
     { "activity": "설명하는 글을 읽고 중심 내용을 골라 요약하기", "competencyId": "korean-1", "codes": ["9국02-03", "9국02-04"], "focus": "stuck", "from": "2022-국어-02-1" },
     { "activity": "신문 칼럼에 드러나지 않은 글쓴이의 의도 추론하기", "competencyId": "korean-1", "codes": ["9국02-01", "9국02-02"], "focus": "change", "from": "2022-국어-02-1" },
     { "activity": "기사에 실린 그래프와 사진이 믿을 만한지 따지기", "competencyId": "korean-6", "codes": ["9국02-07"], "focus": "change", "from": "2022-국어-02-1" },
@@ -44,7 +44,7 @@
   {
    "unitId": "2015-국어-04-1",
    "activities": [
-    { "activity": "우리말의 자음과 모음을 소리 나는 자리로 나누기", "competencyId": "korean-1", "codes": ["9국04-02"], "focus": "stuck" },
+    { "activity": "자음은 소리 나는 자리로, 모음은 혀의 위치로 나누기", "competencyId": "korean-1", "codes": ["9국04-02"], "focus": "stuck" },
     { "activity": "안내문에서 틀린 맞춤법을 찾아 이유를 들어 고치기", "competencyId": "korean-2", "codes": ["9국04-03"], "focus": "stuck", "from": "2022-국어-04-1" },
     { "activity": "광고 문구와 노랫말의 단어를 품사별로 나누기", "competencyId": "korean-1", "codes": ["9국04-04"], "focus": "stuck", "from": "2022-국어-04-1" },
     { "activity": "새말의 짜임을 분석하고 우리 반 새말 만들기", "competencyId": "korean-1", "codes": ["9국04-05"], "focus": "choice", "from": "2022-국어-04-1" },

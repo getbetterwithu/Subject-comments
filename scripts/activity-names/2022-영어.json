@@ -20,11 +20,11 @@
    "activities": [
     { "activity": "짝과 요즘 기분을 묻고 답하는 역할 대화 연습하기", "competencyId": "english-4", "codes": ["9영02-01", "9영02-02"], "focus": "stuck" },
     { "activity": "짝과 길 묻고 답하는 대화를 만들어 연기하기", "competencyId": "english-6", "codes": ["9영02-03"], "focus": "choice" },
-    { "activity": "방학 계획이나 지난 체험을 영어로 쓰고 짝과 묻기", "competencyId": "english-5", "codes": ["9영02-04"], "focus": "change" },
+    { "activity": "방학 계획이나 겪은 일을 영어로 쓰고 짝과 묻고 답하기", "competencyId": "english-5", "codes": ["9영02-04"], "focus": "change" },
     { "activity": "학교 규칙에 대한 내 의견을 영어로 이유 들어 말하기", "competencyId": "english-4", "codes": ["9영02-05", "9영02-06"], "focus": "choice" },
     { "activity": "읽은 짧은 영어 글의 줄거리를 네 문장으로 줄이기", "competencyId": "english-5", "codes": ["9영02-07"], "focus": "change" },
     { "activity": "친구에게 고마움을 전하는 영어 감사 편지 쓰기", "competencyId": "english-5", "codes": ["9영02-08", "9영02-11"], "focus": "stuck" },
-    { "activity": "출처를 밝혀 동아리 홍보 포스터 영어로 만들기", "competencyId": "english-5", "codes": ["9영02-09"], "focus": "change" },
+    { "activity": "사진 출처를 밝혀 동아리 홍보 포스터를 영어로 만들기", "competencyId": "english-5", "codes": ["9영02-09"], "focus": "change" },
     { "activity": "낱말을 쉬운 영어로 돌려 말해 짝이 맞히게 하기", "competencyId": "english-6", "codes": ["9영02-10"], "focus": "stuck" }
    ]
   }

@@ -18,7 +18,7 @@
   {
    "unitId": "2022-국어-02-1",
    "activities": [
-    { "activity": "한 책을 함께 읽고 모둠에서 독서 대화 나누기", "competencyId": "korean-4", "codes": ["9국02-01"], "focus": "change" },
+    { "activity": "책 한 권을 함께 읽고 모둠에서 독서 대화 나누기", "competencyId": "korean-4", "codes": ["9국02-01"], "focus": "change" },
     { "activity": "설명하는 글을 읽고 중심 내용을 골라 요약하기", "competencyId": "korean-1", "codes": ["9국02-02"], "focus": "stuck" },
     { "activity": "신문 칼럼에 드러나지 않은 글쓴이의 의도 추론하기", "competencyId": "korean-1", "codes": ["9국02-03"], "focus": "change" },
     { "activity": "기사에 실린 그래프와 사진이 믿을 만한지 따지기", "competencyId": "korean-6", "codes": ["9국02-04"], "focus": "change" },
@@ -51,7 +51,7 @@
     { "activity": "기사 제목의 피동 표현을 능동 표현으로 바꾸어 보기", "competencyId": "korean-2", "codes": ["9국04-05"], "focus": "change" },
     { "activity": "안내문에서 틀린 맞춤법을 찾아 이유를 들어 고치기", "competencyId": "korean-2", "codes": ["9국04-06"], "focus": "stuck" },
     { "activity": "세대마다 다르게 쓰는 말을 조사해 발표하기", "competencyId": "korean-3", "codes": ["9국04-07"], "focus": "change" },
-    { "activity": "평소 쓰는 말을 돌아보고 차별하는 표현 바꾸어 쓰기", "competencyId": "korean-2", "codes": ["9국04-08"], "focus": "change" }
+    { "activity": "평소 쓰는 말을 돌아보고 차별 표현을 바꾸어 쓰기", "competencyId": "korean-2", "codes": ["9국04-08"], "focus": "change" }
    ]
   },
   {

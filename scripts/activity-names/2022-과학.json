@@ -16,7 +16,7 @@
    "unitId": "2022-과학-02-1",
    "activities": [
     { "activity": "양파 표피와 입안 상피세포를 현미경으로 관찰하기", "competencyId": "science-3", "codes": ["9과02-01"], "focus": "stuck" },
-    { "activity": "세포의 모양을 보고 하는 일 짝지어 추론하기", "competencyId": "science-3", "codes": ["9과02-01"], "focus": "change" },
+    { "activity": "세포의 모양과 하는 일을 짝지어 추론하기", "competencyId": "science-3", "codes": ["9과02-01"], "focus": "change" },
     { "activity": "동물과 식물의 구성 단계를 카드로 배열하기", "competencyId": "science-4", "codes": ["9과02-02"], "focus": "stuck" },
     { "activity": "바지락 껍데기의 무늬를 비교하며 변이 찾기", "competencyId": "science-3", "codes": ["9과02-03"], "focus": "change" },
     { "activity": "생물 카드를 기준을 세워 다섯 계로 분류하기", "competencyId": "science-3", "codes": ["9과02-04"], "focus": "choice" },
@@ -200,7 +200,7 @@
    "activities": [
     { "activity": "걷는 모습을 시간에 따른 거리 그래프로 나타내기", "competencyId": "science-3", "codes": ["9과19-01"], "focus": "stuck" },
     { "activity": "떨어지는 공의 영상에서 속력 변화 분석하기", "competencyId": "science-3", "codes": ["9과19-02"], "focus": "stuck" },
-    { "activity": "질량이 다른 물체를 함께 떨어뜨려 비교하기", "competencyId": "science-1", "codes": ["9과19-02"], "focus": "change" },
+    { "activity": "질량이 다른 물체를 함께 떨어뜨려 속력 변화 비교하기", "competencyId": "science-1", "codes": ["9과19-02"], "focus": "change" },
     { "activity": "추의 높이를 바꾸며 위치 에너지 비교하기", "competencyId": "science-2", "codes": ["9과19-03"], "focus": "choice" },
     { "activity": "롤러코스터 길을 만들고 구슬의 움직임 예측하기", "competencyId": "science-4", "codes": ["9과19-04"], "focus": "choice" },
     { "activity": "진자가 다시 올라올 높이를 예측하고 확인하기", "competencyId": "science-4", "codes": ["9과19-04"], "focus": "change" }
@@ -220,7 +220,7 @@
   {
    "unitId": "2022-과학-21-1",
    "activities": [
-    { "activity": "우무 조각에 색이 스며든 정도로 세포 크기 따지기", "competencyId": "science-3", "codes": ["9과21-01"], "focus": "change" },
+    { "activity": "우무 조각으로 세포가 분열하는 이유 추론하기", "competencyId": "science-3", "codes": ["9과21-01"], "focus": "change" },
     { "activity": "현미경으로 양파 뿌리 끝의 세포분열 관찰하기", "competencyId": "science-3", "codes": ["9과21-02"], "focus": "stuck" },
     { "activity": "모루 철사로 염색체를 만들어 세포분열 나타내기", "competencyId": "science-4", "codes": ["9과21-02"], "focus": "stuck" },
     { "activity": "점토로 수정란의 난할 과정 나타내기", "competencyId": "science-4", "codes": ["9과21-03"], "focus": "change" },
@@ -235,7 +235,7 @@
     { "activity": "감염병이 퍼지는 과정을 모의 활동으로 알아보기", "competencyId": "science-4", "codes": ["9과22-01"], "focus": "change" },
     { "activity": "흔들림에 강한 건물 모형을 만들고 시험하기", "competencyId": "science-2", "codes": ["9과22-02"], "focus": "stuck" },
     { "activity": "우리 학교의 재난 대피 계획 살펴보고 고치기", "competencyId": "science-5", "codes": ["9과22-02"], "focus": "choice" },
-    { "activity": "화학물질 누출 때 바람을 따져 대피 방향 정하기", "competencyId": "science-5", "codes": ["9과22-02"], "focus": "change" }
+    { "activity": "화학물질이 유출될 때 바람을 따져 대피 방향 정하기", "competencyId": "science-5", "codes": ["9과22-02"], "focus": "change" }
    ]
   },
   {

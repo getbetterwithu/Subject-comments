@@ -98,3 +98,18 @@ describe('접수39 단원 3칸 설문: 학생이 고른 활동', () => {
     expect(activityGround('집에서 냉장고 온도 재 봄', b)).toEqual({ nos: [1, 2], quote: '생각보다 빨리 올랐어요.' });
   });
 });
+
+describe('접수39 교차 검토: 기타 입력', () => {
+  const pick = (u: string) => `${u} 단원에서 가장 기억에 남는 활동은 무엇인가요?`;
+  const write = (u: string) => `${u} 단원에서 그 활동을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요.`;
+
+  it('기타에 직접 써서 고르기 표시가 빠진 칸 뒤의 쓰기 답은 다른 활동의 근거로 붙지 않음', () => {
+    const answered = [
+      { no: 1, title: pick('열'), answer: '냉장고 문 열어 두고 온도 재 보기' },
+      { no: 2, title: write('열'), answer: '모둠 발표 때 그래프를 그려 설명했어요.' },
+    ];
+    // 그 쓰기 답에 「발표」가 있어도 다른 활동(모둠 발표)에 붙지 않고, 기타에 쓴 활동에만 붙음
+    expect(activityGround('모둠 발표', answered)).toBeNull();
+    expect(activityGround('냉장고 문 열어 두고 온도 재 보기', answered)).toEqual({ nos: [1, 2], quote: '모둠 발표 때 그래프를 그려 설명했어요.' });
+  });
+});

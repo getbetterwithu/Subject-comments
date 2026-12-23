@@ -42,7 +42,7 @@
     { "activity": "산업 혁명 시기 공장 노동 기록 읽기", "competencyId": "history-2", "codes": ["9역04-02"], "focus": "change", "from": "2022-역사-05-1" },
     { "activity": "제국주의를 그린 풍자화에 담긴 뜻 풀이하기", "competencyId": "history-2", "codes": ["9역04-02"], "focus": "stuck", "from": "2022-역사-05-1" },
     { "activity": "인도와 튀르키예의 민족 운동을 표로 비교하기", "competencyId": "history-3", "codes": ["9역04-03"], "focus": "stuck", "from": "2022-역사-06-1" },
-    { "activity": "양무운동과 메이지 유신의 성과를 놓고 평가하기", "competencyId": "history-3", "codes": ["9역04-04"], "focus": "change", "from": "2022-역사-05-1" }
+    { "activity": "양무운동과 메이지 유신의 공통점과 차이점 찾기", "competencyId": "history-3", "codes": ["9역04-04"], "focus": "change" }
    ]
   },
   {

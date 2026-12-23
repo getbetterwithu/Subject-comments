@@ -33,10 +33,10 @@
   {
    "unitId": "2015-영어-04-1",
    "activities": [
-    { "activity": "방학 계획이나 지난 체험을 영어로 쓰고 짝과 묻기", "competencyId": "english-5", "codes": ["9영04-04", "9영04-05"], "focus": "change", "from": "2022-영어-02-1" },
+    { "activity": "방학 계획이나 겪은 일을 영어로 쓰고 짝과 묻고 답하기", "competencyId": "english-5", "codes": ["9영04-04", "9영04-05"], "focus": "change", "from": "2022-영어-02-1" },
     { "activity": "읽은 짧은 영어 글의 줄거리를 네 문장으로 줄이기", "competencyId": "english-5", "codes": ["9영04-02", "9영04-05"], "focus": "change", "from": "2022-영어-02-1" },
     { "activity": "친구에게 고마움을 전하는 영어 감사 편지 쓰기", "competencyId": "english-5", "codes": ["9영04-06"], "focus": "stuck", "from": "2022-영어-02-1" },
-    { "activity": "출처를 밝혀 동아리 홍보 포스터 영어로 만들기", "competencyId": "english-5", "codes": ["9영04-01", "9영04-03"], "focus": "change", "from": "2022-영어-02-1" }
+    { "activity": "사진 출처를 밝혀 동아리 홍보 포스터를 영어로 만들기", "competencyId": "english-5", "codes": ["9영04-01", "9영04-03"], "focus": "change", "from": "2022-영어-02-1" }
    ]
   }
  ]

@@ -1,6 +1,6 @@
 import type { SurveyItem, SurveyTemplate } from './types';
 
-export type SurveyIssueCode = 'empty-question' | 'few-options' | 'duplicate-option';
+export type SurveyIssueCode = 'empty-question' | 'few-options' | 'duplicate-option' | 'duplicate-question';
 
 /** 만들기 전에 선생님에게 보여줄 문제 */
 export interface SurveyIssue {
@@ -184,6 +184,17 @@ export function checkSurvey(template: SurveyTemplate): SurveyIssue[] {
         });
       }
       seen.add(option);
+    }
+  }
+  // 질문 글이 같으면 응답 시트의 칸 제목이 겹쳐 어느 문항의 답인지 가를 수 없음
+  const asked = new Map<string, string>();
+  for (const item of template.items) {
+    for (const [field, text] of [['choice', item.choice?.question], ['write', item.write.question]] as const) {
+      const k = (text ?? '').replace(/\s+/g, ' ').trim();
+      if (!k) continue;
+      const first = asked.get(k);
+      if (first !== undefined) issues.push({ code: 'duplicate-question', itemId: item.id, field, message: `「${item.competency}」 질문이 「${first}」 문항의 질문과 같습니다. 응답 칸이 겹치니 글을 다르게 고쳐 주세요.` });
+      else asked.set(k, item.competency);
     }
   }
   return issues;

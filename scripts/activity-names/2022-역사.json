@@ -17,7 +17,7 @@
     { "activity": "큰 강 유역의 지도로 문명이 일어난 이유 찾기", "competencyId": "history-1", "codes": ["9역02-01"], "focus": "stuck" },
     { "activity": "함무라비 법전의 조항으로 당시 사회 추론하기", "competencyId": "history-2", "codes": ["9역02-01"], "focus": "change" },
     { "activity": "아테네와 로마의 정치를 표로 비교하기", "competencyId": "history-3", "codes": ["9역02-02"], "focus": "stuck" },
-    { "activity": "제자백가 가운데 한 사상가를 골라 주장 글 쓰기", "competencyId": "history-5", "codes": ["9역02-03"], "focus": "choice" },
+    { "activity": "제자백가 중 한 사상가의 주장을 정리해 소개하기", "competencyId": "history-5", "codes": ["9역02-03"], "focus": "choice" },
     { "activity": "비단길 지도를 그리며 오간 물건과 문화 조사하기", "competencyId": "history-4", "codes": ["9역02-03"], "focus": "choice" }
    ]
   },
@@ -51,7 +51,7 @@
     { "activity": "아이티 혁명으로 시민 혁명의 한계 따져 쓰기", "competencyId": "history-5", "codes": ["9역05-01"], "focus": "change" },
     { "activity": "산업 혁명 시기 공장 노동 기록 읽기", "competencyId": "history-2", "codes": ["9역05-02"], "focus": "change" },
     { "activity": "제국주의를 그린 풍자화에 담긴 뜻 풀이하기", "competencyId": "history-2", "codes": ["9역05-02"], "focus": "stuck" },
-    { "activity": "양무운동과 메이지 유신의 성과를 놓고 평가하기", "competencyId": "history-3", "codes": ["9역05-03"], "focus": "change" }
+    { "activity": "양무운동과 메이지 유신의 성과와 한계 평가하기", "competencyId": "history-3", "codes": ["9역05-03"], "focus": "change" }
    ]
   },
   {
