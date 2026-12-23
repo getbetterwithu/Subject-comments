@@ -146,7 +146,10 @@ describe('접수51 문장 고르기 화면', () => {
     ta.value = '실험 결과를 표로 정리해 비교함.';
     document.querySelector<HTMLButtonElement>('[data-own-save="1"]')!.click();
     expect(work().pairs!.picks).toEqual([{ no: 1, picked: 'own', text: '실험 결과를 표로 정리해 비교함.' }]);
-    expect(document.body.textContent).toContain('직접 씀 · 집계 제외');
+    expect(document.body.textContent).toContain('직접 쓴 문장');
+    expect(document.querySelector('.pr-no')?.textContent).toContain('1 / 10');
+    expect(document.querySelector('.pr-no')?.textContent).not.toContain('문제');
+    expect(document.querySelector('.pr-no')?.textContent).not.toContain('집계');
     expect(document.querySelector('[data-left]')?.textContent).toBe('남은 문제 9개');
   });
 });
