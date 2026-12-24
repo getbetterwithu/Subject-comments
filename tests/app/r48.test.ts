@@ -328,3 +328,23 @@ describe('7·8. AI 없이 전체 초안 · 작업 표 숫자', () => {
     expect(stepState(work(), 'work')).toBe('todo');
   });
 });
+
+describe('Aside 확인 반영: 화면에 보이는 과목 표기 「기술·가정」', () => {
+  it('머리글 작업 이름·작업 표 소제목·내 과목 바꾸기 안내에 「기술가정」이 보이지 않음(저장된 제목은 그대로)', async () => {
+    setMock(true);
+    show('upload');
+    await takeFile(surveyFile('기술 응답.xlsx', '기술'), 'subj');
+    update((w) => void (w.survey!.title = '기술가정'));
+    show('work');
+    const head = document.querySelector('.sc-name')?.textContent ?? '';
+    expect(head).toBe('기술·가정');
+    expect(document.querySelector('h2.h1')?.textContent).toBe('기술·가정');
+    expect(work().survey!.title).toBe('기술가정');
+    const btn = document.querySelector<HTMLElement>('#mySubjectBtn')!;
+    btn.dataset.jobSubj = '기술가정';
+    btn.click();
+    const modal = document.querySelector('#subjModal')?.textContent ?? '';
+    expect(modal).toContain('지금 열린 「기술·가정」 작업');
+    expect(modal).not.toContain('「기술가정」');
+  });
+});

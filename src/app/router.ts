@@ -763,7 +763,7 @@ function openSubjectModal(): void {
       <h2 class="qr-modal-title" id="subjModalTitle">내 과목 바꾸기</h2>
       <button type="button" class="btn sm" id="subjModalClose">닫기</button>
     </div>
-    <p class="dim" style="margin-bottom:12px;">새 작업·체험·설문 만들기는 여기서 고른 과목으로 바로 시작합니다.${jobSubj ? ` 지금 열린 「${jobSubj}」 작업의 과목은 바뀌지 않으며, 다른 과목을 고르면 그 과목의 설문 만들기 화면으로 갑니다.` : ''}</p>
+    <p class="dim" style="margin-bottom:12px;">새 작업·체험·설문 만들기는 여기서 고른 과목으로 바로 시작합니다.${jobSubj ? ` 지금 열린 「${subjectName(jobSubj)}」 작업의 과목은 바뀌지 않으며, 다른 과목을 고르면 그 과목의 설문 만들기 화면으로 갑니다.` : ''}</p>
     <p class="err job-action-err hide" data-job-err role="alert"></p>
     <div class="subj-modal-grid">${demoSubjects().map((s) => html`<button type="button" class="btn sm ${s === cur ? 'primary' : ''}" data-choose-subj="${s}">${subjectName(s)}</button>`)}</div>
     <form class="subj-modal-custom" id="subjModalForm">

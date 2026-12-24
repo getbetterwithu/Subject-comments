@@ -1,4 +1,5 @@
 /** 작업 표 화면 (접수53 2안: 왼쪽 아주 좁은 학급별 학생 목록 + 넓은 오른쪽 학생 상세, 조건부 버튼 자리 고정, 활동 체크 칩). */
+import { subjectName } from '../../forms/templates';
 import type { Work, Tab } from '../../types';
 import { copyOf } from '../copy';
 import { SHOW_BATCH_DRAFT } from '../features';
@@ -602,7 +603,7 @@ registerScreen({
             </div>`
           : ''}
         <div class="title-row">
-          <div><h2 class="h1">${w.survey?.title || copyOf(shownTab).tabName}</h2><p class="sub" id="meta"></p></div>
+          <div><h2 class="h1">${subjectName(w.survey?.title ?? '') || copyOf(shownTab).tabName}</h2><p class="sub" id="meta"></p></div>
           <div class="prog" id="prog"></div>
           <div class="title-btns work-save">${driveSave()}${message()}</div>
           <div class="title-btns batch-col${SHOW_BATCH_DRAFT ? '' : ' hide'}" ${SHOW_BATCH_DRAFT ? '' : raw('hidden')}>

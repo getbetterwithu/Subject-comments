@@ -1,4 +1,5 @@
 import { copyOf } from '../copy';
+import { subjectName } from '../../forms/templates';
 import { currentJob } from '../jobs';
 import { isDirty, onSaved, saveBlock, state, tab, work } from '../store';
 import { html } from '../ui';
@@ -11,7 +12,8 @@ export function workTitle(): string {
   const job = currentJob();
   if (job && !job.autoName && job.name.trim()) return job.name.trim();
   const survey = work().survey;
-  return survey?.title.trim() || (survey ? shownFileName(survey.fileName) : '') || job?.name.trim() || copyOf(tab()).tabName;
+  // 작업군48: 화면에 보일 때만 과목 표기를 맞춤(「기술가정」→「기술·가정」). 저장된 제목은 그대로
+  return subjectName(survey?.title.trim() ?? '') || (survey ? shownFileName(survey.fileName) : '') || job?.name.trim() || copyOf(tab()).tabName;
 }
 
 function savedLabel(): string {
