@@ -109,14 +109,18 @@ export const DEGREE_WORDS: readonly { label: string; inText: RegExp; inAnswer: R
   { label: '폭넓게', inText: /폭넓|광범위/, inAnswer: /폭넓|넓|다양|여러/ },
 ];
 
-/** 문장에 쓴 정도어 중 근거 응답에 같은 정도 표현이 없는 것만 알림. 정도어 자체는 막지 않음. */
-export function checkDegreeWords(sentences: readonly EvidenceSentence[], answers: readonly EvidenceAnswer[]): EvidenceFinding[] {
+/**
+ * 문장에 쓴 정도어 중 근거 응답에 같은 정도 표현이 없는 것만 알림. 정도어 자체는 막지 않음.
+ * 48-11: 선생님이 정한 활동 이름 안의 말(「아주 작은 세계 탐구」의 「아주」)은 정도어로 보지 않음
+ */
+export function checkDegreeWords(sentences: readonly EvidenceSentence[], answers: readonly EvidenceAnswer[], activities: readonly string[] = []): EvidenceFinding[] {
   const out: EvidenceFinding[] = [];
   sentences.forEach((s, i) => {
     const n = i + 1;
     const mine = answersOf(s, answers).map((a) => a.text).join(' ');
+    const text = blankActivityNames(s.text, activities);
     for (const d of DEGREE_WORDS) {
-      const hit = s.text.match(d.inText);
+      const hit = text.match(d.inText);
       if (hit && !d.inAnswer.test(mine)) {
         out.push({ sentence: n, kind: 'degree-word', level: 'fix', message: `문장 ${n}: 정도어 「${hit[0]}」 — 근거 응답에 같은 정도의 표현이 없음. 응답이 말한 크기만큼으로 고칠 것` });
       }
@@ -139,7 +143,17 @@ export function checkLengthAgainstAnswers(sentences: readonly EvidenceSentence[]
   return out;
 }
 
-/** 근거 인용·정도어·길이 비교를 한 번에. */
-export function evidenceFindings(sentences: readonly EvidenceSentence[], answers: readonly EvidenceAnswer[]): EvidenceFinding[] {
-  return [...checkEvidence(sentences, answers), ...checkDegreeWords(sentences, answers), ...checkLengthAgainstAnswers(sentences, answers)];
+/** 근거 인용·정도어·길이 비교를 한 번에. activities: 선생님이 정한 활동 이름(정도어 검사에서 뺌) */
+export function evidenceFindings(sentences: readonly EvidenceSentence[], answers: readonly EvidenceAnswer[], activities: readonly string[] = []): EvidenceFinding[] {
+  return [...checkEvidence(sentences, answers), ...checkDegreeWords(sentences, answers, activities), ...checkLengthAgainstAnswers(sentences, answers)];
+}
+
+/** 48-11: 글에서 활동 이름(띄어쓰기 차이는 봐줌)을 같은 길이의 빈칸으로 바꿈 */
+export function blankActivityNames(text: string, activities: readonly string[]): string {
+  let out = text;
+  for (const a of [...activities].map((x) => x.trim()).filter((x) => x.length >= 2).sort((x, y) => y.length - x.length)) {
+    const re = new RegExp([...a.replace(/\s+/g, '')].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'), 'g');
+    out = out.replace(re, (m) => ' '.repeat(m.length));
+  }
+  return out;
 }

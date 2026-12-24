@@ -291,7 +291,7 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   if (out.status !== 'ok') return { fix: [], note: [] };
   const fix: string[] = [];
   const note: string[] = [];
-  for (const f of evidenceFindings(out.sentences, input.student.answers)) (f.level === 'fix' ? fix : note).push(f.message);
+  for (const f of evidenceFindings(out.sentences, input.student.answers, cleanList(input.classActivities))) (f.level === 'fix' ? fix : note).push(f.message);
   // 말투: sentences[] 한 요소에 여러 문장이 있어도 문장 단위로 재고, 번호는 sentences[] 기준으로 되돌림
   const toneOwners = pieceOwners(out.sentences, toneSplit);
   const toneSentences = out.sentences.flatMap((s) => toneSplit(s.text));
@@ -333,7 +333,7 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   // 접수42·43 남은 위험 1: 학생 답에 근거가 없는 발표·보고서 제출만 넘어오면 「꼭 하나」를 걸지 않음
   const acts = cleanList(input.classActivities);
   const missing = activityMissingReason(draftText(out), requiredActivities(acts, input.meansPlan?.optional));
-  if (missing) fix.push(`${missing} — 내용에 맞는 수단 1~2개를 골라 문장 끝을 「~을 발표함」「~을 보고서로 제출함」처럼 맺을 것(응답에 없는 활동 내용은 지어내지 않음)`);
+  if (missing) fix.push(`${missing} — 빠진 활동 이름과 그 활동에서 학생이 한 일을 쓸 것. 응답에 없는 활동 내용은 지어내지 않음(48-11)`);
   // 7-9(라): 짧은 문장은 기록만(합치기는 자동 수정 순환이 맡음. 초안 재시도를 늘리지 않음)
   const shortOwners = pieceOwners(out.sentences, qualitySplit);
   for (const q of shortSentenceIssues(draftText(out))) note.push(remapSentenceNo(`문장 ${q.sentenceNo} [${q.id}]: ${q.reason}`, shortOwners, out.sentences));

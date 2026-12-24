@@ -39,6 +39,8 @@ const KEY_GAP = 20;
 export function activityUsed(text: string, activity: string): boolean {
   const keys = activityKeys(activity).map((k) => k.replace(/\s+/g, ''));
   if (!keys.length) return false;
+  // 48-11: 「~기」에서 온 동사 줄기는 바뀐 꼴도 봄(만들기 → 만드는·만든·만들어)
+  const verbs = verbKeys(activity, keys);
   const sentences = text.split(/(?<=[.?!])\s+/);
   return sentences.some((raw) => {
     const s = raw.replace(/\s+/g, '');
@@ -50,22 +52,44 @@ export function activityUsed(text: string, activity: string): boolean {
       while (at >= 0 && !starts(at, k.length)) at = s.indexOf(k, at + 1);
       return at;
     };
+    const findRe = (re: RegExp, from: number): { at: number; len: number } | null => {
+      const g = new RegExp(re.source, 'g');
+      g.lastIndex = from;
+      for (let m = g.exec(s); m; m = g.exec(s)) {
+        if (starts(m.index, m[0].length)) return { at: m.index, len: m[0].length };
+        g.lastIndex = m.index + 1;
+      }
+      return null;
+    };
     const walk = (i: number, from: number): boolean => {
       if (i === keys.length) return true;
       // 동사 줄기는 명사형 끝맺음도 봄(「만들」 → 「만듦」, 「하」 → 「함」)
-      const hits = [keys[i]!, nominal(keys[i]!)].map((k) => ({ k, at: find(k, from) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
-      const hit = hits[0];
+      const hits = [keys[i]!, nominal(keys[i]!)].map((k) => ({ len: k.length, at: find(k, from) })).filter((x) => x.at >= 0);
+      const bent = verbs[i] ? findRe(verbs[i]!, from) : null;
+      if (bent) hits.push(bent);
+      const hit = hits.sort((a, b) => a.at - b.at)[0];
       if (!hit || (i > 0 && hit.at - from > KEY_GAP)) return false;
-      return walk(i + 1, hit.at + hit.k.length);
+      return walk(i + 1, hit.at + hit.len);
     };
     // 앞 말이 한 문장에 여러 번 나오면 하나씩 봄(「속상해하는 친구를 격려하고 … 친구에게 설명함」)
     const heads = [...new Set([keys[0]!, nominal(keys[0]!)])];
+    const headRe = verbs[0] ? new RegExp(`^(?:${verbs[0].source})`) : null;
     for (let at = 0; at < s.length; at++) {
       const head = heads.find((k) => s.startsWith(k, at) && starts(at, k.length));
-      if (head && walk(1, at + head.length)) return true;
+      const bent = !head && headRe ? headRe.exec(s.slice(at))?.[0] : undefined;
+      const len = head?.length ?? (bent && starts(at, bent.length) ? bent.length : 0);
+      if (len && walk(1, at + len)) return true;
     }
     return false;
   });
+}
+
+/** 48-11: 활동 이름의 「~기」에서 온 동사 줄기(두 글자 이상)마다 바뀐 꼴을 찾는 식. 아니면 null */
+function verbKeys(activity: string, keys: readonly string[]): (RegExp | null)[] {
+  const words = nameWords(activity);
+  const last = words[words.length - 1] ?? '';
+  const fromGi = /기$/.test(last) && !NOUN_GI_RE.test(last) && !/하기$/.test(last);
+  return keys.map((k, i) => (fromGi && i === keys.length - 1 && k.length >= 2 && k !== last ? verbRe(k) : null));
 }
 
 /** 마지막 글자에 ㅁ 받침을 붙인 명사형(받침 없음 → ㅁ, ㄹ → ㄻ). 바꿀 수 없으면 그대로 */
