@@ -210,7 +210,8 @@ describe('231b 종합의견 28-⑨·28-⑫', () => {
       ai,
     });
 
-  it('targetMax=300일 때 150자 미만 초안은 [분량] 사유로 다시 쓰고, 길어지면 통과한다', async () => {
+  // 작업군47: 분량은 품질 기준이 아님. 짧은 글을 [분량]으로 다시 쓰게 하지 않고 담임이 볼 주의(W10)로만 알림
+  it('targetMax=300일 때 150자 미만 초안도 다시 쓰지 않고 통과하며, 짧다는 것은 주의(W10)로만 알린다', async () => {
     const writes: string[] = [];
     let n = 0;
     const ai: AiCall = async (req) => {
@@ -223,9 +224,10 @@ describe('231b 종합의견 28-⑨·28-⑫', () => {
       return '{"pass":true,"reasons":[]}';
     };
     const r = await runPipe(ai);
-    expect(r).toMatchObject({ status: 'passed', writes: 2, text: longText });
-    expect(r.flaws).toContainEqual({ write: 1, type: '분량', by: 'program' });
-    expect(writes[1]).toContain('[분량]');
+    expect(r).toMatchObject({ status: 'passed', writes: 1, text: shortText });
+    expect(r.flaws).not.toContainEqual(expect.objectContaining({ type: '분량' }));
+    expect(writes).toHaveLength(1);
+    expect(r.status === 'passed' && r.findings.some((f) => f.rule === 'W10' && f.level === 'warn')).toBe(true);
     expect(SINGLE_TEACHER_QUESTION).toBe('이 학생에 대해 기억나는 장면이 있으면 한 줄로 적어 주세요.');
   });
 
