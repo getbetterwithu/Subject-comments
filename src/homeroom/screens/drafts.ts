@@ -5,7 +5,8 @@
  * 모양은 세특 작업 표(work-layout·roster·tile·work-detail-card)와 카드·칩을 쓴다.
  */
 import './hr.css';
-import { registerScreen, setStepNext, show, type Screen } from '../../app/router';
+import { registerScreen, setStepNext, show, openSettings, type Screen } from '../../app/router';
+import { aiGap, bindAiGap, renderAiGap } from '../../app/aiNeed';
 import { download, fitText, html, on, type Safe } from '../../app/ui';
 import { HrError, type ExportView, type StudentView, type Summary, type WeakMark } from '../api';
 import { act, banner, dropIfStale, errAt, forgetFailed, hr, hrCall, loadStudent, messageOf, notReady, redrawer, take } from './hrState';
@@ -258,8 +259,11 @@ function render(root: HTMLElement): void {
   const cv = hr.cv!;
   const sum = cv.summary;
   const list = sum.students;
+  const gap = aiGap();
+  const gapCard = gap ? renderAiGap(gap, '초안 만들기', '글을 쓸 AI가 아직 없습니다. 설정에서 AI를 고른 뒤 초안을 만들 수 있습니다.') : '';
   if (!list.length) {
-    root.innerHTML = html`${title}${banner()}<div class="card"><h3 class="h3">초안을 확인할 학생이 없습니다</h3><p class="lead">1단계 「응답 올리기」에서 설문 응답을 올리면 학생 초안이 여기에 나타납니다.</p></div>`.s;
+    root.innerHTML = html`${title}${banner()}${gapCard}<div class="card"><h3 class="h3">초안을 확인할 학생이 없습니다</h3><p class="lead">1단계 「응답 올리기」에서 설문 응답을 올리면 학생 초안이 여기에 나타납니다.</p></div>`.s;
+    if (gap) bindAiGap(root, () => openSettings('ai'), () => view.redraw());
     return;
   }
   // 들어오면 아직 초안이 없는 학생을 한꺼번에 만듦(이미 쓴 글·고친 글은 서버가 덮지 않음)
@@ -315,7 +319,7 @@ function render(root: HTMLElement): void {
         </div>
       </div>`
     : '';
-  root.innerHTML = html`${title}${banner()}${styleBanner}
+  root.innerHTML = html`${title}${banner()}${gapCard}${styleBanner}
     <div class="title-row" style="flex-wrap:wrap;gap:10px;margin-bottom:12px">
       ${detailOpen ? html`<button type="button" class="btn sm" data-act="back">← 반 전체 초안</button>` : ''}
       <span class="prog"><span class="lab">읽고 확인</span><span class="fig">${c7.checked}<span>/${c7.total}</span></span><span class="bar"><i style="width:${pct}%"></i></span></span>
@@ -326,6 +330,7 @@ function render(root: HTMLElement): void {
       <button type="button" class="btn primary" data-act="export">엑셀용 파일(CSV) 내보내기 (${c7.checked}명 / 전체 ${c7.total}명)</button>
     </div>
     ${exportPanel(c7.total)}${main}`.s;
+  if (gap) bindAiGap(root, () => openSettings('ai'), () => view.redraw());
   poll();
 
   const id = cv.id;

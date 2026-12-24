@@ -176,7 +176,7 @@ export function readPlan(reply: unknown, sources: Outgoing['sources'], onMissing
 export const MAX_ROWS = 3;
 const MAX_FACTS = 2;
 
-/** 뼈대: 근거 세기(오래·반복 먼저), 같은 세기면 담임이 정한 역량 순서, 그다음 자세히 적힌 일의 차례로 2~3개. 같은 역량의 일은 한 줄에 둘까지 */
+/** 뼈대: 쓸 역량 줄은 근거 세기(오래·반복 먼저), 같은 세기면 담임이 정한 역량 순서, 그다음 자세히 적힌 일의 차례로 2~3개 고르고, 고른 줄의 문장 차례는 담임이 정한 역량 순서대로 둠(작업군49). 같은 역량의 일은 한 줄에 둘까지 */
 export function buildSkeleton(plan: Plan, order: readonly string[] = []): { rows: SkeletonRow[]; spare: Unused[] } {
   const groups = new Map<string, Fact[]>();
   for (const f of plan.facts) groups.set(f.competency, [...(groups.get(f.competency) ?? []), f]);
@@ -189,6 +189,8 @@ export function buildSkeleton(plan: Plan, order: readonly string[] = []): { rows
   });
   rows.sort((a, b) => tier(a) - tier(b) || rank(a.competency) - rank(b.competency) || weight(b.facts[0]!) - weight(a.facts[0]!));
   const kept = rows.slice(0, MAX_ROWS);
+  // 고른 줄은 그대로 두고 문장 차례만 담임이 정한 순서대로. 같은 순위(선 아래 역량 등)는 고른 차례를 지킴
+  kept.sort((a, b) => rank(a.competency) - rank(b.competency));
   const used = new Set(kept.flatMap((r) => r.facts.map((f) => f.source)));
   const spare = [...new Set(plan.facts.map((f) => f.source))].filter((s) => !used.has(s)).map((source) => ({ source, reason: '고른 역량에 들지 않음' }));
   return { rows: kept, spare };

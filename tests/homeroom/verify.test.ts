@@ -382,12 +382,13 @@ describe('근거 정리와 역량 판정', () => {
     expect(ai.calls.find((c) => c.role === 'write')!.user).toContain('(전학 온 친구가 급식실을 몰라서) 「같이 가 줌」');
   });
 
-  it('뼈대: 오래·반복 한 일이 먼저, 같은 세기일 때 담임의 역량 순서가 먼저. 셋까지', () => {
+  it('뼈대: 뽑을 줄은 오래·반복 한 일이 먼저, 같은 세기일 때 담임의 역량 순서. 셋까지 뽑고 고른 줄의 차례는 담임 순서대로(작업군49)', () => {
     const facts = [['q1', '배려·공감', 'once'], ['q3', '협력·리더십', 'once'], ['q5', '성실·책임', 'repeated'], ['q7', '끈기·성장', 'once'], ['q10', '성실·책임', 'once']].map(([source, competency, strength], i) => ({ source: source!, quote: `한 일 ${'가'.repeat(9 - i)}`, competency: competency!, strength: strength as 'once' }));
     const p = { facts, skipped: [], conflicts: [] };
     const names = (order?: string[]) => buildSkeleton(p, order).rows.map((r) => r.competency);
     expect(names()).toEqual(['성실·책임', '배려·공감', '협력·리더십']);
-    expect(names(['끈기·성장', '배려·공감'])).toEqual(['성실·책임', '끈기·성장', '배려·공감']);
+    // 뽑히는 세 줄은 예전과 같고, 고른 줄의 문장 차례만 담임 순서(끈기 → 배려 → 성실)를 따름
+    expect(names(['끈기·성장', '배려·공감'])).toEqual(['끈기·성장', '배려·공감', '성실·책임']);
     const s = buildSkeleton(p);
     expect(s.rows[0]).toMatchObject({ strength: 'repeated', facts: [{ source: 'q5' }, { source: 'q10' }] });
     expect(s.spare).toEqual([{ source: 'q7', reason: '고른 역량에 들지 않음' }]);

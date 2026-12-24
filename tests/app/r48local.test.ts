@@ -70,6 +70,10 @@ describe('2. 설치한 앱에서 AI가 하나도 없을 때', () => {
     const start = $('[data-home-start="seteuk"]') as HTMLButtonElement;
     expect(start.disabled).toBe(false);
     expect(($('[data-home-try="seteuk"]') as HTMLButtonElement).disabled).toBe(true);
+    // 잠긴 「응답 없이 2단계 해 보기」 버튼 곁에 이유 한 줄(작업군49)
+    const why = [...document.querySelectorAll('[data-home-try-why]')];
+    expect(why).toHaveLength(2);
+    for (const p of why) expect(p.textContent).toBe('2단계 초안을 쓰려면 AI가 필요합니다. 설문 만들기와 응답 올리기는 「시작하기」로 지금 하실 수 있습니다.');
     expect($('.ai-notice-dlg')!.textContent).toContain('1단계(설문 만들기)와 응답 올리기는');
     start.click();
     expect(state().screen).toBe('subject');

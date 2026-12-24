@@ -1608,7 +1608,7 @@
     var listHtml = '';
     ranks.forEach(function (item, idx) {
       if (idx === cutoff) {
-        listHtml += '<div class="cutoff-line" data-cutoff-line="1"><span class="cutoff-badge">이 선 아래는 우선순위에서 뺌</span></div>';
+        listHtml += '<div class="cutoff-line" data-cutoff-line="1"><span class="cutoff-badge">이 선 아래는 일반 역량 · 근거가 있으면 초안에 사용</span></div>';
       }
       var unused = idx >= cutoff;
       listHtml +=
@@ -1616,7 +1616,7 @@
           '<span class="drag-handle" data-drag-handle="1" title="끌어서 순서 바꾸기" aria-hidden="true">' +
             '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><circle cx="5.5" cy="4" r="1.2"/><circle cx="10.5" cy="4" r="1.2"/><circle cx="5.5" cy="8" r="1.2"/><circle cx="10.5" cy="8" r="1.2"/><circle cx="5.5" cy="12" r="1.2"/><circle cx="10.5" cy="12" r="1.2"/></svg>' +
           '</span>' +
-          '<span class="rank-no">' + (unused ? '제외' : String(idx + 1)) + '</span>' +
+          '<span class="rank-no">' + (unused ? '일반' : String(idx + 1)) + '</span>' +
           '<div style="flex:1;min-width:0;">' +
             '<strong class="rank-name">' + (unused ? '' : '<span class="pick-mark" aria-hidden="true">✓</span>') + esc(item.name) + '</strong>' +
             '<span class="dim rank-hint">' + esc(item.hint) + '</span>' +
@@ -1626,12 +1626,12 @@
             '<button type="button" class="btn xs" data-r-top="' + idx + '"' + (idx === 0 ? ' disabled' : '') + '>맨 위로</button>' +
             '<button type="button" class="btn xs" data-r-mv="' + idx + ':-1"' + (idx === 0 ? ' disabled' : '') + ' aria-label="위로">▲</button>' +
             '<button type="button" class="btn xs" data-r-mv="' + idx + ':1"' + (idx === ranks.length - 1 ? ' disabled' : '') + ' aria-label="아래로">▼</button>' +
-            '<button type="button" class="btn xs" data-r-toggle="' + idx + '">' + (unused ? '다시 쓰기' : '빼기') + '</button>' +
+            '<button type="button" class="btn xs" data-r-toggle="' + idx + '">' + (unused ? '우선으로' : '일반으로') + '</button>' +
           '</div>' +
         '</div>';
     });
     if (cutoff >= ranks.length) {
-      listHtml += '<div class="cutoff-line" data-cutoff-line="1"><span class="cutoff-badge">이 선 아래는 우선순위에서 뺌</span></div>';
+      listHtml += '<div class="cutoff-line" data-cutoff-line="1"><span class="cutoff-badge">이 선 아래는 일반 역량 · 근거가 있으면 초안에 사용</span></div>';
     }
 
     host.innerHTML =
@@ -1648,7 +1648,7 @@
         '<aside class="side-stack" style="position:sticky;top:54px;">' +
           '<section class="card">' +
             '<h3 class="sec-title" style="margin-bottom:8px;">어디에 쓰이나요?</h3>' +
-            '<p style="font-size:13px;color:var(--ink-2);line-height:1.55;">학생마다 근거가 뚜렷한 생활역량 2~3개를 골라 씁니다. 한 학생 안에서 근거 세기가 비슷할 때만 위쪽 역량을 먼저 고릅니다. 모든 학생에게 같은 순서를 억지로 적용하지는 않습니다.</p>' +
+            '<p style="font-size:13px;color:var(--ink-2);line-height:1.55;">학생이 실제로 한 일에서 역량을 최대 3개 고릅니다. 고른 역량 중 선 위에 있는 것은 정하신 순서대로 먼저 쓰고, 선 아래 역량도 근거가 있으면 씁니다.</p>' +
             '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:12px;">' +
               ranks.slice(0, 5).map(function (r, i) { return '<span class="chip acc">' + (i + 1) + '순위 ' + esc(r.name) + '</span>'; }).join('') +
             '</div>' +
@@ -1657,7 +1657,7 @@
             '<div style="font-size:13.5px;font-weight:800;margin-bottom:6px;">현재 기준</div>' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">' +
               '<span class="chip acc">우선순위에 둠 ' + cutoff + '개</span>' +
-              '<span class="chip">선 아래 제외 ' + Math.max(0, ranks.length - cutoff) + '개</span>' +
+              '<span class="chip">일반 역량 ' + Math.max(0, ranks.length - cutoff) + '개</span>' +
             '</div>' +
             '<button type="button" class="btn sm primary" data-step="5" style="width:100%;">이 순서로 표현 정하기 →</button>' +
           '</section>' +
