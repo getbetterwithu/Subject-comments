@@ -283,6 +283,26 @@ export async function main(skill: string, argv: string[], deps: RunDeps = {}): P
     redacted += r.count;
     return r.text;
   };
+  const FLAG_LABEL: Record<string, string> = {
+    '빈 답': '비어 있는 답',
+    없음류: '「없음·모름」 답',
+    '짧은 답': '너무 짧은 답',
+    '의미 없는 답': '자음·기호만 쓴 답',
+    '문항 무관 답': '질문과 어긋난 답',
+    반복: '같은 답 반복',
+  };
+  /** 초안을 만들지 않은 사유(앱 작업 표와 같은 말). 기록된 이유가 먼저, 없으면 응답 충실도 깃발 */
+  const thinReason = (row: number): string => {
+    const st = student(w, row);
+    const saved = (st.draftWarnings ?? []).map((x) => x.trim()).filter(Boolean).join(' ');
+    if (saved) return saved;
+    const src = detected.students.find((s) => s.row === row);
+    const kinds = src ? [...new Set(fidelityOf(w, src).flags.map((f) => FLAG_LABEL[f.kind] ?? f.kind))] : [];
+    if (kinds.length) return `${kinds.join(', ')} 때문에 초안을 쓰지 않았습니다.`;
+    const err = st.error?.trim();
+    if (err) return err;
+    return '초안을 쓰지 못한 자세한 이유가 기록되어 있지 않습니다.';
+  };
   const results: StudentResult[] = selected.map((row) => {
     const st = student(w, row);
     const sum = reviewSummary('subj', w, row, false);
@@ -294,6 +314,8 @@ export async function main(skill: string, argv: string[], deps: RunDeps = {}): P
     const status = st.status === '근거 부족' ? '근거 부족'
       : !st.draft.trim() ? (st.status === '오류' || st.error ? '오류' : '작성 안 됨')
         : sum.state === 'pass' && !d.count ? '검수 통과' : sum.state === 'wait' ? '검수 대기' : `선생님 확인 ${checks.length}건`;
+    const reason = st.status === '근거 부족' ? clean(thinReason(row))
+      : !st.draft.trim() && st.error ? clean(st.error.trim()) : '';
     const ans = masked.get(row)?.answers ?? {};
     return {
       no: row + 1,
@@ -311,6 +333,7 @@ export async function main(skill: string, argv: string[], deps: RunDeps = {}): P
       activities: checkedActivities(w, row),
       answers: aiQ.map((q) => ({ q: clean(`${q.no}. ${q.title}`), a: clean(ans[q.no] ?? '') })),
       note: notes.get(row + 1) ? clean(notes.get(row + 1)!) : '',
+      reason,
     };
   });
 

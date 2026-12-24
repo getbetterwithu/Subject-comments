@@ -166,9 +166,45 @@ describe('학생부 작업실 스킬', () => {
   it('근거 부족 학생은 AI를 부르지 않고 근거 부족으로 남김', async () => {
     const file = surveyFile(dir);
     const agent = mockAgent();
-    const res = await main(SKILL, ['--survey', file, '--out', join(dir, 'out3'), '--title', '통합과학', '--rows', '3'], { answerer: agent.answer });
+    const out = join(dir, 'out3');
+    const res = await main(SKILL, ['--survey', file, '--out', out, '--title', '통합과학', '--rows', '3'], { answerer: agent.answer });
     expect((res.rows as { status: string }[])[0]!.status).toBe('근거 부족');
     expect(agent.seen).toHaveLength(0);
+    // 초안이 없어도 결과 엑셀에 빈 행과 사유가 남고, 결과 화면에도 사유가 보임
+    const wb = XLSX.read(readFileSync(join(out, 'result.xlsx')));
+    const sheet = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['통합과학']!, { header: 1 });
+    expect(sheet).toHaveLength(2);
+    expect(sheet[1]![0]).toBe('3');
+    expect(sheet[1]![2] ?? '').toBe('');
+    expect(String(sheet[1]![4])).toContain('「없음·모름」 답');
+    const rev = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['검수']!, { header: 1 });
+    expect(rev[1]![4]).toBe(sheet[1]![4]);
+    expect(readFileSync(join(out, 'result.html'), 'utf8')).toContain('초안 없음: 「없음·모름」 답');
+  });
+
+  it('결과 엑셀: 초안 있는 학생과 근거 부족 학생이 함께 있어도 모든 응답 번호 행이 남고 줄바꿈 스타일이 들어감', async () => {
+    const file = surveyFile(dir);
+    const out = join(dir, 'out4');
+    const agent = mockAgent();
+    const res = await main(SKILL, ['--survey', file, '--out', out, '--title', '통합과학', '--rows', '1,3'], { answerer: agent.answer, now: new Date(2026, 11, 24) });
+    expect(res.status).toBe('done');
+    const bytes = readFileSync(join(out, 'result.xlsx'));
+    const wb = XLSX.read(bytes);
+    const sheet = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['통합과학']!, { header: 1 });
+    expect(sheet).toHaveLength(3);
+    expect(sheet.slice(1).map((r) => r[0])).toEqual(['1', '3']);
+    expect(String(sheet[1]![2])).toContain('모둠에서 측정하고');
+    expect(sheet[2]![2] ?? '').toBe('');
+    expect(String(sheet[2]![4])).toContain('「없음·모름」 답');
+    const cfb = XLSX.CFB.read(new Uint8Array(bytes), { type: 'array' });
+    const xml = (path: string): string => {
+      const i = cfb.FullPaths.findIndex((p: string) => String(p).replace(/^Root Entry\/?/, '') === path);
+      return new TextDecoder().decode(cfb.FileIndex[i].content);
+    };
+    expect(xml('xl/styles.xml')).toContain('wrapText="1"');
+    expect(xml('xl/worksheets/sheet1.xml')).toMatch(/<c r="C2"[^>]*\bs="1"/);
+    const html = readFileSync(join(out, 'result.html'), 'utf8');
+    expect(html).toContain('모든 학생 공통 활동: 없음(학생이 고른 활동은 각 초안에 들어 있음)');
   });
 
   it('결과 폴더는 앱 저장소 안에 둘 수 없음', async () => {

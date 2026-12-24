@@ -102,10 +102,12 @@ registerScreen({
     const actRow = (u: Unit, id: string, name: string, on1: boolean, own = false): Safe =>
       html`<li><label class="un-act${on1 ? ' on' : ''}"><input type="checkbox" id="un-c-${id}" data-pick="${u.id}|${id}" ${on1 ? raw('checked') : ''}><span>${name}${own ? html` <span class="un-own">직접 적음</span>` : ''}</span></label></li>`;
 
-    /** 접수44: 단원 이름 아래 작은 글씨로 그 단원과 짝지은 역량(짝이 없으면 안 보임) */
+    /** 접수44: 단원 이름 아래 작은 글씨로 그 단원과 짝지은 역량. 짝이 없으면 직접 적도록 안내 */
     const compLine = (subject: string, unitId: string): Safe | string => {
       const comps = unitCompetencies(subject, unitId);
-      return comps.length ? html`<span class="un-meta un-comp">역량: ${comps.map((c) => c.competency).join(' · ')}</span>` : '';
+      return comps.length
+        ? html`<span class="un-meta un-comp">역량: ${comps.map((c) => c.competency).join(' · ')}</span>`
+        : html`<span class="un-meta un-comp">역량을 직접 적어 주세요</span>`;
     };
     /** 펼친 단원 안에 그 역량의 근거(교육과정 원문)를 작은 글씨로 */
     const basisLine = (subject: string, unitId: string): Safe | string => {
