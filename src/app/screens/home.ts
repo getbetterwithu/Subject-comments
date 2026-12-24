@@ -16,6 +16,7 @@ import { state } from '../store';
 import { html, on, raw, type Safe } from '../ui';
 import { bindAiPicker, currentAiStatus, isAiChecking, onAiPickerChange, refreshAiStatus } from './aiPicker';
 import { pickAiNotice, renderAiNoticeCard } from './aiNotice';
+import { AI_KEYS_EVENT } from './settings';
 import { formScreen } from './units.logic';
 import { openPractice } from '../../homeroom/practice';
 import { hrClasses, hrLoaded, hrLoadError, hrView, isPracticeView, loadHr } from '../../homeroom/session';
@@ -106,7 +107,7 @@ function render(root: HTMLElement): void {
           ${o.listBtn ? html`<button type="button" class="btn sm ghost" data-go="start">작업 목록</button>` : ''}
           <span class="grow"></span>
           <button type="button" class="btn" data-home-try="${id}" ${noAi || o.off ? raw('disabled') : ''}>응답 없이 2단계 해 보기</button>
-          <button type="button" class="btn go big" data-home-start="${id}" ${noAi || o.off ? raw('disabled') : ''}>시작하기</button>
+          <button type="button" class="btn go big" data-home-start="${id}" ${o.off ? raw('disabled') : ''}>시작하기</button>
         </div>
       </div>
     </article>`;
@@ -126,7 +127,7 @@ function render(root: HTMLElement): void {
             : html`<div class="card home-ai checking"><div class="nm">${AI_TEXT.checkingTitle}</div><div class="st">${AI_TEXT.checking}</div></div>`}
           <div class="home-ai-foot"><p>${chosenNote}</p><span class="grow"></span><button type="button" class="btn" data-ai-refresh ${isAiChecking() ? raw('disabled') : ''}>${AI_TEXT.recheck}</button></div>
         </section>
-        ${noAiNotice ? renderAiNoticeCard({ ...noAiNotice, checking: isAiChecking() }) : noAi ? html`<div class="home-notice" role="note">${AI_TEXT.blocked} 위에서 「${AI_TEXT.installGuide}」나 「${AI_TEXT.loginBtn}」을 누른 뒤 「${AI_TEXT.recheck}」을 눌러 주세요.</div>` : ''}`
+        ${noAiNotice ? renderAiNoticeCard({ ...noAiNotice, checking: isAiChecking() }) : noAi ? html`<div class="home-notice" role="note">2단계(역량 순서·표현 정하기·초안)에는 AI가 필요합니다. 위에서 「${AI_TEXT.installGuide}」나 「${AI_TEXT.loginBtn}」을 누른 뒤 「${AI_TEXT.recheck}」을 눌러 주세요. 1단계(설문 만들기)와 응답 올리기는 「시작하기」로 지금 하실 수 있습니다.</div>` : ''}`
       : html`<p class="dim">${chosenNote}</p>`}
     ${err ? html`<p class="err" role="alert">${err}</p>` : ''}
     <section class="home-sec">
@@ -158,6 +159,8 @@ function render(root: HTMLElement): void {
   on(root, 'click', '[data-ai-pick-other]', () => {
     root.querySelector<HTMLElement>('.home-ai-list')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   });
+  // 「직접 API 키 넣기」는 설정의 키 입력칸을 펼쳐 엶(settings.ts openApiKeys)
+  on(root, 'click', '[data-ai-keys]', () => document.dispatchEvent(new CustomEvent(AI_KEYS_EVENT)));
   // 「설치 안내 보기」(data-ai-guide)는 bindAiPicker가 설정 화면의 openAiInstall()로 보냄
   on(root, 'click', '[data-home-app]', (card, ev) => {
     if ((ev.target as Element).closest('button')) return;

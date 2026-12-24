@@ -235,6 +235,12 @@ h1, h2, h3, h4, p { margin: 0; }
 .v-lbl { font-size: 15px; font-weight: 700; color: var(--ink); }
 .v-comp { color: var(--primary); font-weight: 700; }
 .err { color: var(--danger); font-weight: 600; font-size: 14px; }
+/* 쓸 AI가 없을 때의 안내(aiNeed.ts): 무엇이 비었는지와 설정으로 가는 단추 */
+.ai-gap { margin: 0 0 16px; border-color: var(--warn); background: var(--warn-soft); }
+.ai-gap .h3 { margin: 0 0 6px; }
+.ai-gap .lead { margin: 0 0 8px; }
+.ai-gap-list { margin: 0 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.6; }
+.ai-gap .btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .label {
   font-size: 14px;
   font-weight: 700;

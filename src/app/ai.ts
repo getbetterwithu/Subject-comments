@@ -176,10 +176,17 @@ export const warningsOf = (result: object | null | undefined): string[] => (resu
 export const callsOf = (result: object | null | undefined): number => (result && callCounts.get(result)) ?? 1;
 
 let real: AiTasks | null = null;
+/** 꽂힌 연결이 넣은 키(또는 작업실 연결)로 도는 기본 연결(realAi.ts)인지 */
+let realUsesKeys = false;
 let forceMock = false;
 
-export function setRealAi(impl: AiTasks | null): void {
+export function setRealAi(impl: AiTasks | null, opts: { usesKeys?: boolean } = {}): void {
   real = impl;
+  realUsesKeys = !!impl && opts.usesKeys === true;
+}
+/** 키 없이도 바로 쓸 수 있는 연결이 꽂혀 있는지(시험용으로 꽂은 연결 등). 키로 도는 기본 연결이면 false(키를 따로 봐야 함) */
+export function hasDirectAi(): boolean {
+  return real !== null && !realUsesKeys;
 }
 /** 시험용: 가짜 응답으로 고정 */
 export function setMock(v: boolean): void {

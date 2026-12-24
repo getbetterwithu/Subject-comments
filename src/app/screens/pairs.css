@@ -1,7 +1,8 @@
 /* 문장 고르기 */
 .pr-bar {
   position: sticky;
-  top: 62px;
+  /* 머리글(.topbar) 바로 아래. 높이는 router.ts가 재어 --topbar-h로 줌(두 줄 머리글 뒤로 가려지지 않게) */
+  top: calc(var(--topbar-h, 112px) + 8px);
   z-index: 20;
   display: flex;
   flex-wrap: wrap;

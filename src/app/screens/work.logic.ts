@@ -191,6 +191,39 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
 
 export const THIN_LABEL = '답이 모자람';
 
+/**
+ * 작업 표의 학생 수를 한 기준으로 셈(서로 겹치지 않아 더하면 전체 학생 수).
+ * 종합의견 초안 단계(homeroom/screens/drafts.ts doneNotice)처럼 완료·실패·근거 부족·아직 없음을 따로 셈.
+ * - done: 초안 글이 있음(다시 만들기에서 근거 부족이 나와도 앞 글이 남으면 완료)
+ * - thin: 글이 없고 답이 모자라 쓰지 않음
+ * - error: 글이 없고 작성 중 오류
+ * - noRoom: 글이 없고 분량 한도가 없어 쓸 수 없음
+ * - none: 아직 만들지 않음
+ */
+export interface DraftCounts { total: number; done: number; thin: number; error: number; noRoom: number; none: number }
+export function draftCounts(infos: readonly Pick<StudentInfo, 'draft' | 'thin' | 'status'>[]): DraftCounts {
+  const c: DraftCounts = { total: infos.length, done: 0, thin: 0, error: 0, noRoom: 0, none: 0 };
+  for (const i of infos) {
+    if (i.draft) c.done++;
+    else if (i.thin) c.thin++;
+    else if (i.status === '오류') c.error++;
+    else if (i.status === '한도 없음') c.noRoom++;
+    else c.none++;
+  }
+  return c;
+}
+
+/**
+ * 초안 만들기 직전 과목·활동 일치 검사. 수업 활동 목록을 맞춘 과목과 지금 설문 제목이 다르면 알릴 말, 같거나 알 수 없으면 ''.
+ * (예전 작업 파일처럼 어느 과목으로 맞췄는지 기록이 없으면 검사하지 않음)
+ */
+export function activityMismatch(w: Work): string {
+  const was = w.activitiesFor?.trim() ?? '';
+  const now = w.survey?.title.trim() ?? '';
+  if (!was || !now || was === now || !w.activities?.length) return '';
+  return `수업 활동 목록이 「${was}」 과목 것으로 남아 있습니다. 지금 과목은 「${now}」입니다. 「응답 올리기」에서 활동을 확인하거나, 목록이 맞으면 「지금 목록이 맞습니다」를 눌러 주세요.`;
+}
+
 /** 검수 지적 한 건(화면용): 무게와 선생님이 읽을 글 */
 export interface WeightedCheck { quote: string; reason: string; weight: CheckWeight }
 

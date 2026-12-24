@@ -2,10 +2,11 @@
 import './rank.css';
 import type { Tab, Work } from '../../types';
 import { copyOf } from '../copy';
-import { registerScreen, refresh, nextStep, advance, stepLabel, setStepNext } from '../router';
+import { registerScreen, refresh, nextStep, advance, stepLabel, setStepNext, openSettings } from '../router';
 import { html, on, aiLoad, isBusy, setBusy, pressTwice, type Safe } from '../ui';
 import { state, update, work, tab } from '../store';
 import { ai, NOT_CHOSEN_MESSAGE } from '../ai';
+import { aiGapFor, bindAiGap, renderAiGap } from '../aiNeed';
 import { maskQuestions } from '../workLogic';
 import { aiInputs, newPlay, validOrder } from './cup.logic';
 import {
@@ -115,12 +116,20 @@ registerScreen({
     const title = html`<h2 class="h2">${c.competency} 순서 정하기</h2>`;
 
     if (!w.cup || cands.length === 0) {
-      if (!isBusy(`cup:${t}`) && !cupError[t]) void loadCandidates(t);
-      const body = cupError[t]
-        ? html`<p class="err">${cupError[t] === NOT_CHOSEN_MESSAGE ? '함께 쓸 AI를 골라 주세요. 고르면 바로 이어서 합니다.' : cupError[t]}</p><div class="btns"><button type="button" class="btn primary" data-act="retry">${cupError[t] === NOT_CHOSEN_MESSAGE ? 'AI 고르기' : '다시 시도'}</button></div>`
-        : aiLoad(`응답에서 ${c.competency}을 찾고 있어요`, { key: `cup:${t}` });
+      // 쓸 AI가 없으면 부르지 않고, 무엇이 비었는지와 설정으로 가는 단추를 보임(「API 키가 없습니다」만 보이지 않게)
+      const gap = isBusy(`cup:${t}`) ? null : aiGapFor(cupError[t]);
+      if (!gap && !isBusy(`cup:${t}`) && !cupError[t]) void loadCandidates(t);
+      const body = gap
+        ? renderAiGap(gap, c.cupTitle)
+        : cupError[t]
+          ? html`<p class="err">${cupError[t] === NOT_CHOSEN_MESSAGE ? '함께 쓸 AI를 골라 주세요. 고르면 바로 이어서 합니다.' : cupError[t]}</p><div class="btns"><button type="button" class="btn primary" data-act="retry">${cupError[t] === NOT_CHOSEN_MESSAGE ? 'AI 고르기' : '다시 시도'}</button></div>`
+          : aiLoad(`응답에서 ${c.competency}을 찾고 있어요`, { key: `cup:${t}` });
       root.innerHTML = html`${title}${body}`.s;
-      setStepNext({ why: `${c.competency} 후보를 받은 뒤 순서를 정할 수 있습니다` });
+      setStepNext({ why: gap ? 'AI를 연결한 뒤 순서를 정할 수 있습니다' : `${c.competency} 후보를 받은 뒤 순서를 정할 수 있습니다` });
+      bindAiGap(root, () => openSettings('ai'), () => {
+        cupError[t] = '';
+        refresh();
+      });
       on(root, 'click', '[data-act=retry]', () => {
         cupError[t] = '';
         void loadCandidates(t);

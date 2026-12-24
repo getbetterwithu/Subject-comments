@@ -54,7 +54,8 @@ describe('단계 메뉴: 완료 · 하는 중 · 아직 안 함', () => {
     expect(byId('upload').querySelector('.step-state')?.textContent).toBe('완료');
     expect(byId('cup').classList.contains('cur')).toBe(true);
     expect(byId('cup').getAttribute('aria-current')).toBe('step');
-    expect(byId('cup').querySelector('.step-state')?.textContent).toContain('하는 중');
+    // 작업군48: 지금 단계를 이미 마쳤으면 「완료」 하나만, 아니면 「하는 중」(지금 단계인 것은 cur 색과 aria-current로 알림)
+    expect(['하는 중', '완료']).toContain(byId('cup').querySelector('.step-state')?.textContent);
     for (const id of ['pairs', 'toneCheck', 'work', 'export']) {
       expect(byId(id).classList.contains('todo')).toBe(true);
       expect(byId(id).querySelector('.step-state')?.textContent).toBe('아직 안 함');

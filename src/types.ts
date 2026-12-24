@@ -277,6 +277,8 @@ export interface Work {
   activities?: string[];
   /** 「모든 학생 공통」으로 켠 활동(activities 가운데). 없으면 기본 목록 데이터의 공통 여부를 따름. 예전 작업 파일에는 없음 */
   commonActivities?: string[];
+  /** 수업 활동 목록을 어느 과목(설문 제목) 응답으로 맞췄는지. 초안 만들기 직전 과목·활동 일치 검사에 씀. 예전 작업 파일에는 없음 */
+  activitiesFor?: string;
 }
 
 export interface AppState {

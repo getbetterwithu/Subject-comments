@@ -1088,6 +1088,12 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
     ok = !(e instanceof AiUnavailable) && !/^(?:(?:구글|클로드|GPT) (?:사용량을 다 썼습니다|계정 확인이 필요합니다)|이 AI는 .*쓸 수 없습니다)/.test((e as Error).message ?? '');
     update(() => {
       const st = student(w, row);
+      // 작업군48: AI를 쓸 수 없어 부르지도 못한 것(키 없음·고르지 않음·키가 모두 막힘)은 학생 탓이 아니므로 상태를 그대로 둠.
+      // 「답이 모자람」 학생이 「오류」로 바뀌거나 그 이유 글이 덮이지 않게 하고, 안내는 화면(일괄 멈춤 글·AI 연결 안내)이 함
+      if (e instanceof AiUnavailable) {
+        if (st.status !== '근거 부족') st.error = safeError((e as Error).message || '실패');
+        return;
+      }
       if (!st.draft) st.status = '오류';
       st.error = safeError((e as Error).message || '실패');
     });
@@ -1396,6 +1402,8 @@ export function batchTargets(w: Work, kind?: Tab): number[] {
     .filter((s) => {
       const st: StudentWork | undefined = w.students[String(s.row)];
       if (st?.draft) return false;
+      // 작업 표가 「답이 모자람」으로 보이는 학생(AI가 근거 부족이라고 한 학생 포함)은 빼서 화면 숫자와 같은 기준을 씀
+      if (st?.status === '근거 부족') return false;
       return !shouldSkipDraft(fidelityOf(w, s));
     })
     .map((s) => s.row)

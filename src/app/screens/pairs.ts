@@ -2,7 +2,8 @@
 import './pairs.css';
 import type { ToneWork, Work } from '../../types';
 import { copyOf } from '../copy';
-import { registerScreen, refresh, refreshNav, setStepNext, show, type StepNext } from '../router';
+import { registerScreen, refresh, refreshNav, setStepNext, show, openSettings, type StepNext } from '../router';
+import { aiGap, aiGapFor, bindAiGap, isNoAiMessage, renderAiGap } from '../aiNeed';
 import { state, tab, update, work } from '../store';
 import {
   PAIRS_BUSY, TONE_BUSY, allPicked, decideTone, diffWords, ensureFixedPairs, isPairPicked, makePairs, pickPair, takeReadyPairs, toneError, toneStale, type WordPart,
@@ -37,8 +38,8 @@ function goCheck(): void {
   const w = work();
   if (!allPicked(w.pairs)) return;
   show('toneCheck');
-  // 고른 것이 그대로면 이미 정한 말투를 보여 주기만 함
-  if (!w.pairs!.decision || toneStale(w)) void decideTone(tab(), redraw);
+  // 고른 것이 그대로면 이미 정한 말투를 보여 주기만 함. 쓸 AI가 없으면 부르지 않고 표현 정하기 화면이 안내함
+  if ((!w.pairs!.decision || toneStale(w)) && !aiGap()) void decideTone(tab(), redraw);
 }
 
 function next(w: Work): StepNext {
@@ -109,7 +110,11 @@ registerScreen({
     const making = isBusy(PAIRS_BUSY);
     const busy = making || isBusy(TONE_BUSY);
     const load = making ? aiLoad('새 보기를 만들고 있어요', { inline: true, key: PAIRS_BUSY }) : '';
-    const err = toneError.pairs && !making ? html`<p class="err" role="alert">${toneError.pairs}</p>` : '';
+    // 「새 문제 받기」가 AI가 없어 막혔으면 무엇이 비었는지와 설정 단추를 보임
+    const pairsGap = toneError.pairs && !making && isNoAiMessage(toneError.pairs) ? aiGapFor(toneError.pairs) : null;
+    const err = pairsGap
+      ? renderAiGap(pairsGap, '새 문제 받기')
+      : toneError.pairs && !making ? html`<p class="err" role="alert">${toneError.pairs}</p>` : '';
     root.innerHTML = (tw
       ? html`<div class="pr-bar"><div class="pr-prog"><strong data-left role="status">${progressText(tw)}</strong><span class="pr-meter" aria-hidden="true"><i style="width:${percent(tw)}%"></i></span></div>
           <div class="pr-tools"><button type="button" class="btn sm" data-act="diff" aria-pressed="${showDiff ? 'true' : 'false'}" title="두 문장에서 달라진 부분에 색으로 표시합니다">다른 부분 표시</button>${isCombo ? '' : html`<button type="button" class="btn sm" data-act="fresh" ${busy ? 'disabled' : ''} title="지금 보기 대신 AI가 다른 문장 10쌍을 새로 만듭니다(1~2분)">${freshFor === w ? '고른 문장을 지우고 새로 받기' : '새 문제 받기'}</button>`}<button type="button" class="btn primary" data-act="check" ${busy || !allPicked(tw) ? 'disabled' : ''}>고른 결과로 표현 정하기</button></div>
@@ -124,6 +129,10 @@ registerScreen({
           <button type="button" class="btn primary" data-act="ready" ${busy ? 'disabled' : ''}>문장 고르기 시작</button>${err}</div>${pastBox(w)}`).s;
     setStepNext(next(w));
     root.querySelectorAll<HTMLTextAreaElement>('textarea[data-i]').forEach(fitText);
+    bindAiGap(root, () => openSettings('ai'), () => {
+      toneError.pairs = '';
+      refresh();
+    });
 
     on(root, 'click', '[data-act="ready"]', () => {
       takeReadyPairs(t);

@@ -10,7 +10,7 @@ import { quitApp } from './quitSave';
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
 import { state, update, hasSurvey, hasAnyWork, isDirty, saveNow, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
 import {
-  BAR_WORD, STEP_GROUPS, WRITE_STEPS, activeFormJob, allSteps, barStates, lockNotes, lockReason, stepGroupOf,
+  BAR_WORD, STEP_GROUPS, WRITE_STEPS, activeFormJob, allSteps, barStates, lockNotes, lockReason, stepGroupOf, type BarState,
   type StepGroup,
 } from './steps.logic';
 import { mountManage } from './screens/manage';
@@ -151,6 +151,23 @@ function canShowQuit(): boolean {
   return isLocalApp();
 }
 
+/**
+ * 위에 붙는 머리글(.topbar)의 실제 높이를 --topbar-h로 알림. 작업군46에서 머리글이 두 줄(약 110px)이 되어
+ * 그 아래에 붙는 막대(문장 고르기 진행 막대 등, 세특·종합의견 공통)가 고정값 62px이면 머리글 뒤로 가려졌음
+ */
+function watchTopbarHeight(el: HTMLElement): void {
+  const app = el.querySelector<HTMLElement>('.app');
+  const bar = el.querySelector<HTMLElement>('.topbar');
+  if (!app || !bar) return;
+  const put = (): void => {
+    const h = Math.ceil(bar.getBoundingClientRect().height);
+    if (h > 0) app.style.setProperty('--topbar-h', `${h}px`);
+  };
+  put();
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(put).observe(bar);
+  else if (typeof window !== 'undefined') window.addEventListener('resize', put);
+}
+
 /** 앱 틀을 한 번 만듦(main.ts가 부름) */
 export function mountShell(el: HTMLElement): void {
   host = el;
@@ -188,6 +205,8 @@ export function mountShell(el: HTMLElement): void {
       </footer>
     </div>
   </div>`.s;
+
+  watchTopbarHeight(el);
 
   on(el, 'click', '[data-nav]', (b) => {
     if ((b as HTMLButtonElement).disabled) return;
@@ -450,11 +469,13 @@ function drawChrome(): void {
     : list
       .map((x, i): Safe => {
         const open = canOpen(x.id);
-        const st = bars[i]!;
+        // 작업군48: 잠긴 단계는 예전에 마친 기록이 있어도 「완료」로 보이지 않게 「아직 안 함」 모양으로 둠(잠긴 이유는 아래 줄에)
+        const st: BarState = !open && bars[i] === 'done' ? 'todo' : bars[i]!;
         const why = open ? null : (whyLocked(x.id) ?? '이전 단계를 먼저 마쳐 주세요');
         const finished = st === 'cur' && states[i] === 'done';
         const cls = ['step', 'step-btn', st, i === here ? 'on' : '', open ? '' : 'lock', finished ? 'cur-done' : ''].filter(Boolean).join(' ');
-        const word = finished ? `${BAR_WORD.cur} · ${BAR_WORD.done}` : BAR_WORD[st];
+        // 지금 보는 단계를 이미 마쳤으면 「하는 중 · 완료」를 함께 쓰지 않고 「완료」 하나만(지금 단계인 것은 색과 aria-current로 알림)
+        const word = finished ? BAR_WORD.done : BAR_WORD[st];
         return html`<button type="button" data-go="${x.id}" data-state="${st}" class="${cls}" ${i === idx ? raw('aria-current="step"') : ''} ${open ? '' : raw('disabled')} title="${why ?? ''}"><span class="step-num">${i + 1}단계</span><span class="step-label">${x.label}</span><span class="step-state">${word}</span>${
           why ? html`<span class="step-why">${why}</span>` : ''
         }</button>`;
@@ -503,6 +524,7 @@ function drawChrome(): void {
     subjBtn.classList.toggle('hide', !subj);
     subjBtn.textContent = subj;
     subjBtn.title = jobSubj ? '이 작업의 과목 · 누르면 내 과목을 바꿉니다' : '내 과목 바꾸기';
+    subjBtn.dataset.jobSubj = jobSubj ?? '';
   }
 
   const demo = ((!hr && isDemo()) || (hr && isPracticeView(hrView()))) && !noStage(s.screen);
@@ -727,6 +749,8 @@ function openSubjectModal(): void {
   const prev = document.activeElement as HTMLElement | null;
   document.querySelector('#subjModal')?.remove();
   const cur = mySubject();
+  // 지금 열린 작업의 과목(작업 안에서 열었을 때만). 내 과목을 바꿔도 이 작업의 과목은 바뀌지 않음
+  const jobSubj = host?.querySelector<HTMLElement>('#mySubjectBtn')?.dataset.jobSubj?.trim() ?? '';
   const wrap = document.createElement('div');
   wrap.className = 'qr-modal-backdrop';
   wrap.id = 'subjModal';
@@ -738,7 +762,7 @@ function openSubjectModal(): void {
       <h2 class="qr-modal-title" id="subjModalTitle">내 과목 바꾸기</h2>
       <button type="button" class="btn sm" id="subjModalClose">닫기</button>
     </div>
-    <p class="dim" style="margin-bottom:12px;">새 작업·체험·설문 만들기는 여기서 고른 과목으로 바로 시작합니다.</p>
+    <p class="dim" style="margin-bottom:12px;">새 작업·체험·설문 만들기는 여기서 고른 과목으로 바로 시작합니다.${jobSubj ? ` 지금 열린 「${jobSubj}」 작업의 과목은 바뀌지 않으며, 다른 과목을 고르면 그 과목의 설문 만들기 화면으로 갑니다.` : ''}</p>
     <p class="err job-action-err hide" data-job-err role="alert"></p>
     <div class="subj-modal-grid">${demoSubjects().map((s) => html`<button type="button" class="btn sm ${s === cur ? 'primary' : ''}" data-choose-subj="${s}">${s}</button>`)}</div>
     <form class="subj-modal-custom" id="subjModalForm">
@@ -774,6 +798,11 @@ function openSubjectModal(): void {
       run: () => setMySubject(trimmed),
       onSuccess: () => {
         close();
+        // 작업 안에서 다른 과목을 골랐으면 앞 과목 화면에 머물지 않고 과목 고르기(1단계 첫 화면)로 감. 하던 작업은 그대로 남음
+        if (jobSubj && trimmed !== jobSubj) {
+          showWithNote('subject', `내 과목: 「${trimmed}」. 하던 「${jobSubj}」 작업은 「작업 목록」에 그대로 있습니다. 아래에서 과목을 골라 설문을 시작해 주세요.`);
+          return;
+        }
         if (state().screen === 'start') refresh();
         else drawChrome();
       },

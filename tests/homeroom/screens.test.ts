@@ -164,7 +164,7 @@ describe('대문', () => {
     expect(state().screen).toBe('settings');
   });
 
-  it('쓸 수 있는 AI가 없으면 막고 안내함', async () => {
+  it('쓸 수 있는 AI가 없으면 안내하되, AI가 필요 없는 1단계로 가는 「시작하기」는 열어 둠(작업군48)', async () => {
     const keep = ai;
     ai = { local: true, chosen: null, list: keep.list.map((x) => ({ ...x, state: x.state === 'ready' ? 'login' : x.state })) };
     try {
@@ -173,7 +173,11 @@ describe('대문', () => {
       await until(() => $$('.home-ai').length === 3);
       expect($('.ai-notice-dlg')!.textContent).toContain('로그인해 주세요');
       expect($('.ai-notice-dlg')!.textContent).toContain('로그인 창 열기');
-      expect($$('[data-home-start]').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+      expect($$('[data-home-start]').every((b) => !(b as HTMLButtonElement).disabled)).toBe(true);
+      // AI가 있어야 하는 「응답 없이 2단계 해 보기」는 그대로 잠김
+      expect($$('[data-home-try]').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+      expect($('.ai-notice-dlg')!.textContent).toContain('1단계(설문 만들기)와 응답 올리기는');
+      expect($('.ai-notice-dlg [data-ai-keys]')).not.toBeNull();
     } finally {
       ai = keep;
     }

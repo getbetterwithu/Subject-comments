@@ -175,7 +175,7 @@ function draw(root: HTMLElement, env: FormMakeEnv, session: Session, paint: () =
         <button type="button" class="btn" id="fm-back">문항 다시 고치기</button>
       </div>
       ${session.creating && session.waitingLogin ? html`<p class="fm-status" id="fm-login-wait" role="status">열린 구글 로그인 창에서 계정을 고르고 「계속」을 눌러 주세요. 설문이 만들어질 때까지 이 창을 닫지 마세요.</p>` : ''}
-      ${session.error ? html`<p class="fm-warn" role="alert">${session.error}</p>` : ''}
+      ${session.error ? html`<p class="fm-warn" role="alert">${session.error}</p>${script.text ? fallbackBox() : ''}` : ''}
       ${session.notice ? html`<p class="fm-status" id="fm-status" role="status" tabindex="-1">${session.notice}</p>` : ''}
     </section>
     <section class="fm-card">
@@ -211,10 +211,36 @@ function draw(root: HTMLElement, env: FormMakeEnv, session: Session, paint: () =
     const text = (host.querySelector('#fm-script') as HTMLTextAreaElement | null)?.value ?? '';
     void copyNear(b, env.copy ?? defaultCopy, text, '붙여 넣기 글을 복사했습니다.');
   });
+  // 실패 문구 바로 아래의 대안: 같은 글(고친 문항 그대로)을 복사하고, 전체 글과 설명이 있는 자리로도 갈 수 있음
+  on(host, 'click', '#fm-copy-script-near', (b) => {
+    const text = (host.querySelector('#fm-script') as HTMLTextAreaElement | null)?.value || script.text;
+    void copyNear(b, env.copy ?? defaultCopy, text, '붙여 넣기 글을 복사했습니다. 글 맨 위의 설명대로 만들어 주세요.');
+  });
+  on(host, 'click', '#fm-jump-script', () => {
+    const area = host.querySelector('#fm-script') as HTMLTextAreaElement | null;
+    area?.scrollIntoView?.({ block: 'center' });
+    area?.focus();
+  });
   on(host, 'click', '[data-act="try-demo"]', (b) => {
     const subj = jobOf()?.template.subject ?? '과학';
     void runStartDemo(subj, b, show);
   });
+}
+
+/**
+ * 구글 로그인 실패·팝업 막힘 뒤에 실패 문구 바로 아래에 두는 대안(Apps Script 글 복사).
+ * 이 글을 실행하면 설문이 게시되고 응답 받기가 켜지므로(forms/appsScript.ts) 누르기 전에 알림
+ */
+function fallbackBox(): ReturnType<typeof html> {
+  return html`<div class="fm-fallback" id="fm-fallback" role="group" aria-labelledby="fm-fallback-t">
+    <p class="fm-fallback-lead" id="fm-fallback-t"><b>로그인 없이 만드는 방법</b>: Apps Script 글을 복사해 구글 Apps Script에 붙여 넣고 실행합니다. 고치신 문항이 그대로 들어갑니다.</p>
+    <p class="fm-fallback-warn">미리 알림: 이 글을 실행하면 설문이 바로 <b>게시</b>되고 <b>응답 받기가 켜진</b> 상태로 만들어집니다.</p>
+    <div class="fm-actions">
+      <button type="button" class="btn primary" id="fm-copy-script-near">Apps Script 글 복사</button>
+      <button type="button" class="btn" id="fm-jump-script">전체 글과 설명 보기</button>
+      <span class="fm-said" role="status" aria-live="polite"></span>
+    </div>
+  </div>`;
 }
 
 function preview(job: FormJob, account: string): ReturnType<typeof html> {

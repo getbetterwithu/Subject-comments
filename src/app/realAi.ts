@@ -667,7 +667,7 @@ export function makePolishRunner(deps: RealAiDeps = {}): PolishRunner {
 /** main.ts가 부름: 작업 여섯 개와 설정 화면 「시험」을 꽂음 */
 export function installRealAi(deps: RealAiDeps = {}): AiTasks {
   const impl = makeRealAi(deps);
-  setRealAi(impl);
+  setRealAi(impl, { usesKeys: true });
   setPolishRunner(makePolishRunner(deps));
   setKeyTester((k) => testKey(k, deps));
   return impl;

@@ -69,7 +69,9 @@ describe('작업 표', () => {
     expect(w.students['0']!.review).not.toBeNull();
     expect($('#batchLoad')?.classList.contains('hide')).toBe(true);
     expect(($('#batchBtn') as HTMLButtonElement).disabled).toBe(true);
-    expect($('#meta')?.textContent).toContain('초안 4');
+    // 작업군48: 머리 줄과 진행 막대가 같은 기준(초안 완료·답이 모자람을 따로 셈)
+    expect($('#meta')?.textContent).toContain('초안 완료 4');
+    expect($('#prog')?.textContent?.replace(/\s+/g, ' ')).toContain('4 / 5');
     expect($('#meta')?.textContent).toContain('답이 모자람 1');
     expect($('#dr')).toBeTruthy();
     expect($$('#checks .rv-more .row').length).toBe(4);
