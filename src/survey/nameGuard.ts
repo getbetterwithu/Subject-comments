@@ -8,9 +8,13 @@
  * - 268a: 짐작으로 만든 두 글자 후보(「이」를 뗀 것, 명단 밖에서 성을 뗀 것)는 글에서 사람 자리에 쓰였을 때만
  *   (뒤에 이가·가·와 함께·랑·하고·에게·한테·씨·님·선생님 같은 사람 표지) 이름으로 보고, 흔한 보통명사는 거름.
  *   명단 안 이름과 성+이름 세 글자는 그대로 엄하게 봄
+ * - 48-10: findNameLeaks는 확실한 것만 돌려주어 문장을 빼거나 받지 않게 함. 응답에서 조사만 붙어 불린 세 글자 가운데
+ *   흔한 성으로 시작하지 않고 이름 글자 짝도 아닌 말(「표준어하고」의 「표준어」)은 애매하므로 findNameDoubts로 따로 돌려주어
+ *   글은 그대로 두고 선생님 확인으로 올림. 나머지 경로(명단 이름, 이름표, 호칭 꼴, 사람 자리의 두 글자)는 전처럼 엄하게 봄
  */
 import type { DetectedSurvey } from './types';
 import { COMMON_NOUNS, escapeRe, hasBatchim, honorificNames, stripTrailingI } from './mask';
+import { isUsualName } from '../homeroom/privacy/nameLike';
 
 export { COMMON_NOUNS };
 
@@ -20,6 +24,8 @@ export interface NameLeak {
   /** 글에서 찾은 말 */
   text: string;
   kind: LeakKind;
+  /** 48-10: 사람 이름이 확실한가. 아니면 빼지 않고 선생님 확인으로 올림 */
+  sure: boolean;
 }
 
 /** 흔한 낱말과 같은 이름. 성 뗀 이름만으로는 잡지 않음(「하늘을」「바다와」) */
@@ -38,6 +44,9 @@ const SURNAMES = new Set(
     '진 지 엄 채 원 천 방 공 현 함 변 염 여 추 도 소 석 선 설 마 길 연 위 표 명 기 반 왕 금 옥 육 인 맹 제 모 탁 국 어 은 편 용'
   ).split(/\s+/),
 );
+
+/** 48-10: 가장 흔한 성. 조사만 붙은 세 글자가 이 글자로 시작하면 사람 이름으로 봄 */
+const TOP_SURNAMES = new Set('김이박최정강조윤장임한오서신권황안송류홍전고문양손배백허유남심노하곽성차주우구민진지엄채원천방공현함변'.split(''));
 
 /** 응답에서 친구를 부를 때 성명 뒤에 붙는 말 */
 const FRIEND_TAIL = '이랑|랑|한테|에게|이가|이는|이와|이하고|하고|이네|이도|이를|이의|선배|후배|쌤|친구|이 ?형|이 ?누나|이 ?언니|이 ?오빠';
@@ -67,11 +76,24 @@ export interface LeakOptions {
   sourceTexts?: readonly string[];
 }
 
-/** 글에서 이 학생이 아닌 사람의 이름으로 보이는 말 */
+/** 글에서 이 학생이 아닌 사람의 이름이 확실한 말(문장을 빼거나 글을 받지 않을 때 씀) */
 export function findNameLeaks(text: string, survey: DetectedSurvey | null | undefined, opts: LeakOptions = {}): NameLeak[] {
+  return scanNames(text, survey, opts).filter((x) => x.sure);
+}
+
+/** 48-10: 사람 이름인지 애매한 말(글은 그대로 두고 선생님 확인으로 올림). 확실한 말과 겹치는 것은 뺌 */
+export function findNameDoubts(text: string, survey: DetectedSurvey | null | undefined, opts: LeakOptions = {}): NameLeak[] {
+  const all = scanNames(text, survey, opts);
+  const sure = all.filter((x) => x.sure);
+  return all.filter((x) => !x.sure && !sure.some((y) => y.text.includes(x.text) || x.text.includes(y.text)));
+}
+
+function scanNames(text: string, survey: DetectedSurvey | null | undefined, opts: LeakOptions): NameLeak[] {
   const out: NameLeak[] = [];
-  const put = (t: string, kind: LeakKind): void => {
-    if (t && !out.some((x) => x.text === t)) out.push({ text: t, kind });
+  const put = (t: string, kind: LeakKind, sure = true): void => {
+    const had = out.find((x) => x.text === t);
+    if (had) had.sure ||= sure;
+    else if (t) out.push({ text: t, kind, sure });
   };
   if (!text.trim()) return out;
 
@@ -137,10 +159,13 @@ export function findNameLeaks(text: string, survey: DetectedSurvey | null | unde
       if (!SURNAMES.has(tok[0]!) || tok === selfName || rosterNames.has(tok) || COMMON_NOUNS.has(tok)) continue;
       const tail = src.slice(m.index! + 3, m.index! + 6);
       // 264g #1: 사람 호칭(선배·친구·형 등)이 없으면 「이」를 뗀 두 글자 후보로 바꿔 계속 검사
-      const base = PERSON_TAIL.test(tail) ? tok : stripTrailingI(tok);
+      const called = PERSON_TAIL.test(tail);
+      const base = called ? tok : stripTrailingI(tok);
       if (base === selfName || base === selfGiven) continue;
       // 268a: 성명 세 글자는 어디서나, 「이」를 떼어 만든 두 글자(「문장이랑」→「문장」)는 사람 자리에 쓰였을 때만
-      if (base.length === 2 ? usedAsPerson(text, base) : new RegExp(`(?<![가-힣])${escapeRe(base)}`).test(text)) put(base, 'outside');
+      // 48-10: 조사만 붙어 불린 세 글자(「표준어하고」)는 첫 글자가 흔한 성이 아니고 이름 글자 짝도 아니면 애매함(선생님 확인).
+      // 사람 호칭과 함께 불렸거나(「○○ 선배」) 흔한 성(김·이·박…)으로 시작하거나 이름 글자로 된 말(「김도윤이랑」)은 그대로 확실함
+      if (base.length === 2 ? usedAsPerson(text, base) : new RegExp(`(?<![가-힣])${escapeRe(base)}`).test(text)) put(base, 'outside', base.length < 3 || called || TOP_SURNAMES.has(base[0]!) || isUsualName(base));
       if (base.length >= 3) checkGiven(base.slice(-2), 'outside');
     }
   }

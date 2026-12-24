@@ -2,7 +2,7 @@
 import type { Work, Tab, StudentWork, PolishMeta, FixStep } from '../types';
 import type { Question, StudentResponse } from '../survey/types';
 import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
-import { findNameLeaks, type NameLeak } from '../survey/nameGuard';
+import { findNameDoubts, findNameLeaks, type NameLeak } from '../survey/nameGuard';
 import { scrubStagedOutput } from './leakSanitize';
 import { leakKinds, noteDecision } from './decisionLog';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
@@ -551,6 +551,16 @@ export function nameLeaksOf(w: Work, row: number, text: string): NameLeak[] {
   const me = det?.students.find((s) => s.row === row);
   return findNameLeaks(text, det, { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [] });
 }
+
+/** 48-10: 사람 이름인지 애매한 말(「표준어하고」의 「표준어」 등). 글은 그대로 두고 선생님 확인으로 올림 */
+export function nameDoubtsOf(w: Work, row: number, text: string): NameLeak[] {
+  const det = w.survey?.detected;
+  const me = det?.students.find((s) => s.row === row);
+  return findNameDoubts(text, det, { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [] });
+}
+
+/** 48-10: 애매한 이름 후보를 선생님에게 물을 말 */
+export const nameDoubtReason = (word: string): string => `사람 이름인지 확인: 「${word}」 — 사람 이름이면 지워 주세요. 흔한 낱말이면 그대로 두어도 됩니다.`;
 
 /**
  * 264: 이름으로 보이는 말이 든 문장만 빼고 남은 글. 뺀 뒤에도 이름 검사에 걸리지 않을 때만 돌려줌(아니면 null).
@@ -1247,6 +1257,8 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   // 264: 이름으로 보이는 말 때문에 문장을 빼고 받은 글은 선생님이 확인
   // 문장이 통째로 빠진 것이므로 「확인할 곳」에 셈(보면 좋은 것)
   for (const x of st.draftWarnings ?? []) if (x.startsWith(LEAK_DROPPED_HEAD)) items.push({ quote: '', reason: x, weight: 'should' });
+  // 48-10: 이름인지 애매한 말은 빼지 않고 선생님이 봄
+  for (const d of nameDoubtsOf(w, row, draft)) items.push({ quote: '', reason: nameDoubtReason(d.text), weight: 'should' });
   if (kind !== 'club' && acts.length) {
     const top = isTopStudent(w, row);
     // 막음 수준(block)은 보면 좋은 것으로 셈, 알림 수준(warn)만 안내

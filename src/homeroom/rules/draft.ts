@@ -1,4 +1,5 @@
 import { maskNames, nameStem, type NameDecision, type Student } from '../privacy/maskNames';
+import { isUsualName } from '../privacy/nameLike';
 import { isItemId, isMemoId } from '../privacy/prepare';
 import { checkWords } from './checkWords';
 import { isCompetency } from './competencies';
@@ -183,20 +184,25 @@ export function checkDraft(draft: Draft, ctx: DraftContext): Finding[] {
     // missing과 notes에 적는 자리 이름(potential 등)은 사람 이름이 아님
     const text = f.sentence === undefined ? f.text.replace(ROLE_WORDS, (w) => ' '.repeat(w.length)) : f.text;
     const m = maskNames(text, { roster: ctx.roster, selfId: ctx.selfId, decisions: ctx.nameDecisions, guess: true });
+    // 48-10: 짐작 없이도 가려지는 것(명단 이름, 별명, 명단 밖 학번)은 확실한 이름
+    const strict = maskNames(text, { roster: ctx.roster, selfId: ctx.selfId, decisions: ctx.nameDecisions }).masks;
     const quote = f.sentence !== undefined && !draft.sentences[f.sentence]!.text.includes(f.text);
     for (const x of [...m.masks, ...m.suspects]) {
-      const sure = m.masks.includes(x as (typeof m.masks)[number]);
+      const sure = m.masks.includes(x as (typeof m.masks)[number]) || strict.some((k) => x.start < k.end && k.start < x.end);
       const said = f.text.slice(x.start, x.end);
       const stem = nameStem(said);
       const inSentence = f.sentence !== undefined && !quote;
       const inVocab = vocabKnown.includes(open(said)) || (stem.length >= 2 && vocabKnown.includes(open(stem)));
       const inSource = sourceKnown.includes(open(said)) || (stem.length >= 2 && sourceKnown.includes(open(stem)));
       if (!sure && (notNames.has(stem) || (!doubted.has(stem) && !(inSentence && guessedInSource(stem)) && (inVocab || inSource)))) continue;
+      // 48-10: 막는 것은 명단 실명·별명·학번(sure), 근거에서 이름 꼴로 보였는데 담임이 정하지 않은 말(doubted),
+      // 근거에 없는데 이름 글자 짝으로 된 말(「태윤에게」, 지어낸 이름)뿐. 근거에 있는 짐작과, 이름 글자가 아닌데 조사 꼴로만 걸린 말
+      // (「세로와」 「표준어와」)은 흔한 낱말일 수 있으므로 문장을 빼지 않고 주의(warn)로 담임 확인에 올림
+      const block = sure || doubted.has(stem) || (!inSource && isUsualName(stem));
       out.push({
         rule: 'C06',
-        // 확인된 명단 실명(sure)과 근거에 없는 새 이름 후보(지어낸 이름)는 막고, 근거에 이미 있는 짐작 이름 오탐만 주의(warn)로 낮춰 초안을 숨기지 않는다.
-        level: sure || !inSource ? 'block' : 'warn',
-        reason: sure || !inSource ? '사람 이름으로 보입니다.' : '사람 이름인지 확인이 필요합니다.',
+        level: block ? 'block' : 'warn',
+        reason: block ? '사람 이름으로 보입니다.' : '사람 이름인지 확인이 필요합니다.',
         basis: '운영 규칙(개인정보)',
         text: f.text.slice(x.start, x.end),
         start: x.start,
