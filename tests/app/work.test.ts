@@ -71,7 +71,8 @@ describe('작업 표', () => {
     expect(($('#batchBtn') as HTMLButtonElement).disabled).toBe(true);
     // 작업군48: 머리 줄과 진행 막대가 같은 기준(초안 완료·답이 모자람을 따로 셈)
     expect($('#meta')?.textContent).toContain('초안 완료 4');
-    expect($('#prog')?.textContent?.replace(/\s+/g, ' ')).toContain('4 / 5');
+    // 딥시크 검토: 막대 글에 두 숫자를 함께 보임
+    expect($('#prog')?.textContent?.replace(/\s+/g, ' ')).toContain('4 · 답이 모자람 1 / 5');
     expect($('#meta')?.textContent).toContain('답이 모자람 1');
     expect($('#dr')).toBeTruthy();
     expect($$('#checks .rv-more .row').length).toBe(4);

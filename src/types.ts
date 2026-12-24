@@ -279,6 +279,8 @@ export interface Work {
   commonActivities?: string[];
   /** 수업 활동 목록을 어느 과목(설문 제목) 응답으로 맞췄는지. 초안 만들기 직전 과목·활동 일치 검사에 씀. 예전 작업 파일에는 없음 */
   activitiesFor?: string;
+  /** 48-10: 선생님이 「보통 낱말」로 확인한 말(사람 이름이 아님). 애매한 이름 후보로 가리지 않음. 예전 작업 파일에는 없음 */
+  plainWords?: string[];
 }
 
 export interface AppState {

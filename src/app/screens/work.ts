@@ -15,7 +15,7 @@ import {
   usedQuestions, fidelityOf, compOrder, isLoading, loadInfo, batchOf, onWorkChange, type LoadWhat,
   runDraft, runReview, runBatch, batchTargets, demoBlocked, restoreDraft, canRestoreDraft, clearRestoreCursor,
   clubNameMissing, commonActivities, reviewSummary, toneOf, isDraftStale, isUnpolished, clearUnpolished, WEIGHT_LABEL,
-  KEPT_DRAFT_NOTE, keptAfterThin, baseBytes, SHORT_NAME,
+  KEPT_DRAFT_NOTE, keptAfterThin, baseBytes, SHORT_NAME, heldDoubtsOf, confirmPlainWord,
 } from '../workLogic';
 import { toleratedMax, toleratedMin } from '../../rules/check';
 import {
@@ -87,9 +87,11 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
   const stat = (label: string, n: number, warn = true): Safe | '' => (n ? html`<span class="stat-sep">·</span><span class="${warn ? 'stat-warn' : ''}">${label} ${n}</span>` : '');
   q('#meta').innerHTML = html`<span>${c.total}명</span><span class="stat-sep">·</span><span>초안 완료 ${c.done}</span>${stat(THIN_LABEL, c.thin)}${stat('오류', c.error)}${stat('한도 없음', c.noRoom)}${stat('아직 없음', c.none, false)}`.s;
 
-  // 접수53: 학생마다 「확인 완료」를 누르는 흐름을 없앰. 초안 글이 있는 학생 수로 진행을 보임(답이 모자라 쓰지 않은 학생은 위 줄에 따로 셈)
-  const done = c.done;
-  q('#prog').innerHTML = html`<span class="lab">초안 완료</span><span class="fig">${done} <span>/ ${c.total}</span></span><span class="bar" role="img" aria-label="${c.total}명 가운데 ${done}명 초안 완료${c.thin ? `, ${THIN_LABEL} ${c.thin}명` : ''}"><i style="width:${c.total ? ((done / c.total) * 100).toFixed(1) : 0}%"></i></span>`.s;
+  // 접수53: 학생마다 「확인 완료」를 누르는 흐름을 없앰.
+  // 작업군48 딥시크 검토: 막대 폭은 끝난 학생(초안 있음 + 답이 모자라 쓰지 않음)으로 채워 단계 완료와 맞추고, 글에는 두 숫자를 함께 보임
+  const finished = c.done + c.thin;
+  const fig = c.thin ? `${c.done} · ${THIN_LABEL} ${c.thin}` : `${c.done}`;
+  q('#prog').innerHTML = html`<span class="lab">초안 완료</span><span class="fig">${fig} <span>/ ${c.total}</span></span><span class="bar" role="img" aria-label="${c.total}명 가운데 ${c.done}명 초안 완료${c.thin ? `, ${THIN_LABEL} ${c.thin}명` : ''}"><i style="width:${c.total ? ((finished / c.total) * 100).toFixed(1) : 0}%"></i></span>`.s;
 
   // 초안을 만들기 전에 막히는 것: 쓸 AI가 없음, 수업 활동이 다른 과목 것
   const gap = aiGap();
@@ -296,7 +298,12 @@ function checksHtml(i: StudentInfo, busy: boolean, load: Safe | '' = ''): Safe {
   const sizeRow = sum.short
     ? row('warn', SHORT_NAME, html`${sum.short.bytes}바이트로 하한 ${sum.short.min}바이트에 못 미칩니다. 응답에 있는 내용만으로 썼습니다. 늘리려면 학생 답이나 메모를 보태 다시 만들어 주세요.`)
     : '';
-  return html`${say}${head}${sizeRow}${shortRow}<details class="rv-more"><summary>자세히 보기</summary>${rows}${fixRow}</details>`;
+  // 48-10(코덱스 검토): 이름인지 애매해 가려 둔 말. 원래 말은 보이지 않고, 「보통 낱말」을 누르면 이 반 초안에서 원래 말로 돌아옴
+  const held = shownWork && !busy ? heldDoubtsOf(shownWork, i.s.row, st.draft) : [];
+  const heldRow = held.length
+    ? row('warn', '이름인지 확인', html`${held.map((h, k) => html`${k ? raw('<br>') : ''}「${h.mask}」${h.sentenceNos.length ? `(${h.sentenceNos.join(', ')}번째 문장)` : ''} <button type="button" class="btn sm" data-act="plain-word" data-mask="${h.mask}">보통 낱말</button>`)}<br><span class="dim">사람 이름일 수 있어 가려 두었습니다. 사람 이름이면 초안에서 그 자리를 지워 주세요. 흔한 낱말이면 「보통 낱말」을 누르면 원래 말로 돌아옵니다.</span>`)
+    : '';
+  return html`${say}${head}${heldRow}${sizeRow}${shortRow}<details class="rv-more"><summary>자세히 보기</summary>${rows}${fixRow}</details>`;
 }
 
 function activityStripHtml(w: Work, st: StudentInfo['st']): Safe | '' {
@@ -753,6 +760,13 @@ registerScreen({
         if (was) delete st.seen;
         else st.seen = true;
       });
+      drawAll(w);
+    });
+    on(el, 'click', '[data-act="plain-word"]', (b) => {
+      const row = cur();
+      const mask = b.dataset.mask ?? '';
+      if (row === null || !mask || isLoading(w, row)) return;
+      update(() => void confirmPlainWord(w, row, mask));
       drawAll(w);
     });
     on(el, 'click', '[data-act="go-export"]', () => show('export'));

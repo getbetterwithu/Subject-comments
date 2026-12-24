@@ -2,7 +2,7 @@
 import type { Work, Tab, StudentWork, PolishMeta, FixStep } from '../types';
 import type { Question, StudentResponse } from '../survey/types';
 import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
-import { findNameDoubts, findNameLeaks, type NameLeak } from '../survey/nameGuard';
+import { doubtMasks, doubtWordOf, findNameDoubts, findNameLeaks, heldDoubtMasks, maskDoubtWords, unmaskDoubtWord, type LeakOptions, type NameLeak } from '../survey/nameGuard';
 import { scrubStagedOutput } from './leakSanitize';
 import { leakKinds, noteDecision } from './decisionLog';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
@@ -546,21 +546,59 @@ export function unsafeToKeep(kind: Tab, w: Work, text: string): boolean {
  * AI가 쓴 글에 이 학생이 아닌 사람의 이름이 남았는지(명단 대조 + 명단 밖 이름 꼴).
  * 가림을 되돌린 뒤 다른 학생 이름이 들어가거나, 응답 속 명단 밖 친구 이름을 옮겨 쓴 글을 받지 않으려고 씀.
  */
+/** 이름 검사에 넘길 이 학생의 기준(주인, 원래 응답, 선생님이 「보통 낱말」로 확인한 말) */
+export function leakOptsOf(w: Work, row: number): LeakOptions {
+  const me = w.survey?.detected.students.find((s) => s.row === row);
+  return { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [], plainWords: w.plainWords ?? [] };
+}
+
 export function nameLeaksOf(w: Work, row: number, text: string): NameLeak[] {
-  const det = w.survey?.detected;
-  const me = det?.students.find((s) => s.row === row);
-  return findNameLeaks(text, det, { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [] });
+  return findNameLeaks(text, w.survey?.detected, leakOptsOf(w, row));
 }
 
-/** 48-10: 사람 이름인지 애매한 말(「표준어하고」의 「표준어」 등). 글은 그대로 두고 선생님 확인으로 올림 */
+/** 48-10: 사람 이름인지 애매한 말(「표준어하고」의 「표준어」 등). 문장은 빼지 않고 가림표로 가린 뒤 선생님 확인으로 올림 */
 export function nameDoubtsOf(w: Work, row: number, text: string): NameLeak[] {
-  const det = w.survey?.detected;
-  const me = det?.students.find((s) => s.row === row);
-  return findNameDoubts(text, det, { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [] });
+  return findNameDoubts(text, w.survey?.detected, leakOptsOf(w, row));
 }
 
-/** 48-10: 애매한 이름 후보를 선생님에게 물을 말 */
-export const nameDoubtReason = (word: string): string => `사람 이름인지 확인: 「${word}」 — 사람 이름이면 지워 주세요. 흔한 낱말이면 그대로 두어도 됩니다.`;
+/** 48-10(코덱스 검토): 선생님이 확인하기 전까지 애매한 이름 후보를 가림표(「표○○」)로 바꾼 글 */
+export function maskDoubtsOf(w: Work, row: number, text: string): string {
+  return maskDoubtWords(text, w.survey?.detected, leakOptsOf(w, row));
+}
+
+/** 48-10: 이 글에 남은 애매한 이름 후보의 가림표와 몇째 문장인지(원래 말은 보이지 않음) */
+export function heldDoubtsOf(w: Work, row: number, text: string): { mask: string; sentenceNos: number[] }[] {
+  const det = w.survey?.detected;
+  const opts = leakOptsOf(w, row);
+  const masked = maskDoubtWords(text, det, opts);
+  const parts = masked.split(/(?<=[.!?。])\s+/).map((p) => p.trim()).filter(Boolean);
+  return heldDoubtMasks(text, det, opts).map((mask) => ({
+    mask,
+    sentenceNos: parts.flatMap((p, i) => (p.split(mask).some((seg, k) => k > 0 && !/^[0-9]/.test(seg)) ? [i + 1] : [])),
+  }));
+}
+
+/** 48-10: 애매한 이름 후보를 선생님에게 물을 말(원래 말 대신 가림표와 자리만) */
+export const nameDoubtReason = (mask: string, sentenceNos: readonly number[] = []): string =>
+  `사람 이름인지 확인: 「${mask}」${sentenceNos.length ? `(${sentenceNos.join(', ')}번째 문장)` : ''} — 사람 이름이면 그 자리를 지워 주세요. 흔한 낱말이면 「보통 낱말」을 누르면 원래 말로 돌아옵니다.`;
+
+/**
+ * 48-10: 선생님이 가림표의 말을 「보통 낱말」로 확인함. 이 반 모든 학생의 초안에서 그 말의 가림표를 원래 말로 되돌리고,
+ * 앞으로는 이름 후보로 보지 않음. 되돌린 말을 돌려줌(가림표를 응답에서 찾지 못하면 '')
+ */
+export function confirmPlainWord(w: Work, row: number, mask: string): string {
+  const det = w.survey?.detected;
+  const word = doubtWordOf(mask, det, leakOptsOf(w, row));
+  if (!word) return '';
+  for (const [key, st] of Object.entries(w.students)) {
+    const r = Number(key);
+    if (!Number.isInteger(r)) continue;
+    const mine = doubtMasks(det, leakOptsOf(w, r)).find((x) => x.word === word);
+    if (mine && st.draft.includes(mine.mask)) st.draft = unmaskDoubtWord(st.draft, mine.mask, word);
+  }
+  w.plainWords = [...new Set([...(w.plainWords ?? []), word])];
+  return word;
+}
 
 /**
  * 264: 이름으로 보이는 말이 든 문장만 빼고 남은 글. 뺀 뒤에도 이름 검사에 걸리지 않을 때만 돌려줌(아니면 null).
@@ -884,6 +922,8 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
           ...(out.staged ? { staged: scrubStagedOutput(w, row, out.staged) } : {}),
         };
       }
+      // 48-10(코덱스 검토): 애매한 이름 후보는 문장을 빼지 않고 선생님이 확인할 때까지 가림표로 가림
+      out = { ...out, draft: maskDoubtsOf(w, row, out.draft) };
       // AI가 쓰는 동안 선생님이 글을 넣었으면 덮지 않음
       if (filled()) return true;
       update(() => {
@@ -1036,8 +1076,9 @@ export async function runDraft(kind: Tab, w: Work, row: number, opts: RunDraftOp
         update(() => {
           const st = student(w, row);
           st.prevDraft = before;
-          st.draft = candidate;
-          st.reviewedDraft = candidate;
+          // 48-10: 고쳐 쓴 글에 애매한 이름 후보가 다시 들어오면 가림
+          st.draft = maskDoubtsOf(w, row, candidate);
+          st.reviewedDraft = st.draft;
           clearUnpolished(st);
           // 4-37: 교정으로 바뀐 초안 기준으로 기존 검수 항목의 quoteFound·status를 갱신
           if (st.review) {
@@ -1278,7 +1319,7 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   // 문장이 통째로 빠진 것이므로 「확인할 곳」에 셈(보면 좋은 것)
   for (const x of st.draftWarnings ?? []) if (x.startsWith(LEAK_DROPPED_HEAD)) items.push({ quote: '', reason: x, weight: 'should' });
   // 48-10: 이름인지 애매한 말은 빼지 않고 선생님이 봄
-  for (const d of nameDoubtsOf(w, row, draft)) items.push({ quote: '', reason: nameDoubtReason(d.text), weight: 'should' });
+  for (const d of heldDoubtsOf(w, row, draft)) items.push({ quote: '', reason: nameDoubtReason(d.mask, d.sentenceNos), weight: 'should' });
   if (kind !== 'club' && acts.length) {
     const top = isTopStudent(w, row);
     // 막음 수준(block)은 보면 좋은 것으로 셈, 알림 수준(warn)만 안내

@@ -158,6 +158,15 @@ export function checkDraft(draft: Draft, ctx: DraftContext): Finding[] {
     out.push({ rule, level, reason, basis, text, start: 0, end: text.length, ...(sentence === undefined ? {} : { sentence }) });
   };
 
+  /** 48-10: 후보가 사람을 부르는 자리에 쓰였는지(앞에 「친구」「선배」 등, 뒤에 「에게」「한테」「랑」「선배」「씨」 「와 함께」 등) */
+  const calledAsPerson = (text: string, start: number, stem: string): boolean => {
+    const before = text.slice(Math.max(0, start - 6), start);
+    const after = text.slice(start + stem.length);
+    return /(?:친구|짝꿍|짝|선배|후배|동생|언니|오빠|형|누나|반장)\s*$/.test(before)
+      || /^이?(?:에게|한테|께|이랑|랑|아(?![가-힣])|야(?![가-힣])|네(?![가-힣]))/.test(after)
+      || /^\s*(?:선배|후배|형|누나|언니|오빠|쌤|씨|선생님|님|옆|쪽)/.test(after)
+      || /^(?:이랑|랑|와|과|하고|이하고)\s*(?:함께|같이)/.test(after);
+  };
   // C06: 글이 들어가는 모든 칸에서 이름을 다시 찾음
   const fields: { text: string; sentence?: number }[] = [
     ...draft.sentences.flatMap((s, i) => [{ text: s.text, sentence: i }, ...s.evidence.map((e) => ({ text: e.quote, sentence: i }))]),
@@ -195,10 +204,10 @@ export function checkDraft(draft: Draft, ctx: DraftContext): Finding[] {
       const inVocab = vocabKnown.includes(open(said)) || (stem.length >= 2 && vocabKnown.includes(open(stem)));
       const inSource = sourceKnown.includes(open(said)) || (stem.length >= 2 && sourceKnown.includes(open(stem)));
       if (!sure && (notNames.has(stem) || (!doubted.has(stem) && !(inSentence && guessedInSource(stem)) && (inVocab || inSource)))) continue;
-      // 48-10: 막는 것은 명단 실명·별명·학번(sure), 근거에서 이름 꼴로 보였는데 담임이 정하지 않은 말(doubted),
-      // 근거에 없는데 이름 글자 짝으로 된 말(「태윤에게」, 지어낸 이름)뿐. 근거에 있는 짐작과, 이름 글자가 아닌데 조사 꼴로만 걸린 말
-      // (「세로와」 「표준어와」)은 흔한 낱말일 수 있으므로 문장을 빼지 않고 주의(warn)로 담임 확인에 올림
-      const block = sure || doubted.has(stem) || (!inSource && isUsualName(stem));
+      // 48-10(코덱스 검토): 막는 것은 명단 실명·별명·학번(sure), 근거에서 이름 꼴로 보였는데 담임이 정하지 않은 말(doubted),
+      // 근거·명단에 없는 처음 나온 말 가운데 이름 글자 짝으로 된 말(「태윤과」)과 사람을 부르는 자리에 쓰인 말(「친구 연두와」 「연두에게」 「연두 선배」).
+      // 근거에 있는 짐작과, 사람 자리가 아닌데 조사 꼴로만 걸린 말(「세로와」 「표준어와」)은 흔한 낱말일 수 있으므로 주의(warn)로 담임 확인에 올림
+      const block = sure || doubted.has(stem) || (!inSource && (isUsualName(stem) || calledAsPerson(f.text, x.start, stem)));
       out.push({
         rule: 'C06',
         level: block ? 'block' : 'warn',

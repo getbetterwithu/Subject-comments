@@ -102,7 +102,8 @@ describe('검토 화면', () => {
   it('확인 진행, 왼쪽 학생 목록 표시, 겹치는 문장 경고, 조건부 버튼 자리 고정(비활성)', () => {
     // 작업군48: 진행은 초안 글이 있는 학생 수. 답이 모자라 쓰지 않은 학생은 머리 줄에 따로 셈(둘이 같은 기준)
     expect($('#prog')?.textContent).toContain('초안 완료');
-    expect($('#prog')?.textContent).toContain('3 / 4');
+    // 딥시크 검토: 막대 글에 두 숫자를 함께 보임
+    expect($('#prog')?.textContent?.replace(/\s+/g, ' ')).toContain('3 · 답이 모자람 1 / 4');
     expect($('#meta')?.textContent).toContain('초안 완료 3');
     expect($('#meta')?.textContent).toContain('답이 모자람 1');
     const tiles = $$('#rows [data-row]');

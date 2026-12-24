@@ -592,6 +592,7 @@ function normalize(v: unknown, maskDefault: boolean): AppState {
       ...(Array.isArray(src.activities) ? { activities: cleanNames(src.activities) } : {}),
       ...(Array.isArray(src.commonActivities) ? { commonActivities: cleanNames(src.commonActivities) } : {}),
       ...(typeof src.activitiesFor === 'string' ? { activitiesFor: src.activitiesFor } : {}),
+      ...(Array.isArray(src.plainWords) ? { plainWords: cleanNames(src.plainWords) } : {}),
     };
   };
   const works = (o.works ?? {}) as Partial<Record<Tab, unknown>>;

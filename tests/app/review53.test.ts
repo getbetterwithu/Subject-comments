@@ -11,7 +11,8 @@ function workWith(rows: number): Work {
   w.survey = {
     fileName: 'a.xlsx',
     table: { sheetName: 's', sheetNames: ['s'], headers: [], rows: [] },
-    detected: { columns: [], questions: [], students: Array.from({ length: rows }, (_, row) => ({ row, studentId: '', name: '', answers: {} })), missingIdentity: false },
+    // 작업군48: 응답이 모자란 학생은 단계 완료에서 끝난 것으로 보므로, 여기 학생은 충분히 답한 것으로 둠
+    detected: { columns: [], questions: [{ no: 1, col: 0, title: '탐구 내용', short: false }], students: Array.from({ length: rows }, (_, row) => ({ row, studentId: '', name: '', answers: { 1: '모둠에서 측정한 값을 표로 정리하고 그래프의 변화 원인을 두 가지로 나누어 설명한 뒤 다른 자료와 비교해 결론을 고쳤다' } })), missingIdentity: false },
     useQuestions: [1],
     title: 't',
     common: false,

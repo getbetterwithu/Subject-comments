@@ -38,11 +38,13 @@ describe('단원마다 한 묶음(묶음 제목, 가장 기억에 남는 활동 
     for (const [i, it] of items.entries()) {
       expect(it.id).toBe(`${units[i]!.id}-q`);
       expect(it.group).toBe(units[i]!.name);
-      expect(it.choice).toEqual({ question: unitPickQuestion(units[i]!.name), multiple: true, maxSelect: 2, options: picked[i]!.acts!.map((a) => a.name), other: true });
-      expect(it.write.question).toBe(unitReasonQuestion(units[i]!.name));
-      expect(it.example).toBe(unitExample('과학'));
+      // 작업군48(코덱스): 보기가 2개 이하면 한 개 고르기, 단원 문항에는 단원과 맞지 않을 수 있는 답의 예를 붙이지 않음
+      const n = picked[i]!.acts!.length;
+      expect(it.choice).toEqual({ question: unitPickQuestion(units[i]!.name, n), multiple: n > 2, maxSelect: n > 2 ? 2 : 1, options: picked[i]!.acts!.map((a) => a.name), other: true });
+      expect(it.write.question).toBe(unitReasonQuestion(units[i]!.name, n));
+      expect(it.example).toBeUndefined();
     }
-    expect(items[0]!.choice!.question).toBe('‘생물의 구성과 다양성’ 단원에서 가장 기억에 남는 활동을 2개까지 골라 주세요.');
+    expect(items[0]!.choice!.question).toBe(`‘생물의 구성과 다양성’ 단원에서 가장 기억에 남는 활동을 ${picked[0]!.acts!.length > 2 ? '2개까지' : '한 개'} 골라 주세요.`);
     expect(items[0]!.choice!.options[0]).toBe('양파 표피와 입안 상피세포를 현미경으로 관찰하기');
   });
 
@@ -79,7 +81,7 @@ describe('단원마다 한 묶음(묶음 제목, 가장 기억에 남는 활동 
     const plan: FormUnits = { picked: [picked[0]!], revision: '2022', used: { key: 'old', source: [old as never], items: [old], made: {}, picked: [picked[0]!] } };
     const items = build(bank, plan, job).template.items;
     expect(items[0]!.choice?.other).toBe(true);
-    expect(items[0]!.write.question).toBe(unitReasonQuestion(units[0]!.name));
+    expect(items[0]!.write.question).toBe(unitReasonQuestion(units[0]!.name, picked[0]!.acts!.length));
   });
 });
 
@@ -175,7 +177,8 @@ describe('3칸 설문 응답 맞추기와 옛 응답 읽기', () => {
 describe('질문 틀의 단원 이름 따옴표(전수조사 판단 2)', () => {
   it('새 문항은 단원 이름을 작은따옴표로 감싸고, 묶음 제목은 원문 이름 그대로', () => {
     expect(unitPickQuestion('이해')).toBe('‘이해’ 단원에서 가장 기억에 남는 활동을 2개까지 골라 주세요.');
-    expect(unitReasonQuestion('문장').startsWith('‘문장’ 단원에서 고른 활동(1~2개)을 고른 이유')).toBe(true);
+    expect(unitReasonQuestion('문장').startsWith('‘문장’ 단원에서 고른 활동(1~2개)을 선택한 이유')).toBe(true);
+    expect(unitPickQuestion('이해', 2)).toBe('‘이해’ 단원에서 가장 기억에 남는 활동을 한 개 골라 주세요.');
   });
 
   it('따옴표 없이 만든 a4acbbb 3칸 설문의 응답도 그 설문으로 알아보고 고른 활동을 읽음', async () => {
@@ -192,7 +195,7 @@ describe('질문 틀의 단원 이름 따옴표(전수조사 판단 2)', () => {
       it.write.question = it.write.question.replace(/[‘’]/g, '');
     }
     const titles = job.template.items.flatMap((it) => [it.choice!.question, it.write.question]);
-    expect(titles[0]).toBe('생물의 구성과 다양성 단원에서 가장 기억에 남는 활동을 2개까지 골라 주세요.');
+    expect(titles[0]).toBe('생물의 구성과 다양성 단원에서 가장 기억에 남는 활동을 한 개 골라 주세요.');
     const qs = titles.map((title, i) => ({ no: i + 1, title, col: i + 1 }));
     const m = matchSurveyTemplate(qs as never, [job], job.id)!;
     expect(m.subject).toBe('과학');

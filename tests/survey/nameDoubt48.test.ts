@@ -55,6 +55,11 @@ describe('48-10 종합의견 이름 검사(C06)', () => {
     expect(found.some(([level]) => level === 'warn')).toBe(true);
   });
 
+  it('코덱스 검토: 근거·명단에 없는 말이 사람을 부르는 자리(「친구 연두와 함께」 「연두에게」 「연두 선배」)에 쓰이면 막음', () => {
+    expect(c06('친구 연두와 함께 넓이를 구하는 방법을 설명해 줌.')).toContainEqual(['block', expect.stringContaining('연두')]);
+    expect(c06('연두에게 넓이를 구하는 방법을 설명해 줌.')).toContainEqual(['block', expect.stringContaining('연두')]);
+  });
+
   it('명단 실명과 이름 글자로 된 지어낸 이름은 그대로 막음', () => {
     expect(c06('윤서연에게 넓이를 구하는 방법을 설명해 줌.')).toContainEqual(['block', expect.stringContaining('윤서연')]);
     expect(c06('태윤에게 넓이를 구하는 방법을 설명해 줌.')).toContainEqual(['block', expect.stringContaining('태윤')]);

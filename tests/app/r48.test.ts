@@ -24,6 +24,7 @@ import { aiGap, aiGapFor, isNoAiMessage } from '../../src/app/aiNeed';
 import { addKey, clearKeys } from '../../src/app/keyStore';
 import { clearAll, emptyState, replaceState, state, student, update, work } from '../../src/app/store';
 import { takeFile } from '../../src/app/screens/upload';
+import { stepState } from '../../src/app/steps.logic';
 import { batchTargets, runBatch, runDraft } from '../../src/app/workLogic';
 import { activityMismatch, draftCounts, reviewInfo } from '../../src/app/screens/work.logic';
 import { summarize } from '../../src/app/screens/export.logic';
@@ -191,6 +192,31 @@ describe('4. 과목이 바뀌면 활동 선택을 비움', () => {
     expect(work().activities).toContain('한자 카드 만들기');
   });
 
+  it('딥시크 검토: 제목을 고친 뒤 다른 과목 파일을 올려도 앞 과목 활동·고친 제목이 따라오지 않고, 같은 과목이면 고친 제목과 활동이 남음', async () => {
+    show('upload');
+    await takeFile(surveyFile('진로 응답.xlsx', '진로'), 'subj');
+    const typeTitle = (v: string): void => {
+      const input = document.querySelector<HTMLInputElement>('[data-act=title]')!;
+      input.value = v;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    typeTitle('2학기 진로 수업');
+    update((w) => {
+      w.activities = [...(w.activities ?? []), '진로 탐색 활동'];
+      w.commonActivities = [...(w.commonActivities ?? []), '진로 탐색 활동'];
+    });
+    // 같은 과목 파일을 다시 올리면 고친 제목과 더한 활동이 남음
+    await takeFile(surveyFile('진로 응답.xlsx', '진로'), 'subj');
+    expect(work().survey!.title).toBe('2학기 진로 수업');
+    expect(work().activities).toContain('진로 탐색 활동');
+    // 다른 과목 파일: 고친 제목이 남지 않고 앞 과목 활동도 비움
+    typeTitle('2학기 진로 수업');
+    await takeFile(surveyFile('한문 응답.xlsx', '한문'), 'subj');
+    expect(work().survey!.title).not.toBe('2학기 진로 수업');
+    expect(work().activities).not.toContain('진로 탐색 활동');
+    expect(work().commonActivities).not.toContain('진로 탐색 활동');
+  });
+
   it('초안 만들기 직전 검사: 활동을 맞춘 과목과 지금 과목이 다르면 막고 알림', async () => {
     setMock(true);
     show('upload');
@@ -274,7 +300,9 @@ describe('7·8. AI 없이 전체 초안 · 작업 표 숫자', () => {
     expect(c).toMatchObject({ total: 3, done: 1, thin: 1, error: 0, noRoom: 0, none: 1 });
     expect(c.done + c.thin + c.error + c.noRoom + c.none).toBe(c.total);
     show('work');
-    expect($('#prog .fig')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 / 3');
+    // 딥시크 검토: 막대 글은 두 숫자를 함께, 막대 폭은 끝난 학생(초안 + 답이 모자람)으로 채움
+    expect($('#prog .fig')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 · 답이 모자람 1 / 3');
+    expect(($('#prog .bar i') as HTMLElement).style.width).toBe('66.7%');
     const meta = $('#meta')!.textContent ?? '';
     expect(meta).toContain('초안 완료 1');
     expect(meta).toContain('답이 모자람 1');
@@ -282,5 +310,21 @@ describe('7·8. AI 없이 전체 초안 · 작업 표 숫자', () => {
     // AI가 없으면 전체 초안 단추를 잠그고 안내를 보임
     expect(($('#batchBtn') as HTMLButtonElement).disabled).toBe(true);
     expect($('#workGate [data-ai-gap]')).not.toBeNull();
+  });
+
+  it('딥시크 검토: 전체 초안을 누르지 않고 개별로만 써도, 응답이 모자라 초안을 만들지 않을 학생이 섞여 있으면 작업 표 단계가 끝남', async () => {
+    const rows = await setup();
+    update((w) => {
+      // 셋째 학생은 응답을 비워 「답이 모자람」(저장 상태는 대기), 첫 학생도 저장 상태를 대기로 되돌림
+      const third = w.survey!.detected.students.find((s) => s.row === rows[2])!;
+      for (const k of Object.keys(third.answers)) third.answers[Number(k)] = '';
+      student(w, rows[0]!).status = '대기';
+      for (const k of Object.keys(w.survey!.detected.students.find((s) => s.row === rows[0])!.answers)) w.survey!.detected.students.find((s) => s.row === rows[0])!.answers[Number(k)] = '몰라';
+    });
+    expect(work().students[String(rows[2])]?.status ?? '대기').toBe('대기');
+    expect(stepState(work(), 'work')).toBe('done');
+    // 초안도 없고 응답도 충분한 학생이 있으면 아직 끝나지 않음
+    update((w) => void (student(w, rows[1]!).draft = ''));
+    expect(stepState(work(), 'work')).toBe('todo');
   });
 });

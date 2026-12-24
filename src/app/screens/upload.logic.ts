@@ -32,7 +32,11 @@ export function guessTitle(fileName: string): string {
 
 export const normQTitle = (s: string): string =>
   // 이미 나눠 준 설문에는 바꾸기 전 말이 남아 있을 수 있어 같은 말로 맞춘 뒤 비교
-  plainWords(s, true).replace(/^\s*\d{1,2}\s*[.)]\s*/, '').replace(/\s+/g, '').replace(/[?？.!()[\]「」'"*]/g, '');
+  plainWords(s, true).replace(/^\s*\d{1,2}\s*[.)]\s*/, '').replace(/\s+/g, '').replace(/[?？.!()[\]「」'"*]/g, '')
+    // 작업군48: 단원 고르기·쓰기 문항의 활동 수에 따른 말(「2개까지」「한 개」, 「(1~2개)」, 「고른 이유」「선택한 이유」)은 같은 문항으로 봄
+    .replace(/(?:2개까지|한개)골라주세요/, '골라주세요')
+    .replace(/고른활동1~2개을/, '고른활동을')
+    .replace(/선택한이유/, '고른이유');
 
 /** 설문 문항이 드러내는 수업 활동. 단원 서술형 문항이면 떠올릴 활동들, 예전 활동 문항이면 그 활동 이름, 접은 문항이면 보기(해당 없음 제외) */
 export function surveyActivityNames(items: readonly { id: string; activity?: string; activities?: readonly string[]; choice?: { question: string; options: readonly string[] } }[]): string[] {

@@ -85,12 +85,28 @@ export function looseSame(a: string, b: string): boolean {
  * 글에서 정해진 문구 하나와 맞는 구간들 [시작, 끝) (끝 어절 다음 번호).
  * 문구와 2어절 이상 이어서 맞아야 하고(가운데 어절은 똑같아야 함, 처음과 끝 어절만 끝말이 달라도 됨),
  * 그 가운데 하나는 똑같아야 함. 바로 뒤의 「활동…」 어절도 문구에 붙은 말로 보아 구간에 넣음.
- * 48-11: 바로 뒤에 오는 수단 어절 두 개까지(「보고서를 제출함」, 「발표함」)도 활동 이름을 맺는 말로 보아 구간에 넣음
- * (활동 이름을 거의 그대로 써야 통과하는데 그 이름과 맺는 말을 겹침으로 지적하던 것)
+ * 48-11: 바로 뒤에 오는 정해진 맺음말(「보고서를 제출함」, 「발표함」, 「에 참여함」 꼴)도 활동 이름을 맺는 말로 보아 구간에 넣음
+ * (활동 이름을 거의 그대로 써야 통과하는데 그 이름과 맺는 말을 겹침으로 지적하던 것).
+ * 코덱스 검토: 「설명자료를 작성함」처럼 뜻이 있는 서술은 맺음말이 아니므로 넣지 않음
  * 구간은 문구 하나에서 나온 것만 하나로 침(여러 문구 조각을 이어 붙여 넓히지 않음)
  */
-/** 활동 이름 바로 뒤에서 그 이름을 맺는 말(48-11) */
-const TAIL_WORD_RE = /^(?:활동|발표|보고서|제출|설명|작성|참여|수행)/;
+/** 활동 이름 바로 뒤에서 그 이름을 맺는 말(48-11, 코덱스 검토로 정해진 꼴만) */
+const VERB_END = '(?:함|하고|하여|해|했|하였|하며|한)(?![가-힣])';
+/** 맺는 동사 한 어절: 「발표함」 「제출하고」 「참여함」 */
+const TAIL_VERB_RE = new RegExp(`^(?:발표|제출|참여|수행|작성)${VERB_END}`);
+/** 맺는 이름말 + 동사 두 어절: 「보고서를 제출함」 「결과를 발표함」 */
+const TAIL_NOUN_RE = /^(?:보고서|결과|소감문|발표)[을를]?$/;
+const TAIL_NOUN_VERB_RE = new RegExp(`^(?:제출|작성|발표)${VERB_END}`);
+
+/** e번 어절부터 활동 이름을 맺는 말로 볼 어절 수(0~2) */
+function tailWords(ws: readonly string[], e: number): number {
+  const a = ws[e];
+  if (a === undefined) return 0;
+  if (/^활동/.test(a)) return 1 + (ws[e + 1] !== undefined && TAIL_VERB_RE.test(ws[e + 1]!) ? 1 : 0);
+  if (TAIL_VERB_RE.test(a)) return 1;
+  if (TAIL_NOUN_RE.test(a) && ws[e + 1] !== undefined && TAIL_NOUN_VERB_RE.test(ws[e + 1]!)) return 2;
+  return 0;
+}
 
 export function coveredRanges(ws: readonly string[], phrases: readonly (readonly string[])[]): [number, number][] {
   const out: [number, number][] = [];
@@ -118,8 +134,7 @@ export function coveredRanges(ws: readonly string[], phrases: readonly (readonly
           break;
         }
         if (t < 2 || exact < 1) continue;
-        let e = i + t;
-        while (e < ws.length && e < i + t + 2 && TAIL_WORD_RE.test(ws[e]!)) e++;
+        const e = i + t + tailWords(ws, i + t);
         out.push([i, e]);
       }
     }

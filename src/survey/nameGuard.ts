@@ -74,6 +74,8 @@ export interface LeakOptions {
   selfRow?: number | null;
   /** 명단 밖 이름을 찾을 때 볼 원래 응답(보통 이 학생의 답) */
   sourceTexts?: readonly string[];
+  /** 48-10: 선생님이 「보통 낱말」로 확인한 말. 애매한 이름 후보로 보지 않음 */
+  plainWords?: readonly string[];
 }
 
 /** 글에서 이 학생이 아닌 사람의 이름이 확실한 말(문장을 빼거나 글을 받지 않을 때 씀) */
@@ -165,9 +167,71 @@ function scanNames(text: string, survey: DetectedSurvey | null | undefined, opts
       // 268a: 성명 세 글자는 어디서나, 「이」를 떼어 만든 두 글자(「문장이랑」→「문장」)는 사람 자리에 쓰였을 때만
       // 48-10: 조사만 붙어 불린 세 글자(「표준어하고」)는 첫 글자가 흔한 성이 아니고 이름 글자 짝도 아니면 애매함(선생님 확인).
       // 사람 호칭과 함께 불렸거나(「○○ 선배」) 흔한 성(김·이·박…)으로 시작하거나 이름 글자로 된 말(「김도윤이랑」)은 그대로 확실함
-      if (base.length === 2 ? usedAsPerson(text, base) : new RegExp(`(?<![가-힣])${escapeRe(base)}`).test(text)) put(base, 'outside', base.length < 3 || called || TOP_SURNAMES.has(base[0]!) || isUsualName(base));
+      const sure = base.length < 3 || called || TOP_SURNAMES.has(base[0]!) || isUsualName(base);
+      if (!sure && opts.plainWords?.includes(base)) continue;
+      if (base.length === 2 ? usedAsPerson(text, base) : new RegExp(`(?<![가-힣])${escapeRe(base)}`).test(text)) put(base, 'outside', sure);
       if (base.length >= 3) checkGiven(base.slice(-2), 'outside');
     }
   }
   return out;
+}
+
+/**
+ * 48-10(코덱스 검토): 원래 응답에서 사람 이름인지 애매한 세 글자(조사만 붙어 불렸고, 흔한 성으로 시작하지 않고 이름 글자 짝도 아닌 말).
+ * 응답에 나온 순서대로 중복 없이. 가림표 번호를 응답만으로 정하므로, 가린 글에서도 같은 표로 되돌릴 수 있음
+ */
+function doubtWordsOf(survey: DetectedSurvey | null | undefined, opts: LeakOptions): string[] {
+  const src = (opts.sourceTexts ?? []).join('\n');
+  if (!src) return [];
+  const students = survey?.students ?? [];
+  const selfName = students.find((s) => s.row === opts.selfRow)?.name.trim() ?? '';
+  const rosterNames = new Set(students.map((s) => s.name.trim()).filter(Boolean));
+  const out: string[] = [];
+  const re = new RegExp(`(?<![가-힣])([가-힣]{3})(?=${FRIEND_TAIL})`, 'g');
+  for (const m of src.matchAll(re)) {
+    const tok = m[1]!;
+    if (!SURNAMES.has(tok[0]!) || tok === selfName || rosterNames.has(tok) || COMMON_NOUNS.has(tok)) continue;
+    if (PERSON_TAIL.test(src.slice(m.index! + 3, m.index! + 6))) continue;
+    const base = stripTrailingI(tok);
+    if (base.length < 3 || base === selfName || TOP_SURNAMES.has(base[0]!) || isUsualName(base)) continue;
+    if (!out.includes(base)) out.push(base);
+  }
+  return out;
+}
+
+/** 48-10: 애매한 이름 후보와 그 가림표(첫 글자 + ○, 같은 꼴이 또 있으면 번호). 선생님이 확인한 말도 표에는 남김(번호가 바뀌지 않게) */
+export function doubtMasks(survey: DetectedSurvey | null | undefined, opts: LeakOptions = {}): { mask: string; word: string; plain: boolean }[] {
+  const seen = new Map<string, number>();
+  return doubtWordsOf(survey, opts).map((word) => {
+    const head = `${word[0]}${'○'.repeat([...word].length - 1)}`;
+    const n = (seen.get(head) ?? 0) + 1;
+    seen.set(head, n);
+    return { mask: n > 1 ? `${head}${n}` : head, word, plain: !!opts.plainWords?.includes(word) };
+  });
+}
+
+/** 48-10: 선생님이 확인하기 전까지 애매한 이름 후보를 가림표로 바꾼 글(문장은 빼지 않음) */
+export function maskDoubtWords(text: string, survey: DetectedSurvey | null | undefined, opts: LeakOptions = {}): string {
+  if (!text) return text;
+  return doubtMasks(survey, opts)
+    .filter((x) => !x.plain)
+    .reduce((acc, x) => acc.replace(new RegExp(`(?<![가-힣])${escapeRe(x.word)}`, 'g'), x.mask), text);
+}
+
+/** 48-10: 글에 남아 있는 가림표(아직 확인하지 않은 것). 가리기 전 글이면 원래 말이 있는 자리도 그 가림표로 셈 */
+export function heldDoubtMasks(text: string, survey: DetectedSurvey | null | undefined, opts: LeakOptions = {}): string[] {
+  if (!text) return [];
+  return doubtMasks(survey, opts)
+    .filter((x) => !x.plain && (text.includes(x.mask) || new RegExp(`(?<![가-힣])${escapeRe(x.word)}`).test(text)))
+    .map((x) => x.mask);
+}
+
+/** 48-10: 가림표에 해당하는 원래 말(응답에서 다시 찾음). 없으면 '' */
+export function doubtWordOf(mask: string, survey: DetectedSurvey | null | undefined, opts: LeakOptions = {}): string {
+  return doubtMasks(survey, opts).find((x) => x.mask === mask)?.word ?? '';
+}
+
+/** 48-10: 가림표를 원래 말로 되돌린 글(번호가 붙은 가림표가 앞쪽 가림표에 먹히지 않게 뒤에 숫자가 없을 때만) */
+export function unmaskDoubtWord(text: string, mask: string, word: string): string {
+  return text.replace(new RegExp(`${escapeRe(mask)}(?![0-9])`, 'g'), word);
 }

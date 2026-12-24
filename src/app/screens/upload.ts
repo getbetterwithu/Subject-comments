@@ -75,11 +75,19 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
       upNote[t] = '체험은 「작업 목록」에 그대로 두고, 새 작업에 응답을 올렸습니다.';
     }
     const prevWork = curState.works[t];
-    const teacherKeptTitle =
+    const titleFromFile = (questions: typeof detected.questions, name: string): string =>
+      matchSurveyTemplate(questions, knownForms, curState.formId)?.subject || guessTitle(name.replace(/\s*\(구글 시트\)$/, ''));
+    const inferredTitle = tplMatch?.subject || guessTitle(fileName.replace(/\s*\(구글 시트\)$/, ''));
+    const editedTitle =
       editedTitleFor[t] && editedTitleFor[t] === prevWork.survey && prevWork.survey.title.trim()
         ? prevWork.survey.title.trim()
         : '';
-    const inferredTitle = tplMatch?.subject || guessTitle(fileName.replace(/\s*\(구글 시트\)$/, ''));
+    // 작업군48 딥시크 검토: 과목이 바뀌었는지는 선생님이 고친 제목이 아니라 앞 파일과 새 파일에서 읽은 과목으로 판단.
+    // 선생님이 제목을 고치지 않았으면 예전처럼 지금 제목과 비교
+    const prevBasis = prevWork.survey ? (editedTitle ? titleFromFile(prevWork.survey.detected.questions, prevWork.survey.fileName) : prevWork.survey.title.trim()) : '';
+    const otherSubject = !!prevWork.survey && (prevBasis !== inferredTitle || (!inferredTitle && prevWork.survey.fileName !== fileName));
+    // 과목이 바뀌면 앞 과목에서 고친 제목은 따라오지 않음
+    const teacherKeptTitle = otherSubject ? '' : editedTitle;
     const slice: SurveySlice = {
       fileName,
       table,
@@ -110,7 +118,6 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
       s.works[t] = next;
       // 과목(또는 제목을 모르는 채 응답 파일)이 바뀌었으면 앞 과목의 활동 선택을 비우고 새 과목 것만 남김
       // (진로 응답 뒤에 한문 응답을 올려도 진로 활동이 「모든 학생 공통」으로 남지 않게). 같은 과목이면 고친 목록을 그대로 둠
-      const otherSubject = !!prev.survey && (prevTitle !== nextTitle || (!nextTitle && prev.survey.fileName !== fileName));
       // 수업 활동 목록이 비어 있으면 기본 활동을 미리 채움(✕로 지우거나 직접 추가). 같은 과목의 목록은 그대로
       // 「모든 학생 공통」 기본값도 기본 목록 데이터대로 함께 채움
       if (otherSubject || !s.works[t].activities?.length) {

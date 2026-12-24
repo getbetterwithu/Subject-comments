@@ -151,6 +151,8 @@ describe('학생부 작업실 스킬', () => {
     expect(draftReq.system).toMatch(/허용 범위 \d+~\d+바이트/);
     // 48-13: 분량이 모자라면 응답에 있는 과정·결과로 장면마다 두 문장까지 이어 쓸 수 있음
     expect(draftReq.system).toContain('장면마다 두 문장까지');
+    // 코덱스 검토: 이어 쓴 문장에도 새 근거가 있어야 하고 되풀이로 채우지 않음
+    expect(draftReq.system).toContain('같은 말을 되풀이해 분량을 채우지 않는다');
 
     const rows = res.rows as { no: number; status: string; autoFixed: number }[];
     expect(rows).toHaveLength(1);

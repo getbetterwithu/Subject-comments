@@ -5,6 +5,7 @@ import { allPicked, toneStale } from './toneFlow';
  */
 import type { AppState, FormJob, ScreenId, Tab, Work } from '../types';
 import { copyOf } from './copy';
+import { assessFidelity, shouldSkipDraft } from '../survey/fidelity';
 import { SHOW_BATCH_DRAFT } from './features';
 import { issuesOf, nextWhy } from './screens/questions.logic';
 import { validOrder } from './screens/cup.logic';
@@ -93,7 +94,15 @@ export function pairsDone(w: Work): boolean {
  */
 const studentFinished = (w: Work, row: number): boolean => {
   const st = w.students[String(row)];
-  return !!st && (!!st.draft.trim() || st.seen === true || st.status === '근거 부족');
+  if (st && (!!st.draft.trim() || st.seen === true || st.status === '근거 부족')) return true;
+  // 작업군48 딥시크 검토: 작업 표의 「답이 모자람」(work.logic.ts studentInfos)과 같은 기준.
+  // 전체 초안을 누르지 않아 저장 상태가 「대기」여도 응답이 모자라 초안을 만들지 않을 학생은 끝난 것으로 봄
+  if ((st?.status ?? '대기') !== '대기' || st?.draft.trim()) return false;
+  const s = w.survey?.detected.students.find((x) => x.row === row);
+  if (!s) return false;
+  const all = w.survey?.detected.questions ?? [];
+  const use = w.survey?.useQuestions ?? [];
+  return shouldSkipDraft(assessFidelity(s.answers, use.length ? all.filter((q) => use.includes(q.no)) : all));
 };
 
 /** 이 단계를 실제로 끝냈는지 */

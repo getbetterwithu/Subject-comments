@@ -3,15 +3,40 @@
  * 다른 사람 이름으로 보이는 말이 남지 않게 한 곳에서 거른다.
  * 원본 설문 응답(w.survey)은 건드리지 않는다.
  */
-import { findNameLeaks, type LeakOptions } from '../survey/nameGuard';
+import { findNameLeaks, maskDoubtWords, type LeakOptions } from '../survey/nameGuard';
 import type { DetectedSurvey } from '../survey/types';
 import type { AppState, FixStep, DraftHistoryEntry, PolishMeta, StudentWork, Work } from '../types';
 
 const SENT_SPLIT_RE = /(?<=[.!?。])\s+/;
 
-function leakOpts(det: DetectedSurvey | undefined, row: number): LeakOptions {
+function leakOpts(det: DetectedSurvey | undefined, row: number, plainWords: readonly string[] = []): LeakOptions {
   const me = det?.students.find((s) => s.row === row);
-  return { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [] };
+  return { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [], plainWords };
+}
+
+/**
+ * 48-10(코덱스 검토): 저장본의 초안과 AI 파생 기록에서, 선생님이 「보통 낱말」로 확인하지 않은 애매한 이름 후보를 가림표로 바꿈.
+ * 문장은 빼지 않음(「표준어」 같은 보통 낱말 문장이 통째로 빠지지 않게)
+ */
+function maskStudentDoubts(st: StudentWork, det: DetectedSurvey, opts: LeakOptions): StudentWork {
+  const m = (t: string): string => maskDoubtWords(t, det, opts);
+  const next: StudentWork = { ...st, draft: m(st.draft) };
+  if (st.prevDraft !== undefined) next.prevDraft = m(st.prevDraft);
+  if (st.reviewedDraft !== undefined) next.reviewedDraft = m(st.reviewedDraft);
+  if (st.history) next.history = st.history.map((h) => ({ ...h, draft: m(h.draft), request: m(h.request) }));
+  if (st.review) next.review = st.review.map((r) => ({ ...r, quote: m(r.quote), message: m(r.message) }));
+  if (st.polishMeta) {
+    const pm = st.polishMeta;
+    next.polishMeta = {
+      ...pm,
+      changes: pm.changes.map((c) => ({ ...c, before: m(c.before), after: m(c.after), reason: m(c.reason) })),
+      factSuspects: pm.factSuspects.map((f) => ({ ...f, quote: m(f.quote), reason: m(f.reason) })),
+      remainingBlocks: pm.remainingBlocks.map(m),
+      unresolved: pm.unresolved.map(m),
+      ...(pm.fixLog ? { fixLog: pm.fixLog.map((x) => ({ ...x, before: m(x.before), after: m(x.after), ...(x.changes ? { changes: x.changes.map((c) => ({ ...c, before: m(c.before), after: m(c.after), reason: m(c.reason) })) } : {}), ...(x.reasons ? { reasons: x.reasons.map(m) } : {}) })) } : {}),
+    };
+  }
+  return next;
 }
 
 function hasLeak(text: string | undefined, det: DetectedSurvey | undefined, opts: LeakOptions): boolean {
@@ -99,7 +124,8 @@ function scrubReview(review: StudentWork['review'], det: DetectedSurvey, opts: L
 export function sanitizeStudentLeaks(w: Work, row: number, st: StudentWork): StudentWork {
   const det = w.survey?.detected;
   if (!det) return st;
-  const opts = leakOpts(det, row);
+  const opts = leakOpts(det, row, w.plainWords);
+  st = maskStudentDoubts(st, det, opts);
   const review = scrubReview(st.review, det, opts);
   const polishMeta = st.polishMeta ? scrubPolishMeta(st.polishMeta, det, opts) : undefined;
   const history = st.history ? scrubHistory(st.history, det, opts) : undefined;

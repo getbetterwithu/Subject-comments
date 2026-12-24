@@ -40,6 +40,19 @@ describe('48-11 활동 이름을 거의 그대로 쓴 구절은 겹침이 아님
     ];
     expect(findOverlaps(docs, { minWords: 4, ignore: ['아주 작은 세계 탐구'] })).toEqual([]);
   });
+  it('코덱스 검토: 활동 이름 뒤의 뜻 있는 서술(「설명자료를 작성함」)은 맺음말이 아니므로 겹침으로 잡음', () => {
+    const docs = [
+      { id: '0', text: '양파 세포를 관찰하고 아주 작은 세계 탐구 설명자료를 작성함.' },
+      { id: '1', text: '잎의 기공을 살펴보고 아주 작은 세계 탐구 설명자료를 작성함.' },
+    ];
+    expect(findOverlaps(docs, { minWords: 4, ignore: ['아주 작은 세계 탐구'] }).length).toBeGreaterThan(0);
+    // 정해진 맺음말 「발표함」은 그대로 겹침이 아님
+    const said = [
+      { id: '0', text: '양파 세포를 관찰하고 아주 작은 세계 탐구 결과를 발표함.' },
+      { id: '1', text: '잎의 기공을 살펴보고 아주 작은 세계 탐구 결과를 발표함.' },
+    ];
+    expect(findOverlaps(said, { minWords: 4, ignore: ['아주 작은 세계 탐구'] })).toEqual([]);
+  });
   it('활동 이름 밖의 같은 장면은 그대로 잡음', () => {
     const docs = [
       { id: '0', text: '아주 작은 세계 탐구에서 양파 표피 세포를 현미경으로 관찰하여 그림으로 정리함.' },
