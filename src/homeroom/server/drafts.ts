@@ -1,7 +1,7 @@
 import { recordAiTrace } from '../../../skills/seteuk-studio/scripts/backends/trace';
 import { KNOWLEDGE } from '../ai/knowledge';
 import { aiFailure, type AiLink } from '../ai/link';
-import { toneProblem } from '../ai/tone';
+import { writerTone } from '../ai/tone';
 import { maskNames } from '../privacy/maskNames';
 import { checkWords } from '../rules/checkWords';
 import { hasBlock } from '../rules/types';
@@ -163,7 +163,7 @@ export class DraftQueue {
         competencyOrder: c.ranks.slice(0, c.cutoff),
         itemCompetencies: Object.fromEntries(c.survey.questions.map((q) => [q.id, q.id === 'q13' ? [s.freeCompetency].filter(Boolean) : q.competencies])),
         // 확정한 뒤 명단이 바뀌어 이름이 걸리게 된 본보기는 보내지 않음
-        ...(tone.confirmed && tone.sample.trim() && !toneProblem(tone.sample, c.students) ? { styleSample: tone.sample } : {}),
+        ...writerTone(tone, c.students),
         ...(role ? { role } : {}),
         variant: c.students.indexOf(s),
       },

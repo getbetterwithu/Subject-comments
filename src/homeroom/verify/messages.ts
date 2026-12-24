@@ -14,6 +14,7 @@ export interface WriterInfo {
   itemCompetencies?: Readonly<Record<string, readonly string[]>>;
   /** 담임이 확정한 예시 글 */
   styleSample?: string;
+  judgmentSide?: import('../ai/tone').JudgmentSide;
   /** 학생이 적은 1인 1역(이름을 가린 뒤). 설문 문항으로 물었으면 고른 항목에 있으므로 없음 */
   role?: string;
   /** 반 안에서 이 학생의 차례. 한 번 한 일의 판단 자리를 학생마다 엇갈리게 해 첫 문장 틀이 반 전체에 몰리지 않게 함 */
@@ -89,7 +90,7 @@ const ONCE_TAIL_ALT = '행동을 앞에 두고 「~하는 태도를 보임」으
  * 한 학생 안에서도 반복한 일의 꼴을 되도록 겹치지 않게 하고(「~학생으로」 세 번 같은 글), 「보임」으로 맺는 줄이 셋 이어지지 않게 함(L05).
  * 한 번 한 일은 행동을 앞에 두고 맺음. 「보임」이 셋 이어질 때만 「~태도로」를 앞에 둠(속마음을 원인으로 세우는 꼴은 쓰지 않음)
  */
-function placesOf(rows: readonly SkeletonRow[], givens: readonly string[][], variant = 0): { place: string; given: string[] }[] {
+function placesOf(rows: readonly SkeletonRow[], givens: readonly string[][], variant = 0, side?: WriterInfo['judgmentSide']): { place: string; given: string[] }[] {
   const tails: boolean[] = [];
   const used = new Set<Form>();
   let once = Math.abs(Math.trunc(variant)) % 2;
@@ -99,7 +100,8 @@ function placesOf(rows: readonly SkeletonRow[], givens: readonly string[][], var
     let form: Form;
     if (r.strength === 'repeated') {
       const allowed = given.map(formOf).filter((f) => !noTail || f !== 'tail');
-      form = allowed.find((f) => !used.has(f)) ?? allowed[0] ?? 'front';
+      const preferred = side ? allowed.filter((f) => side === 'back' ? f === 'tail' : f !== 'tail') : [];
+      form = preferred.find((f) => !used.has(f)) ?? preferred[0] ?? allowed.find((f) => !used.has(f)) ?? allowed[0] ?? 'front';
       used.add(form);
     } else {
       form = noTail ? 'manner' : 'tail';
@@ -123,7 +125,7 @@ export function writerMessage(send: Outgoing, info: WriterInfo, rows: readonly S
     const g = guides.find((x) => x.name === row.competency);
     return g ? (offer?.(row, g) ?? (row.strength === 'repeated' ? g.wording_repeated : g.wording_once)) : [];
   });
-  const places = placesOf(rows, givens, info.variant);
+  const places = placesOf(rows, givens, info.variant, info.judgmentSide);
   const chosen = guides.flatMap((g) => {
     const at = rows.findIndex((r) => r.competency === g.name);
     return at < 0 ? [] : [{ ...g, given: places[at]!.given }];
