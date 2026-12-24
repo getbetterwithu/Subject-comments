@@ -125,6 +125,8 @@ describe('구글 설문 요청', () => {
     expect(checks && 'choiceQuestion' in checks && checks.choiceQuestion.options.map((o) => ('value' in o ? o.value : '(기타)'))).toEqual(['표', '그래프', '글로']);
     expect(paragraph && 'required' in paragraph && paragraph.required).toBe(false);
     expect(short && 'required' in short && short.required).toBe(true);
+    expect(radio?.required).toBe(false);
+    expect(checks?.required).toBe(false);
     expect(JSON.stringify(plan)).not.toContain('온도가 올라갈 때');
     expect(JSON.stringify(plan)).not.toContain('관찰한 사실을');
     expect(plan.publishBody.publishSettings.publishState).toEqual({ isPublished: true, isAcceptingResponses: true });

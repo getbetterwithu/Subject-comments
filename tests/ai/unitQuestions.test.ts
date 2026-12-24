@@ -20,16 +20,19 @@ describe('단원 문항(3칸: 묶음 제목, 가장 기억에 남는 활동 고�
   it('고른 활동이 보기가 되고 맨 끝에 기타 칸이 붙으며, 쓰기 질문은 고른 이유·바뀐 생각·더 해 본 것을 묻는다', () => {
     const it0 = unitItem(LINEAR, '수학', '수학 도구 쓰기', ['일차함수 그래프로 두 요금제 비교하기', ' ', '기울기와 절편을 움직이며 직선의 변화 살펴보기', '일차함수 그래프로 두 요금제 비교하기']);
     expect(it0.group).toBe(LINEAR.name);
-    expect(it0.choice).toEqual({ question: unitPickQuestion(LINEAR.name), multiple: true, maxSelect: 2, options: ['일차함수 그래프로 두 요금제 비교하기', '기울기와 절편을 움직이며 직선의 변화 살펴보기'], other: true });
-    expect(it0.choice!.question).toBe('‘일차함수와 그 그래프’ 단원에서 가장 기억에 남는 활동을 2개까지 골라 주세요.');
-    expect(it0.write.question).toBe(unitReasonQuestion(LINEAR.name));
-    expect(it0.write.question).toMatch(/고른 활동\(1~2개\)을 고른 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요/);
+    expect(it0.choice).toEqual({ question: unitPickQuestion(LINEAR.name, 2), multiple: false, maxSelect: 1, options: ['일차함수 그래프로 두 요금제 비교하기', '기울기와 절편을 움직이며 직선의 변화 살펴보기'], other: true });
+    expect(it0.choice!.question).toBe('‘일차함수와 그 그래프’ 단원에서 가장 기억에 남는 활동을 한 개 골라 주세요.');
+    expect(it0.write.question).toBe(unitReasonQuestion(LINEAR.name, 2));
+    expect(it0.write.question).toMatch(/고른 활동을 선택한 이유, 하면서 알게 되거나 생각이 바뀐 점, 그 뒤에 더 찾아보거나 해 본 것이 있으면 함께 써 주세요/);
     expect(it0.write.question).not.toMatch(/느낀 점/);
     expect(it0.activities).toEqual(it0.choice!.options);
     expect(it0).toMatchObject({ id: `${LINEAR.id}-q`, unitId: LINEAR.id, codes: LINEAR.standards.map((x) => x.code) });
     // 활동 하나에 기타 칸을 더하면 보기 둘(고를 수 있음)
     const one = unitItem(LINEAR, '수학', '수학 도구 쓰기', ['일차함수 그래프로 두 요금제 비교하기']);
     expect(checkSurvey({ subject: '수학', title: '설문', intro: '', items: [one] })).toEqual([]);
+    const three = unitItem(LINEAR, '수학', '수학 도구 쓰기', ['활동 가', '활동 나', '활동 다']);
+    expect(three.choice).toMatchObject({ multiple: true, maxSelect: 2 });
+    expect(three.write.question).toContain('(1~2개)');
   });
 
   it('단원마다 쓰기 질문이 달라 응답 칸이 섞이지 않는다', () => {
@@ -45,7 +48,7 @@ describe('단원 문항(3칸: 묶음 제목, 가장 기억에 남는 활동 고�
     expect(it0.choice).toBeUndefined();
     expect(it0).not.toHaveProperty('group');
     expect(it0.write.question).toBe(unitWriteQuestion(LINEAR.name));
-    expect(it0.example).toBe(UNIT_WRITE_EXAMPLE);
+    expect(it0.example).toBeUndefined();
     expect(splitSentences(UNIT_WRITE_EXAMPLE)).toHaveLength(1);
   });
 

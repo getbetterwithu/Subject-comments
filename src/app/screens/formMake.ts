@@ -15,6 +15,8 @@ import { bindFormDone, copyNear, formDonePanel, type FormDoneInfo } from './form
 import { registerScreen, show } from '../router';
 import { state, update } from '../store';
 import { html, on, raw, CONFIRM_MS } from '../ui';
+import { hasChoice } from '../../forms/types';
+import { activityNote } from '../../forms/googleForm';
 
 const FORMS_ORIGIN = 'https://forms.googleapis.com';
 
@@ -194,6 +196,8 @@ function draw(root: HTMLElement, env: FormMakeEnv, session: Session, paint: () =
     const current = jobOf();
     if (!current || current.made) return;
     const title = (el as HTMLInputElement).value;
+    const previewTitle = host.querySelector('#fm-preview-title');
+    if (previewTitle) previewTitle.textContent = title.trim();
     update((_w, s) => {
       const found = (s.forms ?? []).find((item) => item.id === current.id);
       if (found) found.template = editTitle(found.template, title);
@@ -258,8 +262,16 @@ function preview(job: FormJob, account: string): ReturnType<typeof html> {
 }
 
 function itemList(job: FormJob): ReturnType<typeof html> {
-  const rows = job.template.items.map((item) => html`<li><b>${item.competency}</b>${item.choice ? html`<div>고르기: ${item.choice.question}</div>` : ''}<div>쓰기: ${item.write.question}</div></li>`);
-  return html`<ol class="fm-list">${rows}</ol>`;
+  const rows = job.template.items.map((item) => html`<li>
+    ${item.group?.trim() ? html`<h4>${item.group.trim()}</h4>` : ''}
+    ${hasChoice(item) ? html`<div>${item.choice.question.trim()} <small>선택</small></div>
+      <ul>${item.choice.options.map((option) => option.trim()).filter(Boolean).map((option) => html`<li>${option}</li>`)}${item.choice.other ? html`<li>기타: 직접 쓰기</li>` : ''}</ul>` : ''}
+    <div>${item.write.question.trim()} <small>선택</small></div>
+    ${activityNote(item) ? html`<p class="fm-lead">${activityNote(item)}</p>` : ''}
+  </li>`);
+  return html`<h4 id="fm-preview-title">${job.template.title.trim()}</h4>
+    ${job.template.intro.trim() ? html`<p class="fm-lead" style="white-space:pre-wrap">${job.template.intro}</p>` : ''}
+    <ol class="fm-list"><li>학번 <small>필수</small></li><li>이름 <small>필수</small></li>${rows}</ol>`;
 }
 
 /** 세특 작업의 만든 설문을 공통 칸에 넘길 모양 */

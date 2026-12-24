@@ -216,9 +216,9 @@ describe('활동 고르기', () => {
     const items = form().template.items;
     const units = [A, B].slice(0, m);
     expect(items.map((x) => x.group)).toEqual(units.map((u) => unitName(u)));
-    expect(items.map((x) => x.choice!.question)).toEqual(units.map((u) => unitPickQuestion(unitName(u)!)));
-    expect(items.map((x) => x.write.question)).toEqual(units.map((u) => unitReasonQuestion(unitName(u)!)));
-    expect(items.every((x) => x.choice!.other && x.choice!.multiple && x.choice!.maxSelect === 2)).toBe(true);
+    expect(items.map((x) => x.choice!.question)).toEqual(units.map((u) => unitPickQuestion(unitName(u)!, Math.min(n, 5))));
+    expect(items.map((x) => x.write.question)).toEqual(units.map((u) => unitReasonQuestion(unitName(u)!, Math.min(n, 5))));
+    expect(items.every((x) => x.choice!.other && x.choice!.multiple === (n > 2) && x.choice!.maxSelect === (n > 2 ? 2 : 1))).toBe(true);
     // 고른 활동이 그 단원 고르기의 보기
     expect(items.flatMap((x) => x.choice!.options)).toEqual(want.map((a) => a.name));
     expect(actsOf().flat()).toEqual(want.map((a) => a.name));
@@ -236,8 +236,8 @@ describe('활동 고르기', () => {
     pick(A, 1, 2);
     pick(B, 1);
     expect($('#un-items').textContent).toContain(act(A, 1).name);
-    expect($('#un-items').textContent).toContain(unitPickQuestion(unitName(A)!));
-    expect($('#un-items').textContent).toContain(unitReasonQuestion(unitName(A)!));
+    expect($('#un-items').textContent).toContain(unitPickQuestion(unitName(A)!, 2));
+    expect($('#un-items').textContent).toContain(unitReasonQuestion(unitName(A)!, 2));
     expect($('#un-items').textContent).toContain(`보기: ${act(A, 1).name}, ${act(A, 2).name}, 기타(직접 쓰기)`);
     expect(itemCount()).toBe(2);
     $(`[data-out="${A}|${A}-a1"]`).click();

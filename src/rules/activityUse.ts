@@ -158,13 +158,13 @@ function groundTest(activity: string): (text: string) => boolean {
 }
 
 /** 접은 설문(활동 이름 하나를 고르고 그 활동을 씀)과 단원 설문(하나 또는 최대 2개 고르기)의 고르기 제목 */
-const MEMORABLE_CHOICE_RE = /가장 기억에 남는 활동(?:은 무엇인가요|을\s*2개까지\s*골라\s*주세요)/;
+const MEMORABLE_CHOICE_RE = /가장 기억에 남는 활동(?:은 무엇인가요|을\s*(?:2개까지|한\s*개)\s*골라\s*주세요)/;
 /** 활동 이름을 고르는 문항(접은 설문, 단원 3칸 설문). 기타 칸에 쓴 글 때문에 고르기로 잡히지 않았어도 제목으로 알아봄 */
 export const isPick = (q: Pick<AnsweredQuestion, 'title' | 'choice'>): boolean => !!q.choice || MEMORABLE_CHOICE_RE.test(q.title);
 /** 예전 하나만 고르기 단원 설문 제목(쉼표가 활동 이름 안에 있을 수 있어 쪼개지 않음) */
 const UNIT_PICK_SINGLE_RE = /단원에서 가장 기억에 남는 활동은 무엇인가요/;
 /** 단원 3칸 설문의 고르기 제목(예전 하나 고르기 + 접수44 최대 2개 고르기) */
-const UNIT_PICK_TITLE_RE = /단원에서 가장 기억에 남는 활동(?:은 무엇인가요|을\s*2개까지\s*골라\s*주세요)/;
+const UNIT_PICK_TITLE_RE = /단원에서 가장 기억에 남는 활동(?:은 무엇인가요|을\s*(?:2개까지|한\s*개)\s*골라\s*주세요)/;
 
 /**
  * 체크박스 응답(구글 설문이 「활동A, 활동B」처럼 쉼표로 이어 줌)을 활동 이름 배열로 나눔.

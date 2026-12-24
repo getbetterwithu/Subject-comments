@@ -47,7 +47,7 @@ interface ChoiceRequest {
       title: string;
       questionItem: {
         question: {
-          required: true;
+          required: false;
           choiceQuestion: {
             type: 'RADIO' | 'CHECKBOX';
             options: ({ value: string } | { isOther: true })[];
@@ -124,7 +124,7 @@ function choiceRequest(choice: NonNullable<SurveyItem['choice']>): ChoiceRequest
         title: choice.question.trim(),
         questionItem: {
           question: {
-            required: true,
+            required: false,
             choiceQuestion: {
               type: choice.multiple ? 'CHECKBOX' : 'RADIO',
               options: [
