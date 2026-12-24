@@ -71,7 +71,9 @@ describe('단원 고르기 화면', () => {
     });
     show('questions');
     expect(document.body.textContent).toContain('단원 역량');
-    expect(document.body.textContent).toContain('‘적절한 변인을 포함하여 탐구 설계하기’');
+    // 작업군48: 역량 이름과 같은 근거 구절은 되풀이하지 않고 한 번만 보임
+    expect(document.body.textContent).toContain('적절한 변인을 포함하여 탐구 설계하기');
+    expect(document.body.textContent).not.toContain('적절한 변인을 포함하여 탐구 설계하기(‘');
   });
 });
 

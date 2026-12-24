@@ -18,9 +18,11 @@ import { SAMPLES } from '../samples';
 export type { JobMeta, JobStage };
 export { DEMO_DRAFT_LIMIT } from './demoLimit';
 
+/** 자동 이름: 새 작업은 과목을 붙이고, 예전 저장본은 과목 없는 이름 그대로(작업군48) */
+const autoNameOfMeta = (m: StoredMeta): string => autoNameOf(m.createdAt, m.version, undefined, m.kind, m.kind === 'demo' || m.autoSubject === true ? m.subject : '');
 const plain = (m: StoredMeta): JobMeta => ({
   // 해가 바뀌면 이름에 연도가 붙으므로 자동 이름은 보일 때 정함
-  id: m.id, name: m.autoName ? autoNameOf(m.createdAt, m.version, undefined, m.kind, m.subject) : m.name, autoName: m.autoName, kind: m.kind, subject: m.subject, stage: m.stage, screen: m.screen,
+  id: m.id, name: m.autoName ? autoNameOfMeta(m) : m.name, autoName: m.autoName, kind: m.kind, subject: m.subject, stage: m.stage, screen: m.screen,
   formId: m.formId, formUrl: m.formUrl, students: m.students, drafted: m.drafted, createdAt: m.createdAt, updatedAt: m.updatedAt,
   version: m.version, groupId: m.groupId, classLabel: m.classLabel,
 });
@@ -162,7 +164,7 @@ async function start(s: Session, o: { force?: boolean; renew?: boolean; version?
   const at = new Date().toISOString();
   s.state.savedAt = at;
   const snapshot = structuredClone(s.state);
-  const meta = await writeJob({ id: s.id, kind: s.kind, seed: s.seed, state: snapshot, blank: s.kind === 'real' && !hasWork(s.state), at, version: o.version, groupId: o.groupId }, null, o);
+  const meta = await writeJob({ id: s.id, kind: s.kind, seed: s.seed, state: snapshot, blank: s.kind === 'real' && !hasWork(s.state), at, version: o.version, groupId: o.groupId, autoSubject: true }, null, o);
   s.known = at;
   await reloadJobs();
   if (!jobMetas().some((m) => m.id === s.id)) setMetas([...jobMetas(), meta]);
@@ -252,7 +254,7 @@ export function renameJob(id: string, name: string): Promise<void> {
     const want = name.replace(/\s+/g, ' ').trim().slice(0, 60);
     setMetas(await patchMeta(id, (m) => {
       m.autoName = !want;
-      m.name = want || autoNameOf(m.createdAt, m.version, undefined, m.kind, m.subject);
+      m.name = want || autoNameOf(m.createdAt, m.version, undefined, m.kind, m.kind === 'demo' || m.autoSubject === true ? m.subject : '');
     }));
   });
 }

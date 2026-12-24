@@ -5,6 +5,7 @@ import { isLocalApp } from './aiChoice';
 import { askAiChoice } from './aiGate';
 import { currentJob, demoSubjects, isDemo, mySubject, onJobs, setMySubject } from './jobs';
 import { subjectOf } from './jobStore';
+import { subjectName } from '../forms/templates';
 import { exitDemoToPreviousJob, restartOpenDemo, runJobAction } from './jobAction';
 import { quitApp } from './quitSave';
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
@@ -522,7 +523,7 @@ function drawChrome(): void {
   const subjBtn = host.querySelector('#mySubjectBtn') as HTMLElement | null;
   if (subjBtn) {
     subjBtn.classList.toggle('hide', !subj);
-    subjBtn.textContent = subj;
+    subjBtn.textContent = subjectName(subj);
     subjBtn.title = jobSubj ? '이 작업의 과목 · 누르면 내 과목을 바꿉니다' : '내 과목 바꾸기';
     subjBtn.dataset.jobSubj = jobSubj ?? '';
   }
@@ -764,7 +765,7 @@ function openSubjectModal(): void {
     </div>
     <p class="dim" style="margin-bottom:12px;">새 작업·체험·설문 만들기는 여기서 고른 과목으로 바로 시작합니다.${jobSubj ? ` 지금 열린 「${jobSubj}」 작업의 과목은 바뀌지 않으며, 다른 과목을 고르면 그 과목의 설문 만들기 화면으로 갑니다.` : ''}</p>
     <p class="err job-action-err hide" data-job-err role="alert"></p>
-    <div class="subj-modal-grid">${demoSubjects().map((s) => html`<button type="button" class="btn sm ${s === cur ? 'primary' : ''}" data-choose-subj="${s}">${s}</button>`)}</div>
+    <div class="subj-modal-grid">${demoSubjects().map((s) => html`<button type="button" class="btn sm ${s === cur ? 'primary' : ''}" data-choose-subj="${s}">${subjectName(s)}</button>`)}</div>
     <form class="subj-modal-custom" id="subjModalForm">
       <input class="input" id="subjModalIn" type="text" maxlength="20" placeholder="다른 과목 이름" value="${demoSubjects().includes(cur) ? '' : cur}" aria-label="다른 과목 이름">
       <button type="submit" class="btn sm primary">정하기</button>

@@ -22,7 +22,7 @@ import { bindArchive, driveLoad, driveOn, fileLoad, fileSave, message } from './
 import { openQrModal } from './qr';
 import { startJob } from './subject.logic';
 import { formScreen } from './units.logic';
-import { templateOf } from '../../forms/templates';
+import { subjectName, templateOf } from '../../forms/templates';
 
 type JobFilter = 'all' | 'form' | 'waiting' | 'writing' | 'done' | 'demo';
 
@@ -109,7 +109,7 @@ function groupJobsForList(jobs: JobMeta[]): { job: JobMeta; older: boolean }[] {
 
 function jobSubline(j: JobMeta, showSubject: boolean): string {
   const parts: string[] = [];
-  if (showSubject && j.subject.trim()) parts.push(j.subject.trim());
+  if (showSubject && j.subject.trim()) parts.push(subjectName(j.subject.trim()));
   if (j.students > 0) {
     if (j.classLabel.trim()) parts.push(j.classLabel.trim());
     parts.push(`${j.students}명`);
@@ -313,7 +313,7 @@ registerScreen({
             </div>
             ${removed.length
               ? html`<div class="trash-list">${removed.map((r) => html`<div class="trash-row" data-removed-id="${r.id}">
-                  <div><b>${r.name}</b><span class="job-meta">${r.subject ? ` · ${r.subject}` : ''}</span></div>
+                  <div><b>${r.name}</b><span class="job-meta">${r.subject ? ` · ${subjectName(r.subject)}` : ''}</span></div>
                   <button type="button" class="btn sm" data-job-restore="${r.id}">되살리기</button>
                 </div>`)}</div>`
               : html`<p class="dim">휴지통에 있는 작업이 없습니다.</p>`}
@@ -461,7 +461,7 @@ registerScreen({
       const id = b.dataset.jobQr;
       const found = listJobs().find((x) => x.id === id);
       if (!found?.formUrl) return;
-      openQrModal({ url: found.formUrl, title: found.name, subject: found.subject });
+      openQrModal({ url: found.formUrl, title: found.name, subject: subjectName(found.subject) });
     });
 
     on(root, 'click', '[data-job-new-ver]', (b) => {

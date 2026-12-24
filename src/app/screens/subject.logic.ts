@@ -5,7 +5,7 @@ import { copyTemplate, templateOf } from '../../forms/templates';
 import { newItem } from './questions.logic';
 import { hasUnits } from './units.logic';
 
-export const INTRO_TAIL = '잘 모르면 빈칸으로 두어도 되고, 기억나지 않는 내용을 지어내지 않아도 됩니다.';
+export const INTRO_TAIL = '직접 한 일만 쓰고, 하지 않았거나 기억나지 않는 활동은 비워 두세요.';
 
 export function newFormId(): string {
   return `form-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;

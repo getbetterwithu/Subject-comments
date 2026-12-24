@@ -12,6 +12,7 @@ import { currentToken, requestToken as requestDriveToken } from '../../drive/oau
 import { buildAppsScript, createGoogleForm, editTitle, creationBlocks, FormError, type FetchLike } from '../../forms';
 import { runStartDemo } from '../jobAction';
 import { bindFormDone, copyNear, formDonePanel, type FormDoneInfo } from './formDone';
+import { subjectName } from '../../forms/templates';
 import { registerScreen, show } from '../router';
 import { state, update } from '../store';
 import { html, on, raw, CONFIRM_MS } from '../ui';
@@ -256,7 +257,7 @@ function preview(job: FormJob, account: string): ReturnType<typeof html> {
       <input class="fm-input" id="fm-title" type="text" value="${job.template.title}" aria-label="구글 설문 제목" ${job.made ? raw('readonly') : ''}>
     </label>
     <div class="fm-chips">
-      <span class="fm-chip">과목: ${job.template.subject}</span>
+      <span class="fm-chip">과목: ${subjectName(job.template.subject)}</span>
       <span class="fm-chip">학번 · 이름 · ${picks ? `고르기 ${picks}개 · ` : ''}쓰기 ${n}개</span>
     </div>`;
 }
@@ -283,7 +284,7 @@ function doneInfo(job: FormJob | null): FormDoneInfo | null {
     editUrl: made.editUrl,
     formId: made.formId,
     title: job.template.title,
-    subject: job.template.subject,
+    subject: subjectName(job.template.subject),
     shareNote: `[${job.template.title.trim()}] 수업 활동 설문입니다. 아래 주소에서 작성해 주세요.\n${made.shareUrl}`,
     waitNote: '여기서 닫아도 됩니다. 응답이 모이면 이 작업에서 이어 하세요.',
     nextStage: {
@@ -295,7 +296,7 @@ function doneInfo(job: FormJob | null): FormDoneInfo | null {
 }
 
 function donePanel(info: FormDoneInfo): ReturnType<typeof html> {
-  const subject = info.subject ?? '';
+  const subject = subjectName(info.subject ?? '');
   return html`${formDonePanel(info)}
     <div class="demo-cta" id="fm-demo-cta">
       <div>

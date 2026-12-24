@@ -2,11 +2,11 @@
 import './questions.css';
 import type { FormJob } from '../../types';
 import { OTHER_LABEL, type SurveyItem, type SurveyTemplate } from '../../forms/types';
-import { copyTemplate, templateOf } from '../../forms/templates';
+import { copyTemplate, subjectName, templateOf } from '../../forms/templates';
 import { registerScreen, show, setStepNext, refreshNav } from '../router';
 import { fitText, html, on, pressTwice, raw, type Safe } from '../ui';
 import { unitName } from '../../curriculum';
-import { basisQuote, unitCompetencies } from '../../curriculum/unitCompetency';
+import { unitCompetencies, unitCompetencyText } from '../../curriculum/unitCompetency';
 import { jobFrom } from './subject.logic';
 import { fromUnits, matchPicks, restorePicks } from './units.logic';
 import { activityNote } from '../../forms/googleForm';
@@ -46,7 +46,7 @@ registerScreen({
     /** 접수44: 단원 문항에는 그 단원과 짝지은 역량과 근거를 작은 글씨로(짝이 없으면 안 보임) */
     const unitBasis = (unitId: string): Safe | string => {
       const comps = unitCompetencies(unitId.split('-')[1] ?? '', unitId);
-      return comps.length ? html`<p class="qe-basis"><b>단원 역량</b> ${comps.map((c) => `${c.competency}(‘${basisQuote(c.basis)}’)`).join(' · ')}</p>` : '';
+      return comps.length ? html`<p class="qe-basis"><b>단원 역량</b> ${comps.map((c) => unitCompetencyText(c.competency, c.basis)).join(' · ')}</p>` : '';
     };
 
     const card = (it: SurveyItem, i: number, n: number, issues: FormIssue[]): Safe => {
@@ -151,7 +151,7 @@ registerScreen({
       root.innerHTML = html`<div class="qe-page">
         <div class="qe-grid">
           <section class="qe-editor" aria-labelledby="qe-h">
-            <h2 class="qe-title" id="qe-h">${t.subject} 설문 문항 고치기</h2>
+            <h2 class="qe-title" id="qe-h">${subjectName(t.subject)} 설문 문항 고치기</h2>
             <p class="qe-lead">질문을 내 수업에 맞게 고치세요. 고친 내용은 오른쪽 모습에 바로 나타납니다.</p>
             <div class="qe-meta">
               <div class="qe-field"><label class="qe-label" for="qe-title">설문 제목</label><input class="input" id="qe-title" data-meta="title" value="${t.title}"></div>

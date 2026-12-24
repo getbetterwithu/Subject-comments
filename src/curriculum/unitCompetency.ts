@@ -40,3 +40,16 @@ export const basisQuote = (basis: string): string => {
   const m = /‘(.+)’\s*$/.exec(basis);
   return m ? m[1]! : basis;
 };
+
+/** 가운뎃점 종류(· ⋅ ㆍ ・)와 공백을 뺀 비교용 글. 같은 말을 되풀이하는지 볼 때 씀 */
+const plainText = (s: string): string => s.replace(/[·⋅ㆍ・\s]/g, '');
+
+/** 문항 고치기 화면에 쓰는 단원 역량 한 줄. 근거 구절이 역량 이름과 같은 말을 되풀이하면 겹친 쪽을 뺌(작업군48) */
+export function unitCompetencyText(competency: string, basis: string): string {
+  const quote = basisQuote(basis);
+  const comp = plainText(competency);
+  const quoted = plainText(quote);
+  if (!quoted || quoted === comp || comp.includes(quoted)) return competency;
+  if (quoted.includes(comp)) return quote;
+  return `${competency}(‘${quote}’)`;
+}
