@@ -26,6 +26,8 @@ export interface Options {
   survey: string;
   out: string;
   title: string;
+  /** 학교급(48-9): 기재요령 발췌·교육과정 범위가 갈리므로 반드시 정함 */
+  school: 'middle' | 'high' | '';
   common: boolean;
   rows: number[] | null;
   random: number | null;
@@ -38,14 +40,21 @@ export interface Options {
 }
 
 const USAGE = [
-  '사용법: node skills/seteuk-studio/scripts/run.mjs --survey 설문.xlsx --out 결과폴더 --title 과목명',
+  '사용법: node skills/seteuk-studio/scripts/run.mjs --survey 설문.xlsx --out 결과폴더 --title 과목명 --school middle|high',
   '        (--rows 3,7 | --random 5 [--seed 1234] | --all) [--common] [--activities "발표,보고서 제출"]',
   '        [--agent claude|answers] [--parallel 3] [--notes comments.json]',
 ].join('\n');
 
+/** --school 값으로 받는 말 */
+const SCHOOL_WORDS: Record<string, 'middle' | 'high'> = {
+  middle: 'middle', '중': 'middle', '중학교': 'middle',
+  high: 'high', '고': 'high', '고등학교': 'high',
+};
+const NO_SCHOOL = '학교급을 정해 주세요: --school middle(중학교) 또는 --school high(고등학교). 학교급에 따라 기재요령과 교육과정 범위가 달라서, 정하지 않으면 작성하지 않고 멈춥니다.';
+
 export function parseArgs(argv: string[]): Options {
   const o: Options = {
-    survey: '', out: '', title: '', common: false, rows: null, random: null, seed: 1, all: false,
+    survey: '', out: '', title: '', school: '', common: false, rows: null, random: null, seed: 1, all: false,
     activities: [], agent: 'claude', parallel: BATCH_PARALLEL, notes: null,
   };
   const num = (v: string | undefined, min: number): number => {
@@ -63,7 +72,12 @@ export function parseArgs(argv: string[]): Options {
     if (a === '--survey') o.survey = v();
     else if (a === '--out') o.out = v();
     else if (a === '--title') o.title = v().trim();
-    else if (a === '--common') o.common = true;
+    else if (a === '--school') {
+      const x = v().trim();
+      const level = SCHOOL_WORDS[x];
+      if (!level) throw new StudioError(NO_SCHOOL);
+      o.school = level;
+    } else if (a === '--common') o.common = true;
     else if (a === '--rows') {
       const s = v();
       if (!/^[1-9]\d*(,[1-9]\d*)*$/.test(s)) throw new StudioError(USAGE);
@@ -82,6 +96,8 @@ export function parseArgs(argv: string[]): Options {
   }
   const picks = [o.rows, o.random, o.all || null].filter((x) => x !== null).length;
   if (!o.survey || !o.out || !o.title || (picks !== 1 && !(picks === 0 && o.notes))) throw new StudioError(USAGE);
+  // 48-9: 학교급을 모르고 돌리면 중학교 작업에 고등학교 기재요령이 들어감. 짐작하지 않고 멈춤
+  if (!o.school) throw new StudioError(NO_SCHOOL);
   return o;
 }
 
@@ -175,7 +191,7 @@ export async function main(skill: string, argv: string[], deps: RunDeps = {}): P
   setMemoryOnly(true);
   const state = emptyState(true);
   const w = state.works.subj;
-  w.survey = { fileName: 'survey.xlsx', table, detected, useQuestions: detected.questions.map((q) => q.no), title: o.title, common: o.common, firstSemester: '' };
+  w.survey = { fileName: 'survey.xlsx', table, detected, useQuestions: detected.questions.map((q) => q.no), title: o.title, common: o.common, firstSemester: '', level: o.school || undefined };
   if (o.activities.length) {
     w.activities = [...o.activities];
     w.commonActivities = [...o.activities];
@@ -337,6 +353,7 @@ export async function main(skill: string, argv: string[], deps: RunDeps = {}): P
     agent: { mode: o.agent, calls: bridge.stats.calls, cached: bridge.stats.cached, byModel: bridge.stats.byModel, byTask: bridge.stats.byTask },
     guide: { commit: guide.commit, intact: guide.intact, drift },
     redacted,
+    school: o.school,
     candidates: candidates.length,
   };
 }
