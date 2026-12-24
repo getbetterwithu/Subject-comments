@@ -109,6 +109,7 @@ function render(root: HTMLElement): void {
           <button type="button" class="btn" data-home-try="${id}" ${noAi || o.off ? raw('disabled') : ''}>응답 없이 2단계 해 보기</button>
           <button type="button" class="btn go big" data-home-start="${id}" ${o.off ? raw('disabled') : ''}>시작하기</button>
         </div>
+        ${noAi && !o.off ? html`<p class="only" data-home-try-why role="note">2단계 초안을 쓰려면 AI가 필요합니다. 설문 만들기와 응답 올리기는 「시작하기」로 지금 하실 수 있습니다.</p>` : ''}
       </div>
     </article>`;
 
@@ -127,7 +128,7 @@ function render(root: HTMLElement): void {
             : html`<div class="card home-ai checking"><div class="nm">${AI_TEXT.checkingTitle}</div><div class="st">${AI_TEXT.checking}</div></div>`}
           <div class="home-ai-foot"><p>${chosenNote}</p><span class="grow"></span><button type="button" class="btn" data-ai-refresh ${isAiChecking() ? raw('disabled') : ''}>${AI_TEXT.recheck}</button></div>
         </section>
-        ${noAiNotice ? renderAiNoticeCard({ ...noAiNotice, checking: isAiChecking() }) : noAi ? html`<div class="home-notice" role="note">2단계(역량 순서·표현 정하기·초안)에는 AI가 필요합니다. 위에서 「${AI_TEXT.installGuide}」나 「${AI_TEXT.loginBtn}」을 누른 뒤 「${AI_TEXT.recheck}」을 눌러 주세요. 1단계(설문 만들기)와 응답 올리기는 「시작하기」로 지금 하실 수 있습니다.</div>` : ''}`
+        ${noAiNotice ? renderAiNoticeCard({ ...noAiNotice, checking: isAiChecking() }) : ''}`
       : html`<p class="dim">${chosenNote}</p>`}
     ${err ? html`<p class="err" role="alert">${err}</p>` : ''}
     <section class="home-sec">

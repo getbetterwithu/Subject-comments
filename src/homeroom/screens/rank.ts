@@ -1,5 +1,5 @@
 /**
- * 종합의견 2단계 「생활역량 순서」. 생활역량 6묶음을 끌어 옮기거나 단추로 줄 세우고, 기준선 아래는 우선순위에서 뺀다.
+ * 종합의견 2단계 「생활역량 순서」. 생활역량 6묶음을 끌어 옮기거나 단추로 줄 세우고, 기준선 아래는 일반 역량으로 두어 뒤로 미룬다.
  * 바꿀 때마다 서버(putRanks)에 저장한다. 모양은 세특 역량 순서(rank.css의 rk-*)를 그대로 쓴다.
  */
 import '../../app/screens/rank.css';
@@ -11,7 +11,7 @@ import { act, banner, hr, hrCall, notReady, redrawer } from './hrState';
 type Rank = ClassView['ranks'][number];
 
 const HANDLE = html`<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="4" r="1.2"/><circle cx="10.5" cy="4" r="1.2"/><circle cx="5.5" cy="8" r="1.2"/><circle cx="10.5" cy="8" r="1.2"/><circle cx="5.5" cy="12" r="1.2"/><circle cx="10.5" cy="12" r="1.2"/></svg>`;
-const CUT = html`<div class="rk-cut" data-cut><span class="rk-cut-badge">이 선 아래는 우선순위에서 뺌</span></div>`;
+const CUT = html`<div class="rk-cut" data-cut><span class="rk-cut-badge">이 선 아래는 일반 역량 · 근거가 있으면 초안에 사용</span></div>`;
 
 /** from 자리의 역량을 to 자리로. 기준선을 넘으면 기준선도 따라 움직임 */
 export function moveRank(order: string[], cutoff: number, from: number, to: number): { order: string[]; cutoff: number } | null {
@@ -25,7 +25,7 @@ export function moveRank(order: string[], cutoff: number, from: number, to: numb
   return { order: next, cutoff: Math.max(1, cut) };
 }
 
-/** 빼기 ↔ 다시 쓰기: 기준선 바로 아래(또는 위) 자리로 옮김 */
+/** 일반으로 ↔ 우선으로: 기준선 바로 아래(또는 위) 자리로 옮김 */
 export function toggleRank(order: string[], cutoff: number, idx: number): { order: string[]; cutoff: number } | null {
   const next = order.slice();
   const [item] = next.splice(idx, 1);
@@ -41,16 +41,16 @@ export function toggleRank(order: string[], cutoff: number, idx: number): { orde
 
 function row(r: Rank, k: number, n: number, cutoff: number): Safe {
   const unused = k >= cutoff;
-  return html`<div class="rk-row${unused ? ' unused' : ''}" data-idx="${k}" tabindex="0" aria-label="${unused ? `우선순위에서 뺌, ${r.name}` : `${k + 1}위 ${r.name}`}">
+  return html`<div class="rk-row${unused ? ' unused' : ''}" data-idx="${k}" tabindex="0" aria-label="${unused ? `일반 역량, ${r.name}` : `${k + 1}위 ${r.name}`}">
       <span class="rk-handle" data-handle title="끌어서 순서 바꾸기" aria-hidden="true">${HANDLE}</span>
-      <span class="rk-no">${unused ? '제외' : String(k + 1)}</span>
+      <span class="rk-no">${unused ? '일반' : String(k + 1)}</span>
       <span class="rk-name">${r.name}<span class="rk-sub" style="display:block">${r.hint}</span></span>
       <span class="chip acc">응답 ${r.count}명</span>
       <div class="rk-acts">
         <button type="button" class="btn" data-act="top" ${k === 0 ? 'disabled' : ''}>맨 위로</button>
         <button type="button" class="btn" data-act="up" aria-label="${r.name} 위로" ${k === 0 ? 'disabled' : ''}>▲</button>
         <button type="button" class="btn" data-act="down" aria-label="${r.name} 아래로" ${k === n - 1 ? 'disabled' : ''}>▼</button>
-        <button type="button" class="btn" data-act="toggle" ${!unused && cutoff <= 1 ? 'disabled' : ''}>${unused ? '다시 쓰기' : '빼기'}</button>
+        <button type="button" class="btn" data-act="toggle" ${!unused && cutoff <= 1 ? 'disabled' : ''}>${unused ? '우선으로' : '일반으로'}</button>
       </div>
     </div>`;
 }
@@ -94,10 +94,10 @@ function render(root: HTMLElement): void {
           <h3 class="rk-title">순서 요약</h3>
           <div class="rk-chips">
             <span class="chip acc">우선순위에 둠 ${cutoff}개</span>
-            <span class="chip">선 아래 제외 ${n - cutoff}개</span>
+            <span class="chip">일반 역량 ${n - cutoff}개</span>
           </div>
           <div class="rk-chips">${ranks.slice(0, cutoff).map((r, i) => html`<span class="chip">${i + 1}순위 ${r.name}</span>`)}</div>
-          <p class="rk-note">학생마다 근거가 뚜렷한 생활역량 2~3개를 골라 씁니다. 한 학생 안에서 근거 세기가 비슷할 때만 위쪽 역량을 먼저 고릅니다. 모든 학생에게 같은 순서를 억지로 적용하지는 않습니다.</p>
+          <p class="rk-note">학생이 실제로 한 일에서 역량을 최대 3개 고릅니다. 고른 역량 중 선 위에 있는 것은 정하신 순서대로 먼저 쓰고, 선 아래 역량도 근거가 있으면 씁니다.</p>
         </section>
         <section class="card soft">
           <h3 class="rk-title">1인 1역</h3>

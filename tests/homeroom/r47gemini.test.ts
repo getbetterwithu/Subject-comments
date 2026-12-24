@@ -34,7 +34,7 @@ const savedOk = (basis: string, styleBasis: string | undefined, text: string, or
 });
 
 describe('작업군47(제미나이) 순서 · 표현 집계 · 설정 변경 안내', () => {
-  it('buildSkeleton: 근거 세기(repeated)를 먼저 두고, 같은 세기일 때만 반 전체 순서를 따름', () => {
+  it('buildSkeleton: 뽑는 줄은 근거 세기(repeated) 우선 그대로, 고른 줄의 문장 차례만 담임 순서대로(작업군49: 1순위가 한 번 줄이면 첫 문장)', () => {
     const plan: Plan = {
       facts: [
         { source: 'q1', quote: '창문을 한 번 닫음', competency: '성실·책임', strength: 'once' },
@@ -45,12 +45,15 @@ describe('작업군47(제미나이) 순서 · 표현 집계 · 설정 변경 안
       skipped: [],
       conflicts: [],
     };
+    // 담임 1순위는 한 번 한 일(성실·책임)이고, 뽑히는 줄은 예전처럼 반복 두 줄과 한 번 한 줄 그대로
     const rows = buildSkeleton(plan, ['성실·책임', '배려·공감', '끈기·성장', '자기주도']).rows;
     expect(rows.map((r) => [r.competency, r.strength])).toEqual([
+      ['성실·책임', 'once'],
       ['끈기·성장', 'repeated'],
       ['자기주도', 'repeated'],
-      ['성실·책임', 'once'],
     ]);
+    // 뽑히는 줄 자체는 예전과 같은 세 줄(성실·끈기·자기주도)이고, 담임 순서로 차례만 바뀜
+    expect(rows.map((r) => r.competency).sort()).toEqual(['성실·책임', '자기주도', '끈기·성장'].sort());
   });
 
   it('countAnswers/ranksByCount: 없음·모름·ㅇㅇ 같은 빈약한 답은 응답 수에서 뺌', () => {

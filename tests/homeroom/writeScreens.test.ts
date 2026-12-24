@@ -8,6 +8,22 @@ import { hr, openHrClass, resetHr, setHrApi, take, type HrApi } from '../../src/
 import { HrError } from '../../src/homeroom/api';
 import { COMPETENCIES } from '../../src/homeroom/rules/competencies';
 import type { Screen } from '../../src/app/router';
+import { setMock } from '../../src/app/ai';
+import { clearKeys } from '../../src/app/keyStore';
+import { refreshAiStatus, resetAiPickerForTest } from '../../src/app/screens/aiPicker';
+
+const aiFake = vi.hoisted(() => ({
+  status: null as null | { local: boolean; chosen: 'claude' | null; list: { id: 'claude' | 'codex' | 'antigravity'; label: string; state: 'ready' | 'login' | 'install' | 'checking'; hint: string }[] },
+}));
+vi.mock('../../src/app/aiChoice', () => ({
+  isLocalApp: () => true,
+  getAiStatus: async () => structuredClone(aiFake.status ?? { local: true, chosen: null, list: [] }),
+  chooseAi: async () => structuredClone(aiFake.status),
+  chooseModelMode: async () => structuredClone(aiFake.status),
+  currentModelMode: async () => 'fast',
+  openAiLogin: async () => {},
+  installAi: async () => {},
+}));
 
 const flush = async (n = 6): Promise<void> => {
   for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
@@ -158,7 +174,7 @@ describe('반이 열리지 않았을 때', () => {
 });
 
 describe('생활역량 순서', () => {
-  it('6묶음과 설명·응답 수를 보이고, 옮기기·빼기·되돌리기를 서버에 저장함', async () => {
+  it('6묶음과 설명·응답 수를 보이고, 옮기기·일반으로·되돌리기를 서버에 저장함(작업군49 새 문구)', async () => {
     mount(hrRankScreen);
     await flush();
     const rows = $$('.rk-row');
@@ -166,16 +182,28 @@ describe('생활역량 순서', () => {
     expect(rows[0]!.textContent).toContain('배려·공감');
     expect(rows[0]!.textContent).toContain('배려·공감 설명');
     expect(document.body.textContent).toContain('1인 1역');
+    // 작업군49: 「우선순위에서 뺌·제외」 대신 「일반 역량」 문구
+    expect(document.body.textContent).toContain('이 선 아래는 일반 역량 · 근거가 있으면 초안에 사용');
+    expect(document.body.textContent).toContain('일반 역량 0개');
+    expect(document.body.textContent).toContain('학생이 실제로 한 일에서 역량을 최대 3개 고릅니다. 고른 역량 중 선 위에 있는 것은 정하신 순서대로 먼저 쓰고, 선 아래 역량도 근거가 있으면 씁니다.');
+    expect(rows[0]!.querySelector('[data-act=toggle]')!.textContent).toBe('일반으로');
+    expect(document.body.textContent).not.toContain('우선순위에서 뺌');
+    expect(document.body.textContent).not.toContain('선 아래 제외');
     // 첫째를 한 칸 아래로
     $('.rk-row[data-idx="0"] [data-act=down]').click();
     await flush();
     expect(srv.called('putRanks')[0]!.args).toEqual(['c1', ['성실·책임', '배려·공감', ...COMPETENCIES.slice(2)], 6]);
     expect($$('.rk-row')[0]!.textContent).toContain('성실·책임');
-    // 마지막 것을 빼면 기준선이 하나 올라감
+    // 마지막 것을 일반으로 내리면 기준선이 하나 올라감
     $('.rk-row[data-idx="5"] [data-act=toggle]').click();
     await flush();
     expect(srv.called('putRanks')[1]!.args[2]).toBe(5);
     expect($$('.rk-row.unused')).toHaveLength(1);
+    const unused = $$('.rk-row.unused')[0]!;
+    expect(unused.querySelector('.rk-no')!.textContent).toBe('일반');
+    expect(unused.getAttribute('aria-label')).toContain('일반 역량,');
+    expect(unused.querySelector('[data-act=toggle]')!.textContent).toBe('우선으로');
+    expect(document.body.textContent).toContain('일반 역량 1개');
     $('[data-act=reset]').click();
     await flush();
     expect(srv.called('putRanks')[2]!.args).toEqual(['c1', null, 6]);
@@ -345,6 +373,35 @@ describe('초안·내보내기', () => {
     expect(urls).toEqual(['2학년_3반_행동특성_엑셀용(CSV).csv']);
     expect(document.body.textContent).toContain('엑셀용 파일(CSV)을 내려받았습니다');
     expect(hr.error).toBe('');
+  });
+
+  it('AI가 없으면 초안 화면 위쪽에 안내와 설정 단추가 보이고, AI가 있으면 보이지 않음(작업군49)', async () => {
+    const orig = window.location;
+    Object.defineProperty(window, 'location', { value: { ...orig, hostname: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1:4780', pathname: '/', hash: '' }, configurable: true });
+    try {
+      clearKeys();
+      setMock(false);
+      resetAiPickerForTest();
+      aiFake.status = { local: true, chosen: null, list: [{ id: 'claude', label: '클로드 코드', state: 'install', hint: '' }] };
+      await refreshAiStatus(true);
+      mount(hrDraftsScreen);
+      await flush();
+      expect(document.body.textContent).toContain('글을 쓸 AI가 아직 없습니다. 설정에서 AI를 고른 뒤 초안을 만들 수 있습니다.');
+      expect($('[data-ai-gap-settings]')).not.toBeNull();
+      expect(document.body.textContent).toContain('클로드 코드: 설치 필요');
+      // AI가 있으면 안내가 보이지 않음
+      aiFake.status = { local: true, chosen: 'claude', list: [{ id: 'claude', label: '클로드 코드', state: 'ready', hint: '' }] };
+      await refreshAiStatus(true);
+      mount(hrDraftsScreen);
+      await flush();
+      expect(document.body.textContent).not.toContain('글을 쓸 AI가 아직 없습니다');
+      expect($('[data-ai-gap]')).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'location', { value: orig, configurable: true });
+      resetAiPickerForTest();
+      aiFake.status = null;
+      setMock(false);
+    }
   });
 });
 

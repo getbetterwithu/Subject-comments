@@ -158,6 +158,8 @@ describe('대문', () => {
       expect(a.querySelector('[data-home-try]')!.textContent).toBe('응답 없이 2단계 해 보기');
       expect(a.querySelector('[data-home-start]')!.textContent).toBe('시작하기');
     }
+    // AI가 있을 때는 잠긴 이유 한 줄이 나오지 않음
+    expect($$('[data-home-try-why]')).toHaveLength(0);
     // 단계 막대는 대문에서 숨김
     expect($('#stage')!.classList.contains('hide')).toBe(true);
     $('.home-ai.install [data-ai-guide]')!.click();
@@ -176,6 +178,10 @@ describe('대문', () => {
       expect($$('[data-home-start]').every((b) => !(b as HTMLButtonElement).disabled)).toBe(true);
       // AI가 있어야 하는 「응답 없이 2단계 해 보기」는 그대로 잠김
       expect($$('[data-home-try]').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+      // 잠긴 단추 곁에 이유 한 줄(카드마다)
+      const why = $$('[data-home-try-why]');
+      expect(why).toHaveLength(2);
+      for (const p of why) expect(p.textContent).toBe('2단계 초안을 쓰려면 AI가 필요합니다. 설문 만들기와 응답 올리기는 「시작하기」로 지금 하실 수 있습니다.');
       expect($('.ai-notice-dlg')!.textContent).toContain('1단계(설문 만들기)와 응답 올리기는');
       expect($('.ai-notice-dlg [data-ai-keys]')).not.toBeNull();
     } finally {
@@ -192,8 +198,8 @@ describe('종합의견 1단계', () => {
     $('[data-home-start="hr"]')!.click();
     await until(() => state().screen === 'hrClass' && !!$('[data-hr-act="start"]'));
     const screen = $('#screen')!.textContent!;
-    expect(screen).not.toMatch(/학교급|중학교|고등학교|작성 시기|학기|300자|900바이트|지어낸/);
-    expect(screen).toContain('샘플 응답 20명');
+    expect(screen).not.toMatch(/학교급|중학교|고등학교|작성 시기|학기|300자|900바이트/);
+    expect(screen).toContain('지어낸 응답 20명으로 생활역량 순서와 표현을 정해 볼 수 있습니다. 표현을 AI로 다듬거나 초안을 만들 때는 AI가 필요합니다. 실제 반 자료와 섞이지 않습니다.');
     expect($$('#steps .step-label').map((x) => x.textContent)).toEqual(['학년·반', '문항 고치기', '설문 만들기']);
     expect($$('#tabs button .phase-label').map((x) => x.textContent)).toEqual(['1단계 설문 만들기', '2단계 종합의견 쓰기']);
     // 반이 없으면 문항 고치기·설문 만들기는 잠김

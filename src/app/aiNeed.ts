@@ -57,11 +57,12 @@ export function aiGapFor(errMsg = ''): AiGap | null {
 
 /**
  * 안내 카드. what: 막힌 일(예: 「역량 순서 정하기」). 비우면 2단계 전체를 미리 알리는 말로 씀
+ * leadText: 화면에 맞는 안내 문장을 따로 정할 때(없으면 what에 맞는 기본 문장)
  */
-export function renderAiGap(gap: AiGap, what = ''): Safe {
-  const lead = what
+export function renderAiGap(gap: AiGap, what = '', leadText?: string): Safe {
+  const lead = leadText ?? (what
     ? `${what}에는 AI가 필요합니다. 아래에서 빈 것을 채운 뒤 「다시 확인」을 눌러 주세요.`
-    : '2단계(역량 순서 정하기 · 표현 정하기 · 초안)에는 AI가 필요합니다. 1단계(과목·단원 고르기, 문항 고치기, 설문 만들기)와 응답 올리기는 지금 바로 하실 수 있습니다.';
+    : '2단계(역량 순서 정하기 · 표현 정하기 · 초안)에는 AI가 필요합니다. 1단계(과목·단원 고르기, 문항 고치기, 설문 만들기)와 응답 올리기는 지금 바로 하실 수 있습니다.');
   return html`<div class="card ai-gap" role="note" data-ai-gap>
     <h3 class="h3">${gap.title}</h3>
     <p class="lead">${lead}</p>
