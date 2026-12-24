@@ -21,6 +21,8 @@ textarea.qe-ta { display: block; width: 100%; padding: 9px 12px; overflow-y: hid
 .qe-hint, .qe-ex { background: var(--warn-soft); border-radius: var(--radius); padding: 8px 10px; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
 .qe-ex { background: var(--surface-soft); }
 .qe-hint b, .qe-ex b { color: var(--ink); margin-right: 6px; }
+.qe-comp-hint { grid-column: 1 / -1; margin: -6px 0 0; font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+.qe-comp-hint:empty { display: none; }
 .qe-basis { margin: 0; font-size: 12px; color: var(--ink-2); line-height: 1.5; }
 .qe-basis b { color: var(--ink); margin-right: 6px; }
 .qe-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; width: fit-content; }

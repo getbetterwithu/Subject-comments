@@ -5,6 +5,8 @@ import { UNIT_COMPETENCY, unitCompetencies, basisQuote } from '../../src/curricu
 import { TEMPLATES, templateOf, lookForOf } from '../../src/forms/templates';
 import { entriesOf, unitCompetencyOf } from '../../src/app/screens/units.logic';
 import { unitHintsFor } from '../../src/app/unitHints.logic';
+import { issuesOf } from '../../src/app/screens/questions.logic';
+import { creationBlocks } from '../../src/forms/edit';
 import { unitItem, unitPickQuestion, unitReasonQuestion } from '../../src/ai/tasks/unitQuestions';
 import type { FormJob } from '../../src/types';
 
@@ -58,21 +60,30 @@ describe('단원 문항의 역량(units.logic 143행 자리)', () => {
   const sci = unitsOf('과학', '2022')!.units;
   const unit = (id: string) => sci.find((u) => u.id === id)!;
 
-  it('짝 있는 단원은 그 역량, 짝 없는 단원은 예전처럼 과목 첫 기본 문항의 역량', () => {
-    const first = templateOf('과학')!.items[0]!.competency;
+  it('짝 있는 단원은 그 역량, 짝 없는 단원은 비워 둠(과목 첫 기본 문항의 역량을 말없이 붙이지 않음)', () => {
     expect(unitCompetencyOf('과학', '2022-과학-12-1')).toBe('적절한 변인을 포함하여 탐구 설계하기');
-    expect(unitCompetencyOf('과학', '2022-과학-05-1')).toBe(first);
-    expect(unitCompetencyOf('없는과목', 'x')).toBe('수업에서 새로 시도한 점');
+    expect(unitCompetencyOf('과학', '2022-과학-05-1')).toBe('');
+    expect(unitCompetencyOf('없는과목', 'x')).toBe('');
     const entries = entriesOf('과학', plan, [
       { unit: unit('2022-과학-12-1'), acts: [{ id: 'a', name: '광합성 실험 설계하기' }] },
       { unit: unit('2022-과학-05-1'), acts: [{ id: 'b', name: '힘 화살표 그리기' }] },
     ]);
-    expect(entries.map((e) => e.item.competency)).toEqual(['적절한 변인을 포함하여 탐구 설계하기', first]);
+    expect(entries.map((e) => e.item.competency)).toEqual(['적절한 변인을 포함하여 탐구 설계하기', '']);
+    // 역량이 비어 있어도 설문 문항 검사와 설문 만들기 검사에서 걸리지 않음
+    const tpl = { subject: '과학', title: '과학 돌아보기', intro: '', items: entries.map((e) => e.item) };
+    expect(issuesOf(tpl)).toEqual([]);
+    expect(creationBlocks(tpl)).toEqual([]);
   });
 
   it('단원마다 역량이 달라짐(예전에는 모든 단원이 첫 문항 역량 하나)', () => {
     const comps = new Set(sci.map((u) => unitCompetencyOf('과학', u.id)));
     expect(comps.size).toBeGreaterThan(3);
+  });
+
+  it('두 교육과정에서 짝 없는 모든 단원의 문항 역량은 빈 글자(과목 첫 역량을 붙이지 않음)', () => {
+    const none = allUnits.filter((x) => !UNIT_COMPETENCY[x.unit.id]!.items.length);
+    expect(none.length).toBeGreaterThan(0);
+    for (const x of none) expect([x.unit.id, unitCompetencyOf(x.subject, x.unit.id)]).toEqual([x.unit.id, '']);
   });
 });
 

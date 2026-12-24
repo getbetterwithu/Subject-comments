@@ -62,7 +62,8 @@ registerScreen({
           </div>
         </header>
         <div class="qe-comp"><label class="qe-label" for="qe-${i}.comp">보는 역량</label>
-          <input class="input" id="qe-${i}.comp" data-f="${i}.comp" value="${it.competency}" maxlength="40" autocomplete="off"></div>
+          <input class="input" id="qe-${i}.comp" data-f="${i}.comp" value="${it.competency}" placeholder="역량을 직접 적어 주세요" maxlength="40" autocomplete="off">
+          <p class="qe-comp-hint" data-comp-hint="${i}">${it.competency.trim() ? '' : '역량을 직접 적어 주세요'}</p></div>
         ${it.activity ? html`<p class="qe-act"><span class="qe-label">수업 활동</span> ${it.activity}</p>` : ''}
         ${it.group ? html`<p class="qe-act"><span class="qe-label">묶음 제목</span> ${it.group}</p>` : ''}
         ${it.activities?.length && !it.choice ? html`<p class="qe-act"><span class="qe-label">떠올릴 활동</span> ${it.activities.join(', ')}</p>` : ''}
@@ -113,6 +114,10 @@ registerScreen({
         const bad = !!errOf(issues, el.dataset.f!);
         if (bad) el.setAttribute('aria-invalid', 'true');
         else el.removeAttribute('aria-invalid');
+      });
+      root.querySelectorAll<HTMLElement>('[data-comp-hint]').forEach((el) => {
+        const it = f.template.items[Number(el.dataset.compHint)];
+        el.textContent = it && !it.competency.trim() ? '역량을 직접 적어 주세요' : '';
       });
       const pv = root.querySelector('#qe-pv');
       if (pv) pv.innerHTML = previewHtml(f.template).s;

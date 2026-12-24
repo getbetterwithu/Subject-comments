@@ -27,10 +27,10 @@ const basicItems = (subject: string): SurveyItem[] => templateOf(subject)?.items
 
 /**
  * 단원 문항의 역량(접수44): 단원의 성취기준과 짝지은 과목 기본 문항의 역량(unitCompetency.json, 둘이면 앞의 것).
- * 짝이 없는 단원은 예전처럼 과목 첫 기본 문항의 역량
+ * 짝이 없는 단원은 비워 두고 선생님이 직접 적게 함(과목 첫 기본 문항의 역량을 말없이 붙이지 않음)
  */
 export const unitCompetencyOf = (subject: string, unitId: string): string =>
-  unitCompetencies(subject, unitId)[0]?.competency ?? basicItems(subject)[0]?.competency ?? '수업에서 새로 시도한 점';
+  unitCompetencies(subject, unitId)[0]?.competency ?? '';
 
 /** 이 설문의 단원 고르기 상태. 예전 저장본에는 없으므로 기본 문항으로 시작한 설문으로 봄 */
 export const planOf = (job: FormJob): FormUnits =>

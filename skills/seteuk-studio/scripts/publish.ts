@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as XLSX from 'xlsx';
-import { buildWorkbook } from '../../../src/export/xlsx';
+import { buildWorkbook, writeXlsx } from '../../../src/export/xlsx';
 import { StudioError } from './agent';
 
 export interface StudentResult {
@@ -26,6 +26,8 @@ export interface StudentResult {
   activities: string[];
   answers: { q: string; a: string }[];
   note: string;
+  /** 초안을 만들지 않은 사유(근거 부족·오류 등). 초안이 있으면 비움 */
+  reason?: string;
 }
 
 export interface Report {
@@ -44,24 +46,47 @@ const esc = (s: string): string =>
 
 const ymd = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+/** 초안이 없는 학생의 사유(근거 부족·오류 등). 초안이 있으면 비움 */
+const reasonOf = (x: StudentResult): string => (x.draft.trim() ? '' : (x.reason ?? '').trim());
+
+/** 검수 시트의 「확인할 곳」: 남은 지적과 초안을 만들지 않은 사유 */
+const checksOf = (x: StudentResult): string => {
+  const reason = reasonOf(x);
+  return [...(reason ? [reason] : []), ...x.checks].join('\n');
+};
+
 export function buildXlsx(r: Report): Uint8Array {
-  const done = r.results.filter((x) => x.draft.trim());
+  // 초안이 없는 학생(근거 부족·오류)도 빈 행으로 남겨 응답 번호와 행을 맞춤
   // 앱의 내보내기 표를 그대로 쓰되, 학번 칸에는 응답 번호를 넣고 이름 칸은 비움(이름·학번을 파일에 쓰지 않음)
-  const wb = done.length
-    ? buildWorkbook({ subjectName: r.title, subject: done.map((x) => ({ studentId: String(x.no), name: '', text: x.draft })) })
+  const wb = r.results.length
+    ? buildWorkbook({ subjectName: r.title, subject: r.results.map((x) => ({ studentId: String(x.no), name: '', text: x.draft })) })
     : XLSX.utils.book_new();
   const ws = wb.SheetNames[0] ? wb.Sheets[wb.SheetNames[0]] : undefined;
+  const reasons = r.results.map(reasonOf);
   if (ws) {
     ws['A1'] = { t: 's', v: '응답 번호' };
     ws['B1'] = { t: 's', v: '이름(직접 입력)' };
+    if (reasons.some(Boolean)) {
+      ws['E1'] = { t: 's', v: '사유' };
+      reasons.forEach((reason, i) => {
+        if (reason) ws[XLSX.utils.encode_cell({ r: i + 1, c: 4 })] = { t: 's', v: reason };
+      });
+      const range = XLSX.utils.decode_range(ws['!ref'] ?? 'A1:D1');
+      range.e.c = Math.max(range.e.c, 4);
+      range.e.r = Math.max(range.e.r, reasons.length);
+      ws['!ref'] = XLSX.utils.encode_range(range);
+      const cols = ws['!cols'] ?? [];
+      cols[4] = { wch: 50 };
+      ws['!cols'] = cols;
+    }
   }
   const review = XLSX.utils.aoa_to_sheet([
     ['응답 번호', '상태', '바이트', '분량', '자동 수정', '확인할 곳', '참여 활동'],
-    ...r.results.map((x) => [x.no, x.status, x.bytes, x.short ? '분량 부족' : '', x.autoFixed, x.checks.join('\n'), x.activities.join(', ')]),
+    ...r.results.map((x) => [x.no, x.status, x.bytes, x.short ? '분량 부족' : '', x.autoFixed, checksOf(x), x.activities.join(', ')]),
   ]);
   review['!cols'] = [{ wch: 9 }, { wch: 14 }, { wch: 7 }, { wch: 9 }, { wch: 8 }, { wch: 80 }, { wch: 24 }];
   XLSX.utils.book_append_sheet(wb, review, '검수');
-  return new Uint8Array(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx', compression: true }) as Buffer);
+  return writeXlsx(wb);
 }
 
 /** 코멘트 칸: 브라우저에 임시 저장하고, 내려받기로 JSON 파일을 만듦 */
@@ -100,7 +125,7 @@ export function buildHtml(r: Report): string {
     return `<article id="r${x.no}">
 <header><h2>응답 ${x.no}번</h2><span class="state ${stateClass(x.status)}">${esc(x.status)}</span>${x.short ? '<span class="state short">분량 부족</span>' : ''}</header>
 <p class="meta">${x.bytes} / ${r.limit}바이트(목표 ${r.target}) · 자동 수정 ${x.autoFixed}곳(${x.rounds}회 돌림) · AI 호출 ${x.calls}회${x.activities.length ? ` · 활동: ${esc(x.activities.join(', '))}` : ''}</p>
-${x.draft ? `<p class="draft">${esc(x.draft)}</p>` : '<p class="draft empty">초안 없음</p>'}
+${x.draft ? `<p class="draft">${esc(x.draft)}</p>` : `<p class="draft empty">초안 없음${reasonOf(x) ? `: ${esc(reasonOf(x))}` : ''}</p>`}
 ${x.note ? `<p class="note">이번에 반영한 코멘트: ${esc(x.note)}</p>` : ''}
 ${checks}${fixes}${answers}
 <label>코멘트(다시 쓸 때 지시로 넘어감)<textarea data-row="${x.no}" rows="2"></textarea></label>
@@ -133,7 +158,7 @@ textarea{display:block;width:100%;box-sizing:border-box;margin-top:.3rem;font:in
 button{font:inherit;padding:.35rem .9rem;border-radius:.4rem;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 </style></head><body data-run="${run}"><main>
 <h1>${esc(r.title)} 세특 초안</h1>
-<p class="lead">${esc(ymd(r.date))} · ${r.results.length}명 · ${summary}<br>${r.common ? '공통과목(1·2학기 합산 한도) · ' : ''}한도 ${r.limit}바이트, 목표 ${r.target}바이트 · 수업 활동 ${r.activities.length ? esc(r.activities.join(', ')) : '없음'}<br>
+<p class="lead">${esc(ymd(r.date))} · ${r.results.length}명 · ${summary}<br>${r.common ? '공통과목(1·2학기 합산 한도) · ' : ''}한도 ${r.limit}바이트, 목표 ${r.target}바이트 · 모든 학생 공통 활동: ${r.activities.length ? esc(r.activities.join(', ')) : '없음(학생이 고른 활동은 각 초안에 들어 있음)'}<br>
 학생은 응답 번호로만 표시합니다(설문 엑셀의 제목 줄 다음 N번째 응답). 초안은 학생 응답에 근거한 AI 초안이므로, 「선생님 확인」 항목과 사실 관계를 확인한 뒤 쓰세요.<br>${guideLine}</p>
 <div class="bar"><button id="download" type="button">코멘트 내려받기</button><span id="count" class="meta"></span></div>
 ${articles}

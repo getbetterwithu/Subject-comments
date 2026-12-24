@@ -30,7 +30,7 @@ beforeEach(async () => {
 afterEach(() => setRealAi(null));
 
 describe('단원 고르기 화면', () => {
-  it('짝 있는 단원은 이름 아래에 역량, 펼치면 근거가 작은 글씨로 보이고, 짝 없는 단원에는 없음', async () => {
+  it('짝 있는 단원은 이름 아래에 역량, 펼치면 근거가 작은 글씨로 보이고, 짝 없는 단원에는 직접 적으라는 안내가 보임', async () => {
     show('subject');
     $('[data-pick="과학"]').click();
     $('[data-grade="1"]').click();
@@ -47,8 +47,20 @@ describe('단원 고르기 화면', () => {
     const basis = $(`[data-unit="${paired.id}"]`).closest('li')!.querySelector('.un-basis')!;
     expect(basis.textContent).toMatch(/^근거: ‘.+’ · ‘.+’$/);
     const lone = shown.find((u) => !UNIT_COMPETENCY[u.id]!.items.length);
-    if (lone) expect($(`[data-unit="${lone.id}"]`).querySelector('.un-comp')).toBeNull();
+    if (lone) expect($(`[data-unit="${lone.id}"]`).querySelector('.un-comp')!.textContent).toBe('역량을 직접 적어 주세요');
     expect($$('.un-comp').length).toBeGreaterThan(0);
+  });
+
+  it('문항 고치기 화면에서 짝 없는 단원 문항은 역량이 비어 있고 직접 적으라는 안내가 보임(오류로 막지 않음)', () => {
+    const u = unitsOf('과학', '2022')!.units.find((x) => x.id === '2022-과학-05-1')!;
+    update((_w, s) => {
+      s.forms = [{ id: 'f2', createdAt: '', template: { subject: '과학', title: '과학 돌아보기', intro: '', items: [unitItem(u, '과학', '', ['힘 화살표 그리기'])] } }];
+      s.formId = 'f2';
+    });
+    show('questions');
+    expect((document.querySelector('[id="qe-0.comp"]') as HTMLInputElement).value).toBe('');
+    expect(document.body.textContent).toContain('역량을 직접 적어 주세요');
+    expect(document.body.textContent).not.toContain('단원 역량');
   });
 
   it('문항 고치기 화면의 단원 문항에도 단원 역량과 근거가 보임', () => {
@@ -116,5 +128,29 @@ describe('초안 요청에 실리는 살펴볼 점', () => {
     stub(seen);
     await runDraft('subj', work(), 0);
     expect(seen[0]!.unitHints).toEqual([]);
+  });
+
+  it('짝 없는 단원 문항은 역량이 비어 있어도 초안 단계에서 오류가 나지 않음(과목 첫 역량을 붙이지 않음)', async () => {
+    const u05 = unitsOf('과학', '2022')!.units.find((x) => x.id === '2022-과학-05-1')!;
+    const students = [{ row: 0, studentId: '90101', name: '가상학생', answers: { 1: '힘 화살표 그리기', 2: '힘의 방향과 크기를 화살표로 나타내 보았다' } }];
+    const s = {
+      fileName: 's.xlsx',
+      table: { sheetName: 's', sheetNames: ['s'], headers: ['학번', '이름', 'q1', 'q2'], rows: students.map((x) => [x.studentId, x.name, x.answers[1], x.answers[2]]) },
+      detected: { columns: [], questions: [{ no: 1, col: 2, title: unitPickQuestion(u05.name), short: true, choice: true }, { no: 2, col: 3, title: unitReasonQuestion(u05.name), short: false }], students, missingIdentity: false },
+      useQuestions: [1, 2], title: '과학', common: false, firstSemester: '',
+    } as never;
+    update((w, st) => {
+      w.survey = s;
+      w.mask = true;
+      w.cup = { candidates: [{ name: '자료 해석', core: '', example: '' }], play: null, order: [0] };
+      st.forms = [{ id: 'f1', createdAt: '', template: { subject: '과학', title: '', intro: '', items: [unitItem(u05, '과학', '', ['힘 화살표 그리기'])] } }];
+      st.formId = 'f1';
+    });
+    const seen: DraftInput[] = [];
+    stub(seen);
+    await runDraft('subj', work(), 0);
+    expect(seen[0]!.unitHints).toEqual([]);
+    expect(work().students['0']!.draft).toContain('광합성');
+    expect(work().students['0']!.error ?? '').toBe('');
   });
 });
