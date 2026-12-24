@@ -454,3 +454,47 @@ it('지운 자리에 「양」이나 띄어 쓴 조사가 남지 않음', () => 
   expect(after('다빈 양과 계산대를 맡음', '다빈')).toBe('친구와 계산대를 맡음');
   expect(after('minsu 와 물을 줌', 'minsu')).toBe('친구와 물을 줌');
 });
+
+describe('작업군49: 성 없이 이름만 맞은 낱말 꼴은 기본으로 가리되 담임이 되돌릴 수 있음', () => {
+  // 모두 지어낸 이름. 「노을」은 흔한 낱말 목록에 없는 이름
+  const klass: Student[] = [
+    { id: 'p', name: '변노을' },
+    { id: 'q', name: '도하린' },
+  ];
+  const m = (text: string, decisions?: NameDecision[], selfId = 'q') => maskNames(text, { roster: klass, selfId, decisions });
+  it('다른 학생이 쓴 「노을 사진」은 기본으로 가려지고, 되돌릴 수 있는 것으로 표시됨', () => {
+    const r = m('노을 사진을 찍어 게시판에 붙임');
+    expect(r.text).toBe('친구 사진을 찍어 게시판에 붙임');
+    expect(r.masks).toHaveLength(1);
+    expect(r.masks[0]).toMatchObject({ held: true });
+    expect(r.suspects).toEqual([]);
+  });
+  it('「그대로 두기」를 고르면 「노을 사진」 그대로 나가고, 조사만 다른 꼴도 같이 따름', () => {
+    const keep: NameDecision[] = [{ text: '노을', action: 'not-name' }];
+    expect(m('노을 사진을 찍어 게시판에 붙임', keep)).toMatchObject({ text: '노을 사진을 찍어 게시판에 붙임', masks: [] });
+    expect(m('노을 사진을 찍어 게시판에 붙임', keep).kept.map((x) => x.text)).toEqual(['노을']);
+    expect(m('저녁 노을을 그림으로 그림', keep).text).toBe('저녁 노을을 그림으로 그림');
+  });
+  it.each([
+    ['변노을과 함께 청소함', '친구와 함께 청소함'],
+    ['노을이가 넘어져 일으켜 줌', '친구가 넘어져 일으켜 줌'],
+    ['노을이랑 연습함', '친구랑 연습함'],
+    ['노을아 고마워', '친구야 고마워'],
+    ['노을에게 노트를 빌려줌', '친구에게 노트를 빌려줌'],
+    ['노을 선배가 알려 줌', '선배가 알려 줌'],
+  ])('성+이름과 사람을 부르는 꼴은 「그대로 두기」를 골라도 계속 가림: %s', (t, after) => {
+    const keep: NameDecision[] = [{ text: '노을', action: 'not-name' }, { text: t.split(' ')[0]!, action: 'not-name' }];
+    const r = m(t, keep);
+    expect(r.text).toBe(after);
+    expect(r.masks.every((k) => !k.held)).toBe(true);
+  });
+  it('AI로 보내는 글(prepareForAi)에도 되돌린 낱말이 원래대로 들어감', () => {
+    const input = (decisions: NameDecision[]): PrepareInput => ({
+      roster: klass, selfId: 'q', schoolWords: [],
+      items: [{ id: 'q1', text: '노을 사진을 찍어 게시판에 붙임', selected: true, decisions }],
+    } as never);
+    const text = (d: NameDecision[]) => JSON.stringify(prepareForAi(input(d)));
+    expect(text([])).toContain('친구 사진을 찍어');
+    expect(text([{ text: '노을', action: 'not-name' }])).toContain('노을 사진을 찍어');
+  });
+});

@@ -615,7 +615,7 @@ export function summaryView(c: ClassRec, st: ClassState) {
   }
   return {
     steps: {
-      namesLeft: nameChecks(c).filter((x) => !x.decision).length, toneLeft: TONE_COUNT - Object.keys(c.tone.picks).length,
+      namesLeft: nameChecks(c).filter((x) => !x.decision && !x.held).length, toneLeft: TONE_COUNT - Object.keys(c.tone.picks).length,
       ...stepFacts(c),
     },
     busy: n((s) => s.draft === 'writing'),
@@ -630,14 +630,16 @@ export function summaryView(c: ClassRec, st: ClassState) {
   };
 }
 
-const nameCache = new WeakMap<Cell, { key: string; found: { text: string; replacement: string }[]; after: string; masked: boolean }>();
+const nameCache = new WeakMap<Cell, { key: string; found: { text: string; replacement: string; held: boolean }[]; after: string; masked: boolean }>();
 /** 한 칸에서 담임이 정해야 하는 이름 의심(정한 것까지)과 가린 글 */
 function cellNames(c: ClassRec, s: StudentRec, x: Cell, rosterKey: string) {
   const key = JSON.stringify([rosterKey, s.id, x.text, x.decisions]);
   const old = nameCache.get(x);
   if (old?.key === key) return old;
   const m = maskNames(x.text, { roster: c.students, selfId: s.id });
-  const found = [...new Map(m.suspects.map((n) => [n.text, { text: n.text, replacement: n.replacement }])).values()];
+  // 명단 밖 이름 후보(suspects)와, 성 없이 이름만 맞아 기본으로 가린 낱말 꼴(held: 담임이 되돌릴 수 있음)
+  const held = m.masks.filter((k) => k.held).map((k) => ({ text: x.text.slice(k.start, k.end), replacement: k.replacement, held: true }));
+  const found = [...new Map([...m.suspects.map((n) => ({ text: n.text, replacement: n.replacement, held: false })), ...held].map((n) => [n.text, n])).values()];
   const after = x.decisions.length ? maskNames(x.text, { roster: c.students, selfId: s.id, decisions: x.decisions }).text : m.text;
   const made = { key, found, after, masked: m.masks.length > 0 };
   nameCache.set(x, made);
