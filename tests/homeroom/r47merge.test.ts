@@ -148,3 +148,18 @@ describe('4·5단계가 같은 빈 답 기준을 씀(화면 확인 재수정)', 
     expect(summaryView(c, stateOf(c)).students.find((x) => x.no === '10108')!.fewAnswers).toBe(false);
   });
 });
+
+describe('저장된 선택은 선생님이 고른 것으로 따름(재확인 뒤)', () => {
+  it('selected가 저장돼 있으면 빈 답이 아닌 답도 빠진 채로 두고 「빈 답」이 아닌 「뺀 답」으로만 보임. selected가 없으면 같은 답이 ✓', () => {
+    const c = makeClass();
+    const q1 = c.survey.questions.find((x) => x.competencies.includes('성실·책임'))!.id;
+    const q2 = c.survey.questions.find((x) => x.competencies.includes('배려·공감'))!.id;
+    const s = newStudent('s1', '10113', '가학생', { [q1]: '칠판 닦음', [q2]: '친구 얘기 들어 줌' });
+    c.students = [s];
+    s.selected = [q2];
+    const item = () => studentView(c, s, stateOf(c)).items.find((x) => x.id === q1)!;
+    expect(item()).toMatchObject({ selected: false, lowEffort: false });
+    s.selected = null;
+    expect(item()).toMatchObject({ selected: true, lowEffort: false });
+  });
+});
