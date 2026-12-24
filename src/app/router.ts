@@ -22,6 +22,7 @@ import fakePracticeAnswers from '../homeroom/practice/fake-answers.csv?raw';
 import { HR_STEPS, hrGroupOf, isHrScreen } from '../homeroom/steps';
 import { APP_NAME, appDef, ownerOf, type AppKind } from './appDef';
 import { closeTopModal, skipNextPop, takeSkip, trackModal } from './navHistory';
+import { practiceRestartLanding } from './practiceRestart';
 
 /** 연습 반을 처음부터 다시 여는 중. 응답이 오기 전에 다시 누르지 못하게 함 */
 let practiceRestarting = false;
@@ -242,14 +243,17 @@ export function mountShell(el: HTMLElement): void {
       if (practiceRestarting) return;
       if (!pressTwice(b, '한 번 더 누르면 연습 반을 처음부터')) return;
       const v = hrView()!;
+      const pressed = { screen: state().screen as string, classId: v.id };
       practiceRestarting = true;
       (b as HTMLButtonElement).disabled = true;
       void hrApi.uploadResponses(v.id, new File([fakePracticeAnswers], '연습반_샘플응답.csv', { type: 'text/csv' }), true)
         .then(next => {
-          // 기다리는 동안 다른 반이나 첫 화면으로 옮겼으면 끌어오지 않음
-          if (hrView()?.id !== v.id) return;
+          // 기다리는 동안 다른 화면(첫 화면 포함)이나 다른 반으로 옮겼으면 끌어오지 않음
+          const now = { screen: state().screen as string, classId: hrView()?.id ?? null };
+          const landing = practiceRestartLanding(pressed, now, isHrScreen(state().screen));
+          if (landing === 'stay') return;
           setHrView(next);
-          show('hrRank');
+          if (landing === 'go') show('hrRank');
         })
         .catch(() => { if (b.isConnected) b.textContent = '다시 열지 못했습니다. 다시 눌러 주세요.'; })
         .finally(() => { practiceRestarting = false; (b as HTMLButtonElement).disabled = false; });

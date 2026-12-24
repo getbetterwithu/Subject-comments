@@ -28,9 +28,9 @@ function tile(s: Row, active: boolean): Safe {
   }</button>`;
 }
 
-/** 답 카드 아래 줄: 역량 이름 · 짧은 답 · 뺀 답 */
+/** 답 카드 아래 줄: 역량 이름 · 빈 답 · 뺀 답 */
 const footOf = (it: StudentView['items'][number]): string =>
-  [it.competency || (it.selected ? '고름' : ''), it.lowEffort ? '짧은 답' : '', it.selected ? '' : '뺀 답'].filter(Boolean).join(' · ');
+  [it.competency || (it.selected ? '고름' : ''), it.lowEffort ? '빈 답' : '', it.selected ? '' : '뺀 답'].filter(Boolean).join(' · ');
 
 function itemCards(s: StudentView): Safe {
   if (!s.items.length) {

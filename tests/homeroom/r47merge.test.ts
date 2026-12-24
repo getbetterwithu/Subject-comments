@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { KNOWLEDGE } from '../../src/homeroom/ai/knowledge';
 import { writerMessage, type Outgoing, type SkeletonRow } from '../../src/homeroom';
 import { isEmptyAnswer } from '../../src/homeroom/rules/lowEffort';
-import { basisOf, countAnswers, newClass, newStudent, prepare, restyleOf, stateOf, styleBasisOf, summaryView, type SavedDraft } from '../../src/homeroom/server/model';
+import { basisOf, countAnswers, draftStatus, newClass, newStudent, prepare, restyleOf, stateOf, studentView, styleBasisOf, summaryView, type SavedDraft } from '../../src/homeroom/server/model';
 import { tidyReasons } from '../../src/homeroom/server/drafts';
 import { doneNotice } from '../../src/homeroom/screens/drafts';
 
@@ -97,5 +97,54 @@ describe('빈 답 기준을 기본 선택과 응답 수가 같이 씀', () => {
     expect(countAnswers(c).get('성실·책임')).toBe(1);
     expect(prepare(c, s).selected).toContain(q.id);
     expect(prepare(c, t).selected).not.toContain(q.id);
+  });
+});
+
+describe('4·5단계가 같은 빈 답 기준을 씀(화면 확인 재수정)', () => {
+  const qOf = (c: ReturnType<typeof makeClass>, name: string) => c.survey.questions.find((x) => x.competencies.includes(name))!.id;
+  it('「없음」「모름」「기억 안 남」은 처음 선택에서 빠지고 「빈 답」으로 표시됨. 짧아도 한 일이 있는 답은 고른 채 둠', () => {
+    const c = makeClass();
+    const [q1, q2, q3] = [qOf(c, '성실·책임'), qOf(c, '배려·공감'), qOf(c, '자기주도')];
+    const s = newStudent('s1', '10101', '가학생', { [q1]: '칠판 닦음', [q2]: '친구 얘기 들어 줌', [q3]: '없음' });
+    const t = newStudent('s2', '10102', '나학생', { [q1]: '1년 동안 학급 달력을 매일 넘김.', [q2]: '기억 안 남', [q3]: '모름' });
+    c.students = [s, t];
+    const st = stateOf(c);
+    const items = (x: typeof s) => Object.fromEntries(studentView(c, x, st).items.map((it) => [it.text, { on: it.selected, low: it.lowEffort }]));
+    expect(items(s)).toMatchObject({ '칠판 닦음': { on: true, low: false }, '친구 얘기 들어 줌': { on: true, low: false }, 없음: { on: false, low: true } });
+    expect(items(t)).toMatchObject({ '기억 안 남': { on: false, low: true }, 모름: { on: false, low: true } });
+  });
+  it('예전 처음 선택(빈 답까지 모두)으로 쓴 초안은 처음 선택이 바뀌어도 숨지 않음', () => {
+    const c = makeClass();
+    const [q1, q3] = [qOf(c, '성실·책임'), qOf(c, '자기주도')];
+    const s = newStudent('s1', '10101', '가학생', { [q1]: '한 학기 동안 우유 당번을 맡아 매일 반납함.', [q3]: '없음' });
+    c.students = [s];
+    // 예전 기준의 재료: 빈 답까지 모두 고름
+    s.selected = [q1, q3];
+    const oldBasis = basisOf(s, prepare(c, s));
+    s.selected = null;
+    s.draft = saved(oldBasis, { styleBasis: styleBasisOf(c) });
+    const st = stateOf(c);
+    expect(prepare(c, s).selected).toEqual([q1]);
+    expect(st.basis.get('s1')).not.toBe(oldBasis);
+    expect(draftStatus(s, st)).toBe('ok');
+    // 선생님이 직접 고르면 예전 재료로 보지 않음
+    s.selected = [q1];
+    expect(draftStatus(s, stateOf(c))).toBe('none');
+  });
+  it('4단계 근거 부족 = 고른 답에 쓸 장면이 없음(5단계가 글 없이 장면을 묻는 기준)', () => {
+    const c = makeClass();
+    const [q1, q2, q3] = [qOf(c, '성실·책임'), qOf(c, '배려·공감'), qOf(c, '끈기·성장')];
+    const seoa = newStudent('a', '10117', '가학생', { [q1]: '교실 문단속 담당. 종례 후 잠김 확인함.', [q3]: '그냥 열심히 함' });
+    const chae = newStudent('b', '10108', '나학생', { [q1]: '우유 상자 정리', [q2]: 'ㅇㅇ' });
+    const jun = newStudent('d', '10109', '다학생', { [q1]: '없음' });
+    const min = newStudent('e', '10113', '라학생', { [q2]: '친구 얘기 들어 줌', [q1]: '칠판 닦음' });
+    c.students = [seoa, chae, jun, min];
+    const st = stateOf(c);
+    const few = Object.fromEntries(summaryView(c, st).students.map((x) => [x.no, x.fewAnswers]));
+    // 역할 이름만 있는 「우유 상자 정리」는 지금처럼 장면이 아닌 쪽(소유자 답 대기)
+    expect(few).toEqual({ '10117': false, '10108': true, '10109': true, '10113': false });
+    // 메모에 장면을 적으면 근거 부족이 풀림
+    chae.memo.text = '쉬는 시간에 우유 상자를 혼자 정리함.';
+    expect(summaryView(c, stateOf(c)).students.find((x) => x.no === '10108')!.fewAnswers).toBe(false);
   });
 });

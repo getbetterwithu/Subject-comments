@@ -6,10 +6,10 @@ import { prepareForAi, type NotReady, type PreparedText, type PrepareResult } fr
 import { yearBudget, type Budget } from '../rules/budget';
 import { checkClass, type ClassFinding } from '../rules/classCheck';
 import { COMPETENCIES, isCompetency, type Competency } from '../rules/competencies';
-import { checkDraft, type Draft } from '../rules/draft';
+import { checkDraft, isBareAnswer, type Draft } from '../rules/draft';
 import { blockersOf, canDismiss, decideExport, dismissKey, type ExportDecision } from '../rules/exportGate';
 import { charCount, flat, niceBytes } from '../rules/text';
-import { isEmptyAnswer, lowEffortOf, thinStudent } from '../rules/lowEffort';
+import { isEmptyAnswer, lowEffortOf } from '../rules/lowEffort';
 import { hasBlock, type Finding } from '../rules/types';
 import { checkBanned } from '../verify/banned';
 import { sameJudgment } from '../verify/judgments';
@@ -271,15 +271,20 @@ export interface Prepared {
   result: PrepareResult;
   recommended: string[];
   selected: string[];
-  /** 선생님이 고르기 전 처음 선택. 막히지 않은 답 모두(옛 추천 기준으로 이미 초안을 쓴 학생은 그 추천) */
+  /** 선생님이 고르기 전 처음 선택. 막히지 않은 답 가운데 빈 답(isEmptyAnswer)을 뺀 모두 */
   initial: string[];
+  /**
+   * 예전 처음 선택(빈 답까지 모두, 또는 옛 추천 5개)으로 이미 쓴 초안의 재료. 처음 선택을 바꿔도 그 초안을 「고른 답이 바뀜」으로 숨기지 않게
+   * 지금 재료와 같은 것으로 봄. 선생님이 직접 고르면(selected) 쓰지 않음
+   */
+  oldBasis?: string;
   /** 6단계에 보일 차례: 4단계 순서에서 앞선 역량에 맞는 답부터, 짧은 빈말은 그 아래, 막힌 칸은 맨 아래 */
   order: string[];
   /** 칸마다 붙일 역량 이름 하나(4단계 순서에서 가장 앞선 것) */
   top: Record<string, string>;
-  /** 무성의한 답으로 본 칸(규칙 판정, src/rules/lowEffort.ts). 지우지 않고 목록 아래로 내림. 처음 선택에는 다른 답과 같이 들어감(28-⑦) */
+  /** 빈 답(없음·모름·빈말, isEmptyAnswer)으로 본 칸. 지우지 않고 목록 아래로 내리며 처음 선택에서 뺌. 화면의 「빈 답」 꼬리표 */
   low: Set<string>;
-  /** 쓸 답이 거의 없는 학생(근거 부족) */
+  /** 근거 부족: 메모가 없고, 고른 답 가운데 빈 답도 역할 이름만 있는 답(isBareAnswer)도 아닌 답이 없음. 5단계가 글 없이 장면을 묻는 기준과 같음 */
   few: boolean;
 }
 
@@ -306,7 +311,9 @@ export function prepare(c: ClassRec, s: StudentRec): Prepared {
   const first = run(s.selected ?? []);
   const titleOf = (id: string): string => c.survey.questions.find((q) => q.id === id)?.title ?? '';
   const textOf = (id: string): string => s.cells[id]?.text ?? '';
-  const low = new Set(ids.filter((id) => lowEffortOf(textOf(id), { question: titleOf(id), others: ids.filter((o) => o !== id).map(textOf) })));
+  const low = new Set(ids.filter((id) => isEmptyAnswer(textOf(id))));
+  // 옛 추천(최대 5개)은 예전 기준(lowEffortOf)으로 셈. 그 추천으로 쓴 초안을 알아보는 데만 씀
+  const oldLow = new Set(ids.filter((id) => lowEffortOf(textOf(id), { question: titleOf(id), others: ids.filter((o) => o !== id).map(textOf) })));
   const used = c.ranks.slice(0, c.cutoff);
   /** 앞선 역량의 자리. 선 아래 역량만 있는 칸은 추천하지 않음 */
   const place = (id: string): number => {
@@ -314,7 +321,7 @@ export function prepare(c: ClassRec, s: StudentRec): Prepared {
     return at.length ? Math.min(...at) : id === FREE ? used.length : Infinity;
   };
   const recommended = first.items
-    .filter((x) => x.id !== MEMO && x.recommendable && x.id !== 'q12' && !low.has(x.id) && place(x.id) < Infinity)
+    .filter((x) => x.id !== MEMO && x.recommendable && x.id !== 'q12' && !oldLow.has(x.id) && place(x.id) < Infinity)
     .map((x) => x.id)
     .sort((a, b) => place(a) - place(b))
     .slice(0, RECOMMENDED);
@@ -325,11 +332,9 @@ export function prepare(c: ClassRec, s: StudentRec): Prepared {
     const list = competenciesOf(c, s, id);
     return [id, [...list].sort((a, b) => (used.indexOf(a) + 1 || Infinity) - (used.indexOf(b) + 1 || Infinity))[0] ?? ''];
   }));
-  const open = ids.filter((id) => !items.get(id)?.locked);
-  const few = !s.memo.text.trim() && thinStudent(open.map((id) => ({ question: titleOf(id), text: textOf(id) })));
-  // 처음 선택: 막히지 않은 답 모두. 선생님이 빼고 싶은 답을 뺌(28-⑦)
+  // 처음 선택: 막히지 않은 답 가운데 빈 답을 뺀 모두. 선생님이 빼고 싶은 답을 뺌(28-⑦)
   const previousAll = first.items.filter(x => x.id !== MEMO && !x.locked).map(x => x.id);
-  const all = first.items.filter((x) => x.id !== MEMO && !x.locked && !isEmptyEvidence(x.text)).map((x) => x.id);
+  const all = first.items.filter((x) => x.id !== MEMO && !x.locked && !low.has(x.id)).map((x) => x.id);
   const keyOf = (r: PrepareResult, sel: readonly string[]): string => JSON.stringify([r.readKey, sel.includes(FREE) ? s.freeCompetency : '']);
   const allRun = all.length ? run(all) : first;
   // 옛 규칙(추천 최대 5개)으로 이미 초안을 쓴 학생은 그 선택을 그대로 읽음(초안이 「고른 답이 바뀜」으로 숨지 않게)
@@ -337,10 +342,15 @@ export function prepare(c: ClassRec, s: StudentRec): Prepared {
     !s.selected && !!s.draft && recommended.length > 0 && s.draft.basis !== keyOf(allRun, all) && s.draft.basis === keyOf(run(recommended), recommended);
   const previousRun = previousAll.length ? run(previousAll) : first;
   const keepPrevious = !s.selected && !!s.draft && s.draft.basis === keyOf(previousRun, previousAll);
-  const initial = keepPrevious ? previousAll : legacy ? recommended : all;
-  const more = { order, top, low, few, initial };
-  if (s.selected) return { result: first, recommended, selected: s.selected.filter((id) => ids.includes(id)), ...more };
-  return { result: keepPrevious ? previousRun : legacy ? run(recommended) : allRun, recommended, selected: initial, ...more };
+  const initial = all;
+  const selected = s.selected ? s.selected.filter((id) => ids.includes(id)) : initial;
+  /** 5단계가 쓸 수 있는 장면이 있는 답. 빈 답과 역할 이름만 있는 답은 장면이 아님 */
+  const scene = (t: string): boolean => !isEmptyAnswer(t) && !isBareAnswer(t);
+  const few = !scene(s.memo.text) && !selected.some((id) => !items.get(id)?.locked && scene(textOf(id)));
+  const oldBasis = !s.selected && (keepPrevious || legacy) && s.draft!.basis !== keyOf(allRun, all) ? s.draft!.basis : undefined;
+  const more = { order, top, low, few, initial, ...(oldBasis ? { oldBasis } : {}) };
+  if (s.selected) return { result: first, recommended, selected, ...more };
+  return { result: allRun, recommended, selected, ...more };
 }
 
 /** 2026 기재요령: 중·고 모두 학년 300자(900바이트). 반 설정값과 관계없이 늘 이 값 */
@@ -388,7 +398,7 @@ export function draftProblem(c: ClassRec, s: StudentRec, p: Prepared): string | 
   return null;
 }
 
-/** 근거 부족: 메모가 없고, 막히지 않은 답 가운데 무성의하지 않은 답이 2칸보다 적거나 합쳐 40자보다 적음(src/rules/lowEffort.ts thinStudent) */
+/** 근거 부족: 메모가 없고 고른 답에 쓸 장면이 없음(빈 답·역할 이름만 있는 답뿐). 5단계 「근거 부족」과 같은 기준 */
 export const fewAnswers = (p: Prepared): boolean => p.few;
 
 /* ───── 7단계: 글 다시 검사 ───── */
@@ -453,6 +463,8 @@ export interface ClassState {
   prepared: Map<string, Prepared>;
   /** 학생마다 지금 재료. 초안의 재료와 다르면 그 초안은 앞의 재료로 쓴 것 */
   basis: Map<string, string>;
+  /** 처음 선택 기준이 바뀌기 전에 쓴 초안의 재료(Prepared.oldBasis). 이 재료로 쓴 초안도 지금 재료로 봄 */
+  oldBases: Map<string, string>;
   findings: Map<string, Finding[]>;
   classFindings: ClassFinding[];
   overlaps: Map<string, Overlap[]>;
@@ -477,7 +489,8 @@ export function stateOf(c: ClassRec): ClassState {
   const prepared = new Map(c.students.map((s) => [s.id, preparedOf(c, s, shared)]));
   const basis = new Map(c.students.map((s) => [s.id, basisOf(s, prepared.get(s.id)!)]));
   /** 지금 재료로 쓴, 통과한 글 */
-  const written = c.students.filter((s) => s.draft?.status === 'ok' && s.draft.basis === basis.get(s.id));
+  const oldBases = new Map(c.students.flatMap((s) => { const o = prepared.get(s.id)!.oldBasis; return o ? [[s.id, o] as const] : []; }));
+  const written = c.students.filter((s) => s.draft?.status === 'ok' && sameBasis(s.draft.basis, s.id, basis, oldBases));
   const findings = new Map(written.map((s) => [s.id, findingsOf(c, s, s.draft!)]));
   const classFindings = checkClass(written.map((s) => ({ id: s.id, text: s.draft!.text })), c.tone.sample ? [c.tone.sample] : []);
   const phrases = written.flatMap((s) => s.draft!.sentences.map((x, sentence) => ({ s, sentence, phrase: x.judgment })).filter((x) => x.phrase && flat(s.draft!.text).includes(flat(x.phrase))));
@@ -497,13 +510,18 @@ export function stateOf(c: ClassRec): ClassState {
     ).map((d) => [d.id, d]),
   );
   const problems = new Map(written.map((s) => [s.id, checkProblem(decisions.get(s.id)!, { ...s.draft!, findings: findings.get(s.id)! })]));
-  return { prepared, basis, findings, classFindings, overlaps, decisions, problems };
+  return { prepared, basis, oldBases, findings, classFindings, overlaps, decisions, problems };
 }
+
+const sameBasis = (b: string, id: string, basis: ReadonlyMap<string, string>, old: ReadonlyMap<string, string>): boolean => b === basis.get(id) || b === old.get(id);
+
+/** 초안이 지금 재료로 쓴 것인지. 처음 선택 기준이 바뀌기 전에 쓴 초안도 같은 재료로 봄(Prepared.oldBasis) */
+export const isCurrentBasis = (s: StudentRec, st: ClassState): boolean => !!s.draft && sameBasis(s.draft.basis, s.id, st.basis, st.oldBases);
 
 /** 지금 화면에 보일 상태. 6단계에서 고른 답이 바뀌면 앞의 글은 감추고 새로 만들 차례로 둠 */
 export function draftStatus(s: StudentRec, st: ClassState): DraftStatus {
   if (!s.draft) return 'none';
-  return s.draft.basis === st.basis.get(s.id) ? s.draft.status : 'none';
+  return isCurrentBasis(s, st) ? s.draft.status : 'none';
 }
 
 const WHY: Record<ExportDecision['reasons'][number], string> = {

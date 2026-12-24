@@ -11,7 +11,7 @@ import { createForm, GOOGLE_SCOPES, GoogleError, isClientId, readClientId, readS
 import { bad, conflict, createListener, Download, Refusal, type Ctx, type Json, type Listener, type Route } from './http';
 import {
   classCard, className, classView, draftStatus, exportCsv, exportView, findingsOf, newClass, newStudent,
-  otherPhrases, prepare, ranksByCount, recordForm, restyleOf, stateOf, studentView, styleBasisOf, summaryView, type Cell, type ClassRec, type ClassState, type Settings, type StudentRec,
+  isCurrentBasis, otherPhrases, prepare, ranksByCount, recordForm, restyleOf, stateOf, studentView, styleBasisOf, summaryView, type Cell, type ClassRec, type ClassState, type Settings, type StudentRec,
 } from './model';
 import type { Store } from './store';
 import { formItems, formScript, isFixedQuestion, readResponses, SCRIPT_STEPS, surveyProblems, type ReadStudent } from './survey';
@@ -95,7 +95,7 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
   /** 재료가 바뀐 학생의 쓰던 글을 멈춘 뒤 저장함 */
   const settle = (c: ClassRec): ClassState => {
     const st = stateOf(c);
-    for (const s of c.students) if (s.draft?.status === 'writing' && s.draft.basis !== st.basis.get(s.id)) queue.cancel(c, s);
+    for (const s of c.students) if (s.draft?.status === 'writing' && !isCurrentBasis(s, st)) queue.cancel(c, s);
     store.save(c);
     return st;
   };
