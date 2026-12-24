@@ -75,15 +75,19 @@ const PLACE: Record<'repeated' | 'once', Record<Form, string>> = {
     tail: '행동을 앞에 두고 판단 문구의 「~모습을 꾸준히 보임」 꼴로 맺음',
   },
   once: {
-    front: '판단을 앞에 「~하는 마음이 있어」나 「~하는 태도를 보이며」로 두고 행동으로 맺음',
-    manner: '판단을 앞에 「~하는 마음이 있어」나 「~하는 태도를 보이며」로 두고 행동으로 맺음',
+    front: '판단을 앞에 「~하는 태도로」로 짧게 두고 바로 이어 행동으로 맺음. 「~하려는 마음이 있어」처럼 속마음을 행동의 원인으로 세우지 않음',
+    manner: '판단을 앞에 「~하는 태도로」로 짧게 두고 바로 이어 행동으로 맺음. 「~하려는 마음이 있어」처럼 속마음을 행동의 원인으로 세우지 않음',
     tail: '행동을 앞에 두고 「~하는 모습을 보임」으로 맺음',
   },
 };
 
+/** 한 번 한 일을 반 안의 차례에 따라 다른 끝말로 맺게 함. 첫 문장이 「~모습을 보임」에 몰리지 않게 */
+const ONCE_TAIL_ALT = '행동을 앞에 두고 「~하는 태도를 보임」으로 맺음';
+
 /**
  * 줄마다 판단을 둘 자리와 보여 줄 판단 문구. 반복한 일은 받은 문구의 첫 꼴을 따르므로 학생마다 첫 문장 틀이 달라짐.
- * 한 학생 안에서도 반복한 일의 꼴을 되도록 겹치지 않게 하고(「~학생으로」 세 번 같은 글), 「보임」으로 맺는 줄이 셋 이어지지 않게 함(L05)
+ * 한 학생 안에서도 반복한 일의 꼴을 되도록 겹치지 않게 하고(「~학생으로」 세 번 같은 글), 「보임」으로 맺는 줄이 셋 이어지지 않게 함(L05).
+ * 한 번 한 일은 행동을 앞에 두고 맺음. 「보임」이 셋 이어질 때만 「~태도로」를 앞에 둠(속마음을 원인으로 세우는 꼴은 쓰지 않음)
  */
 function placesOf(rows: readonly SkeletonRow[], givens: readonly string[][], variant = 0): { place: string; given: string[] }[] {
   const tails: boolean[] = [];
@@ -98,12 +102,12 @@ function placesOf(rows: readonly SkeletonRow[], givens: readonly string[][], var
       form = allowed.find((f) => !used.has(f)) ?? allowed[0] ?? 'front';
       used.add(form);
     } else {
-      form = noTail || once % 2 ? 'front' : 'tail';
-      once++;
+      form = noTail ? 'manner' : 'tail';
     }
     tails.push(form === 'tail');
-    const fit = r.strength === 'repeated' ? [...given.filter((w) => formOf(w) === form), ...given.filter((w) => formOf(w) !== form)] : given;
-    return { place: PLACE[r.strength][form], given: fit };
+    const fit = [...given.filter((w) => formOf(w) === form), ...given.filter((w) => formOf(w) !== form)];
+    const place = r.strength === 'once' && form === 'tail' && once++ % 2 ? ONCE_TAIL_ALT : PLACE[r.strength][form];
+    return { place, given: fit };
   });
 }
 

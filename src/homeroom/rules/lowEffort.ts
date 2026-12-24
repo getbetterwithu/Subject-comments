@@ -23,6 +23,21 @@ const EMPTY_WORDS =
   /^(?:(?:그냥|정말|진짜|너무|매우|아주|많이|항상|늘|나름|나름대로|모든\s?일을|모든\s?것을|모두|다)\s*)*(?:열심히\s*(?:했|함|하였|합니다|하려고|참여|노력)|최선을\s*다(?:했|함|하였|합니다)|잘\s*(?:했|함|하였|지냈|지냄)|(?:재미|재밌|재미있|즐겁|즐거웠|좋|뿌듯|보람)(?:었|았|웠|있었|찼)|노력(?:했|함|하였)|성실(?:히|하게)\s*(?:했|함|하였|생활))/;
 
 /**
+ * 쓸 장면이 아예 없는 답(빈칸, 낱자, 없음·모름, 「그냥 열심히 함」 같은 빈말). lowEffortOf보다 좁음:
+ * 「문단속 담당」처럼 짧아도 한 일이 있는 답은 남김. 기본 선택과 역량별 응답 수가 같은 기준을 씀
+ */
+export function isEmptyAnswer(text: string): boolean {
+  const t = flat(text);
+  const b = bare(t);
+  if (!b) return true;
+  if (JAMO_ONLY.test(b) || (b.length >= 2 && new Set(b).size === 1)) return true;
+  if (b.length >= 4 && /^(.{1,2})\1+$/u.test(b)) return true;
+  if (charCount(t) < 20 && NONE.test(t)) return true;
+  const empty = EMPTY_WORDS.exec(t);
+  return !!empty && charCount(bare(t.slice(empty[0].length))) <= 6;
+}
+
+/**
  * 무성의한 답인지(규칙). ctx.others는 같은 학생의 다른 칸 답.
  * 잡는 것: 빈칸, 낱자·같은 글자 되풀이, 한두 낱말, 문항을 그대로 베낀 답, 다른 칸과 똑같은 답, 「열심히 했다」 같은 빈말, 없음·모름.
  */

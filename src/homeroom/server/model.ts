@@ -9,7 +9,7 @@ import { COMPETENCIES, isCompetency, type Competency } from '../rules/competenci
 import { checkDraft, type Draft } from '../rules/draft';
 import { blockersOf, canDismiss, decideExport, dismissKey, type ExportDecision } from '../rules/exportGate';
 import { charCount, flat, niceBytes } from '../rules/text';
-import { lowEffortOf, thinStudent } from '../rules/lowEffort';
+import { isEmptyAnswer, lowEffortOf, thinStudent } from '../rules/lowEffort';
 import { hasBlock, type Finding } from '../rules/types';
 import { checkBanned } from '../verify/banned';
 import { sameJudgment } from '../verify/judgments';
@@ -249,23 +249,12 @@ export const labelOf = (c: ClassRec, id: string): string => (id === MEMO ? '메�
 const competenciesOf = (c: ClassRec, s: StudentRec, id: string): string[] =>
   id === FREE ? [s.freeCompetency].filter(Boolean) : (c.survey.questions.find((q) => q.id === id)?.competencies ?? []);
 
-/** 역량마다 실질적으로 답한 학생 수(「없음」「모름」 같은 빈약한 답은 뺌) */
+/** 역량마다 실질적으로 답한 학생 수. 「없음」「모름」 같은 빈 답은 빼고, 6단계 기본 선택과 같은 기준(isEmptyEvidence)을 씀 */
 export function countAnswers(c: ClassRec): Map<string, number> {
   const out = new Map<string, number>();
-  const qById = new Map(c.survey.questions.map((q) => [q.id, q.title]));
   for (const { name } of DEFAULTS.ranks) {
     const ids = c.survey.questions.filter((q) => q.competencies.includes(name)).map((q) => q.id);
-    out.set(
-      name,
-      c.students.filter((s) =>
-        ids.some((id) => {
-          const text = s.cells[id]?.text.trim() ?? '';
-          if (!text) return false;
-          const others = Object.entries(s.cells).filter(([oid]) => oid !== id).map(([, cell]) => cell.text);
-          return !lowEffortOf(text, { question: qById.get(id) ?? '', others });
-        }),
-      ).length,
-    );
+    out.set(name, c.students.filter((s) => ids.some((id) => !isEmptyEvidence(s.cells[id]?.text ?? ''))).length);
   }
   return out;
 }
@@ -363,14 +352,24 @@ export function budgetOf(_c: ClassRec, s: StudentRec): Budget {
   return yearBudget({ existing: prev.trim() ? { kind: 'text', text: prev } : { kind: 'none' }, yearLimitBytes: charLimit * 3, targetChars: charLimit });
 }
 
+/** 쓸 장면이 아예 없는 답. 기본 선택에서 빼고 역량별 응답 수에서도 셈하지 않음 */
+export const isEmptyEvidence = isEmptyAnswer;
+
 /** 초안의 재료: 나갈 글과 자유 문항에 고른 역량 */
-export function isEmptyEvidence(text: string): boolean {
-  return /^(?:없음|없어요|없다|모름|몰라요|기억안남|잘모름|딱히없음|ㅇ+|ㅋ+|ㅎ+|\?+|[-.]+)?$/.test(text.replace(/\s+/g, '').replace(/[.!]+$/, ''));
-}
 
 export const basisOf = (s: StudentRec, p: Prepared): string => JSON.stringify([p.result.readKey, p.selected.includes(FREE) ? s.freeCompetency : '']);
 
 /** 순서·기준선·확정된 표현의 설정 지문. 확정 전 표현 편집은 반영하지 않음 */
+/**
+ * 통과한 초안이 지금 기준과 다르게 쓰였는지. stale: 순서·표현을 바꾸기 전에 씀. legacy: 어느 기준으로 썼는지 모름
+ * (설정 지문이 없는 예전 초안, 근거가 약할 때 붙이던 고정 문장 초안). 교사가 직접 고친 글도 같이 가려내되 다시 쓰지는 않음
+ */
+export function restyleOf(s: StudentRec, draft: DraftStatus, cur: string): 'stale' | 'legacy' | null {
+  if (draft !== 'ok' || !s.draft) return null;
+  if (!s.draft.styleBasis || s.draft.weak) return 'legacy';
+  return s.draft.styleBasis !== cur ? 'stale' : null;
+}
+
 export const styleBasisOf = (c: ClassRec): string =>
   createHash('sha256')
     .update(JSON.stringify([c.ranks, c.cutoff, c.tone.confirmed ? c.tone.sample : '']))
@@ -588,14 +587,13 @@ export function summaryView(c: ClassRec, st: ClassState) {
   const n = (f: (s: (typeof students)[number]) => boolean): number => students.filter(f).length;
   const total = students.length;
   const curStyle = styleBasisOf(c);
-  const styleStaleOf = (s: StudentRec, draft: DraftStatus): boolean =>
-    draft === 'ok' && !!s.draft?.styleBasis && s.draft.styleBasis !== curStyle;
-  let styleStale = 0;
-  let styleStaleEdited = 0;
+  const sync = { stale: 0, edited: 0, legacy: 0, legacyEdited: 0 };
   for (const s of c.students) {
-    if (!styleStaleOf(s, draftStatus(s, st))) continue;
-    if (s.draft!.text !== s.draft!.original) styleStaleEdited++;
-    else styleStale++;
+    const why = restyleOf(s, draftStatus(s, st), curStyle);
+    if (!why) continue;
+    const edited = s.draft!.text !== s.draft!.original;
+    if (why === 'stale') sync[edited ? 'edited' : 'stale']++;
+    else sync[edited ? 'legacyEdited' : 'legacy']++;
   }
   return {
     steps: {
@@ -610,7 +608,7 @@ export function summaryView(c: ClassRec, st: ClassState) {
       unchecked: n((s) => s.draft === 'ok' && !s.checked), pending: n((s) => s.draft === 'none'), writing: n((s) => s.draft === 'writing'),
       insufficient: n((s) => s.draft === 'insufficient'), editedPending: n((s) => s.hadEdited), charLimit: CHAR_LIMIT,
     },
-    styleSync: { stale: styleStale, edited: styleStaleEdited },
+    styleSync: sync,
   };
 }
 

@@ -66,6 +66,13 @@ export const SINGLE_TEACHER_QUESTION = '이 학생에 대해 기억나는 장면
 
 /** 다시 쓰기 횟수. 처음 쓰기까지 더하면 모두 세 번 */
 export const MAX_REWRITES = 2;
+
+/** 문장 번호 없이 와도 주의로 낮출 수 있는 품질 이유. 말씨만 걸리고 사실은 건드리지 않는 유형 */
+const LIGHT_QUALITY: ReadonlySet<FlawType> = new Set<FlawType>(['어색한 말', '말끝', '되풀이', '나열']);
+/** 유형을 적지 않은 이유는 말씨를 말한 것일 때만 가볍게 봄 */
+const AWKWARD_WORDS = /어색|매끄럽|자연스럽|읽기|호흡|띄어|맞춤법|조사|어순/;
+const FACT_WORDS = /근거|지어|과장|부풀|사실|하지 않은|없는 (?:일|내용|말|장면)|칭찬|앞날/;
+const isLightQuality = (f: Flaw): boolean => !FACT_WORDS.test(f.reason) && (LIGHT_QUALITY.has(f.type) || (f.type === '기타' && AWKWARD_WORDS.test(f.reason)));
 const DEFAULT_TIMEOUT_MS = 300_000;
 
 /** 답이 없거나 읽을 수 없으면 한 번만 더 물음. 그래도 안 되면 null */
@@ -275,11 +282,12 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
       });
     }
     // 끝까지 걸린 문장만 빼고, 나머지가 근거 대조와 프로그램 검사를 통과했으면 그 문장들로 글을 냄.
-    // 어느 문장인지 적지 않은 품질 이유는 문장을 버리지 않고 담임이 볼 주의로 붙임. 문장 번호 없는 프로그램 탈락은 아래에서 다시 검사함
-    if (writes > MAX_REWRITES && grounding && quality) {
+    // 어느 문장인지 적지 않은 품질 이유는 가벼운 말씨 지적일 때만 담임이 볼 주의로 붙임.
+    // 지어냄·부풀림처럼 사실에 걸린 이유는 문장 번호가 없어도 통과시키지 않음. 문장 번호 없는 프로그램 탈락은 아래에서 다시 검사함
+    const unplaced = found.filter((f) => f.sentence === undefined && f.by === 'quality');
+    if (writes > MAX_REWRITES && grounding && quality && unplaced.every(isLightQuality)) {
       const bad = new Set(found.filter((f) => f.sentence !== undefined).map((f) => f.sentence));
-      const notes: Finding[] = found
-        .filter((f) => f.sentence === undefined && f.by === 'quality')
+      const notes: Finding[] = unplaced
         .map((f) => ({ rule: 'Q01', level: 'warn', reason: `품질 심사: ${f.reason}`, basis: '운영 규칙(품질 심사)', text: '', start: 0, end: 0 }));
       const kept = sentences.filter((_, i) => !bad.has(i));
       const revived = sentences.flatMap((s, i) => (bad.has(i) ? (onlyClash.get(s.competency) ?? []) : s));

@@ -23,6 +23,9 @@ import { HR_STEPS, hrGroupOf, isHrScreen } from '../homeroom/steps';
 import { APP_NAME, appDef, ownerOf, type AppKind } from './appDef';
 import { closeTopModal, skipNextPop, takeSkip, trackModal } from './navHistory';
 
+/** 연습 반을 처음부터 다시 여는 중. 응답이 오기 전에 다시 누르지 못하게 함 */
+let practiceRestarting = false;
+
 /**
  * 앱 종류: 세특(seteuk) / 종합의견(hr). 화면 id로 앱 정의 표(appDef.ts)에서 찾음.
  * 대문·설정처럼 두 앱이 같이 쓰는 화면에서는 마지막으로 연 앱을 따름. 단계 목록·잠금·할 일을 이것으로 고름
@@ -236,9 +239,20 @@ export function mountShell(el: HTMLElement): void {
   // 체험에서 쓴 것이 지워지므로 두 번 눌러야 함
   on(el, 'click', '[data-act="demo-restart"]', (b) => {
     if (isPracticeView(hrView())) {
+      if (practiceRestarting) return;
       if (!pressTwice(b, '한 번 더 누르면 연습 반을 처음부터')) return;
       const v = hrView()!;
-      void hrApi.uploadResponses(v.id, new File([fakePracticeAnswers], '연습반_샘플응답.csv', { type: 'text/csv' }), true).then(next => { setHrView(next); show('hrRank'); }).catch(() => { b.textContent = '연습 반을 다시 열지 못했습니다. 다시 눌러 주세요.'; });
+      practiceRestarting = true;
+      (b as HTMLButtonElement).disabled = true;
+      void hrApi.uploadResponses(v.id, new File([fakePracticeAnswers], '연습반_샘플응답.csv', { type: 'text/csv' }), true)
+        .then(next => {
+          // 기다리는 동안 다른 반이나 첫 화면으로 옮겼으면 끌어오지 않음
+          if (hrView()?.id !== v.id) return;
+          setHrView(next);
+          show('hrRank');
+        })
+        .catch(() => { if (b.isConnected) b.textContent = '다시 열지 못했습니다. 다시 눌러 주세요.'; })
+        .finally(() => { practiceRestarting = false; (b as HTMLButtonElement).disabled = false; });
       return;
     }
     if (pressTwice(b, '한 번 더 누르면 모두 지우고 처음부터')) restartOpenDemo(b, show);
@@ -454,7 +468,7 @@ function drawChrome(): void {
     : '';
   todo.innerHTML = line
     ? html`${flashNote ? html`<p class="stage-note" role="status">${raw(ICON.check)}${flashNote}</p>` : ''}<div class="task-row"><div class="task-main"><div class="task-top"><span class="task-eyebrow">지금 할 일 · ${here + 1} / ${list.length}</span>${
-        ((!hr && isDemo()) || (hr && isPracticeView(hrView()))) ? html`<button type="button" class="demo-restart" data-act="demo-restart">체험 처음부터</button>` : ''
+        ((!hr && isDemo()) || (hr && isPracticeView(hrView()))) ? html`<button type="button" class="demo-restart" data-act="demo-restart" ${practiceRestarting ? 'disabled' : ''}>체험 처음부터</button>` : ''
       }</div><h1 class="task-headline">${line}</h1></div>${navHtml(s.screen, quickUpload)}</div>${
         notes.length ? html`<p class="lock-note">${notes.join(' · ')}</p>` : ''
       }`.s

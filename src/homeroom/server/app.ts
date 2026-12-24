@@ -11,7 +11,7 @@ import { createForm, GOOGLE_SCOPES, GoogleError, isClientId, readClientId, readS
 import { bad, conflict, createListener, Download, Refusal, type Ctx, type Json, type Listener, type Route } from './http';
 import {
   classCard, className, classView, draftStatus, exportCsv, exportView, findingsOf, newClass, newStudent,
-  otherPhrases, prepare, ranksByCount, recordForm, stateOf, studentView, styleBasisOf, summaryView, type Cell, type ClassRec, type ClassState, type Settings, type StudentRec,
+  otherPhrases, prepare, ranksByCount, recordForm, restyleOf, stateOf, studentView, styleBasisOf, summaryView, type Cell, type ClassRec, type ClassState, type Settings, type StudentRec,
 } from './model';
 import type { Store } from './store';
 import { formItems, formScript, isFixedQuestion, readResponses, SCRIPT_STEPS, surveyProblems, type ReadStudent } from './survey';
@@ -345,10 +345,10 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
       if (ids !== undefined && !Array.isArray(ids)) throw bad('학생이 맞지 않습니다.');
       // 학생을 고르지 않으면 아직 글이 없거나 실패한 학생 모두(fresh면 실패한 학생은 빼고). 이미 지금 재료로 쓴 글은 덮지 않음
       const want = x.body.fresh === true ? ['none'] : ['none', 'error'];
-      // forceStyle이면 순서·표현 변경 전에 쓴 초안 중 교사가 직접 고치지 않은 글만 다시 씀
+      // forceStyle이면 순서·표현 변경 전에 쓴 초안과 어느 기준으로 썼는지 모르는 예전 초안 중 교사가 직접 고치지 않은 글만 다시 씀
       const curStyle = styleBasisOf(c);
       const chosen = x.body.forceStyle === true
-        ? c.students.filter((s) => draftStatus(s, st) === 'ok' && !!s.draft?.styleBasis && s.draft.styleBasis !== curStyle && s.draft.text === s.draft.original)
+        ? c.students.filter((s) => !!restyleOf(s, draftStatus(s, st), curStyle) && s.draft!.text === s.draft!.original)
         : c.students.filter((s) => (ids ? ids.includes(s.id) && !['ok', 'writing'].includes(draftStatus(s, st)) : want.includes(draftStatus(s, st))));
       if (!chosen.length) throw conflict('nothing', x.body.forceStyle === true ? '바뀐 기준으로 다시 만들 학생이 없습니다.' : ids ? '이미 초안이 있거나 쓰는 중입니다.' : '새로 만들 학생이 없습니다.');
       needAi();

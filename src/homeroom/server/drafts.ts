@@ -36,6 +36,16 @@ const blank = (basis: string, over: Partial<SavedDraft>): SavedDraft => ({
 });
 
 /** 쓸 장면이 없을 때 5단계에 보이는 안내. 아래 칸이 장면 한 줄을 받음 */
+/** 떨어진 이유를 「1번 문장(없는 사실)」처럼 문장 번호와 유형만 남겨 정리함. 심사 AI가 옮겨 적은 학생 글은 담임 안내에 싣지 않음 */
+export function tidyReasons(reasons: readonly string[]): string {
+  const xs = [...new Set(reasons.map((r) => {
+    const m = /^(?:(\d+)번 문장 )?\[([^\]]+)\]/.exec(r.trim());
+    return m ? (m[1] ? `${m[1]}번 문장(${m[2]})` : m[2]!) : '';
+  }).filter(Boolean))];
+  if (!xs.length) return '검사 미통과';
+  return xs.length > 3 ? `${xs.slice(0, 3).join(', ')} 외 ${xs.length - 3}곳` : xs.join(', ');
+}
+
 const NO_SCENE = '쓸 수 있는 장면이 없어 초안을 쓰지 않았습니다. 기억나는 장면을 한 줄 적어 주시면 그 장면으로 씁니다.';
 
 const NO_MATERIAL = [
@@ -124,7 +134,7 @@ export class DraftQueue {
         recordAiTrace({ app: 'homeroom', task: 'writeVerified', backend: 'rule', model: 'rule', ms: 0, ok: false, errorCode: 'blocked', meta: { status: 'error', blockedReason: why } });
         return this.finish(job, { status: 'error', message: why });
       }
-      recordAiTrace({ app: 'homeroom', task: 'writeVerified', backend: 'rule', model: 'rule', ms: 0, ok: true, meta: { status: 'weak', insufficientReason: '선택된 근거 없음' } });
+      recordAiTrace({ app: 'homeroom', task: 'writeVerified', backend: 'rule', model: 'rule', ms: 0, ok: true, meta: { status: 'insufficient', insufficientReason: '선택된 근거 없음' } });
       return this.finish(job, { status: 'insufficient', message: NO_SCENE, questions: NO_MATERIAL });
     }
     const budget = budgetOf(c, s);
@@ -211,7 +221,7 @@ function savedOf(r: VerifyResult, sources: SavedDraft['sources'], failure: strin
       return { status: 'insufficient', message: NO_SCENE, questions: r.questions };
     case 'rejected':
       // 근거는 있으나 검사를 통과한 문장이 없음. 근거 부족으로 돌리지 않고 걸린 점을 그대로 알림. 떨어진 글은 남기지 않음
-      return { status: 'rejected', message: `세 번 써 보았지만 검사를 통과한 문장이 남지 않았습니다. 걸린 점: ${r.reasons[0] ?? '검사 미통과'} 다시 만들거나 「항목·메모」에서 답을 고르고 장면을 보태 주세요.` };
+      return { status: 'rejected', message: `${r.writes}번 써 보았지만 검사를 통과한 문장이 남지 않았습니다. 걸린 점: ${tidyReasons(r.reasons)}. 다시 만들거나 「항목·메모」에서 답을 고르고 장면을 보태 주세요.` };
     case 'fix-source':
       return { status: 'fix-source', fixItems: r.sources.map((x) => ({ source: x.id, reason: x.reason })) };
     case 'failed':

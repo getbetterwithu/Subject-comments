@@ -94,7 +94,7 @@ function render(root: HTMLElement): void {
             : all
               ? '고른 문장으로 만든 본보기 글입니다. 직접 고치거나 AI에게 말로 다듬어 달라고 한 뒤 확정해 주세요.'
               : `${total}문제를 다 고르면 본보기 글이 나옵니다.`}</p>
-          <ul class="rk-how"><li>${rule}</li><li>오래 반복한 행동은 「~한 학생으로」, 한 번 있었던 일은 「~하는 모습을 보임」으로 나누어 씁니다.</li></ul>
+          <ul class="rk-how"><li>${rule}</li><li>오래 반복한 행동은 「~한 학생으로,」, 「~하는 태도로」, 「~하는 모습을 꾸준히 보임」 가운데 하나로, 한 번 있었던 일은 행동을 먼저 쓰고 「~하는 모습을 보임」으로 맺습니다.</li></ul>
           <label class="label" for="hrToneSample" style="margin-top:12px;display:block">표현 본보기 글 (직접 고칠 수 있습니다)</label>
           <textarea class="big" id="hrToneSample" rows="5" placeholder="${total}문제를 모두 고르면 본보기 글이 나옵니다.">${sample}</textarea>
           <label class="label" for="hrToneNote" style="margin-top:12px;display:block">말로 다듬기 요청 (선택 · 1분쯤 걸릴 수 있음)</label>

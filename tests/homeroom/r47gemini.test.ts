@@ -114,16 +114,16 @@ describe('작업군47(제미나이) 순서 · 표현 집계 · 설정 변경 안
 
     // 확정 전 표현 변경은 stale 아님
     c.tone = { picks: {}, sample: '바꾼 미확정 글.', confirmed: false };
-    expect(summaryView(c, stateOf(c)).styleSync).toEqual({ stale: 0, edited: 0 });
+    expect(summaryView(c, stateOf(c)).styleSync).toEqual({ stale: 0, edited: 0, legacy: 1, legacyEdited: 0 });
 
-    // 순서를 바꾸면 styleBasis가 있는 초안만 감지, 수정본은 edited로 분리
+    // 순서를 바꾸면 styleBasis가 있는 초안만 stale, 수정본은 edited로 분리. 지문 없는 옛 저장본은 legacy(예전 기준)로 따로 셈
     c.ranks = [...c.ranks].reverse();
-    expect(summaryView(c, stateOf(c)).styleSync).toEqual({ stale: 1, edited: 1 });
+    expect(summaryView(c, stateOf(c)).styleSync).toEqual({ stale: 1, edited: 1, legacy: 1, legacyEdited: 0 });
 
     // 확정된 표현을 바꾸어도 동일하게 감지
     c.ranks = [...c.ranks].reverse();
     c.tone = { picks: {}, sample: '확정한 새 표현.', confirmed: true };
-    expect(summaryView(c, stateOf(c)).styleSync).toEqual({ stale: 1, edited: 1 });
+    expect(summaryView(c, stateOf(c)).styleSync).toEqual({ stale: 1, edited: 1, legacy: 1, legacyEdited: 0 });
   });
 
   it('POST /api/classes/:c/drafts forceStyle: 미수정 stale 초안만 다시 쓰고 직접 고친 글은 보존', async () => {

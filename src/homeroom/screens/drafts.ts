@@ -66,6 +66,13 @@ export async function flushDraft(): Promise<boolean> {
   }
 }
 
+/** 초안 만들기를 마친 뒤 알림. 근거가 없어 쓰지 않은 학생은 실패나 아직 안 쓴 학생과 따로 셈(「남은 초안 모두 만들기」도 근거 부족은 다시 쓰지 않음) */
+export function doneNotice(students: readonly { draft: string }[]): string {
+  const n = (xs: readonly string[]) => students.filter(s => xs.includes(s.draft)).length;
+  const parts = [`완료 ${n(['ok'])}명`, `검사·연결 실패 ${n(['error', 'rejected', 'fix-source'])}명`, `근거 부족 ${n(['insufficient'])}명`, `아직 없음 ${n(['none'])}명`];
+  return `초안 만들기를 마쳤습니다. ${parts.join(' · ')}`;
+}
+
 /** 쓰는 중인 학생이 있으면 요약을 다시 받음. 화면을 떠나면 멈춤 */
 function poll(): void {
   if (pollTimer) return;
@@ -80,7 +87,7 @@ function poll(): void {
       // 요약 줄이 바뀐 학생은 모두 자세히를 버림(take가 함) → 한 명 보기도 새 글을 읽음
       take(await hrCall().getSummary(id));
       const c = hr.cv?.summary.counts7;
-      if (c && c.writing === 0) hr.notice = `초안 만들기를 마쳤습니다. 완료 ${c.ok}명 · 실패 ${hr.cv!.summary.students.filter(s => ['error', 'rejected', 'fix-source'].includes(s.draft)).length}명 · 미작성 ${c.total - c.ok - hr.cv!.summary.students.filter(s => ['error', 'rejected', 'fix-source'].includes(s.draft)).length}명`;
+      if (c && c.writing === 0) hr.notice = doneNotice(hr.cv!.summary.students);
     } catch {
       /* 다음에 다시 받음 */
     }
@@ -293,13 +300,18 @@ function render(root: HTMLElement): void {
       </div>`;
   }
 
-  const sync = sum.styleSync ?? { stale: 0, edited: 0 };
-  const styleBanner = sync.stale > 0 || sync.edited > 0
+  const sync = Object.assign({ stale: 0, edited: 0, legacy: 0, legacyEdited: 0 }, sum.styleSync);
+  const redo = sync.stale + sync.legacy;
+  const syncLines = [
+    sync.stale || sync.edited ? html`<span>순서·표현을 바꾸기 전에 쓴 초안 <strong>${sync.stale}명</strong>${sync.edited > 0 ? html` (직접 고친 글 ${sync.edited}명 제외)` : ''}이 있습니다.</span>` : '',
+    sync.legacy || sync.legacyEdited ? html`<span>예전 기준으로 쓴 초안 <strong>${sync.legacy}명</strong>${sync.legacyEdited > 0 ? html` (직접 고친 글 ${sync.legacyEdited}명 제외)` : ''}이 있습니다. 누르기 전에는 그대로 둡니다.</span>` : '',
+  ];
+  const styleBanner = sync.stale || sync.edited || sync.legacy || sync.legacyEdited
     ? html`<div class="card soft hr-style-sync" style="margin-bottom:10px" role="status">
         <div class="title-row" style="flex-wrap:wrap;gap:8px">
-          <span>순서·표현을 바꾸기 전에 쓴 초안 <strong>${sync.stale}명</strong>${sync.edited > 0 ? html` (직접 고친 글 ${sync.edited}명 제외)` : ''}이 있습니다.</span>
+          ${syncLines}
           <span style="flex:1"></span>
-          <button type="button" class="btn sm primary" data-act="rerun-style" ${!sync.stale || c7.writing > 0 || hr.busy ? 'disabled' : ''}>바뀐 기준으로 다시 만들기</button>
+          <button type="button" class="btn sm primary" data-act="rerun-style" ${!redo || c7.writing > 0 || hr.busy ? 'disabled' : ''}>바뀐 기준으로 다시 만들기</button>
         </div>
       </div>`
     : '';
@@ -356,6 +368,8 @@ function render(root: HTMLElement): void {
   });
   on(root, 'click', '[data-act=rerun-style]', async () => {
     if (hr.busy) return;
+    // 고치던 글이 저장된 뒤에 고른 학생을 정해야 직접 고친 글을 덮지 않음
+    if (!(await flushDraft())) return view.redraw();
     const res = await act('바뀐 순서·표현으로 다시 만들기 시작하는 중입니다…', () => hrCall().postDrafts(id, undefined, false, true), view.redraw, ['nothing']);
     if (res?.started) {
       hr.notice = `${res.started}명의 초안을 바뀐 기준으로 다시 만들기 시작했습니다. 이전 글은 되돌리기로 볼 수 있습니다.`;

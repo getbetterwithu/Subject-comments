@@ -565,6 +565,19 @@ describe('실제 AI 시험에서 나온 흠', () => {
     expect(r.status === 'passed' && r.draft.sentences).toHaveLength(2);
     expect(r.status === 'passed' && r.findings.some((x) => x.rule === 'Q01')).toBe(true);
   });
+  it.each([
+    ['[없는 사실] 근거에 없는 장면을 지어냄'],
+    ['[부풀림] 행동보다 큰 칭찬'],
+    ['[어색한 말] 근거에 없는 내용이 섞여 어색함'],
+    ['내용이 과장됨'],
+  ])('어느 문장인지 적지 않은 품질 이유가 지어냄·과장이면 주의로 낮추지 않고 통과시키지 않음: %s', async (reason) => {
+    const r = await run(fake({ quality: [JSON.stringify({ pass: false, reasons: [reason] })] }).ai);
+    expect(r.status).toBe('rejected');
+  });
+  it('유형 없이 말씨만 지적한 품질 이유는 주의로 붙여 냄', async () => {
+    const r = await run(fake({ quality: ['{"pass":false,"reasons":["문장 호흡이 어색함"]}'] }).ai);
+    expect(r).toMatchObject({ status: 'passed', writes: 3 });
+  });
   it.each<[string, Parameters<typeof fake>[0]]>([
     ['모든 문장이 걸림', { grounding: [badAt(1, '큼')], quality: ['{"pass":false,"reasons":["[어색한 말] 2번 문장: 걸림"]}'] }],
     ['다른 심사 답이 깨짐', { grounding: [badAt(1, '큼')], quality: ['통과'] }],
