@@ -199,7 +199,7 @@ describe('종합의견 1단계', () => {
     await until(() => state().screen === 'hrClass' && !!$('[data-hr-act="start"]'));
     const screen = $('#screen')!.textContent!;
     expect(screen).not.toMatch(/학교급|중학교|고등학교|작성 시기|학기|300자|900바이트/);
-    expect(screen).toContain('지어낸 응답 20명으로 생활역량 순서와 표현을 정해 볼 수 있습니다. 표현을 AI로 다듬거나 초안을 만들 때는 AI가 필요합니다. 실제 반 자료와 섞이지 않습니다.');
+    expect(screen).toContain('샘플 응답 20명을 넣은 「연습 반」으로 생활역량 순서와 표현을 정해 볼 수 있습니다. 표현을 AI로 다듬거나 초안을 만들 때는 AI가 필요합니다. 실제 반 자료와 섞이지 않습니다.');
     expect($$('#steps .step-label').map((x) => x.textContent)).toEqual(['학년·반', '문항 고치기', '설문 만들기']);
     expect($$('#tabs button .phase-label').map((x) => x.textContent)).toEqual(['1단계 설문 만들기', '2단계 종합의견 쓰기']);
     // 반이 없으면 문항 고치기·설문 만들기는 잠김

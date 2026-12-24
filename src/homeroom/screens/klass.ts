@@ -90,7 +90,7 @@ function render(root: HTMLElement): void {
         ${saved}
       </section>
       <section class="sj-panel sj-demo-panel" aria-labelledby="hrDemoT"><h2 class="sj-title" id="hrDemoT">응답 전에 해 보기</h2>
-        <p class="sj-lead">지어낸 응답 20명으로 생활역량 순서와 표현을 정해 볼 수 있습니다. 표현을 AI로 다듬거나 초안을 만들 때는 AI가 필요합니다. 실제 반 자료와 섞이지 않습니다.</p>
+        <p class="sj-lead">샘플 응답 20명을 넣은 「연습 반」으로 생활역량 순서와 표현을 정해 볼 수 있습니다. 표현을 AI로 다듬거나 초안을 만들 때는 AI가 필요합니다. 실제 반 자료와 섞이지 않습니다.</p>
         <div class="sj-acts"><button type="button" class="btn demo" data-hr-act="practice">연습 반으로 2단계 해 보기</button></div>
       </section>
     </aside>
