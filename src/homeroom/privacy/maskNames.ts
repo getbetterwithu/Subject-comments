@@ -114,7 +114,7 @@ function splitName(raw: string): { full: string; given: string; surname: string 
 
 /**
  * held: 성 없이 이름만 맞았고 사람을 부르는 꼴(「~이가」「~아」「~에게」, 호칭)이 아닌 것(「노을 사진」 「노을을」).
- *   보통 낱말일 수 있어 기본은 가리되, 담임이 「그대로 두기」(not-name)를 고르면 그대로 둠. 짐작 모드에서도 가림.
+ *   보통 낱말일 수 있어 기본은 가리되, 담임이 그 글자 그대로 「그대로 두기」(not-name)를 고르면 그대로 둠. 짐작 모드에서도 가림.
  * heldCommon: held 가운데 흔한 낱말과 같은 이름(「지우는」). 짐작 모드에서는 물음(예전 auto와 같음).
  * sure: 언제나 자동으로 바꿈.
  * auto: 명단 이름이나 식별 번호인데 경계가 흐린 것. 기본은 자동으로 바꾸고, 짐작 모드에서는 물음.
@@ -303,8 +303,6 @@ export const nameStem = (text: string): string => {
 
 export function maskNames(text: string, opts: MaskOptions): MaskResult {
   const decided = new Map((opts.decisions ?? []).map((d) => [d.text, d.action]));
-  // held는 조사만 다른 꼴(「노을」을 되돌렸으면 「노을을」도)까지 같은 결정을 따름
-  const plain = new Set((opts.decisions ?? []).filter((d) => d.action === 'not-name').map((d) => nameStem(d.text)));
   const guess = opts.guess === true;
   /** 짐작 모드에서는 경계가 흐린 명단 이름도 묻던 대로 물음 */
   const sure = (h: Hit): boolean => h.kind === 'sure' || (h.kind === 'auto' && !guess);
@@ -325,7 +323,8 @@ export function maskNames(text: string, opts: MaskOptions): MaskResult {
   let at = 0;
   for (const h of picked) {
     const raw = text.slice(h.start, h.end);
-    const reverted = isHeld(h) && (decided.get(raw) === 'not-name' || plain.has(nameStem(raw)));
+    // 되돌림은 담임이 본 그 글자 그대로에만 적용함. 「노을」을 되돌려도 「노을과」 「노을을」은 따로 정할 때까지 가림
+    const reverted = isHeld(h) && decided.get(raw) === 'not-name';
     const action = isHeld(h) ? (reverted ? 'not-name' : guess && h.kind === 'heldCommon' ? decided.get(raw) : 'mask') : sure(h) ? 'mask' : decided.get(raw);
     if (action === 'mask') {
       out += text.slice(at, h.start) + h.replacement;
