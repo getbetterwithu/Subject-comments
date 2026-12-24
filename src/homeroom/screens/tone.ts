@@ -5,6 +5,7 @@
 import '../../app/screens/pairs.css';
 import { registerScreen, setStepNext, type Screen } from '../../app/router';
 import { fitText, html, on, type Safe } from '../../app/ui';
+import { judgmentPreference, judgmentVotes } from '../ai/tone';
 import type { TonePair } from '../ai/knowledge';
 import { act, banner, hr, hrCall, notReady, redrawer } from './hrState';
 
@@ -49,16 +50,7 @@ function render(root: HTMLElement): void {
   const chosen = Object.keys(picks).length;
   const left = cv.summary?.steps?.toneLeft ?? Math.max(0, total - chosen);
   const all = left === 0;
-  let front = 0;
-  let back = 0;
-  for (const p of pairs) {
-    const side = picks[String(p.id)];
-    if (!side) continue;
-    const pos = p[side].judgmentPos ?? (side === 'a' ? 'front' : 'back');
-    if (pos === 'front') front++;
-    else back++;
-  }
-  const pickedCount = front + back;
+  const { front, back } = judgmentVotes(picks);
   if (sampleEdit && sampleEdit.classId !== cv.id) sampleEdit = null;
   const sample = sampleEdit?.text ?? tone.sample ?? '';
   const edited = !!sampleEdit && sampleEdit.text !== tone.sample;
@@ -73,13 +65,14 @@ function render(root: HTMLElement): void {
       : { why: `두 문장 고르기가 ${left}개 남았습니다` },
   );
 
-  const rule = !pickedCount
-    ? `${total}문제를 고르면 고른 문장 순서와 표현 기준이 여기에 정리됩니다.`
-    : pickedCount >= 6 && Math.abs(front - back) <= 2
-      ? '선택이 고르게 섞여 있어 한쪽 흐름으로 억지로 맞추지 않습니다.'
-      : front >= back
-        ? '태도 판단을 문장 앞쪽에 두고 구체적인 행동을 뒤에 잇습니다.'
-        : '구체적인 행동을 먼저 쓰고 뒤에서 태도 판단으로 맺습니다.';
+  const preference = judgmentPreference(picks);
+  const rule = !all
+    ? '모두 고르면 판단을 둘 자리의 기준을 보여 드립니다.'
+    : preference === 'front'
+      ? '여러 번 한 일은 되도록 태도 판단을 먼저 씁니다. 한 번 한 일은 대개 행동을 먼저 씁니다.'
+      : preference === 'back'
+        ? '되도록 행동을 먼저 쓰고 뒤에서 태도 판단으로 맺습니다. 같은 끝맺음은 세 번 이어지지 않게 합니다.'
+        : '앞쪽과 뒤쪽 선택이 고르게 섞여 있어 두 가지 문장 순서를 섞어 씁니다.';
 
   root.innerHTML = html`${title}${banner()}
     <div class="pr-bar"><div class="pr-prog"><strong role="status">${all ? `${total}문제를 모두 골랐습니다` : `고른 문제 ${chosen} / ${total}`}</strong><span class="pr-meter" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="chip">앞쪽 판단 ${front} · 뒤쪽 판단 ${back}</span></div>

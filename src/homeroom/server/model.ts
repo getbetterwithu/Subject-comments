@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { DEFAULTS, KNOWLEDGE, type Survey } from '../ai/knowledge';
-import type { Picks } from '../ai/tone';
+import { writerTone, type Picks } from '../ai/tone';
 import { maskNames, type NameDecision, type Student } from '../privacy/maskNames';
 import { prepareForAi, type NotReady, type PreparedText, type PrepareResult } from '../privacy/prepare';
 import { yearBudget, type Budget } from '../rules/budget';
@@ -383,6 +383,7 @@ export function restyleOf(s: StudentRec, draft: DraftStatus, cur: string): 'stal
 export const styleBasisOf = (c: ClassRec): string =>
   createHash('sha256')
     .update(JSON.stringify([c.ranks, c.cutoff, c.tone.confirmed ? c.tone.sample : '']))
+    .update(writerTone(c.tone, c.students).judgmentSide ?? '')
     .digest('hex')
     .slice(0, 16);
 

@@ -8,6 +8,28 @@ import { DEFAULTS } from './knowledge';
 
 export type Picks = Record<string, 'a' | 'b'>;
 
+export type JudgmentSide = 'front' | 'back';
+
+export function judgmentVotes(picks: Picks): Record<JudgmentSide, number> {
+  const votes = { front: 0, back: 0 };
+  for (const pair of DEFAULTS.tonePairs) {
+    const pick = picks[pair.id];
+    if (pick === 'a' || pick === 'b') votes[pair[pick].judgmentPos ?? (pick === 'a' ? 'front' : 'back')]++;
+  }
+  return votes;
+}
+
+export function judgmentPreference(picks: Picks): JudgmentSide | undefined {
+  const { front, back } = judgmentVotes(picks);
+  if (front + back !== DEFAULTS.tonePairs.length) return undefined;
+  return front >= 7 ? 'front' : back >= 7 ? 'back' : undefined;
+}
+
+export function writerTone(tone: { picks: Picks; confirmed: boolean; sample: string }, roster: readonly Student[]) {
+  if (!tone.confirmed || !tone.sample.trim() || toneProblem(tone.sample, roster)) return {};
+  return { styleSample: tone.sample, judgmentSide: judgmentPreference(tone.picks) };
+}
+
 /** 본보기로 이어 보일 문제. 오래 한 일, 한 번 있었던 일, 달라진 점을 하나씩 */
 const SHOWN = [1, 2, 5];
 
