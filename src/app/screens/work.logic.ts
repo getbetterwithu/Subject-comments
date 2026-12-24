@@ -62,6 +62,8 @@ export function overlapWords(students: number): number {
 
 export interface StudentInfo {
   s: StudentResponse;
+  /** 48-13: 분량 허용 범위 하한에 못 미침(검수 통과와 따로 「분량 부족」으로 보임) */
+  short: boolean;
   st: StudentWork | undefined;
   /** 대기 · 초안 · 근거 부족 · 오류 · 한도 없음 */
   status: string;
@@ -179,6 +181,8 @@ export function reviewInfo(kind: Tab, w: Work): StudentInfo[] {
       todo,
       must,
       reviewDone,
+      // 48-13: 분량 하한에 못 미친 글. 「확인할 곳」 숫자·걸러 보기에는 넣지 않고 따로 보임
+      short: reviewDone && !!sum.short,
       thin: status === '근거 부족',
       seen: st?.seen === true,
     };

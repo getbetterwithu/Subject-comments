@@ -316,6 +316,7 @@ export async function main(skill: string, argv: string[], deps: RunDeps = {}): P
       status,
       draft: d.text,
       bytes: niceBytes(st.draft),
+      short: !!sum.short,
       autoFixed: sum.autoFixed,
       rounds: meta?.rounds ?? 0,
       calls: meta?.callsUsed ?? 0,

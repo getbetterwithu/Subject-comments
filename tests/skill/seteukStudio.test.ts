@@ -146,6 +146,8 @@ describe('학생부 작업실 스킬', () => {
     expect(draftReq.user).toContain('## 수단 계획(순위 규칙)\n- 1순위(쓰지 않아도 됨): 보고서 제출');
     expect(draftReq.system).not.toContain('체크된 활동이 하나도 들어가지 않은 초안은 받지 않는다');
     expect(draftReq.system).toMatch(/허용 범위 \d+~\d+바이트/);
+    // 48-13: 분량이 모자라면 응답에 있는 과정·결과로 장면마다 두 문장까지 이어 쓸 수 있음
+    expect(draftReq.system).toContain('장면마다 두 문장까지');
 
     const rows = res.rows as { no: number; status: string; autoFixed: number }[];
     expect(rows).toHaveLength(1);
@@ -161,6 +163,11 @@ describe('학생부 작업실 스킬', () => {
     expect(sheet[0]![0]).toBe('응답 번호');
     expect(sheet[1]![0]).toBe('1');
     expect(String(sheet[1]![2])).toContain('모둠에서 측정하고');
+    // 48-13: 두 문장 초안은 하한(675바이트)에 못 미치므로 「분량 부족」을 따로 표시(검수 시트 칸, HTML 표)
+    const check = XLSX.utils.sheet_to_json<string[]>(wb.Sheets['검수']!, { header: 1 });
+    expect(check[0]![3]).toBe('분량');
+    expect(check[1]![3]).toBe('분량 부족');
+    expect(html).toContain('<span class="state short">분량 부족</span>');
     // 결과 폴더 전체(받은 답 보관 포함)에 이름·학번 0건
     const all = [join(out, 'result.html'), ...readdirSync(join(out, '.answers')).map((f) => join(out, '.answers', f))];
     const csv = wb.SheetNames.map((n) => XLSX.utils.sheet_to_csv(wb.Sheets[n]!)).join('\n');

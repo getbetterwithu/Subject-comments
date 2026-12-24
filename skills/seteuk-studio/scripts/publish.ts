@@ -16,6 +16,8 @@ export interface StudentResult {
   status: string;
   draft: string;
   bytes: number;
+  /** 48-13: 분량 허용 범위 하한에 못 미침(지어내서 채우지 않음) */
+  short?: boolean;
   autoFixed: number;
   rounds: number;
   calls: number;
@@ -54,10 +56,10 @@ export function buildXlsx(r: Report): Uint8Array {
     ws['B1'] = { t: 's', v: '이름(직접 입력)' };
   }
   const review = XLSX.utils.aoa_to_sheet([
-    ['응답 번호', '상태', '바이트', '자동 수정', '확인할 곳', '참여 활동'],
-    ...r.results.map((x) => [x.no, x.status, x.bytes, x.autoFixed, x.checks.join('\n'), x.activities.join(', ')]),
+    ['응답 번호', '상태', '바이트', '분량', '자동 수정', '확인할 곳', '참여 활동'],
+    ...r.results.map((x) => [x.no, x.status, x.bytes, x.short ? '분량 부족' : '', x.autoFixed, x.checks.join('\n'), x.activities.join(', ')]),
   ]);
-  review['!cols'] = [{ wch: 9 }, { wch: 14 }, { wch: 7 }, { wch: 8 }, { wch: 80 }, { wch: 24 }];
+  review['!cols'] = [{ wch: 9 }, { wch: 14 }, { wch: 7 }, { wch: 9 }, { wch: 8 }, { wch: 80 }, { wch: 24 }];
   XLSX.utils.book_append_sheet(wb, review, '검수');
   return new Uint8Array(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx', compression: true }) as Buffer);
 }
@@ -96,7 +98,7 @@ export function buildHtml(r: Report): string {
     const checks = x.checks.length ? `<ul class="checks">${x.checks.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
     const answers = `<details><summary>학생 응답(이름 가림)</summary><dl>${x.answers.map((a) => `<dt>${esc(a.q)}</dt><dd>${esc(a.a || '—')}</dd>`).join('')}</dl></details>`;
     return `<article id="r${x.no}">
-<header><h2>응답 ${x.no}번</h2><span class="state ${stateClass(x.status)}">${esc(x.status)}</span></header>
+<header><h2>응답 ${x.no}번</h2><span class="state ${stateClass(x.status)}">${esc(x.status)}</span>${x.short ? '<span class="state short">분량 부족</span>' : ''}</header>
 <p class="meta">${x.bytes} / ${r.limit}바이트(목표 ${r.target}) · 자동 수정 ${x.autoFixed}곳(${x.rounds}회 돌림) · AI 호출 ${x.calls}회${x.activities.length ? ` · 활동: ${esc(x.activities.join(', '))}` : ''}</p>
 ${x.draft ? `<p class="draft">${esc(x.draft)}</p>` : '<p class="draft empty">초안 없음</p>'}
 ${x.note ? `<p class="note">이번에 반영한 코멘트: ${esc(x.note)}</p>` : ''}
@@ -120,7 +122,7 @@ h1{font-size:1.4rem;margin:0 0 .3rem}h2{font-size:1.05rem;margin:0}
 article{padding:1.2rem 0;border-top:1px solid var(--line)}
 article header{display:flex;gap:.6rem;align-items:center}
 .state{font-size:.85rem;padding:0 .5rem;border-radius:1rem;border:1px solid currentColor}
-.pass{color:var(--pass)}.check{color:var(--check)}.other{color:var(--sub)}
+.pass{color:var(--pass)}.check{color:var(--check)}.other{color:var(--sub)}.short{color:var(--check)}
 .draft{white-space:pre-wrap;background:var(--card);padding:.8rem 1rem;border-radius:.5rem}
 .empty{color:var(--sub)}.checks li{color:var(--check)}
 del{opacity:.7}ins{text-decoration:none;font-weight:600}

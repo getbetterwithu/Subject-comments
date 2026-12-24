@@ -9,7 +9,7 @@ import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/
 import { checkText, byteLimit, niceBytes, toleratedMax, type CheckResult, type RecordKind } from '../rules/check';
 import { SHORT_RUN_CHARS } from '../rules/naturalFlow';
 import { checkQuality, shortSentenceIssues, splitSentences as qualitySplit, type QualityIssue } from '../rules/qualityRules';
-import { activityMissingReason, chosenActivities, groundedActivities, isPick, isTopRich, meansProblems, optionalOpenActivities, planMeans, requiredActivities, richnessScore, rotateActivities, sizeFixable, sizeReason, type AnsweredQuestion, type MeansPlan } from '../rules/activityUse';
+import { activityMissingReason, chosenActivities, groundedActivities, isPick, isTopRich, meansProblems, optionalOpenActivities, planMeans, requiredActivities, richnessScore, rotateActivities, sizeFixable, sizeRange, sizeReason, type AnsweredQuestion, type MeansPlan } from '../rules/activityUse';
 import { fixResponseTypos } from '../rules/typo';
 import { polishTask, type PolishOutput } from '../ai/tasks/polish';
 import type { ToneDecision } from '../ai/tasks/tone';
@@ -1173,6 +1173,20 @@ export interface ReviewSummary {
   notes: TeacherCheck[];
   /** 학생 응답 자체가 적어 글이 짧은 경우의 안내(경고로 세지 않음) */
   shortNote?: string;
+  /** 48-13: 분량 허용 범위 하한에 못 미침. 「확인할 곳」에 세지 않고 「분량 부족」으로 따로 보임(지어내서 채우지 않음) */
+  short?: { bytes: number; min: number };
+}
+
+/** 48-13: 작업 표·결과에 따로 보이는 이름 */
+export const SHORT_NAME = '분량 부족';
+
+/** 48-13: 글이 분량 허용 범위 하한에 못 미치면 바이트와 하한 */
+export function shortOf(kind: Tab, w: Work, text: string): { bytes: number; min: number } | undefined {
+  const target = targetBytes(kind, w);
+  if (!target || !text.trim()) return undefined;
+  const bytes = niceBytes(text);
+  const { min } = sizeRange(target, limitBytes(kind, w));
+  return bytes < min ? { bytes, min } : undefined;
 }
 
 /** 학생 응답 원문 분량(바이트). 새 말투면 보기 문항 제외 */
@@ -1275,7 +1289,8 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
     // 3단계(응답에 없음·부풀림)는 꼭 고칠 것, 2단계(기재요령·작성 기준)는 보면 좋은 것
     items.push({ quote: r.quote, reason: r.message, weight: r.stage === 3 ? 'must' : 'should' });
   }
-  return { state: items.length ? 'check' : 'pass', autoFixed, items: byWeight(items), notes, ...(shortNote ? { shortNote } : {}) };
+  const short = shortOf(kind, w, draft);
+  return { state: items.length ? 'check' : 'pass', autoFixed, items: byWeight(items), notes, ...(shortNote ? { shortNote } : {}), ...(short ? { short } : {}) };
 }
 
 /** 고친 초안을 다시 2·3단계 검수 */
