@@ -108,9 +108,12 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
       const next: Work = { ...prev, survey: slice, cup: null, expr: null, styleGuide: '', students: {}, selected: null };
       delete next.pairs;
       s.works[t] = next;
-      // 수업 활동 목록이 비어 있으면 기본 활동을 미리 채움(✕로 지우거나 직접 추가). 이미 있는 목록은 그대로
+      // 과목(또는 제목을 모르는 채 응답 파일)이 바뀌었으면 앞 과목의 활동 선택을 비우고 새 과목 것만 남김
+      // (진로 응답 뒤에 한문 응답을 올려도 진로 활동이 「모든 학생 공통」으로 남지 않게). 같은 과목이면 고친 목록을 그대로 둠
+      const otherSubject = !!prev.survey && (prevTitle !== nextTitle || (!nextTitle && prev.survey.fileName !== fileName));
+      // 수업 활동 목록이 비어 있으면 기본 활동을 미리 채움(✕로 지우거나 직접 추가). 같은 과목의 목록은 그대로
       // 「모든 학생 공통」 기본값도 기본 목록 데이터대로 함께 채움
-      if (!s.works[t].activities?.length) {
+      if (otherSubject || !s.works[t].activities?.length) {
         const presetData = activityPresetData(t);
         s.works[t].activities = presetData.map((p) => p.name);
         s.works[t].commonActivities = presetData.filter((p) => p.common).map((p) => p.name);
@@ -128,6 +131,8 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
           w.commonActivities = w.activities.filter((a) => common.includes(a) || added.includes(a));
         }
       }
+      // 이 활동 목록이 어느 과목 응답으로 맞춘 것인지 남김(초안 만들기 직전 검사)
+      s.works[t].activitiesFor = nextTitle;
     });
     upError[t] = '';
   } catch (e) {
@@ -438,6 +443,8 @@ registerScreen({
     fitText(root.querySelector<HTMLTextAreaElement>('textarea[data-act="first"]'));
     setStepNext(uploadNext(t));
 
+    /** 이 화면에서 활동을 고치면 지금 과목의 활동 목록으로 확인한 것으로 봄 */
+    const markActs = (): void => update((x) => void (x.activitiesFor = x.survey?.title.trim() ?? ''));
     const addActivity = (): void => {
       const input = root.querySelector('#actIn') as HTMLInputElement | null;
       const v = input?.value.trim() ?? '';
@@ -446,17 +453,20 @@ registerScreen({
       setActivities(work(), [...(work().activities ?? []), v]);
       // 접수43: 과목에서 새로 더한 활동은 모든 학생에게 켜진 채 들어옴(동아리는 부원마다 역할이 달라 꺼진 채)
       if (t === 'subj' && isNew) setActivityCommon(work(), v, true);
+      markActs();
       refresh();
       (document.querySelector('#actIn') as HTMLInputElement | null)?.focus();
     };
     on(root, 'click', '[data-act-common]', (el) => {
       const name = el.dataset.actCommon ?? '';
       setActivityCommon(work(), name, el.getAttribute('aria-pressed') !== 'true');
+      markActs();
       refresh();
     });
     on(root, 'click', '[data-act-del]', (el) => {
       const name = el.dataset.actDel ?? '';
       setActivities(work(), (work().activities ?? []).filter((a) => a !== name));
+      markActs();
       refresh();
     });
     on(root, 'keydown', '#actIn', (_el, ev) => {
@@ -573,6 +583,8 @@ registerScreen({
         if (x.survey) {
           x.survey.title = v;
           editedTitleFor[t] = v.trim() ? x.survey : null;
+          // 활동 목록이 보이는 이 화면에서 제목을 고치면, 보이는 활동을 새 제목의 것으로 봄
+          x.activitiesFor = v.trim();
         }
       });
       // 머리 줄의 「다음 단계」 켜짐·이유만 고침(입력칸은 다시 그리지 않음)

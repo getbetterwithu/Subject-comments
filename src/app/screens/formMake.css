@@ -239,6 +239,24 @@
 .fm-warn {
   color: var(--danger);
 }
+/* 로그인 실패 뒤 실패 문구 바로 아래에 두는 대안(Apps Script 글 복사) */
+.fm-fallback {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--warn-soft);
+}
+.fm-fallback-lead,
+.fm-fallback-warn {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.fm-fallback .fm-actions {
+  margin-top: 4px;
+}
 .fm-status {
   color: var(--ink-2);
 }

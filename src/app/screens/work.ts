@@ -4,7 +4,8 @@ import { copyOf } from '../copy';
 import { SHOW_BATCH_DRAFT } from '../features';
 import { DEMO_DRAFT_LIMIT, isDemo } from '../jobs';
 import { exitDemoToPreviousJob } from '../jobAction';
-import { registerScreen, show, canOpen } from '../router';
+import { registerScreen, show, canOpen, openSettings } from '../router';
+import { aiGap, bindAiGap, renderAiGap } from '../aiNeed';
 import { DEMO_LIMIT_MESSAGE } from '../demoLimit';
 import { bindArchive, driveSave, message } from './archive';
 import { CHECK_NOTICE } from './rank.logic';
@@ -21,7 +22,7 @@ import {
   reviewInfo, visible, groups, FILTERS, ISSUE_NAME, FRAME_NAME, THIN_LABEL, bulkOf, runBulk, clearCommitted,
   weightedChecks, reviewLines, teacherText, classGroups, dotState, DOT_LABEL,
   workActivities, studentActivityChecks, toggleStudentActivity,
-  HISTORY_KIND_LABEL, draftHistoryOf, syncHistoryAfterRun, reviewName,
+  HISTORY_KIND_LABEL, draftHistoryOf, syncHistoryAfterRun, reviewName, draftCounts, activityMismatch,
   type StudentInfo, type FilterId, type SortId,
 } from './work.logic';
 
@@ -81,14 +82,32 @@ function pills(i: StudentInfo, busy: boolean, stale = false): Safe {
 function drawTop(w: Work, infos: StudentInfo[]): void {
   if (!root) return;
   const q = (s: string): HTMLElement => root!.querySelector(s) as HTMLElement;
-  const count = (x: string): number => infos.filter((i) => i.status === x).length;
-  const stat = (label: string, n: number): Safe | '' => (n ? html`<span class="stat-sep">·</span><span class="stat-warn">${label} ${n}</span>` : '');
-  const noDraft = infos.filter((i) => !i.draft && i.status === '대기').length;
-  q('#meta').innerHTML = html`<span>${infos.length}명</span><span class="stat-sep">·</span><span>초안 ${count('초안')}</span>${noDraft ? html`<span class="stat-sep">·</span><span>초안 없음 ${noDraft}</span>` : ''}${stat(THIN_LABEL, count('근거 부족'))}${stat('오류', count('오류'))}${stat('한도 없음', count('한도 없음'))}`.s;
+  // 작업군48: 머리 줄과 진행 막대가 같은 기준(draftCounts)으로 셈. 완료·답이 모자람·오류·한도 없음·아직 없음은 겹치지 않아 더하면 전체 학생 수
+  const c = draftCounts(infos);
+  const stat = (label: string, n: number, warn = true): Safe | '' => (n ? html`<span class="stat-sep">·</span><span class="${warn ? 'stat-warn' : ''}">${label} ${n}</span>` : '');
+  q('#meta').innerHTML = html`<span>${c.total}명</span><span class="stat-sep">·</span><span>초안 완료 ${c.done}</span>${stat(THIN_LABEL, c.thin)}${stat('오류', c.error)}${stat('한도 없음', c.noRoom)}${stat('아직 없음', c.none, false)}`.s;
 
-  // 접수53: 학생마다 「확인 완료」를 누르는 흐름을 없앰. 초안을 만든 학생(근거 부족 포함) 수로 진행을 보임
-  const done = infos.filter((i) => !!i.draft || i.thin).length;
-  q('#prog').innerHTML = html`<span class="lab">초안 완료</span><span class="fig">${done} <span>/ ${infos.length}</span></span><span class="bar" role="img" aria-label="${infos.length}명 가운데 ${done}명 초안 완료"><i style="width:${infos.length ? ((done / infos.length) * 100).toFixed(1) : 0}%"></i></span>`.s;
+  // 접수53: 학생마다 「확인 완료」를 누르는 흐름을 없앰. 초안 글이 있는 학생 수로 진행을 보임(답이 모자라 쓰지 않은 학생은 위 줄에 따로 셈)
+  const done = c.done;
+  q('#prog').innerHTML = html`<span class="lab">초안 완료</span><span class="fig">${done} <span>/ ${c.total}</span></span><span class="bar" role="img" aria-label="${c.total}명 가운데 ${done}명 초안 완료${c.thin ? `, ${THIN_LABEL} ${c.thin}명` : ''}"><i style="width:${c.total ? ((done / c.total) * 100).toFixed(1) : 0}%"></i></span>`.s;
+
+  // 초안을 만들기 전에 막히는 것: 쓸 AI가 없음, 수업 활동이 다른 과목 것
+  const gap = aiGap();
+  const mismatch = activityMismatch(w);
+  const gateEl = root.querySelector('#workGate') as HTMLElement | null;
+  if (gateEl) {
+    const gateHtml = gap
+      ? renderAiGap(gap, '초안 만들기').s
+      : mismatch
+        ? html`<div class="card ai-gap" role="alert"><p class="lead">${mismatch}</p><div class="btns"><button type="button" class="btn primary" data-act="go-upload">응답 올리기에서 활동 확인</button><button type="button" class="btn" data-act="acts-ok">지금 목록이 맞습니다</button></div></div>`.s
+        : '';
+    // 진행 중에도 자주 다시 그리므로 글이 바뀔 때만 바꿈(누르던 단추가 사라지지 않게)
+    if (gateEl.dataset.html !== gateHtml) {
+      gateEl.dataset.html = gateHtml;
+      gateEl.innerHTML = gateHtml;
+      gateEl.hidden = !gateHtml;
+    }
+  }
 
   const noName = clubNameMissing(shownTab, w);
   q('#clubName').classList.toggle('hide', !noName);
@@ -122,14 +141,15 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
   const bulk = bulkOf(w);
   const targets = batchTargets(w, shownTab);
   const batchBtn = q('#batchBtn') as HTMLButtonElement;
-  batchBtn.disabled = !SHOW_BATCH_DRAFT || noName || b.running || bulk.running || targets.length === 0;
+  batchBtn.disabled = !SHOW_BATCH_DRAFT || noName || b.running || bulk.running || targets.length === 0 || !!gap || !!mismatch;
   // 숫자 기준을 글자로: 「초안 없는 n명」, 빠지는 학생(이미 초안 있음·근거 부족 등)은 title과 아래 한 줄로
   batchBtn.textContent = targets.length > 0 ? `전체 초안 만들기 (초안 없는 ${targets.length}명)` : '전체 초안 만들기';
   const skipped = infos.length - targets.length;
-  const drafted = infos.filter((x) => x.draft).length;
+  const drafted = c.done;
   // 체험은 세 명까지만 쓰므로, 빠진 학생을 「근거 부족」으로 세지 않음
   const limited = isDemo() ? infos.filter((x) => !x.draft && !x.thin && !targets.includes(x.s.row)).length : 0;
-  const thin = Math.max(0, skipped - drafted - limited);
+  // 위 줄과 같은 기준(답이 모자라 전체 초안에서 빠지는 학생)
+  const thin = c.thin;
   const why = [drafted ? `이미 초안 있음 ${drafted}명` : '', thin ? `${THIN_LABEL} ${thin}명` : '', limited ? `체험은 ${DEMO_DRAFT_LIMIT}명까지` : ''].filter(Boolean).join(' · ');
   batchBtn.title = skipped > 0 && why ? `제외: ${why}` : '';
   const whyEl = root.querySelector('#batchWhy') as HTMLElement | null;
@@ -579,6 +599,7 @@ registerScreen({
             <span class="batch-why" id="batchWhy"></span>
           </div>
         </div>
+        <div id="workGate" hidden></div>
         <div class="club-name hide" id="clubName"><label for="clubNameIn">동아리명</label><input class="input" id="clubNameIn" autocomplete="off"><button type="button" class="btn primary" data-act="clubName">정하기</button></div>
         <div class="club-name hide" id="toneNotice" role="status" hidden><span></span><span style="flex:1"></span><button type="button" class="btn" data-act="go-tone">표현 정하기로 가기</button></div>
         <div class="batch-bar hide" id="staleNotice" role="status" hidden><span></span></div>
@@ -638,8 +659,23 @@ registerScreen({
       const g = groups(reviewInfo(kind, w)).find((x) => x.name === group);
       if (g) void runBulk(kind, w, g.rows, g.name, () => root?.isConnected && w === shownWork && drawTop(w, reviewInfo(kind, w)));
     });
+    bindAiGap(el, () => openSettings('ai'), () => drawAll(w));
+    on(el, 'click', '[data-act="go-upload"]', () => show('upload'));
+    on(el, 'click', '[data-act="acts-ok"]', () => {
+      update(() => void (w.activitiesFor = w.survey?.title.trim() ?? ''));
+      drawAll(w);
+    });
+    /** 쓸 AI가 없거나 활동이 다른 과목 것이면 부르지 않고 안내만 보임(학생 상태는 그대로) */
+    const blocked = (): boolean => {
+      if (!aiGap() && !activityMismatch(w)) return false;
+      drawAll(w);
+      const gateEl = root?.querySelector('#workGate') as HTMLElement | null;
+      gateEl?.scrollIntoView?.({ block: 'center' });
+      gateEl?.querySelector<HTMLElement>('button')?.focus();
+      return true;
+    };
     on(el, 'click', '[data-act="batch"]', () => {
-      if (!SHOW_BATCH_DRAFT) return;
+      if (!SHOW_BATCH_DRAFT || blocked()) return;
       const snaps = new Map<number, { beforeDraft: string; beforeLen: number; hadDraft: boolean }>();
       for (const s of w.survey?.detected.students ?? []) {
         const st = w.students[String(s.row)];
@@ -659,7 +695,7 @@ registerScreen({
     });
     on(el, 'click', '[data-act="draft"]', () => {
       const row = cur();
-      if (row === null) return;
+      if (row === null || blocked()) return;
       const st = student(w, row);
       const before = { beforeDraft: st.draft, beforeLen: st.history?.length ?? 0, hadDraft: !!st.draft.trim(), request: st.instruction.trim() };
       const p = runDraft(kind, w, row);

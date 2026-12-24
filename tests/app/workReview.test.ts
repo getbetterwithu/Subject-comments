@@ -100,9 +100,11 @@ describe('검토 화면', () => {
     expect(document.querySelector('#checks')?.textContent).toContain('3명의 초안이 첫 문장에서 「판단하며 … 근거로 … 듦」 틀을 되풀이함');
   });
   it('확인 진행, 왼쪽 학생 목록 표시, 겹치는 문장 경고, 조건부 버튼 자리 고정(비활성)', () => {
-    // 접수53: 진행은 초안을 만든 학생 수(근거 부족 포함)
+    // 작업군48: 진행은 초안 글이 있는 학생 수. 답이 모자라 쓰지 않은 학생은 머리 줄에 따로 셈(둘이 같은 기준)
     expect($('#prog')?.textContent).toContain('초안 완료');
-    expect($('#prog')?.textContent).toContain('4 / 4');
+    expect($('#prog')?.textContent).toContain('3 / 4');
+    expect($('#meta')?.textContent).toContain('초안 완료 3');
+    expect($('#meta')?.textContent).toContain('답이 모자람 1');
     const tiles = $$('#rows [data-row]');
     expect(tiles.map((t) => t.querySelector('.stu-nm')?.textContent)).toEqual(['가나다', '라마바', '사아자', '차카타']);
     expect(tiles.map((t) => t.classList.contains('has'))).toEqual([true, true, false, false]);

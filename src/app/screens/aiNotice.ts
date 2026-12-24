@@ -25,9 +25,10 @@ export function renderAiNoticeCard(props: AiNoticeProps): Safe {
   const isLogin = props.kind === 'login';
   const name = props.target?.label ?? 'AI';
   const title = isLogin ? `${name}에 로그인해 주세요` : 'AI 프로그램을 찾지 못했습니다';
+  // AI가 필요 없는 1단계와 응답 올리기는 지금 할 수 있음을 함께 알림
   const lead = isLogin
-    ? '로그인해야 글을 쓸 수 있습니다.'
-    : '글을 쓰려면 이 컴퓨터에 AI 프로그램이 있어야 합니다.';
+    ? '로그인해야 2단계(역량 순서·표현 정하기·초안)를 할 수 있습니다. 1단계(설문 만들기)와 응답 올리기는 「시작하기」로 지금 하실 수 있습니다.'
+    : '2단계(역량 순서·표현 정하기·초안)를 하려면 이 컴퓨터에 AI 프로그램이 있어야 합니다. 1단계(설문 만들기)와 응답 올리기는 「시작하기」로 지금 하실 수 있습니다.';
   const steps = isLogin
     ? [
         '「로그인 창 열기」를 누릅니다.',
@@ -56,6 +57,7 @@ export function renderAiNoticeCard(props: AiNoticeProps): Safe {
     </div>
     <div class="ai-notice-foot">
       <button type="button" class="btn ghost" data-ai-pick-other>다른 AI 고르기</button>
+      <button type="button" class="btn ghost" data-ai-keys>직접 API 키 넣기</button>
       <span class="sp"></span>
       <button type="button" class="btn" data-ai-refresh ${props.checking ? raw('disabled') : ''}>${ICON_REFRESH}${AI_TEXT.recheck}</button>
       ${primaryAct}

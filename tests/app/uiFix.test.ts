@@ -95,11 +95,11 @@ describe('단계 막대: 잠긴 단계 이유 한 줄, 지금 단계 완료 표�
     expect($('#steps [data-go="work"] .step-why')?.textContent).toBe('역량 순서를 정하면 열립니다');
     expect($('#steps [data-go="export"] .step-why')?.textContent).toBe('역량 순서를 정하면 열립니다');
   });
-  it('지금 단계가 끝났으면 「하는 중 · 완료」', () => {
+  it('지금 단계가 끝났으면 「하는 중 · 완료」를 함께 쓰지 않고 「완료」만(작업군48)', () => {
     show('upload');
     const cur = $('#steps .step.cur')!;
     expect(cur.classList.contains('cur-done')).toBe(true);
-    expect(cur.querySelector('.step-state')?.textContent).toBe('하는 중 · 완료');
+    expect(cur.querySelector('.step-state')?.textContent).toBe('완료');
   });
 });
 

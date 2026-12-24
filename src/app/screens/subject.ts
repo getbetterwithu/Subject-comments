@@ -5,7 +5,8 @@ import type { SurveyTemplate } from '../../forms/types';
 import { TEMPLATES, templateOf } from '../../forms/templates';
 import { createJob, currentJob, demoSubjects, mySubject, setMySubject } from '../jobs';
 import { runJobAction, runStartDemo } from '../jobAction';
-import { registerScreen, show, showWithNote } from '../router';
+import { registerScreen, show, showWithNote, openSettings } from '../router';
+import { aiGap, bindAiGap, renderAiGap } from '../aiNeed';
 import { html, on, pressTwice, raw, type Safe } from '../ui';
 import { state, update } from '../store';
 import { formScreen, hasUnits } from './units.logic';
@@ -122,7 +123,9 @@ registerScreen({
             </div></div>`
         : '';
       const name = customName.trim();
-      root.innerHTML = html`<div class="sj-page"><div class="sj-grid">
+      // 2단계에 쓸 AI가 없으면 1단계를 시작하기 전에 미리 알림(1단계와 응답 올리기는 AI 없이 할 수 있음)
+      const gap = aiGap();
+      root.innerHTML = html`<div class="sj-page">${gap ? renderAiGap(gap) : ''}<div class="sj-grid">
         <section class="sj-panel" aria-labelledby="sj-title">
           <div class="sj-head"><h2 class="sj-title" id="sj-title">가르치는 과목 고르기</h2>
             <p class="sj-lead">과목을 고르고 수업한 단원과 활동을 담으면 그 단원의 문항으로 설문을 시작합니다.</p></div>
@@ -234,6 +237,7 @@ registerScreen({
       focusAsk = true;
       draw();
     });
+    bindAiGap(root, () => openSettings('ai'), () => draw());
     draw();
   },
 });

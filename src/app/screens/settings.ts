@@ -97,6 +97,16 @@ export function openAiInstall(): void {
 }
 if (typeof document !== 'undefined') document.addEventListener(AI_INSTALL_EVENT, () => openAiInstall());
 
+let toKeys = false;
+/** 설정의 「AI 연결」 칸에서 「직접 API 키 넣기」를 펼치고 키 입력칸으로 바로 감(대문 AI 안내의 「직접 API 키 넣기」에서 부름) */
+export function openApiKeys(): void {
+  toKeys = true;
+  openSettings('ai');
+}
+/** 어느 화면에서든 이 신호를 보내면 openApiKeys()가 받음(화면끼리 서로 불러오지 않게) */
+export const AI_KEYS_EVENT = 'seteuk:open-api-keys';
+if (typeof document !== 'undefined') document.addEventListener(AI_KEYS_EVENT, () => openApiKeys());
+
 /** 설치 안내 한 덩이. local: 이 컴퓨터에 설치한 학생부 작업실 화면인지 */
 function installGuide(local: boolean): Safe {
   return local
@@ -139,10 +149,12 @@ registerScreen({
         ${keyErr ? html`<p class="err" style="margin-top:8px">${keyErr}</p>` : ''}</div>
       <div class="line">${toggle('remember', s.remember, '이 컴퓨터에 기억')}<span class="state">${s.remember ? REMEMBER_ON : REMEMBER_OFF}</span></div>`;
 
+    // 쓸 수 있는 AI 프로그램이 없거나 이미 넣은 키가 있으면 「직접 API 키 넣기」를 펼쳐 둠(접혀 있어 못 찾지 않게)
+    const openKeys = toKeys || !aiStatus?.list.some((a) => a.state === 'ready') || keys.some((k) => k.id !== LOCAL_BRIDGE_ID);
     const ai = aiStatus?.local
       ? html`<div class="line col"><h4 class="set-h4">사용할 AI 고르기</h4><p class="set-note">구독 중인 도구를 고르면 바로 쓸 수 있습니다.</p>${renderAiCards(aiStatus, true, true, true)}</div>
         ${installGuide(true)}
-        <details class="set-advanced"><summary>직접 API 키 넣기 (선택)</summary>${keyBlock}</details>`
+        <details class="set-advanced" id="apiKeys" ${openKeys ? raw('open') : ''}><summary>직접 API 키 넣기 (선택 · 구독 AI가 없을 때)</summary>${keyBlock}</details>`
       : html`${keyBlock}${installGuide(false)}`;
 
     const priv = html`<div class="line">${toggle('maskDefault', s.maskDefault, 'AI에 보낼 때 학번·이름 가리기')}</div>
@@ -222,6 +234,14 @@ registerScreen({
       root.querySelectorAll<HTMLElement>('.set-main [data-p]').forEach((x) => { x.hidden = x.dataset.p !== id; });
     });
 
+    if (toKeys) {
+      toKeys = false;
+      const input = root.querySelector<HTMLElement>('#kvalue');
+      queueMicrotask(() => {
+        input?.scrollIntoView?.({ block: 'center' });
+        input?.focus?.({ preventScroll: true });
+      });
+    }
     if (toInstall) {
       toInstall = false;
       const box = root.querySelector<HTMLElement>('#aiInstall');

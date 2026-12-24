@@ -2,7 +2,8 @@
 import './toneCheck.css';
 import { ruleView, toneRulesChanged, type ToneDecision, type ToneRule } from '../../ai/tasks/tone';
 import type { Work } from '../../types';
-import { registerScreen, refresh, setStepNext, show, nextStep, type StepNext } from '../router';
+import { registerScreen, refresh, setStepNext, show, nextStep, openSettings, type StepNext } from '../router';
+import { aiGapFor, bindAiGap, isNoAiMessage, renderAiGap } from '../aiNeed';
 import { hasDrafts, state, tab, work } from '../store';
 import {
   TONE_BUSY, allPicked, confirmTone, correctTone, decideTone, dropToneRequest, retryPreview, toneError, toneStale,
@@ -101,9 +102,15 @@ registerScreen({
     const load = busy
       ? aiLoad(w.pairs?.decision && !stale ? '정한 표현으로 글을 쓰고 있어요' : '고르신 문장으로 표현을 정하고 있어요', { inline: true, key: TONE_BUSY })
       : '';
-    const err = toneError.tone && !busy ? html`<p class="err" role="alert">${toneError.tone}</p>` : '';
+    // 표현을 아직 정하지 않았거나 다시 정해야 하는데 쓸 AI가 없으면, 「API 키가 없습니다」 대신 무엇이 비었는지와 설정 단추를 보임
+    const needAi = ready && (!w.pairs?.decision || stale);
+    const gap = busy ? null : needAi || isNoAiMessage(toneError.tone) ? aiGapFor(toneError.tone) : null;
+    const gapCard = gap ? renderAiGap(gap, '표현 정하기') : '';
+    const err = gapCard || (toneError.tone && !busy ? html`<p class="err" role="alert">${toneError.tone}</p>` : '');
     const act = ready
-      ? html`<button type="button" class="btn primary" data-act="decide" ${busy ? 'disabled' : ''}>${w.pairs?.decision ? '바뀐 내용으로 다시 정하기' : '표현 정하기'}</button>`
+      ? gap
+        ? ''
+        : html`<button type="button" class="btn primary" data-act="decide" ${busy ? 'disabled' : ''}>${w.pairs?.decision ? '바뀐 내용으로 다시 정하기' : '표현 정하기'}</button>`
       : html`<button type="button" class="btn" data-act="back">문장 고르기로 가기</button>`;
     root.innerHTML = (w.pairs?.decision
       ? html`${load}${err}${stale && !busy
@@ -112,6 +119,10 @@ registerScreen({
       : html`<div class="card tc-start"><h2 class="h2">${ready ? '고르신 문장으로 표현을 정합니다' : '문장을 먼저 골라 주세요'}</h2>
           <p class="lead">${ready ? '정한 표현과 그 표현으로 써 본 짧은 글을 보여 드립니다. 1분쯤 걸립니다.' : '문장 고르기에서 모두 고르면 표현을 정할 수 있습니다.'}</p>${act}${load}${err}</div>`).s;
     setStepNext(next(w));
+    bindAiGap(root, () => openSettings('ai'), () => {
+      toneError.tone = '';
+      refresh();
+    });
 
     on(root, 'click', '[data-act="decide"]', () => void decideTone(t, redraw));
     on(root, 'click', '[data-act="preview"]', () => void retryPreview(t, redraw));

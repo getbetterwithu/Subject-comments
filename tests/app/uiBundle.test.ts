@@ -127,7 +127,8 @@ describe('4-29 수업 활동 기본 프리셋', () => {
     expect(state().works.subj.activities).toEqual([...ACTIVITY_PRESETS]);
     expect(ACTIVITY_PRESETS).toHaveLength(8);
   });
-  it('이미 활동 목록이 있는 작업은 그대로 둠', async () => {
+  it('이미 활동 목록이 있는 작업은 같은 과목 응답을 다시 올려도 그대로 둠(작업군48: 과목이 바뀌면 비움)', async () => {
+    await takeFile(xlsxFile('새.xlsx'), 'subj');
     update((w) => void (w.activities = ['모둠 실험']));
     await takeFile(xlsxFile('새.xlsx'), 'subj');
     expect(state().works.subj.activities).toEqual(['모둠 실험']);
