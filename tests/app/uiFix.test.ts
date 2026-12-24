@@ -201,7 +201,8 @@ describe('2차: 안내 수명과 단계 이동', () => {
  show('cup');$('[data-nav="next"]')!.click();expect($('.stage-note')).not.toBeNull();
  };
  it('8초가 지나면 지워짐',async()=>{
- vi.useFakeTimers();try{await confirmCup();vi.advanceTimersByTime(NOTICE_MS-1);expect($('.stage-note')).not.toBeNull();vi.advanceTimersByTime(1);expect($('.stage-note')).toBeNull()}finally{vi.useRealTimers()}
+ // setImmediate는 진짜로 둠(fake-indexeddb 저장이 멈추지 않게)
+ vi.useFakeTimers({toFake:['setTimeout','clearTimeout','setInterval','clearInterval']});try{await confirmCup();vi.advanceTimersByTime(NOTICE_MS-1);expect($('.stage-note')).not.toBeNull();vi.advanceTimersByTime(1);expect($('.stage-note')).toBeNull()}finally{vi.useRealTimers()}
  });
   it('다른 단계로 옮기면 지워지고 돌아와도 다시 뜨지 않음', async () => {
     await confirmCup();

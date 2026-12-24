@@ -20,6 +20,9 @@ const $$ = (s: string): HTMLElement[] => [...document.querySelectorAll<HTMLEleme
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0));
 };
+// 가짜 시계는 setTimeout·setInterval만 바꿈. 기본값은 setImmediate까지 바꾸는데, fake-indexeddb가 setImmediate로 일을 이어 가므로
+// 가짜 시계 동안 시작한 저장이 진짜 시계로 돌아온 뒤 끝나지 않아 다음 시험의 clearAll이 멈춤(배포 시험 시간 초과)
+const TIMERS_ONLY: ('setTimeout' | 'clearTimeout' | 'setInterval' | 'clearInterval')[] = ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'];
 const LONG = '산성 용액과 염기성 용액에 지시약을 넣고 색이 어떻게 달라지는지 표로 적어 비교했다';
 
 function survey(): NonNullable<Work['survey']> {
@@ -92,7 +95,7 @@ describe('문장 고르기', () => {
     update((w) => void (w.survey!.title = '철학'));
     await readyPairs();
     $$('.pr-opt')[0]!.click();
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: TIMERS_ONLY });
     $('[data-act="fresh"]')!.click();
     expect($('.pr-confirm')!.textContent).toContain('고른 결과가 지워집니다');
     await vi.advanceTimersByTimeAsync(7999);
@@ -107,7 +110,7 @@ describe('문장 고르기', () => {
   });
 
   it('같은 두 번 누르기 단추도 8초 동안 확인을 기다림', () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: TIMERS_ONLY });
     const b = document.createElement('button'); b.textContent='지우기';
     expect(pressTwice(b,'정말 지우기')).toBe(false);
     vi.advanceTimersByTime(CONFIRM_MS - 1);
