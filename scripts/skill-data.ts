@@ -64,6 +64,7 @@ import {
   SIZE_TOLERANCE,
   TOP_MIN_SCORE,
   TOP_RATIO,
+  sizeRange,
 } from '../src/rules/activityUse';
 import { BYTE_LIMIT, RULES as CHECK_RULES } from '../src/rules/check';
 import {
@@ -79,6 +80,8 @@ const SENTINEL_TARGET_BYTES = 777711;
 const SENTINEL_TARGET_CHARS = Math.round(SENTINEL_TARGET_BYTES / 3); // 259237
 const SENTINEL_MAX_BYTES = 888822;
 const SENTINEL_MAX_CHARS = Math.floor(SENTINEL_MAX_BYTES / 3); // 296274
+/** 48-24: 목표에서 계산한 허용 범위(하한·상한)도 자리 표시로 바꿈(전에는 699940~855482가 그대로 박힘) */
+const SENTINEL_RANGE = sizeRange(SENTINEL_TARGET_BYTES, SENTINEL_MAX_BYTES);
 
 const SAMPLE_QUESTIONS: Question[] = [
   { no: 1, text: '수업에서 기억에 남는 활동과 이유' },
@@ -149,6 +152,8 @@ function assertNoLeakedSentinels(taskName: string, template: string): void {
     String(SENTINEL_TARGET_CHARS),
     String(SENTINEL_MAX_BYTES),
     String(SENTINEL_MAX_CHARS),
+    String(SENTINEL_RANGE.min),
+    String(SENTINEL_RANGE.max),
   ].filter((s) => template.includes(s));
   if (leaked.length) {
     throw new Error(`${taskName}: 치환되지 않은 자리 표시자 값이 남았습니다: ${leaked.join(', ')}`);
@@ -385,6 +390,8 @@ export function buildPromptsData() {
   const drSubj = draftTask.build(drInput);
   const drClub = draftTask.build({ ...drInput, mode: 'club' });
   const drTemplate = insertModeFocusPlaceholder(drSubj.system, drClub.system)
+    .split(String(SENTINEL_RANGE.min)).join('{{minBytes}}')
+    .split(String(SENTINEL_RANGE.max)).join('{{rangeMaxBytes}}')
     .split(String(SENTINEL_TARGET_BYTES)).join('{{targetBytes}}')
     .split(String(SENTINEL_TARGET_CHARS)).join('{{targetChars}}')
     .split(String(SENTINEL_MAX_BYTES)).join('{{maxBytes}}')
@@ -411,11 +418,16 @@ export function buildPromptsData() {
     student: SAMPLE_STUDENT,
     draft: '산화 반응 실험을 정리하여 발표함.',
     maxBytes: SENTINEL_MAX_BYTES,
+    // 48-24: 앱은 고쳐 쓰기에 늘 목표 분량을 넘김. 생성물도 같은 문장(목표·허용 범위)을 자리 표시로 담음
+    targetBytes: SENTINEL_TARGET_BYTES,
     codeIssues: [],
     reviewIssues: [],
     classActivities: ['발표'],
   });
   const plTemplate = replaceModeName(plReq.system)
+    .split(String(SENTINEL_RANGE.min)).join('{{minBytes}}')
+    .split(String(SENTINEL_RANGE.max)).join('{{rangeMaxBytes}}')
+    .split(String(SENTINEL_TARGET_BYTES)).join('{{targetBytes}}')
     .split(String(SENTINEL_MAX_BYTES)).join('{{maxBytes}}')
     .split(String(SENTINEL_MAX_CHARS)).join('{{maxChars}}');
 

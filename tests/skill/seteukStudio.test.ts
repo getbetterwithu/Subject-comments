@@ -112,6 +112,7 @@ describe('학생부 작업실 스킬', () => {
     const res = await main(SKILL, ['--survey', file, '--out', join(dir, 'outm'), '--title', '과학', '--school', 'middle', '--rows', '1'], { answerer: agent.answer });
     expect(res.status).toBe('done');
     expect(res.school).toBe('middle');
+    expect((res.guide as { drift: string[] }).drift).toEqual([]);
     expect(agent.seen.length).toBeGreaterThan(0);
     for (const r of agent.seen) {
       expect(r.system.startsWith('# 학교생활기록부 기재요령 발췌(중학교)')).toBe(true);
@@ -129,6 +130,8 @@ describe('학생부 작업실 스킬', () => {
     const agent = mockAgent();
     const res = await main(SKILL, ['--survey', file, '--out', out, '--title', '통합과학', '--school', 'high', '--rows', '1', '--activities', '보고서 제출'], { answerer: agent.answer, now: new Date(2026, 11, 19) });
     expect(res.status).toBe('done');
+    // 48-24: 다시 만든 생성물과 앱이 보낸 지시문·답변 형식이 같음(개수 제약을 빼고 보내는 것도 같게 봄)
+    expect(res.guide).toMatchObject({ intact: true, drift: [] });
     const tasks = (res.agent as { byTask: Record<string, number> }).byTask;
     expect(Object.keys(tasks).sort()).toEqual(['draft', 'keywords', 'polish', 'review']);
     expect(tasks.review).toBeGreaterThanOrEqual(2);
@@ -168,6 +171,7 @@ describe('학생부 작업실 스킬', () => {
     expect(check[0]![3]).toBe('분량');
     expect(check[1]![3]).toBe('분량 부족');
     expect(html).toContain('<span class="state short">분량 부족</span>');
+    expect(html).toContain('앱과 같음');
     // 결과 폴더 전체(받은 답 보관 포함)에 이름·학번 0건
     const all = [join(out, 'result.html'), ...readdirSync(join(out, '.answers')).map((f) => join(out, '.answers', f))];
     const csv = wb.SheetNames.map((n) => XLSX.utils.sheet_to_csv(wb.Sheets[n]!)).join('\n');

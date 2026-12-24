@@ -60,4 +60,4 @@ description: 「학생부 작업실」을 열거나 켜 달라고 할 때, 과�
 
 ## 규칙 확인
 
-앱의 실제 작성·검수 코드를 사용한다. 규칙과 지시문은 [규칙 목록](generated/rules.json), [지시문과 답변 형식](generated/prompts.json), [생성 정보](generated/version.json)에서 확인한다. 일괄 실행 결과의 `guide.intact`가 거짓이거나 `guide.drift`가 비어 있지 않으면 어긋난 항목을 알린다. 학생 작업 중 앱 코드나 생성물을 수정하지 않는다.
+앱의 실제 작성·검수 코드를 사용한다. 규칙과 지시문은 [규칙 목록](generated/rules.json), [지시문과 답변 형식](generated/prompts.json), [생성 정보](generated/version.json)에서 확인한다. 일괄 실행 결과의 `guide.intact`가 거짓이거나 `guide.drift`가 비어 있지 않으면 적힌 항목(예: 「초안 쓰기: 지시문이 앱과 다름」)을 그대로 알린다. 학생 작업 중 앱 코드나 생성물을 수정하지 않는다.
