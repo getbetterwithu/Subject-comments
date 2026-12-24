@@ -13,12 +13,18 @@ import { idbTx } from './storage';
 import { activeFormJob, lockReason, stepState, WRITE_STEPS, FORM_STEPS } from './steps.logic';
 import { matchSurveyTemplate } from './screens/upload.logic';
 import { formScreen } from './screens/units.logic';
+import { subjectName } from '../forms/templates';
 
 export type JobStage = 'form' | 'waiting' | 'order' | 'tone' | 'write' | 'done';
 export interface JobMeta {
   id: string;
   name: string;
   autoName: boolean;
+  /**
+   * 자동 이름에 과목을 붙이는 작업인지(작업군48). 새 작업만 참.
+   * 예전 저장본에는 없으므로 이미 저장된 작업의 이름은 그대로 둠
+   */
+  autoSubject?: boolean;
   kind: 'real' | 'demo';
   /** 과목 이름, 모르면 '' */
   subject: string;
@@ -129,12 +135,14 @@ export function classOf(rows: readonly (readonly string[])[], d: DetectedSurvey)
   return g || `${keys.length}개 반`;
 }
 
-/** 「12월 21일 · 1차」. 해가 바뀌면 「2026년 12월 21일 · 1차」. 체험은 「체험 · 한문」 */
+/** 「국어 · 12월 21일 · 1차」. 해가 바뀌면 「국어 · 2026년 12월 21일 · 1차」. 과목을 모르면 「12월 21일 · 1차」. 체험은 「체험 · 한문」 */
 export function autoNameOf(createdAt: string, version: number, now = new Date(), kind: JobMeta['kind'] = 'real', subject = ''): string {
-  if (kind === 'demo') return subject.trim() ? `체험 · ${subject.trim()}` : '체험 작업';
+  const name = subjectName(subject.trim());
+  if (kind === 'demo') return name ? `체험 · ${name}` : '체험 작업';
   const d = new Date(createdAt);
   const day = `${d.getMonth() + 1}월 ${d.getDate()}일`;
-  return `${d.getFullYear() === now.getFullYear() ? '' : `${d.getFullYear()}년 `}${day} · ${version}차`;
+  const stamp = `${d.getFullYear() === now.getFullYear() ? '' : `${d.getFullYear()}년 `}${day} · ${version}차`;
+  return name ? `${name} · ${stamp}` : stamp;
 }
 
 export const isStep = (id: ScreenId): boolean => [...FORM_STEPS, ...WRITE_STEPS].some((x) => x.id === id);
@@ -151,22 +159,28 @@ export interface MetaInput {
   /** 새로 만드는 차수일 때만 */
   version?: number;
   groupId?: string;
+  /** 새로 만드는 작업만 참(자동 이름에 과목을 붙임). 예전 저장본을 옮길 때는 주지 않음 */
+  autoSubject?: boolean;
 }
 
 export function makeMeta(x: MetaInput, prev?: StoredMeta): StoredMeta {
   const { state: s } = x;
   const last = isStep(s.screen) ? s.screen : (x.last ?? prev?.last ?? null);
   const autoName = prev?.autoName ?? true;
+  // 예전 저장본에는 표시가 없어 과목 없는 이름을 그대로 씀
+  const autoSubject = prev ? prev.autoSubject === true : x.autoSubject === true;
   const createdAt = prev?.createdAt ?? x.at;
   const version = prev?.version ?? x.version ?? 1;
   const form = activeFormJob(s) ?? s.forms?.[0];
   const sv = s.works.subj.survey ?? s.works.club.survey;
   const rows = s.works.subj.survey?.detected.students ?? [];
   const subj = subjectOf(s, x.seed);
+  const nameSubject = x.kind === 'demo' || autoSubject ? subj : '';
   return {
     id: x.id,
-    name: autoName ? autoNameOf(createdAt, version, undefined, x.kind, subj) : prev!.name,
+    name: autoName ? autoNameOf(createdAt, version, undefined, x.kind, nameSubject) : prev!.name,
     autoName,
+    autoSubject,
     kind: x.kind,
     subject: subj,
     ...stageOf(s, last),

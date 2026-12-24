@@ -36,6 +36,12 @@ export const PAST_TEMPLATES: readonly SurveyTemplate[] = [...(past as SurveyTemp
 export const LOOK_FOR = lookFor as Record<string, string>;
 export const lookForOf = (itemId: string): string => LOOK_FOR[itemId] ?? '';
 
+/**
+ * 화면과 설문에 보이는 과목 이름(작업군48). 교육과정 정식 이름은 「기술·가정」이고,
+ * 설문틀·단원 자료에서 과목을 찾을 열쇠로는 「기술가정」을 씀
+ */
+export const subjectName = (subject: string): string => (subject === '기술가정' ? '기술·가정' : subject);
+
 /** 과목 이름으로 기본 설문틀 찾기(목록에 없으면 null) */
 export const templateOf = (subject: string): SurveyTemplate | null => TEMPLATES.find((t) => t.subject === subject) ?? null;
 

@@ -199,7 +199,7 @@ describe('휴지통과 이름', () => {
     expect(jobs.listJobs()).toEqual([]);
   });
 
-  it('이름은 날짜와 차수. 고친 이름은 남고, 비우면 자동 이름으로 돌아감', async () => {
+  it('이름은 날짜와 차수. 새 작업은 과목이 붙고, 고친 이름은 남고, 비우면 자동 이름으로 돌아감', async () => {
     const a = await jobs.createJob();
     const now = new Date();
     const auto = `${now.getMonth() + 1}월 ${now.getDate()}일 · 1차`;
@@ -209,14 +209,17 @@ describe('휴지통과 이름', () => {
     await saveNow();
     expect(jobs.currentJob()).toMatchObject({ name: '우리 반 세특', autoName: false, classLabel: '1학년 3반' });
     await jobs.renameJob(a.id, ' ');
-    expect(jobs.currentJob()).toMatchObject({ name: auto, autoName: true });
+    expect(jobs.currentJob()).toMatchObject({ name: `한문 · ${auto}`, autoName: true });
   });
 
-  it('해가 바뀐 작업은 이름에 연도가 붙음', async () => {
+  it('해가 바뀐 작업은 이름에 연도가 붙음(작업군48: 과목을 붙인 이름)', async () => {
     const { autoNameOf } = await import('../../src/app/jobStore');
     const at = new Date(2026, 11, 21, 23, 30).toISOString();
     expect(autoNameOf(at, 2, new Date(2026, 11, 31))).toBe('12월 21일 · 2차');
     expect(autoNameOf(at, 1, new Date(2027, 0, 2))).toBe('2026년 12월 21일 · 1차');
+    expect(autoNameOf(at, 1, new Date(2026, 11, 31), 'real', '국어')).toBe('국어 · 12월 21일 · 1차');
+    expect(autoNameOf(at, 1, new Date(2027, 0, 2), 'real', '국어')).toBe('국어 · 2026년 12월 21일 · 1차');
+    expect(autoNameOf(at, 1, new Date(2026, 11, 31), 'real', '기술가정')).toBe('기술·가정 · 12월 21일 · 1차');
   });
 
   it('반 이름: 한 반, 여러 반, 학년이 섞임, 학번을 잘못 쓴 한 명, 학년·반 칸이 따로', () => {
@@ -561,7 +564,7 @@ describe('체험', () => {
     for (const subject of jobs.demoSubjects()) {
       const m = await jobs.startDemo(subject);
       const t = sampleOf(subject)!;
-      expect(m).toMatchObject({ kind: 'demo', name: `체험 · ${subject}`, subject, students: 10, stage: 'order', screen: 'cup', classLabel: '1학년 1반' });
+      expect(m).toMatchObject({ kind: 'demo', name: `체험 · ${subject === '기술가정' ? '기술·가정' : subject}`, subject, students: 10, stage: 'order', screen: 'cup', classLabel: '1학년 1반' });
       const w = state().works.subj;
       const sv = w.survey!;
       expect(sv.detected.questions).toHaveLength(t.items.length * 2);

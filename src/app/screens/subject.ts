@@ -2,7 +2,7 @@
 import './subject.css';
 import type { FormJob } from '../../types';
 import type { SurveyTemplate } from '../../forms/types';
-import { TEMPLATES, templateOf } from '../../forms/templates';
+import { TEMPLATES, subjectName, templateOf } from '../../forms/templates';
 import { createJob, currentJob, demoSubjects, mySubject, setMySubject } from '../jobs';
 import { runJobAction, runStartDemo } from '../jobAction';
 import { registerScreen, show, showWithNote } from '../router';
@@ -56,7 +56,7 @@ function startNew(template: SurveyTemplate, trigger?: HTMLElement | null): void 
       s.forms = replaceAll ? [job] : [job, ...(s.forms ?? [])];
       s.formId = job.id;
     });
-    if (fromDemo) showWithNote(formScreen(job), `체험은 「작업 목록」에 그대로 두고, 「${template.subject}」 새 작업을 열었습니다.`);
+    if (fromDemo) showWithNote(formScreen(job), `체험은 「작업 목록」에 그대로 두고, 「${subjectName(template.subject)}」 새 작업을 열었습니다.`);
     else show(formScreen(job));
   };
   if (needSeparateJob) {
@@ -88,18 +88,18 @@ registerScreen({
     let customLike = '';
     let focusAsk = false;
 
-    const likeOptions = TEMPLATES.map((t) => html`<option value="${t.subject}" ${t.subject === customLike ? raw('selected') : ''}>「${t.subject}」 설문을 바탕으로 시작</option>`);
+    const likeOptions = TEMPLATES.map((t) => html`<option value="${t.subject}" ${t.subject === customLike ? raw('selected') : ''}>「${subjectName(t.subject)}」 설문을 바탕으로 시작</option>`);
 
     const draftRow = (f: FormJob, here: boolean): Safe => html`<div class="sj-item">
       <div class="sj-item-head"><div><div class="sj-item-title">${f.template.title}</div>
-        <div class="sj-item-sub">${f.template.subject} · 문항 ${f.template.items.length}개${when(f.createdAt) ? ` · ${when(f.createdAt)} 시작` : ''}</div></div>
+        <div class="sj-item-sub">${subjectName(f.template.subject)} · 문항 ${f.template.items.length}개${when(f.createdAt) ? ` · ${when(f.createdAt)} 시작` : ''}</div></div>
         ${here ? html`<span class="chip acc">고치는 중</span>` : ''}</div>
-      <div class="sj-acts"><button type="button" class="btn sm" data-resume="${f.id}" aria-label="${f.template.subject} 설문 이어서 고치기${when(f.createdAt) ? `, ${when(f.createdAt)} 시작` : ''}">이어서 고치기</button><button class="btn sm" data-delete="${f.id}">고치던 설문 지우기</button></div>
+      <div class="sj-acts"><button type="button" class="btn sm" data-resume="${f.id}" aria-label="${subjectName(f.template.subject)} 설문 이어서 고치기${when(f.createdAt) ? `, ${when(f.createdAt)} 시작` : ''}">이어서 고치기</button><button class="btn sm" data-delete="${f.id}">고치던 설문 지우기</button></div>
     </div>`;
 
     const waitRow = (f: FormJob): Safe => html`<div class="sj-item">
       <div class="sj-item-head"><div><div class="sj-item-title">${f.template.title}</div>
-        <div class="sj-item-sub">${f.template.subject}${when(f.made?.at) ? ` · ${when(f.made?.at)} 만듦` : ''}</div></div>
+        <div class="sj-item-sub">${subjectName(f.template.subject)}${when(f.made?.at) ? ` · ${when(f.made?.at)} 만듦` : ''}</div></div>
         <span class="chip acc">응답 모이는 중</span></div>
       <div class="sj-acts">
         <button type="button" class="btn sm" data-form-made="${f.id}">설문 주소 다시 보기</button>
@@ -113,11 +113,11 @@ registerScreen({
       const done = waiting(state().forms);
       const ask = asking && cur
         ? html`<div class="sj-ask" role="group" aria-labelledby="sj-ask-t">
-            <p class="sj-ask-t" id="sj-ask-t">고치던 「${cur.template.subject}」 설문이 있습니다</p>
-            <p>「${asking.subject}」 설문을 새로 시작해도 고치던 설문은 지우지 않고 오른쪽 「고치던 설문」에 그대로 남습니다.</p>
+            <p class="sj-ask-t" id="sj-ask-t">고치던 「${subjectName(cur.template.subject)}」 설문이 있습니다</p>
+            <p>「${subjectName(asking.subject)}」 설문을 새로 시작해도 고치던 설문은 지우지 않고 오른쪽 「고치던 설문」에 그대로 남습니다.</p>
             <div class="sj-acts">
-              <button type="button" class="btn" data-act="ask-resume" id="sj-ask-first">고치던 「${cur.template.subject}」 설문 이어서 고치기</button>
-              <button type="button" class="btn primary" data-act="ask-new">「${asking.subject}」 설문 새로 시작하기</button>
+              <button type="button" class="btn" data-act="ask-resume" id="sj-ask-first">고치던 「${subjectName(cur.template.subject)}」 설문 이어서 고치기</button>
+              <button type="button" class="btn primary" data-act="ask-new">「${subjectName(asking.subject)}」 설문 새로 시작하기</button>
               <button type="button" class="btn ghost" data-act="ask-cancel">취소</button>
             </div></div>`
         : '';
@@ -132,7 +132,7 @@ registerScreen({
             const sel = cur?.template.subject === t.subject;
             return html`<button type="button" class="sj-subj${sel ? ' on' : ''}" data-pick="${t.subject}"${sel ? raw(' aria-current="true"') : ''}>
               <span class="sj-top"><span class="sj-ico">${look ? svg(look.ico) : ''}</span><span class="chip${sel ? ' acc' : ''}">${sel ? '고치는 중' : `기본 ${t.items.length}문항`}</span></span>
-              <span class="sj-name">${t.subject}</span><span class="sj-meta">${look?.desc ?? ''}</span></button>`;
+              <span class="sj-name">${subjectName(t.subject)}</span><span class="sj-meta">${look?.desc ?? ''}</span></button>`;
           })}</div>
           <form class="sj-custom" aria-labelledby="sj-custom-t" novalidate>
             <h3 class="sj-custom-t" id="sj-custom-t">목록에 없는 과목</h3>
@@ -161,7 +161,7 @@ registerScreen({
           <section class="sj-panel sj-demo-panel" aria-labelledby="sj-demo-t"><h2 class="sj-title" id="sj-demo-t">체험해 보기</h2>
             <p class="sj-lead">응답이 모이기 전에도 샘플 응답으로 역량 정하기부터 초안 작성까지 시험해 볼 수 있으며, 끝까지 해 보려면 쓸 AI를 골라야 합니다.</p>
             <div class="sj-acts">
-              <select class="input sj-demo-select" id="sj-demo-subj" aria-label="체험 과목">${demoSubjects().map((subj) => html`<option value="${subj}" ${subj === (cur?.template.subject || mySubject() || '과학') ? raw('selected') : ''}>${subj}</option>`)}</select>
+              <select class="input sj-demo-select" id="sj-demo-subj" aria-label="체험 과목">${demoSubjects().map((subj) => html`<option value="${subj}" ${subj === (cur?.template.subject || mySubject() || '과학') ? raw('selected') : ''}>${subjectName(subj)}</option>`)}</select>
               <button type="button" class="btn" id="sj-try-demo" data-act="try-demo">체험해 보기</button>
             </div></section>
         </aside>
