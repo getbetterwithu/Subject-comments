@@ -202,7 +202,11 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
   const retry = (found: readonly Flaw[], reply: string, write: number): void => {
     feedback = [...new Set(found.map(flawLine))];
     flaws.push(...found.map(({ type, by, rule }) => ({ write, type, by, ...(rule ? { rule } : {}) })));
-    user = rewriteMessage(first, reply, feedback, prescribe(found, remedies, seen));
+    // 겹침으로 다시 쓸 때는 장부의 최신 상태로 후보와 자리 안내를 다시 짬.
+    const prompt = book && found.some((f) => f.rule === 'L09')
+      ? writerMessage(send, info, rows, guides, offer)
+      : first;
+    user = rewriteMessage(prompt, reply, feedback, prescribe(found, remedies, seen));
     for (const f of found) seen.add(f.type);
   };
   const shapeFlaw = (reason: string): Flaw => ({ type: '모양', by: 'program', reason });
