@@ -2,7 +2,7 @@
  * 학생 응답의 확실한 오타·맞춤법 전처리 및 한 초안 안 용어 표기 통일 검사(4-38).
  * 확실하지 않거나 문맥에 따라 뜻이 달라지는 말(예: 단독 「살림」)은 고치지 않는다.
  */
-import { findSpacingInconsistencies, STANDARD_COMPOUND_SPACING } from './overlap';
+import { blankQuotes, findSpacingInconsistencies, STANDARD_COMPOUND_SPACING } from './overlap';
 
 export interface TypoFix {
   from: string;
@@ -93,8 +93,10 @@ export interface TermInconsistency {
  * 1) 이표기 쌍(예: 산림 / 삼림) 공존
  * 2) 같은 4자 이상 복합어의 띄어쓰기 혼용(예: 온실효과 / 온실 효과)
  */
-export function findIntraDraftTermInconsistencies(text: string): TermInconsistency[] {
+export function findIntraDraftTermInconsistencies(raw: string): TermInconsistency[] {
   const out: TermInconsistency[] = [];
+  // 48-11: 따옴표 안(띄어쓰기·표기 예로 든 말)은 보지 않음
+  const text = blankQuotes(raw);
   for (const [a, b] of VARIANT_TERM_PAIRS) {
     const reA = new RegExp(`(?<![가-힣])${a}`);
     const reB = new RegExp(`(?<![가-힣])${b}`);

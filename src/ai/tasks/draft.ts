@@ -291,7 +291,7 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   if (out.status !== 'ok') return { fix: [], note: [] };
   const fix: string[] = [];
   const note: string[] = [];
-  for (const f of evidenceFindings(out.sentences, input.student.answers)) (f.level === 'fix' ? fix : note).push(f.message);
+  for (const f of evidenceFindings(out.sentences, input.student.answers, cleanList(input.classActivities))) (f.level === 'fix' ? fix : note).push(f.message);
   // 말투: sentences[] 한 요소에 여러 문장이 있어도 문장 단위로 재고, 번호는 sentences[] 기준으로 되돌림
   const toneOwners = pieceOwners(out.sentences, toneSplit);
   const toneSentences = out.sentences.flatMap((s) => toneSplit(s.text));
@@ -333,7 +333,7 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   // 접수42·43 남은 위험 1: 학생 답에 근거가 없는 발표·보고서 제출만 넘어오면 「꼭 하나」를 걸지 않음
   const acts = cleanList(input.classActivities);
   const missing = activityMissingReason(draftText(out), requiredActivities(acts, input.meansPlan?.optional));
-  if (missing) fix.push(`${missing} — 내용에 맞는 수단 1~2개를 골라 문장 끝을 「~을 발표함」「~을 보고서로 제출함」처럼 맺을 것(응답에 없는 활동 내용은 지어내지 않음)`);
+  if (missing) fix.push(`${missing} — 빠진 활동 이름과 그 활동에서 학생이 한 일을 쓸 것. 응답에 없는 활동 내용은 지어내지 않음(48-11)`);
   // 7-9(라): 짧은 문장은 기록만(합치기는 자동 수정 순환이 맡음. 초안 재시도를 늘리지 않음)
   const shortOwners = pieceOwners(out.sentences, qualitySplit);
   for (const q of shortSentenceIssues(draftText(out))) note.push(remapSentenceNo(`문장 ${q.sentenceNo} [${q.id}]: ${q.reason}`, shortOwners, out.sentences));
@@ -441,7 +441,7 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 순서대로 한다.
 1. 이 학생 응답에서 근거가 있는 역량을 역량 순서 목록에서 모두 찾는다(evidencedCompetencies). 역량마다 reason에 그렇게 본 이유를 응답 속 장면으로 한 줄(40자 안팎, 명사형 어미) 쓰고, questionNos에 근거 문항 번호를 적는다. 목록에 없는 역량은 쓰지 않는다.
 2. 근거가 있는 역량 전부를 역량 순서가 앞선 것부터 차례로 고른다(selected). 개수 상한을 고정하지 않으며, 분량(바이트) 한도가 허용하는 만큼 앞순위 역량부터 본문에 담아낸다. 분량이 부족할 때만 뒤순위 역량부터 줄이고 앞순위 역량은 건너뛰지 않는다.
-3. 고른 역량마다 그 역량이 가장 뚜렷이 드러난 응답 속 장면 하나를 골라, 「학생이 한 일과 알아낸 것(근거) → 그 일에서 드러난 역량 → 그 역량에 대한 교사의 판단」을 한 문장에 잇는다(sentences). selected 순서대로 앞선 역량의 장면을 먼저, 더 자세히 쓴다(첫 장면은 두 문장까지). 문장마다 근거 문항 번호(questionNos), 근거 인용(evidence), 이 문장이 보여 주는 역량(competency, selected의 이름 그대로. 앞 문장의 장면을 이어 쓴 문장이면 빈 문자열), 문장 속 교사의 판단 구절(judgment, 문장에서 글자 그대로)을 적는다.
+3. 고른 역량마다 그 역량이 가장 뚜렷이 드러난 응답 속 장면 하나를 골라, 「학생이 한 일과 알아낸 것(근거) → 그 일에서 드러난 역량 → 그 역량에 대한 교사의 판단」을 한 문장에 잇는다(sentences). selected 순서대로 앞선 역량의 장면을 먼저, 더 자세히 쓴다(장면마다 두 문장까지. 분량이 허용 범위 하한에 못 미치고 응답에 그 장면의 과정·결과가 더 있으면 앞 장면부터 한 문장씩 이어 쓴다. 이어 쓴 문장의 competency는 빈 문자열). 문장마다 근거 문항 번호(questionNos), 근거 인용(evidence), 이 문장이 보여 주는 역량(competency, selected의 이름 그대로. 앞 문장의 장면을 이어 쓴 문장이면 빈 문자열), 문장 속 교사의 판단 구절(judgment, 문장에서 글자 그대로)을 적는다.
 
 ## 교사의 판단
 - 판단은 그 역량이 이 학생에게서 어떤 모습으로 드러났는지를 그 장면의 근거에 기대어 쓴 구절이다(「조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력을 보임」, 「자료의 차이를 끝까지 따지는 학생으로」). 이름만 붙인 빈말(「뛰어난 탐구력을 보임」, 「적극적인 태도가 돋보임」)은 쓰지 않는다.

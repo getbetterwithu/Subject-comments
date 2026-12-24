@@ -459,13 +459,17 @@ describe('고치기와 다시 검사', () => {
     expect((await why()).rows[0].status).not.toContain('다른 학기 글');
   });
 
-  it('교사가 고친 글에 명단 밖 이름이 남으면 C06 block으로 막고, 이름 아님 결정으로 풂', async () => {
+  it('48-10: 교사가 고친 글에 이름 글자가 아닌 짐작 이름(「연두와」)이 남으면 막지 않고 확인(warn)으로 올리고, 이름 아님 결정으로 풂', async () => {
     const { a, stu, edit } = await ready();
     const withName = await edit('친구 연두와 함께 1년 동안 우유 당번을 맡음.');
-    expect(withName.exportable).toBe(false);
-    expect(withName.canCheck).toBe(false);
-    expect(withName.problems.some((p: any) => p.level === 'block' && p.text.includes('연두와'))).toBe(true);
-    expect((await a.send('POST', `${stu}/draft/check`, { text: withName.text })).json.error?.code).toBe('not-ready');
+    expect(withName.problems.some((p: any) => p.level === 'block' && p.text.includes('연두와'))).toBe(false);
+    expect(withName.problems.some((p: any) => p.level === 'warn' && p.text.includes('연두와'))).toBe(true);
+    // 이름 글자 짝으로 된 명단 밖 이름은 그대로 막음
+    const named = await edit('친구 태윤과 함께 1년 동안 우유 당번을 맡음.');
+    expect(named.exportable).toBe(false);
+    expect(named.problems.some((p: any) => p.level === 'block' && p.text.includes('태윤'))).toBe(true);
+    expect((await a.send('POST', `${stu}/draft/check`, { text: named.text })).json.error?.code).toBe('not-ready');
+    await edit('친구 연두와 함께 1년 동안 우유 당번을 맡음.');
     // 오탐이면 기존 이름 아님 결정으로 해제
     await a.send('PATCH', stu, { memo: '연두와 함께함.' });
     await a.send('POST', `${stu}/names`, { itemId: 'memo', text: '연두와', action: 'not-name' });

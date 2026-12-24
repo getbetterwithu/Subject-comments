@@ -14,7 +14,7 @@ import {
   usedQuestions, fidelityOf, compOrder, isLoading, loadInfo, batchOf, onWorkChange, type LoadWhat,
   runDraft, runReview, runBatch, batchTargets, demoBlocked, restoreDraft, canRestoreDraft, clearRestoreCursor,
   clubNameMissing, commonActivities, reviewSummary, toneOf, isDraftStale, isUnpolished, clearUnpolished, WEIGHT_LABEL,
-  KEPT_DRAFT_NOTE, keptAfterThin, baseBytes,
+  KEPT_DRAFT_NOTE, keptAfterThin, baseBytes, SHORT_NAME,
 } from '../workLogic';
 import { toleratedMax, toleratedMin } from '../../rules/check';
 import {
@@ -174,9 +174,9 @@ function drawTop(w: Work, infos: StudentInfo[]): void {
       const dot = dotState(i);
       const cls = ['tile', i.todo || i.status === '오류' ? 'has' : '', i.thin ? 'thin' : '', pass.has(i.s.row) ? '' : 'dim', busy ? 'busy' : '', i.s.row === sel ? 'sel' : ''].filter(Boolean).join(' ');
       const state = statusText(i, busy);
-      const why = [state, i.draft && !busy ? DOT_LABEL[dot] : '', ...(i.thin ? [] : i.kinds)].filter(Boolean).join(' · ');
+      const why = [state, i.draft && !busy ? DOT_LABEL[dot] : '', ...(i.thin ? [] : i.kinds), i.short && !busy ? SHORT_NAME : ''].filter(Boolean).join(' · ');
       const nm = i.s.name || (i.s.studentId ? '' : '이름 없음');
-      return html`<button type="button" class="${cls}" data-row="${i.s.row}" data-dot="${dot}" aria-current="${i.s.row === sel ? 'true' : 'false'}" title="${why}"><span class="stu-id">${i.s.studentId}</span><span class="stu-nm">${nm}</span><span class="stu-dot dot-${dot}" aria-hidden="true"></span><span class="sr-only stu-st">${state}</span></button>`;
+      return html`<button type="button" class="${cls}" data-row="${i.s.row}" data-dot="${dot}" aria-current="${i.s.row === sel ? 'true' : 'false'}" title="${why}"><span class="stu-id">${i.s.studentId}</span><span class="stu-nm">${nm}</span><span class="stu-dot dot-${dot}" aria-hidden="true"></span><span class="sr-only stu-st">${state}${i.short && !busy ? ` · ${SHORT_NAME}` : ''}</span></button>`;
     })}</div>`.s)
     .join('');
 
@@ -272,7 +272,11 @@ function checksHtml(i: StudentInfo, busy: boolean, load: Safe | '' = ''): Safe {
   const fixRow = changes.length
     ? row('ok', '자동 수정', changes.map((c, k) => html`${k ? raw('<br>') : ''}<s>${c.before}</s> → ${c.after || '(뺌)'}${c.reason ? html` <span class="dim">${c.reason}</span>` : ''}`))
     : '';
-  return html`${say}${head}${shortRow}<details class="rv-more"><summary>자세히 보기</summary>${rows}${fixRow}</details>`;
+  // 48-13: 분량 하한에 못 미친 글은 「검수 통과」와 따로 「분량 부족」 줄을 보임. 지어내서 채우지 않음
+  const sizeRow = sum.short
+    ? row('warn', SHORT_NAME, html`${sum.short.bytes}바이트로 하한 ${sum.short.min}바이트에 못 미칩니다. 응답에 있는 내용만으로 썼습니다. 늘리려면 학생 답이나 메모를 보태 다시 만들어 주세요.`)
+    : '';
+  return html`${say}${head}${sizeRow}${shortRow}<details class="rv-more"><summary>자세히 보기</summary>${rows}${fixRow}</details>`;
 }
 
 function activityStripHtml(w: Work, st: StudentInfo['st']): Safe | '' {

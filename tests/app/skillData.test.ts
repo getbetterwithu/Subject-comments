@@ -103,13 +103,17 @@ describe('스킬 생성물 어긋남 검사(7-11)', () => {
       'modeName',
       'targetBytes',
       'targetChars',
+      'minBytes',
+      'rangeMaxBytes',
       'maxBytes',
       'maxChars',
       'modeFocus',
     ]);
+    // 48-24: 계산한 허용 범위 숫자(699940~855482)가 박히지 않고 자리 표시로 나감
+    expect(JSON.stringify(prompts)).not.toMatch(/699940|855482/);
     expect(prompts.tasks.draft.systemTemplate).toContain('{{targetBytes}}');
     expect(prompts.tasks.draft.systemTemplate).toContain('{{modeName}}');
-    expect(prompts.tasks.polish.placeholders).toEqual(['modeName', 'maxBytes', 'maxChars']);
+    expect(prompts.tasks.polish.placeholders).toEqual(['modeName', 'maxBytes', 'maxChars', 'targetBytes', 'minBytes', 'rangeMaxBytes']);
     expect(prompts.tasks.virtualStudents.placeholders).toContain('perStudentMax');
     for (const task of Object.values(prompts.tasks) as { placeholders: string[]; systemTemplate: string; schema: { type: string } }[]) {
       expect(task.schema.type).toBe('object');

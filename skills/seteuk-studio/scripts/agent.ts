@@ -12,6 +12,8 @@ import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { toAnthropicSchema } from '../../../src/ai/schema';
+import type { JsonSchema } from '../../../src/ai/types';
 
 export class StudioError extends Error {
   name = 'StudioError';
@@ -65,6 +67,15 @@ export function loadGuide(skill: string): Guide {
 }
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** 48-24: 결과 화면에 보일 작업 이름(쉬운 말) */
+const TASK_LABEL: Record<string, string> = {
+  shared: '공통', keywords: '역량 후보 찾기', draft: '초안 쓰기', review: '검수', polish: '고쳐 쓰기',
+  columnRoles: '설문 칸 알아보기', styleGuide: '말투 정리', virtualStudents: '연습용 학생 만들기',
+  sentencePair: '문장 고르기 문제 만들기', sentencePairReview: '문장 고르기 문제 검토',
+};
+/** 48-24: 앱과 어긋난 곳을 쉬운 말로(「초안 쓰기: 지시문이 앱과 다름」) */
+export const driftText = (task: string, part: string): string => `${TASK_LABEL[task] ?? task}: ${part}이 앱과 다름`;
 
 /** 생성물의 지시문 틀({{자리}})이 앱이 실제로 보낸 지시문과 맞는지 */
 function templateMatches(template: string, text: string): boolean {
@@ -158,19 +169,21 @@ export class AgentBridge {
     const rules = this.guide.commonWritingRules ?? '';
     const ruleEnd = prefix && !system.startsWith(prefix) && rules && system.startsWith('# 학교생활기록부 기재요령 발췌(중학교)') ? system.indexOf(rules) : -1;
     const cut = prefix && system.startsWith(prefix) ? prefix.length : ruleEnd >= 0 ? ruleEnd + rules.length : -1;
-    if (prefix && cut < 0) this.drift.add('shared: 고정 지식(cacheablePrefix)');
+    if (prefix && cut < 0) this.drift.add(driftText('shared', '기재요령 발췌와 공통 작성 규칙'));
     const own = cut >= 0 ? system.slice(cut).replace(/^\n\n/, '') : system;
     const keys = (s: unknown): string => Object.keys((s as { properties?: object })?.properties ?? {}).sort().join(',');
     const tasks = Object.entries(this.guide.tasks);
-    let found = tasks.find(([, t]) => isDeepStrictEqual(t.schema, schema));
+    // 48-24: 앱은 보내기 전에 개수·길이 제약(minItems 등)을 뺀 형식을 보냄(toAnthropicSchema). 생성물도 같게 빼고 비교
+    const sent = (s: unknown): unknown => toAnthropicSchema(s as JsonSchema);
+    let found = tasks.find(([, t]) => isDeepStrictEqual(sent(t.schema), sent(schema)));
     if (!found) {
       // 맨 위 칸 이름이 같으면 같은 작업으로 보고, 형식이 바뀐 것을 기록
       found = tasks.find(([, t]) => keys(t.schema) === keys(schema));
-      this.drift.add(`${found?.[0] ?? '?'}: 응답 형식(schema)`);
+      this.drift.add(driftText(found?.[0] ?? '?', '답변 형식'));
       if (!found) return '?';
     }
     const [name, t] = found;
-    if (!templateMatches(t.systemTemplate, own)) this.drift.add(`${name}: 지시문(system)`);
+    if (!templateMatches(t.systemTemplate, own)) this.drift.add(driftText(name, '지시문'));
     return name;
   }
 

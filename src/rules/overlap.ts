@@ -85,8 +85,13 @@ export function looseSame(a: string, b: string): boolean {
  * 글에서 정해진 문구 하나와 맞는 구간들 [시작, 끝) (끝 어절 다음 번호).
  * 문구와 2어절 이상 이어서 맞아야 하고(가운데 어절은 똑같아야 함, 처음과 끝 어절만 끝말이 달라도 됨),
  * 그 가운데 하나는 똑같아야 함. 바로 뒤의 「활동…」 어절도 문구에 붙은 말로 보아 구간에 넣음.
+ * 48-11: 바로 뒤에 오는 수단 어절 두 개까지(「보고서를 제출함」, 「발표함」)도 활동 이름을 맺는 말로 보아 구간에 넣음
+ * (활동 이름을 거의 그대로 써야 통과하는데 그 이름과 맺는 말을 겹침으로 지적하던 것)
  * 구간은 문구 하나에서 나온 것만 하나로 침(여러 문구 조각을 이어 붙여 넓히지 않음)
  */
+/** 활동 이름 바로 뒤에서 그 이름을 맺는 말(48-11) */
+const TAIL_WORD_RE = /^(?:활동|발표|보고서|제출|설명|작성|참여|수행)/;
+
 export function coveredRanges(ws: readonly string[], phrases: readonly (readonly string[])[]): [number, number][] {
   const out: [number, number][] = [];
   if (!phrases.length) return out;
@@ -114,7 +119,7 @@ export function coveredRanges(ws: readonly string[], phrases: readonly (readonly
         }
         if (t < 2 || exact < 1) continue;
         let e = i + t;
-        if (ws[e]?.startsWith('활동')) e++;
+        while (e < ws.length && e < i + t + 2 && TAIL_WORD_RE.test(ws[e]!)) e++;
         out.push([i, e]);
       }
     }
@@ -322,6 +327,11 @@ interface SpacingOcc {
   trimmed: boolean;
 }
 
+/** 48-11: 따옴표·낫표 안의 글을 같은 길이의 빈칸으로 바꿈(자리 번호는 그대로) */
+export function blankQuotes(text: string): string {
+  return text.replace(/「[^」]*」|『[^』]*』|“[^”]*”|‘[^’]*’|"[^"\n]*"|'[^'\n]*'/g, (m) => m[0] + ' '.repeat(m.length - 2) + m[m.length - 1]);
+}
+
 function hangulSegments(text: string): HangulTok[][] {
   const segs: HangulTok[][] = [];
   for (const seg of text.matchAll(/[가-힣]+(?:[ \t]+[가-힣]+)*/g)) {
@@ -364,7 +374,8 @@ export function findSpacingInconsistencies(docs: OverlapDoc[]): SpacingInconsist
 
   for (const doc of docs) {
     const seenSpan = new Set<string>();
-    for (const toks of hangulSegments(doc.text)) {
+    // 48-11: 따옴표 안(띄어쓰기 예로 든 말)은 띄어쓰기 검사에서 뺌
+    for (const toks of hangulSegments(blankQuotes(doc.text))) {
       for (let i = 0; i < toks.length; i++) {
         for (let j = i; j < Math.min(toks.length, i + 4); j++) {
           const slice = toks.slice(i, j + 1);

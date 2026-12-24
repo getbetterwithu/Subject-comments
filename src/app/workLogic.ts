@@ -2,14 +2,14 @@
 import type { Work, Tab, StudentWork, PolishMeta, FixStep } from '../types';
 import type { Question, StudentResponse } from '../survey/types';
 import { maskSurvey, unmaskText, type MaskEntry } from '../survey/mask';
-import { findNameLeaks, type NameLeak } from '../survey/nameGuard';
+import { findNameDoubts, findNameLeaks, type NameLeak } from '../survey/nameGuard';
 import { scrubStagedOutput } from './leakSanitize';
 import { leakKinds, noteDecision } from './decisionLog';
 import { assessFidelity, shouldSkipDraft, type FidelityResult } from '../survey/fidelity';
 import { checkText, byteLimit, niceBytes, toleratedMax, type CheckResult, type RecordKind } from '../rules/check';
 import { SHORT_RUN_CHARS } from '../rules/naturalFlow';
 import { checkQuality, shortSentenceIssues, splitSentences as qualitySplit, type QualityIssue } from '../rules/qualityRules';
-import { activityMissingReason, chosenActivities, groundedActivities, isPick, isTopRich, meansProblems, optionalOpenActivities, planMeans, requiredActivities, richnessScore, rotateActivities, sizeFixable, sizeReason, type AnsweredQuestion, type MeansPlan } from '../rules/activityUse';
+import { activityMissingReason, chosenActivities, groundedActivities, isPick, isTopRich, meansProblems, optionalOpenActivities, planMeans, requiredActivities, richnessScore, rotateActivities, sizeFixable, sizeRange, sizeReason, type AnsweredQuestion, type MeansPlan } from '../rules/activityUse';
 import { fixResponseTypos } from '../rules/typo';
 import { polishTask, type PolishOutput } from '../ai/tasks/polish';
 import type { ToneDecision } from '../ai/tasks/tone';
@@ -551,6 +551,16 @@ export function nameLeaksOf(w: Work, row: number, text: string): NameLeak[] {
   const me = det?.students.find((s) => s.row === row);
   return findNameLeaks(text, det, { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [] });
 }
+
+/** 48-10: 사람 이름인지 애매한 말(「표준어하고」의 「표준어」 등). 글은 그대로 두고 선생님 확인으로 올림 */
+export function nameDoubtsOf(w: Work, row: number, text: string): NameLeak[] {
+  const det = w.survey?.detected;
+  const me = det?.students.find((s) => s.row === row);
+  return findNameDoubts(text, det, { selfRow: row, sourceTexts: me ? Object.values(me.answers) : [] });
+}
+
+/** 48-10: 애매한 이름 후보를 선생님에게 물을 말 */
+export const nameDoubtReason = (word: string): string => `사람 이름인지 확인: 「${word}」 — 사람 이름이면 지워 주세요. 흔한 낱말이면 그대로 두어도 됩니다.`;
 
 /**
  * 264: 이름으로 보이는 말이 든 문장만 빼고 남은 글. 뺀 뒤에도 이름 검사에 걸리지 않을 때만 돌려줌(아니면 null).
@@ -1163,6 +1173,20 @@ export interface ReviewSummary {
   notes: TeacherCheck[];
   /** 학생 응답 자체가 적어 글이 짧은 경우의 안내(경고로 세지 않음) */
   shortNote?: string;
+  /** 48-13: 분량 허용 범위 하한에 못 미침. 「확인할 곳」에 세지 않고 「분량 부족」으로 따로 보임(지어내서 채우지 않음) */
+  short?: { bytes: number; min: number };
+}
+
+/** 48-13: 작업 표·결과에 따로 보이는 이름 */
+export const SHORT_NAME = '분량 부족';
+
+/** 48-13: 글이 분량 허용 범위 하한에 못 미치면 바이트와 하한 */
+export function shortOf(kind: Tab, w: Work, text: string): { bytes: number; min: number } | undefined {
+  const target = targetBytes(kind, w);
+  if (!target || !text.trim()) return undefined;
+  const bytes = niceBytes(text);
+  const { min } = sizeRange(target, limitBytes(kind, w));
+  return bytes < min ? { bytes, min } : undefined;
 }
 
 /** 학생 응답 원문 분량(바이트). 새 말투면 보기 문항 제외 */
@@ -1247,6 +1271,8 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
   // 264: 이름으로 보이는 말 때문에 문장을 빼고 받은 글은 선생님이 확인
   // 문장이 통째로 빠진 것이므로 「확인할 곳」에 셈(보면 좋은 것)
   for (const x of st.draftWarnings ?? []) if (x.startsWith(LEAK_DROPPED_HEAD)) items.push({ quote: '', reason: x, weight: 'should' });
+  // 48-10: 이름인지 애매한 말은 빼지 않고 선생님이 봄
+  for (const d of nameDoubtsOf(w, row, draft)) items.push({ quote: '', reason: nameDoubtReason(d.text), weight: 'should' });
   if (kind !== 'club' && acts.length) {
     const top = isTopStudent(w, row);
     // 막음 수준(block)은 보면 좋은 것으로 셈, 알림 수준(warn)만 안내
@@ -1263,7 +1289,8 @@ export function reviewSummary(kind: Tab, w: Work, row: number, busy = isLoading(
     // 3단계(응답에 없음·부풀림)는 꼭 고칠 것, 2단계(기재요령·작성 기준)는 보면 좋은 것
     items.push({ quote: r.quote, reason: r.message, weight: r.stage === 3 ? 'must' : 'should' });
   }
-  return { state: items.length ? 'check' : 'pass', autoFixed, items: byWeight(items), notes, ...(shortNote ? { shortNote } : {}) };
+  const short = shortOf(kind, w, draft);
+  return { state: items.length ? 'check' : 'pass', autoFixed, items: byWeight(items), notes, ...(shortNote ? { shortNote } : {}), ...(short ? { short } : {}) };
 }
 
 /** 고친 초안을 다시 2·3단계 검수 */

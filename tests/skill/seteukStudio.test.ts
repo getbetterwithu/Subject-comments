@@ -91,18 +91,47 @@ describe('학생부 작업실 스킬', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it('인자: 학생 범위는 하나만, 기본 활동 없음', () => {
-    const o = parseArgs(['--survey', 'a.xlsx', '--out', 'o', '--title', '통합과학', '--random', '3', '--seed', '7']);
+    const o = parseArgs(['--survey', 'a.xlsx', '--out', 'o', '--title', '통합과학', '--school', 'high', '--random', '3', '--seed', '7']);
     expect(o).toMatchObject({ random: 3, seed: 7, rows: null, all: false, activities: [], agent: 'claude' });
     expect(() => parseArgs(['--survey', 'a.xlsx', '--out', 'o', '--title', 'x', '--rows', '1', '--all'])).toThrow(/사용법/);
     expect(() => parseArgs(['--survey', 'a.xlsx', '--out', 'o', '--title', 'x'])).toThrow(/사용법/);
+  });
+
+  it('48-9: 학교급(--school)이 없거나 모르는 값이면 짐작하지 않고 멈춤, 중·고 말을 받음', () => {
+    const base = ['--survey', 'a.xlsx', '--out', 'o', '--title', '수학', '--rows', '1'];
+    expect(() => parseArgs(base)).toThrow(/학교급을 정해 주세요/);
+    expect(() => parseArgs([...base, '--school', '초등학교'])).toThrow(/학교급을 정해 주세요/);
+    expect(parseArgs([...base, '--school', 'middle']).school).toBe('middle');
+    expect(parseArgs([...base, '--school', '중학교']).school).toBe('middle');
+    expect(parseArgs([...base, '--school', '고']).school).toBe('high');
+  });
+
+  it('48-9: 중학교로 돌리면 모든 요청이 중학교 기재요령으로 시작하고 고등학교 발췌는 들어가지 않음', async () => {
+    const file = surveyFile(dir);
+    const agent = mockAgent();
+    const res = await main(SKILL, ['--survey', file, '--out', join(dir, 'outm'), '--title', '과학', '--school', 'middle', '--rows', '1'], { answerer: agent.answer });
+    expect(res.status).toBe('done');
+    expect(res.school).toBe('middle');
+    expect((res.guide as { drift: string[] }).drift).toEqual([]);
+    expect(agent.seen.length).toBeGreaterThan(0);
+    for (const r of agent.seen) {
+      expect(r.system.startsWith('# 학교생활기록부 기재요령 발췌(중학교)')).toBe(true);
+      expect(r.system).not.toContain('기재요령(고등학교) 발췌');
+    }
+    // 고등학교로 돌리면 고등학교 발췌로 시작함
+    const hi = mockAgent();
+    await main(SKILL, ['--survey', file, '--out', join(dir, 'outh'), '--title', '과학', '--school', 'high', '--rows', '1'], { answerer: hi.answer });
+    expect(hi.seen.every((r) => r.system.startsWith('# 2026학년도 학교생활기록부 기재요령(고등학교) 발췌'))).toBe(true);
   });
 
   it('합성 설문 한 명: 초안 → 검수 → 자동 수정 → 재검수 → 엑셀·HTML, 이름·학번 0건', async () => {
     const file = surveyFile(dir);
     const out = join(dir, 'out');
     const agent = mockAgent();
-    const res = await main(SKILL, ['--survey', file, '--out', out, '--title', '통합과학', '--rows', '1', '--activities', '보고서 제출'], { answerer: agent.answer, now: new Date(2026, 11, 19) });
+    const res = await main(SKILL, ['--survey', file, '--out', out, '--title', '통합과학', '--school', 'high', '--rows', '1', '--activities', '보고서 제출'], { answerer: agent.answer, now: new Date(2026, 11, 19) });
     expect(res.status).toBe('done');
+    // 48-24: 다시 만든 생성물과 앱이 보낸 지시문·답변 형식이 같음(개수 제약을 빼고 보내는 것도 같게 봄)
+    expect(res.guide).toMatchObject({ intact: true, drift: [] });
     const tasks = (res.agent as { byTask: Record<string, number> }).byTask;
     expect(Object.keys(tasks).sort()).toEqual(['draft', 'keywords', 'polish', 'review']);
     expect(tasks.review).toBeGreaterThanOrEqual(2);
@@ -120,6 +149,8 @@ describe('학생부 작업실 스킬', () => {
     expect(draftReq.user).toContain('## 수단 계획(순위 규칙)\n- 1순위(쓰지 않아도 됨): 보고서 제출');
     expect(draftReq.system).not.toContain('체크된 활동이 하나도 들어가지 않은 초안은 받지 않는다');
     expect(draftReq.system).toMatch(/허용 범위 \d+~\d+바이트/);
+    // 48-13: 분량이 모자라면 응답에 있는 과정·결과로 장면마다 두 문장까지 이어 쓸 수 있음
+    expect(draftReq.system).toContain('장면마다 두 문장까지');
 
     const rows = res.rows as { no: number; status: string; autoFixed: number }[];
     expect(rows).toHaveLength(1);
@@ -135,19 +166,25 @@ describe('학생부 작업실 스킬', () => {
     expect(sheet[0]![0]).toBe('응답 번호');
     expect(sheet[1]![0]).toBe('1');
     expect(String(sheet[1]![2])).toContain('모둠에서 측정하고');
+    // 48-13: 두 문장 초안은 하한(675바이트)에 못 미치므로 「분량 부족」을 따로 표시(검수 시트 칸, HTML 표)
+    const check = XLSX.utils.sheet_to_json<string[]>(wb.Sheets['검수']!, { header: 1 });
+    expect(check[0]![3]).toBe('분량');
+    expect(check[1]![3]).toBe('분량 부족');
+    expect(html).toContain('<span class="state short">분량 부족</span>');
+    expect(html).toContain('앱과 같음');
     // 결과 폴더 전체(받은 답 보관 포함)에 이름·학번 0건
     const all = [join(out, 'result.html'), ...readdirSync(join(out, '.answers')).map((f) => join(out, '.answers', f))];
     const csv = wb.SheetNames.map((n) => XLSX.utils.sheet_to_csv(wb.Sheets[n]!)).join('\n');
     expect(all.reduce((n, f) => n + leaks(readFileSync(f, 'utf8')), 0) + leaks(csv)).toBe(0);
     // 이미 결과가 있는 폴더에는 다시 쓰지 않음
-    await expect(main(SKILL, ['--survey', file, '--out', out, '--title', '통합과학', '--rows', '1'], { answerer: agent.answer })).rejects.toThrow(/이미 결과/);
+    await expect(main(SKILL, ['--survey', file, '--out', out, '--title', '통합과학', '--school', 'high', '--rows', '1'], { answerer: agent.answer })).rejects.toThrow(/이미 결과/);
   });
 
   it('answers 방식: 요청 파일을 남기고 멈춤 → 답을 쓰고 다시 돌리면 이어서 끝까지', async () => {
     const file = surveyFile(dir);
     const out = join(dir, 'out2');
     const agent = mockAgent();
-    const args = ['--survey', file, '--out', out, '--title', '통합과학', '--rows', '1', '--agent', 'answers'];
+    const args = ['--survey', file, '--out', out, '--title', '통합과학', '--school', 'high', '--rows', '1', '--agent', 'answers'];
     let res: Record<string, unknown> = {};
     for (let i = 0; i < 20; i++) {
       res = await main(SKILL, args);
@@ -166,14 +203,14 @@ describe('학생부 작업실 스킬', () => {
   it('근거 부족 학생은 AI를 부르지 않고 근거 부족으로 남김', async () => {
     const file = surveyFile(dir);
     const agent = mockAgent();
-    const res = await main(SKILL, ['--survey', file, '--out', join(dir, 'out3'), '--title', '통합과학', '--rows', '3'], { answerer: agent.answer });
+    const res = await main(SKILL, ['--survey', file, '--out', join(dir, 'out3'), '--title', '통합과학', '--school', 'high', '--rows', '3'], { answerer: agent.answer });
     expect((res.rows as { status: string }[])[0]!.status).toBe('근거 부족');
     expect(agent.seen).toHaveLength(0);
   });
 
   it('결과 폴더는 앱 저장소 안에 둘 수 없음', async () => {
     const file = surveyFile(dir);
-    await expect(main(SKILL, ['--survey', file, '--out', join(SKILL, 'tmp-out'), '--title', '통합과학', '--rows', '1'])).rejects.toThrow(/저장소 밖/);
+    await expect(main(SKILL, ['--survey', file, '--out', join(SKILL, 'tmp-out'), '--title', '통합과학', '--school', 'high', '--rows', '1'])).rejects.toThrow(/저장소 밖/);
     expect(existsSync(join(SKILL, 'tmp-out'))).toBe(false);
   });
 
