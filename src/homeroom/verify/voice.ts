@@ -5,7 +5,7 @@ import type { Finding } from '../rules/types';
 // 학생 답의 감정·생각·바람·깨달음을 그대로 옮긴 말을 찾음. 종합의견은 교사가 본 모습으로 써야 함.
 // 「무서워하는 모습」 「속상해하는 친구」처럼 「-어하다」 꼴은 밖에서 본 말이므로 걸리지 않음.
 
-type Kind = 'felt' | 'thought';
+type Kind = 'felt' | 'thought' | 'tried';
 
 /** 학생이 느낀 것 */
 const FELT = new RegExp(
@@ -31,11 +31,14 @@ const THOUGHT = new RegExp(
     '(?:다는|라는|[은는])\\s생각(?:에|으로)(?=[\\s,])|고픈',
     '마음\\s?먹|결심|다짐',
     '고\\s?싶|(?:기를|길)\\s*(?:바라|바람)|희망(?:함|해서|하여)',
-    '[가-힣]려고(?=[\\s,])',
+    // 목적으로 쓴 「~하려고」(「줄이려고 알람을 맞춤」)는 빼고 한 행동만 씀. 「~하려고 했다·노력했다」는 아래 TRIED
+    '[가-힣]려고(?=[\\s,])(?!\\s*(?:했|함|하였|노력|애썼|애씀|애쓰))',
     '(?<![가-힣])(?:나는|내가|나를|저는|제가|저를)(?=\\s)',
     '[은는한른]\\s편(?=이|임|\\.|\\s*$)',
   ].join('|'),
 );
+/** 해 보려 한 일(「말하려고 했다」 「줄이려고 노력함」). 해낸 일로 단정하지 않고 「~하려 함」 「~하고자 함」처럼 시도로 씀(작업군49: 근거 심사와 같은 기준) */
+const TRIED = /[가-힣]려고(?=\s*(?:했|함|하였|노력|애썼|애씀|애쓰))/;
 /** 「처음에는」 뒤에 달라진 행동이 이어지지 않음 */
 const AT_FIRST = /처음에는(?![^.]*(?:으나|지만|다가|는데|더니|었음에도))/;
 
@@ -53,7 +56,7 @@ const STACKED = /[가-힣]+는\s(?:배려|성찰|협업|협력|봉사|참여|경
 /** 찾은 말과 종류. 말은 그 어절 전체 */
 export function studentVoice(text: string): { word: string; kind: Kind }[] {
   const t = flat(text);
-  return ([['felt', FELT], ['thought', THOUGHT]] as const).flatMap(([kind, re]) =>
+  return ([['felt', FELT], ['thought', THOUGHT], ['tried', TRIED]] as const).flatMap(([kind, re]) =>
     [...t.matchAll(new RegExp(re.source, 'g'))].map((m) => {
       const start = t.lastIndexOf(' ', m.index) + 1;
       const end = t.indexOf(' ', m.index + m[0].length);
@@ -65,6 +68,7 @@ export function studentVoice(text: string): { word: string; kind: Kind }[] {
 const HOW: Record<Kind, string> = {
   felt: '학생이 느낀 것입니다. 「~하는 모습을 보였으나」처럼 교사가 본 모습으로 바꾸거나 뺍니다.',
   thought: '학생의 생각이나 바람입니다. 빼고 한 행동만 씁니다.',
+  tried: '학생이 해 보려 한 일입니다. 「~하려 함」, 「~하고자 함」처럼 해 보려 한 일로 쓰고, 해냈다고 단정하지 않습니다.',
 };
 
 /** 뼈대에 붙이는 말. 근거에 학생 입장의 말이 있으면 첫 쓰기부터 바꾸게 함 */

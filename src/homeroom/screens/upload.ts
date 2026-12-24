@@ -100,15 +100,16 @@ function render(root: HTMLElement): void {
             : html`<p class="up-hint">가린 이름이 없습니다. 응답에 우리 반 학생 이름이나 학번이 없었습니다.</p>`}</div>
         </section>
         <aside class="up2-side"><section class="up-card">
-          <div class="sj-item-head"><div class="label">명단에 없는 이름 (참고)</div>${names.length ? html`<span class="chip">${names.length}건</span>` : ''}</div>
-          <p class="up-hint">우리 반 명단에는 없지만 성과 이름처럼 보이는 말입니다. 다른 사람 이름이면 「가리기」를 누르세요. 그대로 두어도 다음으로 갈 수 있습니다.</p>
+          <div class="sj-item-head"><div class="label">이름인지 확인 (참고)</div>${names.length ? html`<span class="chip">${names.length}건</span>` : ''}</div>
+          <p class="up-hint">우리 반 명단에는 없지만 성과 이름처럼 보이는 말은 다른 사람 이름이면 「가리기」를 누르세요. 우리 반 학생의 이름과 같아 미리 가린 낱말은 보통 낱말이면(예: 노을 사진) 「그대로 두기」를 누르세요. 정하지 않아도 다음으로 갈 수 있습니다.</p>
           <div class="sj-list">${names.length
             ? names.map((x, i) => html`<div class="sj-item">
                 <div class="sj-item-head"><div class="sj-item-title">${x.label}</div>${
-                  x.decision === 'mask' ? html`<span class="chip acc">「${x.replacement}」로 가림</span>` : x.decision === 'not-name' ? html`<span class="chip">그대로 둠</span>` : html`<span class="chip warn">「${x.text}」</span>`
+                  x.decision === 'mask' || (x.held && !x.decision) ? html`<span class="chip acc">「${x.replacement}」로 가림</span>` : x.decision === 'not-name' ? html`<span class="chip">그대로 둠</span>` : html`<span class="chip warn">「${x.text}」</span>`
                 }</div>
-                <p>${x.decision === 'mask' ? x.after : x.before}</p>
-                <div class="sj-acts"><button type="button" class="btn sm ${x.decision === 'mask' ? 'primary' : ''}" data-hr-name="${i}:mask">가리기 (→ ${x.replacement})</button><button type="button" class="btn sm" data-hr-name="${i}:not-name">그대로 두기</button></div>
+                ${x.held ? html`<p class="up-hint">우리 반 학생 이름과 같은 말이라 미리 가렸습니다(「${x.text}」). 이름이 아니라 보통 낱말이면 「그대로 두기」를 누르세요.</p>` : ''}
+                <p>${x.decision === 'mask' || (x.held && x.decision !== 'not-name') ? x.after : x.before}</p>
+                <div class="sj-acts"><button type="button" class="btn sm ${x.decision === 'mask' || (x.held && !x.decision) ? 'primary' : ''}" data-hr-name="${i}:mask">가리기 (→ ${x.replacement})</button><button type="button" class="btn sm" data-hr-name="${i}:not-name">그대로 두기</button></div>
               </div>`)
             : html`<p class="up-hint">따로 볼 이름이 없습니다.</p>`}</div>
           <div class="btns"><button type="button" class="btn primary" data-go="hrRank">다음: 생활역량 순서${raw(ICON.right)}</button></div>

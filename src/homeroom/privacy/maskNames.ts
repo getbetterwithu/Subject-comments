@@ -27,6 +27,8 @@ export interface NameMask {
   start: number;
   end: number;
   replacement: string;
+  /** 성 없이 이름만 맞은 낱말 꼴(「노을 사진」). 기본은 가리되 담임이 「그대로 두기」로 되돌릴 수 있음 */
+  held?: true;
 }
 
 export interface NameSuspect {
@@ -111,11 +113,14 @@ function splitName(raw: string): { full: string; given: string; surname: string 
 }
 
 /**
+ * held: 성 없이 이름만 맞았고 사람을 부르는 꼴(「~이가」「~아」「~에게」, 호칭)이 아닌 것(「노을 사진」 「노을을」).
+ *   보통 낱말일 수 있어 기본은 가리되, 담임이 그 글자 그대로 「그대로 두기」(not-name)를 고르면 그대로 둠. 짐작 모드에서도 가림.
+ * heldCommon: held 가운데 흔한 낱말과 같은 이름(「지우는」). 짐작 모드에서는 물음(예전 auto와 같음).
  * sure: 언제나 자동으로 바꿈.
  * auto: 명단 이름이나 식별 번호인데 경계가 흐린 것. 기본은 자동으로 바꾸고, 짐작 모드에서는 물음.
  * ask: 참고로 보여 줌. 담임이 「가리기」를 골라야 바꿈.
  */
-type Kind = 'sure' | 'auto' | 'ask';
+type Kind = 'sure' | 'auto' | 'ask' | 'held' | 'heldCommon';
 
 interface Hit {
   start: number;
@@ -123,6 +128,9 @@ interface Hit {
   replacement: string;
   kind: Kind;
 }
+
+/** 사람을 부르는 꼴: 호칭, 「~이가」「~이」처럼 이름에 붙는 「이」, 부르는 「아·야」, 사람에게 붙는 「에게·한테·더러·께」 */
+const calledForm = (title: string | undefined, particle: string): boolean => !!title || /^(?:이|아|야|에게|한테|더러|께)/.test(particle);
 
 /** 본인: 「가나다는 청소를 함」은 이름과 조사를 함께 빼고, 빼면 뜻이 바뀌는 자리(에게·과 …)는 「본인」으로 둠 */
 function selfReplacement(particle: string): string {
@@ -142,7 +150,7 @@ function rosterHits(text: string, opts: MaskOptions): Hit[] {
   const otherGiven = new Set(names.filter((n) => !n.self).map((n) => n.given));
   const out: Hit[] = [];
 
-  const add = (source: string, self: boolean, kind: Kind): void => {
+  const add = (source: string, self: boolean, kind: Kind | ((title: string | undefined, particle: string) => Kind)): void => {
     for (const m of text.matchAll(new RegExp(START + source + TAIL, 'g'))) {
       const title = m.groups?.title;
       const particle = m.groups?.particle ?? '';
@@ -150,7 +158,7 @@ function rosterHits(text: string, opts: MaskOptions): Hit[] {
         start: m.index,
         end: m.index + m[0].length,
         replacement: self && !title ? selfReplacement(particle) : withParticle(titleNoun(title), particle),
-        kind,
+        kind: typeof kind === 'function' ? kind(title, particle) : kind,
       });
     }
   };
@@ -168,7 +176,9 @@ function rosterHits(text: string, opts: MaskOptions): Hit[] {
       // 본인과 이름이 같은 친구가 있으면 누구인지 알 수 없어 「친구」로 가림.
       // 흔한 낱말과 같은 이름(「가온의」 「지우는」)도 명단 이름이므로 가림. 낱말이 함께 가려질 수 있음
       const shared = selfGiven.has(n.given) && otherGiven.has(n.given);
-      add(esc(n.given), n.self, COMMON_WORD_NAMES.has(n.given) || shared ? 'auto' : 'sure');
+      // 사람을 부르는 꼴이 아니면(「노을 사진」 「노을을」) 낱말일 수 있어 담임이 되돌릴 수 있게 둠(held)
+      add(esc(n.given), n.self, (title, particle) =>
+        shared ? 'auto' : !calledForm(title, particle) ? (COMMON_WORD_NAMES.has(n.given) ? 'heldCommon' : 'held') : COMMON_WORD_NAMES.has(n.given) ? 'auto' : 'sure');
       // 아는 조사가 아닌 말이 붙은 꼴(「서연표」 「현수막」)은 낱말일 수 있어 참고로만 보임
       if (!COMMON_WORD_NAMES.has(n.given)) {
         for (const m of text.matchAll(new RegExp(`${START}${esc(n.given)}[가-힣]+`, 'g'))) {
@@ -297,7 +307,8 @@ export function maskNames(text: string, opts: MaskOptions): MaskResult {
   /** 짐작 모드에서는 경계가 흐린 명단 이름도 묻던 대로 물음 */
   const sure = (h: Hit): boolean => h.kind === 'sure' || (h.kind === 'auto' && !guess);
   // 확실한 것 먼저, 같으면 긴 것 먼저 골라 겹치지 않게 함
-  const rank = (h: Hit): number => (h.kind === 'sure' ? 2 : sure(h) ? 1 : 0);
+  const isHeld = (h: Hit): boolean => h.kind === 'held' || h.kind === 'heldCommon';
+  const rank = (h: Hit): number => (h.kind === 'sure' ? 2 : sure(h) || (isHeld(h) && !(guess && h.kind === 'heldCommon')) ? 1 : 0);
   const hits = [...rosterHits(text, opts), ...patternHits(text, guess)].sort(
     (a, b) => rank(b) - rank(a) || b.end - b.start - (a.end - a.start) || a.start - b.start,
   );
@@ -312,11 +323,13 @@ export function maskNames(text: string, opts: MaskOptions): MaskResult {
   let at = 0;
   for (const h of picked) {
     const raw = text.slice(h.start, h.end);
-    const action = sure(h) ? 'mask' : decided.get(raw);
+    // 되돌림은 담임이 본 그 글자 그대로에만 적용함. 「노을」을 되돌려도 「노을과」 「노을을」은 따로 정할 때까지 가림
+    const reverted = isHeld(h) && decided.get(raw) === 'not-name';
+    const action = isHeld(h) ? (reverted ? 'not-name' : guess && h.kind === 'heldCommon' ? decided.get(raw) : 'mask') : sure(h) ? 'mask' : decided.get(raw);
     if (action === 'mask') {
       out += text.slice(at, h.start) + h.replacement;
       at = h.end;
-      masks.push({ rule: sure(h) ? 'N01' : 'N02', start: h.start, end: h.end, replacement: h.replacement });
+      masks.push({ rule: sure(h) || isHeld(h) ? 'N01' : 'N02', start: h.start, end: h.end, replacement: h.replacement, ...(isHeld(h) ? { held: true as const } : {}) });
     } else {
       (action ? kept : suspects).push({ rule: 'N02', start: h.start, end: h.end, text: raw, replacement: h.replacement });
     }

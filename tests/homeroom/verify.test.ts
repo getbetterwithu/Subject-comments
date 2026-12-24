@@ -703,3 +703,40 @@ it('심사 AI의 이유에 쓰지 않기로 한 말이 있으면 바꿈', () => 
   const g = '\uacac';
   expect(flawOfReason('quality', `[부풀림] 1번 문장: 남과 ${g}준 칭찬. 다른 일과 ${g}주어 큼. 그 \uae4c\ub2ed이 없음`).reason).toBe('남과 비교한 칭찬. 다른 일과 비교해 큼. 그 이유가 없음');
 });
+
+describe('작업군49: 근거 심사와 문장 검사가 같은 꼴을 같게 봄', () => {
+  const kinds = (t: string) => studentVoice(t).map((x) => `${x.kind}:${x.word}`);
+  it('「~하려고 했다」 근거를 「~하려 함」 「~하고자 함」으로 쓴 문장은 학생 입장의 말로 막지 않음', () => {
+    expect(kinds('2학기에는 친구의 잘한 점만 말하려 하며 칭찬하는 모습을 보임.')).toEqual([]);
+    expect(kinds('2학기에는 친구의 잘한 점만 말하고자 함.')).toEqual([]);
+  });
+  it('초안에 「~하려고 했다·노력함」을 그대로 옮기면 시도 꼴로 고치라고 알림. 목적으로 쓴 「~하려고」는 예전처럼 빼라고 함', () => {
+    expect(kinds('잘한 것만 말하려고 노력함.')).toEqual(['tried:말하려고']);
+    expect(kinds('잘한 것만 말하려고 했음.')).toEqual(['tried:말하려고']);
+    expect(kinds('습관을 줄이려고 필기를 색으로 나눔.')).toEqual(['thought:줄이려고']);
+    const draft = { status: 'ok', sentences: [{ text: '잘한 것만 말하려고 노력함.', evidence: [] }] } as never;
+    expect(checkVoice(draft).map((f) => f.reason).join()).toContain('「~하려 함」');
+  });
+  it('근거에 「~하려고」가 적혀 있으면 뼈대 안내도 시도 꼴로 쓰라고 함', () => {
+    // voiceHint는 messages.ts가 뼈대에 붙임. 여기서는 studentVoice의 종류로 확인
+    expect(kinds('9월부터는 잘한 것만 말하려고 했다.')).toEqual(['tried:말하려고']);
+  });
+  it('두 심사 지시문이 같은 기준을 적고, 지어냄을 막는 기준은 그대로 남음', async () => {
+    const { readFileSync } = await import('node:fs');
+    const read = (f: string) => readFileSync(new URL(`../../src/homeroom/ai/knowledge/${f}`, import.meta.url), 'utf8');
+    const grounding = read('심사_근거대조.md');
+    const quality = read('심사_품질.md');
+    // 8-3: 시도 꼴은 두 심사 모두 통과, 단정은 근거 심사에서 막음
+    expect(grounding).toContain('「~하려 함」, 「~하고자 함」, 「~하려 애씀」처럼 해 보려 한 일로 쓴 것');
+    expect(grounding).toContain('「잘한 것만 말하려고 했다」를 「잘한 것만 말함」으로 쓴 것');
+    expect(quality).toContain('「~하려 함」, 「~하고자 함」, 「~하려 애씀」처럼 해 보려 한 일로 쓴 것');
+    // 8-4: 같은 학생의 다른 답에 있는 장소로 채운 것은 두 심사 모두 근거에 있는 말
+    expect(grounding).toContain('같은 학생이 다른 답에 적은 사실로 같은 일의 장소, 때, 상대를 채운 것');
+    expect(quality).toContain('같은 학생의 다른 답에 적힌 장소나 상대로 채운 것은 근거에 있는 말이다');
+    // 지어냄 기준: 응답에 없는 결과·장소는 여전히 떨어짐
+    expect(grounding).toContain('- **없는 사실**: 근거에 없는 장면, 역할, 장소, 때, 방법, 결과, 주변의 반응, 속마음, 배운 점.');
+    expect(grounding).toContain('「줄이 빨리 줄어듦」이 근거에 없다');
+    expect(grounding).toContain('받은 근거 어디에도 없는 장소나 상대를 넣었으면 [없는 사실]이다');
+    expect(grounding).toContain('근거에 「~하려고」가 없는데 이런 말을 더했으면 [없는 사실]이다');
+  });
+});
