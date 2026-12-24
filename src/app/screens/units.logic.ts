@@ -1,7 +1,7 @@
 /** 단원 고르기의 순수 로직(학년→개정, 고른 활동, 나올 문항, 설문틀에 넣기). 화면은 units.ts */
 import type { ActivityPick, FormJob, FormUnits, UnitPick } from '../../types';
 import type { SurveyItem } from '../../forms/types';
-import { unitItem, type PickedUnit } from '../../ai/tasks/unitQuestions';
+import { unitItem, unitPickQuestion, unitReasonQuestion, type PickedUnit } from '../../ai/tasks/unitQuestions';
 import { revisionFor, unitsOf } from '../../curriculum';
 import type { ActivityBank, ActivityItem } from '../../curriculum/activities';
 import type { BankItem } from '../../curriculum/bank';
@@ -152,7 +152,21 @@ export function entriesOf(subject: string, plan: FormUnits, picks: readonly Pick
     if (!acts) return (used?.source ?? []).filter((x) => x.unitId === unit.id).map((x) => ({ unit, item: before(x.id)! }));
     const fresh = unitItem(unit, subject, unitCompetencyOf(subject, unit.id), acts.map((a) => a.name));
     const old = before(fresh.id);
-    const item: BankItem = old?.choice?.other && fresh.choice ? { ...old, choice: { ...old.choice, options: fresh.choice.options }, activities: fresh.activities! } : fresh;
+    let item: BankItem = fresh;
+    if (old?.choice?.other && fresh.choice) {
+      const previousCount = old.choice.options.length;
+      const standardPick = old.choice.question === unitPickQuestion(unit.name)
+        || old.choice.question === unitPickQuestion(unit.name, previousCount);
+      const standardWrite = old.write.question === unitReasonQuestion(unit.name)
+        || old.write.question === unitReasonQuestion(unit.name, previousCount)
+        || old.write.question === unitReasonQuestion(unit.name).replace('선택한 이유', '고른 이유');
+      item = {
+        ...old,
+        choice: { ...fresh.choice, question: standardPick ? fresh.choice.question : old.choice.question },
+        write: standardWrite ? fresh.write : old.write,
+        activities: fresh.activities!,
+      };
+    }
     return [{ unit, acts, item }];
   });
 }

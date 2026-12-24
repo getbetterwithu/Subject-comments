@@ -84,7 +84,7 @@ registerScreen({
           <button type="button" class="btn sm" data-addo="${i}">+ 보기 더하기</button>
         </div>` : ''}
         ${field(`${i}.write`, it.choice ? '쓰기 질문' : '질문', html`<textarea class="input qe-ta" id="qe-${i}.write" data-f="${i}.write" rows="2" aria-describedby="qe-e-${i}.write">${it.write.question}</textarea>`, issues)}
-        ${it.example ? html`<div class="qe-ex"><b>답의 예</b> ${it.example}</div>` : ''}
+        ${it.example && !it.unitId ? html`<div class="qe-ex"><b>답의 예</b> ${it.example}</div>` : ''}
       </article>`;
     };
 

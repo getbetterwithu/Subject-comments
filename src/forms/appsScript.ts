@@ -63,7 +63,7 @@ function createSurvey() {
     if (item.group) form.addSectionHeaderItem().setTitle(item.group);
     if (item.choiceQuestion) {
       var choice = item.multiple ? form.addCheckboxItem() : form.addMultipleChoiceItem();
-      choice.setTitle(item.choiceQuestion).setChoiceValues(item.options).setRequired(true);
+      choice.setTitle(item.choiceQuestion).setChoiceValues(item.options).setRequired(false);
       if (item.multiple && item.maxSelect > 0) {
         choice.setValidation(FormApp.createCheckboxValidation().requireSelectAtMost(item.maxSelect).setHelpText('최대 ' + item.maxSelect + '개까지 고를 수 있습니다.').build());
       }
