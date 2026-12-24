@@ -149,8 +149,12 @@ describe('학생부 작업실 스킬', () => {
     expect(draftReq.user).toContain('## 수단 계획(순위 규칙)\n- 1순위(쓰지 않아도 됨): 보고서 제출');
     expect(draftReq.system).not.toContain('체크된 활동이 하나도 들어가지 않은 초안은 받지 않는다');
     expect(draftReq.system).toMatch(/허용 범위 \d+~\d+바이트/);
-    // 48-13: 분량이 모자라면 응답에 있는 과정·결과로 장면마다 두 문장까지 이어 쓸 수 있음
-    expect(draftReq.system).toContain('장면마다 두 문장까지');
+    // 48-13 다시 고침: 분량이 모자라면 같은 장면을 늘리지 않고, 응답에 있는데 아직 쓰지 않은 장면을 더 담음
+    expect(draftReq.system).not.toContain('장면마다 두 문장까지');
+    expect(draftReq.system).toContain('아직 쓰지 않은 장면');
+    expect(draftReq.system).toContain('이미 쓴 장면을 다시 풀어 쓰거나 평가 말을 덧붙여 늘리지 않는다');
+    expect(draftReq.system).toContain('더 담을 장면이 없으면 하한보다 짧아도 그대로 둔다');
+    expect(draftReq.system).toContain('응답이 적으면 적게 쓰고, 분량을 채우려고 지어내지 않는다');
     // 코덱스 검토: 이어 쓴 문장에도 새 근거가 있어야 하고 되풀이로 채우지 않음
     expect(draftReq.system).toContain('같은 말을 되풀이해 분량을 채우지 않는다');
 
