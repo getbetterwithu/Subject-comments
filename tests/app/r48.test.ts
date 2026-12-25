@@ -20,6 +20,7 @@ import '../../src/app/screens/home';
 import { mountShell, show } from '../../src/app/router';
 import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
+import { resetAiPickerForTest } from '../../src/app/screens/aiPicker';
 import { aiGap, aiGapFor, isNoAiMessage } from '../../src/app/aiNeed';
 import { addKey, clearKeys } from '../../src/app/keyStore';
 import { clearAll, emptyState, replaceState, state, student, update, work } from '../../src/app/store';
@@ -86,6 +87,27 @@ describe('1. AI가 없을 때 무엇이 비었는지와 설정 단추', () => {
     clearKeys();
     setMock(true);
     expect(aiGap()).toBeNull();
+  });
+
+  it('설치 앱에서 AI 상태를 아직 읽지 못했을 때 키 없음 오류가 나면 안내 카드를 보이고, 키를 넣은 뒤 지난 오류는 카드를 띄우지 않음(작업군51 C2 보완)', () => {
+    // 설치 앱이지만 아직 AI 상태를 읽지 못한 상태(이 시험 틀에서 저절로 읽은 상태를 지움)
+    resetAiPickerForTest();
+    const meta = document.createElement('meta');
+    meta.httpEquiv = 'Content-Security-Policy';
+    meta.content = "connect-src 'self'";
+    document.head.append(meta);
+    try {
+      expect(aiGap()).toBeNull();
+      const gap = aiGapFor('API 키가 없습니다');
+      expect(gap?.items).toContain('넣은 API 키: 없음');
+      // 키를 넣어 지금 쓸 AI가 있으면 지난 키 없음 오류가 남아 있어도 카드 없음
+      addKey({ name: '시험 키', value: 'sk-ant-fake-0000', kind: 'anthropic' });
+      expect(aiGapFor('API 키가 없습니다')).toBeNull();
+    } finally {
+      meta.remove();
+      clearKeys();
+      resetAiPickerForTest();
+    }
   });
 
   it('역량 순서 정하기: AI를 부르지 않고 안내 카드와 설정 단추를 보임', async () => {
