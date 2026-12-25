@@ -1238,7 +1238,9 @@ describe('268b: 교사 활동·지어낸 활동명·하한 회복·틀 반복·�
     expect(MAX_MOSEUP_COUNT).toBe(2);
     const issues = repeatedEndingProblems(bad);
     expect(issues.some((m) => m.includes('「모습」이 3번'))).toBe(true);
-    expect(issues.some((m) => m.includes('틀을 씀'))).toBe(true);
+    // 작업군51 B2: 틀은 2번까지 받고 3번째부터 짚음
+    expect(issues.some((m) => m.includes('꼴로 끝남(한 글에 2번까지)'))).toBe(true);
+    expect(repeatedEndingProblems(bad.slice(0, 2)).some((m) => m.includes('꼴로 끝남'))).toBe(false);
     expect(checkQuality(bad.join(' ')).some((x) => x.id === 'moseup-overuse')).toBe(true);
 
     const good = [
@@ -1250,7 +1252,7 @@ describe('268b: 교사 활동·지어낸 활동명·하한 회복·틀 반복·�
     expect(checkQuality(good.join(' ')).some((x) => x.id === 'moseup-overuse')).toBe(false);
 
     const built = writeTask.build({ base: input, scenes: material.scenes }).system;
-    expect(built).toContain('「모습」은 2번까지만');
+    expect(built).toContain('「~하는 모습을 보임」은 한 글에 한 번까지만');
   });
 
   it('5. shortContextLabel이 「배운 점과 느낀 점, 발견한 것, 중요하다고 생각한 것을 써 주세요.」 꼬리를 떼고 활동 주제만 남김', () => {

@@ -25,7 +25,7 @@ import {
   judgmentEndingPair,
   MAX_JEOM_COUNT,
   MAX_MOSEUP_COUNT,
-  MOSEUP_FRAME_RE,
+  moseupFramedNos,
   repeatedJudgmentNounMatches,
   type ClassJudgmentPairRepeat,
   type JudgmentEndingPair,
@@ -1281,7 +1281,7 @@ export const QUALITY_RULES: readonly QualityRule[] = [
     category: 'AI 티·상투 틀 반복',
     method: 'compare',
     level: 'warn',
-    basis: '268b #4: 한 글에 「모습」이 3번 이상 나오거나 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀이 두 문장 이상 되풀이되면 경고한다.',
+    basis: '268b #4: 한 글에 「모습」이 3번 이상 나오거나 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀이 세 문장 이상 되풀이되면 경고한다(작업군51: 2번까지 받음).',
     badExample: '원리를 비교하는 모습을 보임. 오차를 고치는 모습이 돋보임. 자료를 정리하는 모습이 드러남.',
     goodExamples: [
       '두 원리를 나란히 놓고 비교해 차이를 짚어 냄. 오차가 생긴 조건을 찾아 다시 맞춰 고침. 자료를 표로 정리해 핵심을 요약함.',
@@ -1297,8 +1297,9 @@ export const QUALITY_RULES: readonly QualityRule[] = [
           reason: `한 글에 「모습」이 ${count}번 쓰임(${MAX_MOSEUP_COUNT}번까지 권장). 판단 낱말을 돌려 쓰지 말고 한 일과 이어지는 다양한 문장 짜임으로 바꾸기 권장.`,
         });
       }
-      const framed = sentences.flatMap((s, i) => (MOSEUP_FRAME_RE.test(s.trim()) ? [i + 1] : []));
-      if (framed.length >= 2) {
+      // 작업군51 B2: 쓰기 검사와 같은 기준(2번까지 받고 3번째부터 짚음)
+      const framed = moseupFramedNos(sentences);
+      if (framed.length > MAX_MOSEUP_COUNT) {
         out.push({
           sentenceNo: framed[framed.length - 1]!,
           reason: `${framed.join(', ')}번 문장이 모두 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀을 반복함. 끝말만 바꾸지 말고 문장 짜임을 다르게 쓰기 권장.`,
