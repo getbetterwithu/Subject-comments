@@ -14,7 +14,7 @@ import {
   isCurrentBasis, otherPhrases, prepare, ranksByCount, recordForm, restyleOf, stateOf, studentView, styleBasisOf, summaryView, type Cell, type ClassRec, type ClassState, type Settings, type StudentRec,
 } from './model';
 import type { Store } from './store';
-import { formItems, formScript, isFixedQuestion, readResponses, SCRIPT_STEPS, surveyProblems, type ReadStudent } from './survey';
+import { formItems, formScript, isFixedQuestion, isRoleTitle, readResponses, SCRIPT_STEPS, surveyProblems, type ReadStudent } from './survey';
 
 const MAX_TEXT = 3000;
 const textIn = (v: unknown, what: string, max = MAX_TEXT): string => {
@@ -51,10 +51,10 @@ function surveyIn(b: Json, old: Survey): Survey {
     const base = left.get(String(q.id));
     if (!base) throw bad('설문 문항 번호가 맞지 않습니다.');
     left.delete(base.id);
-    // 학번·이름·1인 1역 같은 고정 문항은 자리·제목을 바꾸지 않고 늘 필수
+    // 학번·이름·1인 1역 같은 고정 문항은 자리·제목을 바꾸지 않으며 1인 1역은 선택
     if (isFixedQuestion(base)) {
       if (old.questions[i]?.id !== base.id) throw bad('고정 문항은 순서를 바꿀 수 없습니다.');
-      return { ...base, required: true };
+      return { ...base, required: !isRoleTitle(base.title) };
     }
     const title = textIn(q.title, '질문', 300).trim();
     if (!title) throw bad('빈 질문이 있습니다.');

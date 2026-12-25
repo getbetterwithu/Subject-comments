@@ -72,7 +72,7 @@ function render(root: HTMLElement): void {
   const cards = items.map((it, n) => {
     const num = html`<span class="qe-num">${n + 1}</span>`;
     if (it.fixed) {
-      return html`<article class="qe-card" data-fixed aria-label="문항 ${n + 1}"><header class="qe-card-head">${num}<span class="chip">고정 · 필수</span></header><p class="qe-act">${it.title}</p></article>`;
+      return html`<article class="qe-card" data-fixed aria-label="문항 ${n + 1}"><header class="qe-card-head">${num}<span class="chip">고정 · ${it.required ? '필수' : '선택'}</span></header><p class="qe-act">${it.title}</p></article>`;
     }
     const i = qIndex(it.id);
     const q = sv.questions[i]!;
@@ -131,7 +131,7 @@ function render(root: HTMLElement): void {
           <div class="qe-field"><label class="qe-label" for="hrNotice">학생 안내문</label><textarea class="input qe-ta" id="hrNotice" rows="3">${sv.notice}</textarea>${probLine('notice', v.surveyProblems)}</div>
         </div>
         <div class="qe-bar"><span class="qe-label" id="hrReqCount">필수 ${req}문항 · 선택 ${items.length - req}문항</span>
-          <button type="button" class="btn sm" data-hr-act="allreq" ${items.every((x) => x.required) ? raw('disabled') : ''}>모두 필수</button>
+          <button type="button" class="btn sm" data-hr-act="allreq" ${items.every((x) => x.fixed || x.required) ? raw('disabled') : ''}>바꿀 수 있는 문항 모두 필수</button>
           <span class="fm-said" id="hrSaveNote" role="status" aria-live="polite"></span></div>
         ${cards}
       </section>
@@ -205,8 +205,8 @@ function render(root: HTMLElement): void {
     now(b, '');
   });
   on(root, 'click', '[data-hr-act="allreq"]', (b) => {
-    sv.questions.forEach((q) => (q.required = true));
-    now(b, '모든 문항을 필수로 바꿨습니다.');
+    sv.questions.forEach((q, i) => { if (!fixedAt(i)) q.required = true; });
+    now(b, '바꿀 수 있는 문항을 모두 필수로 바꿨습니다.');
   });
 }
 
