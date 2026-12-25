@@ -53,9 +53,8 @@ export function aiGapFor(errMsg = ''): AiGap | null {
   if (gap) return gap;
   if (!isNoAiMessage(errMsg)) return null;
   if (isMock() || hasDirectAi() || userKeys().length) return null;
-  // 키 없이 도는 연결(로컬 다리)이 있으면 지금 쓸 수 있는 것으로 봄
-  if (listKeys().some((k) => k.id === LOCAL_BRIDGE_ID)) return null;
   // 설치 앱에서 AI 상태를 아직 읽지 못했으면 아직 쓸 수 있는지 모르므로 옛 안내 카드를 돌려줌
+  // (설치 앱의 local-bridge는 늘 있는 자리표시이므로 쓸 수 있다는 증거로 보지 않고 currentAiStatus로만 판단함)
   if (isLocalApp() && !currentAiStatus()) return { title: '연결된 AI가 없습니다', items: ['넣은 API 키: 없음'], local: false };
   return null;
 }

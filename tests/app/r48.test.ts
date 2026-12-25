@@ -20,7 +20,7 @@ import '../../src/app/screens/home';
 import { mountShell, show } from '../../src/app/router';
 import { setMock } from '../../src/app/ai';
 import { setMockDelay } from '../../src/app/mockAi';
-import { resetAiPickerForTest } from '../../src/app/screens/aiPicker';
+import { refreshAiStatus, resetAiPickerForTest } from '../../src/app/screens/aiPicker';
 import { aiGap, aiGapFor, isNoAiMessage } from '../../src/app/aiNeed';
 import { addKey, clearKeys } from '../../src/app/keyStore';
 import { clearAll, emptyState, replaceState, state, student, update, work } from '../../src/app/store';
@@ -89,21 +89,39 @@ describe('1. AI가 없을 때 무엇이 비었는지와 설정 단추', () => {
     expect(aiGap()).toBeNull();
   });
 
-  it('설치 앱에서 AI 상태를 아직 읽지 못했을 때 키 없음 오류가 나면 안내 카드를 보이고, 키를 넣은 뒤 지난 오류는 카드를 띄우지 않음(작업군51 C2 보완)', () => {
+  it('설치 앱에서 AI 상태를 아직 못 읽으면 키 없음 오류로 안내 카드를 보이고, 직접 키나 읽은 AI 상태가 있으면 카드를 띄우지 않음(작업군51 C2 보완)', async () => {
+    // 설치 앱은 local-bridge 항목이 키 목록 맨 앞에 늘 있음(serve.ts:82-104와 같게 흉내 냄)
+    const putBridge = (): void => {
+      const entry = { id: 'local-bridge', name: '내 컴퓨터', value: 'local-bridge', kind: 'gateway', status: 'ok' };
+      for (const s of [sessionStorage, localStorage]) {
+        s.setItem('seteuk.keys', JSON.stringify([entry]));
+        s.setItem('seteuk.gateways', '[]');
+      }
+    };
     // 설치 앱이지만 아직 AI 상태를 읽지 못한 상태(이 시험 틀에서 저절로 읽은 상태를 지움)
     resetAiPickerForTest();
+    const origFetch = globalThis.fetch;
     const meta = document.createElement('meta');
     meta.httpEquiv = 'Content-Security-Policy';
     meta.content = "connect-src 'self'";
     document.head.append(meta);
     try {
+      putBridge();
       expect(aiGap()).toBeNull();
+      // ⓐ 상태 null·키 없음 오류 → local-bridge가 있어도 안내 카드가 나옴
       const gap = aiGapFor('API 키가 없습니다');
       expect(gap?.items).toContain('넣은 API 키: 없음');
-      // 키를 넣어 지금 쓸 AI가 있으면 지난 키 없음 오류가 남아 있어도 카드 없음
+      // ⓑ 직접 키를 넣은 뒤 지난 키 없음 오류 → 카드 없음
       addKey({ name: '시험 키', value: 'sk-ant-fake-0000', kind: 'anthropic' });
       expect(aiGapFor('API 키가 없습니다')).toBeNull();
+      clearKeys();
+      putBridge();
+      // ⓒ AI 상태를 읽어 쓸 수 있는 AI가 있으면 → 카드 없음
+      globalThis.fetch = (async () => new Response(JSON.stringify({ local: true, chosen: 'claude', list: [{ id: 'claude', label: '클로드 코드', state: 'ready', hint: '' }] }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+      await refreshAiStatus(true);
+      expect(aiGapFor('API 키가 없습니다')).toBeNull();
     } finally {
+      globalThis.fetch = origFetch;
       meta.remove();
       clearKeys();
       resetAiPickerForTest();
