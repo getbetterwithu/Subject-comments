@@ -37,6 +37,25 @@ export function isEmptyAnswer(text: string): boolean {
   return !!empty && charCount(bare(t.slice(empty[0].length))) <= 6;
 }
 
+/** 빈말 앞에 붙은 활동 이름 한두 낱말(「청소」 「모둠 활동」 「역할을」). 「도와서」처럼 이어 주는 말끝은 장면일 수 있어 뺌 */
+const TOPIC = /^[가-힣]{1,4}(?<![고서며면니게는던])\s+/;
+
+/**
+ * 활동 이름에 빈말만 붙은 답(「청소 열심히 함」 「모둠 활동 잘 했음」). 한 일이 드러나지 않아 초안 문장을 쓰기 어려움.
+ * isEmptyAnswer와 달리 기본 선택에서 빼지 않음. 「초안이 짧거나 안 나올 수 있음」을 미리 알리는 데만 씀
+ */
+export function isVagueAnswer(text: string): boolean {
+  let rest = flat(text);
+  for (let k = 0; k < 2; k++) {
+    const topic = TOPIC.exec(rest);
+    if (!topic) return false;
+    rest = rest.slice(topic[0].length);
+    const empty = EMPTY_WORDS.exec(rest);
+    if (empty && charCount(bare(rest.slice(empty[0].length))) <= 6) return true;
+  }
+  return false;
+}
+
 /**
  * 무성의한 답인지(규칙). ctx.others는 같은 학생의 다른 칸 답.
  * 잡는 것: 빈칸, 낱자·같은 글자 되풀이, 한두 낱말, 문항을 그대로 베낀 답, 다른 칸과 똑같은 답, 「열심히 했다」 같은 빈말, 없음·모름.

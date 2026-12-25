@@ -52,6 +52,36 @@ const GOAL_ENDING = new RegExp(`(?:${GOAL.source})(?:\\s*함)?[^가-힣A-Za-z0-9
 // C04: 앞과 뒤가 함께 있으면 나아진 변화로 봄
 const BEFORE = /처음|전에는|이전|예전|원래|학기\s*초|1학기/;
 const AFTER = /이후|2학기|점점|점차|차츰|이제|나중|그\s*뒤|\d+월부터|바꿈|바꾸|바뀌|고침|고치|나아|줄었|줄어|늘었|하게\s*됨/;
+/** 달라진 일이 있어도 학생에게 불리하게 읽히는 말: 다툼, 감정을 낮추는 말, 금액 */
+const HARSH = /짜증|(?<![가-힣])화(?:를|가)?\s*(?:내|냈|냄|났|나서)|다투(?!지\s*않)|다퉜|다툼|싸우(?!지\s*않)|싸웠|싸움|\d[\d,]*\s*원(?![가-힣])|(?<![가-힣])(?:천|만)\s*원(?![가-힣])/g;
+/** 단점 문장에 붙은 횟수 */
+const OFTEN = /(?<![가-힣])(?:자주|매번|번번이|툭하면|여러\s*번|몇\s*번)|\d+\s*번(?!째)/g;
+const HARSH_REASON = '학생에게 불리하게 읽힐 수 있는 말입니다. 횟수·금액·다툼·감정을 낮추는 말은 빼고, 달라진 뒤의 행동을 남겨 주세요.';
+
+/** 답의 모든 문장이 단점으로 끝나고 달라진 일이 없는지(「칠판 지우기 가끔 까먹음」). 이런 답만으로는 초안 문장을 쓰기 어려움 */
+export function flawOnly(text: string): boolean {
+  const t = flat(text);
+  if (BEFORE.test(t) && AFTER.test(t)) return false;
+  const parts = splitSentences(t);
+  return parts.length > 0 && parts.every((part) => {
+    const end = part.replace(/[^가-힣A-Za-z0-9]+$/, '');
+    return checkWords(end, { stage: 'input' }).some((f) => f.rule === 'W03' && end.length - f.end <= 2);
+  });
+}
+
+/** 결과를 말하는 끝(「먹게 됨」 「친해짐」). 앞 말뿌리가 근거에 없으면 보태 쓴 결과일 수 있음 */
+const RESULT = /(?<![가-힣])([가-힣]{1,6}?)(?:하게\s*됨|게\s*됨|게\s*되었음|해짐|아짐|어짐|여짐|워짐)(?![가-힣])/g;
+function resultsNotIn(text: string, source: string): string[] {
+  const src = source.replace(/\s+/g, '');
+  return [...text.matchAll(RESULT)].filter((m) => !src.includes(m[1]!)).map((m) => m[0]);
+}
+
+/** 반 전체 답에 흔히 나오는 말. 다른 칸에도 있다는 것만으로 섞였다고 보지 않음 */
+const CLASS_COMMON = /^(?:학급|학교|교실|친구|선생|수업|시간|우리|같이|함께|서로|먼저|다시|다른|모든|모두|매일|아침|점심|찾아|찾고|챙기|챙겨|챙김|도와|도움|준비|정리|활동|모둠|맡은|맡아|맡고|역할|자기|자신|열심|끝까|두고|빠뜨|잊지|잊어|그대)/;
+
+/** 짧은 글 주의(W10) 문구. 서버가 검사로 뺀 답이 있으면 문구를 바꿈 */
+export const W10_SHORT = '쓸 장면이 적어 글이 짧습니다. 기억나는 장면을 메모로 보태면 더 씁니다. 짧은 글도 내보낼 수 있습니다.';
+const W10_SPREAD = '역량이 한 가지에 몰렸거나 네 가지 이상으로 흩어졌습니다. 글을 읽고 그대로 둘지 정해 주세요.';
 
 const SYMBOL = /[←-⇿①-⓿■-➿⬀-⯿㈀-㋿※•‣⁃♩-♯]|\p{Extended_Pictographic}/gu;
 const NUMBERING = /^[ \t]*(?:\(?\d{1,2}[.)](?!\d)|[가-하][.)]|\([가-하]\)|[ㄱ-ㅎ][.)]|[ⅠⅡⅢⅣⅤ]+[.)]|[-*+]\s)/gm;
@@ -233,9 +263,8 @@ export function checkDraft(draft: Draft, ctx: DraftContext): Finding[] {
     if (!isCompetency(c)) put('C11', 'block', '정해진 역량 이름이 아닙니다.', '운영 규칙', c);
   }
   const kinds = new Set(draft.competencies).size;
-  if (charCount(whole) < ctx.targetMax / 2 || kinds < 2 || kinds > 3) {
-    put('W10', 'warn', '근거가 적어 글이 짧거나 역량이 한쪽에 몰렸습니다. 더 쓰려면 기억나는 장면을 메모로 보태 주세요. 짧은 글도 내보낼 수 있습니다.', '운영 규칙', whole);
-  }
+  if (charCount(whole) < ctx.targetMax / 2) put('W10', 'warn', W10_SHORT, '운영 규칙', whole);
+  else if (kinds < 2 || kinds > 3) put('W10', 'warn', W10_SPREAD, '운영 규칙', whole);
 
   draft.sentences.forEach((s, i) => {
     const mine = s.sources.map((id) => source.get(id) ?? '').join('\n');
@@ -263,15 +292,21 @@ export function checkDraft(draft: Draft, ctx: DraftContext): Finding[] {
     // 「게시판」에 다른 칸의 「학급」을 붙이는 것처럼 근거로 적지 않은 칸의 말이 섞였는지
     const rest = new Set(ctx.sources.filter((x) => !s.sources.includes(x.id)).flatMap((x) => words(x.text).map((w) => w.slice(0, 2))));
     const mineFlat = mine.replace(/\s+/g, '');
-    const mixed = words(s.text).filter((w) => w.length >= 2 && !/^.[은는이가을를의에도로과와]$/.test(w) && !POTENTIAL_COMMON.test(w) && !mineFlat.includes(w.slice(0, 2)) && rest.has(w.slice(0, 2)));
-    if (mixed.length) put('C02', 'warn', `다른 근거의 말이 섞였는지 확인해 주세요: ${mixed.join(', ')}`, BASIS_EVIDENCE, s.text, i);
+    const mixed = words(s.text).filter((w) => w.length >= 2 && !/^.[은는이가을를의에도로과와]$/.test(w) && !POTENTIAL_COMMON.test(w) && !CLASS_COMMON.test(w) && !mineFlat.includes(w.slice(0, 2)) && rest.has(w.slice(0, 2)));
+    if (mixed.length) {
+      put('C02', 'warn', `${i + 1}번째 문장의 ${mixed.map((w) => `「${w}」`).join(', ')}: 이 문장의 근거가 아닌 다른 답에 있는 말입니다. 맞지 않으면 글을 고치거나 「근거 다시 고르기」에서 그 답을 골라 주세요.`, BASIS_EVIDENCE, s.text, i);
+    }
 
     // B, W와 C04(단점). W13은 아래 C10이 맡음
-    for (const f of checkWords(s.text, { stage: 'draft', schoolWords: ctx.schoolWords })) {
+    const found = checkWords(s.text, { stage: 'draft', schoolWords: ctx.schoolWords });
+    for (const f of found) {
       if (f.rule === 'W13' || (f.rule === 'W04' && mine.includes(f.text))) continue;
       const weak = f.rule === 'W03' && !s.sources.some(isMemoId) && !(BEFORE.test(mine) && AFTER.test(mine));
       out.push({ ...f, ...(weak ? { rule: 'C04', level: 'block', reason: '담임 메모나 나아진 변화가 없는 단점입니다.' } : {}), sentence: i });
     }
+    // 달라진 일이 있어 통과한 단점이라도 다툼·감정 낮춤말·금액, 단점에 붙은 횟수는 확인(warn)으로 알림. 변화 자체는 끈기·성장의 근거라 막지 않음
+    const harsh = [...s.text.matchAll(HARSH), ...(found.some((f) => f.rule === 'W03') ? [...s.text.matchAll(OFTEN)] : [])];
+    for (const m of harsh) out.push({ rule: 'C04', level: 'warn', reason: HARSH_REASON, basis: BASIS_EVIDENCE, text: m[0], start: m.index, end: m.index + m[0].length, sentence: i });
 
     // C10 (옛 반 q12 목표 문항 보호 포함)
     const quotes = s.evidence.filter((e) => source.has(e.source));
@@ -291,6 +326,10 @@ export function checkDraft(draft: Draft, ctx: DraftContext): Finding[] {
     // 앞날의 결과는 근거가 없으므로 C02. 발전 가능성은 근거에 적힌 결과만 씀
     if (isForecast(s.text)) {
       put('C02', 'block', '아직 일어나지 않은 결과입니다. 근거에 적힌 결과만 쓰거나 문장을 빼 주세요.', BASIS_EVIDENCE, s.text, i);
+    }
+    // 결과 끝(「~하게 됨」 「~해짐」)은 길이와 자리에 관계없이 근거에 있는지 봄
+    for (const r of resultsNotIn(s.text, mine)) {
+      put('W14', 'warn', `${i + 1}번째 문장의 결과가 답에 적혀 있는지 확인해 주세요. 답에 없으면 한 일까지만 써 주세요.`, '기재요령 유의사항 5-가', r, i);
     }
     if (s.role === 'potential') {
       if (CERTAIN_ABILITY.test(s.text)) put('W14', 'warn', '근거에 없는 능력을 단정하는지 확인해 주세요.', '기재요령 유의사항 5-가', s.text, i);
