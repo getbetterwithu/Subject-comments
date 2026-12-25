@@ -121,6 +121,15 @@ export function repeatsAction(judgment: string, facts: readonly string[]): boole
 export const MAX_MOSEUP_COUNT = 2;
 /** 「~모습을 보임/돋보임/드러남/드러냄/나타남/엿보임/보여 줌」 공통 틀 */
 export const MOSEUP_FRAME_RE = /모습(?:을|이)\s*(?:보임|돋보임|드러남|드러냄|나타남|엿보임|보여\s*줌|보여줌)\.?$/;
+/**
+ * 작업군51 B2: 「~하는 모습을 보임」 같은 틀이 한 글에 MAX_MOSEUP_COUNT(2)번을 넘으면 다시 쓰게 할 사유.
+ * 쓰는 지시의 목표는 0~1번이고, 검사는 2번까지 받아 재시도를 덜 부름. 금지어로 만들지는 않음
+ */
+export function moseupFrameOverflow(texts: readonly string[]): string | null {
+  const framed = texts.flatMap((t, i) => (MOSEUP_FRAME_RE.test(t.trim()) ? [i + 1] : []));
+  if (framed.length <= MAX_MOSEUP_COUNT) return null;
+  return `${framed.join(', ')}번 문장이 모두 「~하는 모습(을/이) 보임」 꼴로 끝남(한 글에 ${MAX_MOSEUP_COUNT}번까지). 한 번만 남기고 나머지는 한 일 자체로 끝낼 것(~함, ~찾음, ~고침). 「돋보임」, 「꼼꼼함이 드러남」처럼 더 큰 평가 말로 바꾸지 않음`;
+}
 /** 한 글에 「~점/강점 + 판단어」 맺음 틀 허용 상한(271b #1, 265g: 271a 검토대로 1번을 쓰기·글감·품질 검사·말투 지시의 단일 기준으로) */
 export const MAX_JEOM_COUNT = 1;
 
