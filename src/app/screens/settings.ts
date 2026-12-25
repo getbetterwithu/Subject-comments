@@ -15,6 +15,7 @@ import { guessKey, kindName, words } from './settings.logic';
 import { AI_INSTALL_EVENT, bindAiPicker, currentAiStatus, onAiPickerChange, refreshAiStatus, renderAiCards } from './aiPicker';
 import { bindArchive, driveLoad, driveOn, driveSave, fileLoad, fileSave, icon } from './archive';
 import { workTitle } from './manage';
+import { checkUninstall, openUninstallModal, uninstallCard } from './uninstall';
 
 /* 소유자가 정한 문구(바꿀 때는 여기만) */
 const REMEMBER_ON = '다음에 열어도 남음';
@@ -173,7 +174,8 @@ registerScreen({
     const keyCount = keys.filter((k) => k.id !== LOCAL_BRIDGE_ID).length;
     const wipe = html`${keyCount ? html`<div class="line"><div class="grow">등록한 API 키 ${keyCount}개</div><div class="acts"><button type="button" class="btn danger" data-act="clearKeys">키 모두 지우기</button></div></div>` : ''}
       <div class="line"><div class="grow">${wipeSummary}</div><div class="acts"><button type="button" class="btn danger" data-act="clearWork" ${clearing ? raw('disabled') : ''}>작업 모두 지우기</button></div></div>
-      ${clearErr ? html`<p class="err clear-err" role="alert">${clearErr}</p>` : ''}`;
+      ${clearErr ? html`<p class="err clear-err" role="alert">${clearErr}</p>` : ''}
+      ${uninstallCard()}`;
 
     // 이 작업: 앱 정의 표(appDef)에 따라 지금 열린 앱의 작업 정보를 표시
     const kind = appKind();
@@ -363,5 +365,10 @@ registerScreen({
       );
     });
     on(root, 'click', '[data-act="reload"]', () => location.reload());
+    // 설치한 윈도우 앱이면 맨 아래에 「학생부 작업실 지우기」를 보임
+    on(root, 'click', '[data-act="open-uninstall"]', () => openUninstallModal());
+    checkUninstall(() => {
+      if (state().screen === 'settings') refresh();
+    });
   },
 });

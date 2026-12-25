@@ -31,7 +31,7 @@ const HEADERS = {
   'content-type': 'application/json',
 };
 
-function reply(res: ServerResponse, status: number, body: Record<string, unknown>): void {
+export function reply(res: ServerResponse, status: number, body: Record<string, unknown>): void {
   if (res.writableEnded) return;
   const text = JSON.stringify(body);
   res.writeHead(status, { ...HEADERS, 'content-length': Buffer.byteLength(text) });
@@ -39,7 +39,7 @@ function reply(res: ServerResponse, status: number, body: Record<string, unknown
 }
 
 /** 로컬 설치본(CLI/설치 프로그램)과 같은 화면 요청만 허용하고, 다른 사이트 요청은 막는다. */
-function isLocalOrSameOrigin(req: IncomingMessage): boolean {
+export function isLocalOrSameOrigin(req: IncomingMessage): boolean {
   const own = `http://${req.headers.host ?? ''}`;
   const { origin } = req.headers;
   const site = req.headers['sec-fetch-site'];

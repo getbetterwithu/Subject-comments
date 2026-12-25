@@ -18,6 +18,7 @@ import { busyMessage, installStop, serve } from './serve';
 import { focusAppWindow, resolveTrayIcon, startTray, type TrayHandle } from './tray';
 import { createFarewell } from './farewell';
 import { handleControl, probeStudio, readLocalVersion, replaceOldStudio } from './versionControl';
+import { findDesktop, handleUninstall } from './uninstall';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 const VERSION_URL = 'https://getbetterwithu.github.io/Subject-comments/download/version.json';
@@ -334,6 +335,13 @@ async function main(): Promise<void> {
             log('새 판 교체를 위한 종료 요청');
             stopWithSave();
           },
+        })
+        // 설정의 「학생부 작업실 지우기」(설치본에서만 됨)
+        || handleUninstall(req, res, path, {
+          env: () => ({ platform: process.platform, localAppData: process.env.LOCALAPPDATA, appDir: APP, desktop: findDesktop() }),
+          active: () => (running?.bridge.activeCount ?? 0) + (hr?.activeCount() ?? 0),
+          stop: () => stopWithSave(),
+          log,
         })
         || farewell.handle(req, res, path)
         || (hr ? hr.handle(req, res, path) : false),
