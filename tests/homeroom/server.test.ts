@@ -37,7 +37,11 @@ const smart: AiCall = async ({ role, user }) => {
       skipped: [], conflicts: [],
     });
   }
-  const offered = (name: string): string => new RegExp(`- ${name}: .*\\n  판단 문구: ([^/\\n]+)`).exec(user)![1]!.trim();
+  // 근거에 없는 행동 말(듣다·귀 기울이다)이 든 문구는 고르지 않음(작업군51: 판정표 문구는 고를 후보)
+  const offered = (name: string): string => {
+    const list = new RegExp(`- ${name}: .*\\n  판단 문구: ([^\\n]+)`).exec(user)![1]!.split(' / ').map((w) => w.trim());
+    return list.find((w) => !/듣|들어|귀\s?기울|경청/.test(w)) ?? list[0]!;
+  };
   const [a, b] = [offered('성실·책임'), offered('배려·공감')];
   return JSON.stringify({
     status: 'ok', competencies: ['성실·책임', '배려·공감'], missing: [], conflicts: [], blocked: [], notes: [],
@@ -45,7 +49,7 @@ const smart: AiCall = async ({ role, user }) => {
       { role: 'strength1', text: `${a}, ${duty}`, sources: ['q1'], evidence: [{ source: 'q1', quote: duty }], competency: '성실·책임', judgment: a, strength: 'repeated' },
       {
         role: 'strength2', sources: ['q2'], evidence: [{ source: 'q2', quote: help }], competency: '배려·공감', judgment: b, strength: 'once',
-        text: b.endsWith('있어') ? `${b} ${help}` : `${help.replace(/줌\.$/, '주며')} ${b}.`,
+        text: /(?:있어|태도로)$/.test(b) ? `${b} ${help}` : `${help.replace(/줌\.$/, '주며')} ${b}.`,
       },
     ],
   });

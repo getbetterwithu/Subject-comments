@@ -82,13 +82,11 @@ const PLACE: Record<'repeated' | 'once', Record<Form, string>> = {
   },
 };
 
-/** 한 번 한 일을 반 안의 차례에 따라 다른 끝말로 맺게 함. 첫 문장이 「~모습을 보임」에 몰리지 않게 */
-const ONCE_TAIL_ALT = '행동을 앞에 두고 「~하는 태도를 보임」으로 맺음';
-
 /**
  * 줄마다 판단을 둘 자리와 보여 줄 판단 문구. 반복한 일은 받은 문구의 첫 꼴을 따르므로 학생마다 첫 문장 틀이 달라짐.
  * 한 학생 안에서도 반복한 일의 꼴을 되도록 겹치지 않게 하고(「~학생으로」 세 번 같은 글), 「보임」으로 맺는 줄이 셋 이어지지 않게 함(L05).
- * 한 번 한 일은 행동을 앞에 두고 맺음. 「보임」이 셋 이어질 때만 「~태도로」를 앞에 둠(속마음을 원인으로 세우는 꼴은 쓰지 않음)
+ * 「~모습을 보임」으로 맺는 줄은 한 학생에 한 줄을 목표로 함(작업군51 B2). 나머지 줄은 판단을 앞에 짧게 두고 한 일로 맺음.
+ * 한 번 한 일은 반 안의 차례에 따라 「~모습을 보임」으로 맺거나 「~태도로」를 앞에 둠. 첫 문장이 「~모습을 보임」에 몰리지 않게(속마음을 원인으로 세우는 꼴은 쓰지 않음)
  */
 function placesOf(rows: readonly SkeletonRow[], givens: readonly string[][], variant = 0, side?: WriterInfo['judgmentSide']): { place: string; given: string[] }[] {
   const tails: boolean[] = [];
@@ -97,19 +95,21 @@ function placesOf(rows: readonly SkeletonRow[], givens: readonly string[][], var
   return rows.map((r, i) => {
     const given = givens[i] ?? [];
     const noTail = i >= 2 && tails[i - 1]! && tails[i - 2]!;
+    const hadTail = tails.some(Boolean);
     let form: Form;
     if (r.strength === 'repeated') {
       const allowed = given.map(formOf).filter((f) => !noTail || f !== 'tail');
-      const preferred = side ? allowed.filter((f) => side === 'back' ? f === 'tail' : f !== 'tail') : [];
-      form = preferred.find((f) => !used.has(f)) ?? preferred[0] ?? allowed.find((f) => !used.has(f)) ?? allowed[0] ?? 'front';
+      // 이미 「~보임」으로 맺은 줄이 있으면 다른 꼴을 먼저 고름. 다른 꼴이 없을 때만 다시 씀
+      const ranked = hadTail ? [...allowed.filter((f) => f !== 'tail'), ...allowed.filter((f) => f === 'tail')] : allowed;
+      const preferred = side ? ranked.filter((f) => side === 'back' ? f === 'tail' : f !== 'tail') : [];
+      form = preferred.find((f) => !used.has(f)) ?? preferred[0] ?? ranked.find((f) => !used.has(f)) ?? ranked[0] ?? 'front';
       used.add(form);
     } else {
-      form = noTail ? 'manner' : 'tail';
+      form = noTail || hadTail || once++ % 2 ? 'manner' : 'tail';
     }
     tails.push(form === 'tail');
     const fit = [...given.filter((w) => formOf(w) === form), ...given.filter((w) => formOf(w) !== form)];
-    const place = r.strength === 'once' && form === 'tail' && once++ % 2 ? ONCE_TAIL_ALT : PLACE[r.strength][form];
-    return { place, given: fit };
+    return { place: PLACE[r.strength][form], given: fit };
   });
 }
 
@@ -140,7 +140,9 @@ export function writerMessage(send: Outgoing, info: WriterInfo, rows: readonly S
     [
       '[뼈대]',
       '1~3단계는 끝났다. 아래 줄마다 한 문장씩, 적힌 역량과 세기와 근거로만 쓴다. 줄을 더하거나 합치지 않는다.',
-      '판정 기준의 문구는 본보기다. 앞에 적힌 것부터 이 학생이 한 일에 어울리는지 보고, 어울리는 말로 짧게 다듬는다. 「배려하는 모습」처럼 역량 이름만 말하지 말고 어떤 배려였는지 드러낸다. 역량을 나타내는 낱말은 남기고, 근거에 없는 정도나 사실은 더하지 않는다.',
+      '판정 기준의 문구는 붙일 문장이 아니라 고를 후보다. 앞에 적힌 것부터 이 학생이 한 일에 어울리는지 보고, 어울리는 말로 짧게 다듬는다. 「배려하는 모습」처럼 역량 이름만 말하지 말고 어떤 배려였는지 드러낸다. 역량을 나타내는 낱말은 남기고, 근거에 없는 정도나 사실은 더하지 않는다.',
+      '문구 속 행동 말(듣다, 점검하다, 예의, 해결책 같은 말)이 이 학생의 근거에 없으면 그 문구를 쓰지 않는다. 어울리는 문구가 없으면 판단 없이 한 일로 맺고 judgment는 빈 글("")로 둔다. 판단을 억지로 붙이지 않는다.',
+      '「~하는 모습을 보임」은 한 글에 한 번까지만 쓴다. 나머지 문장은 한 일 자체로 맺는다(~함, ~찾음, ~고침). 「돋보임」처럼 부풀린 끝말은 쓰지 않는다.',
       '교사가 학생을 보고 쓴 글이다. 학생이 느끼거나 생각한 말을 그대로 옮기지 않고 겉으로 보인 모습과 행동으로 쓴다.',
       '누구에게, 어디서, 무엇을 했는지 문장만 읽고 알 수 있어야 한다. 괄호 안은 때와 상대를 알려 주는 앞말이니 문장에 살린다.',
       ...rows.map((r, i) => `${i + 1}. ${r.competency} · ${NAMES[r.strength]}(${r.strength}) · 근거 ${[...new Set(r.facts.map((f) => f.source))].join(', ')}\n${r.facts.map((f) => `   ${f.context ? `(${f.context}) ` : ''}「${f.quote}」${f.strength === r.strength ? '' : ` (${NAMES[f.strength]} 한 일)`}`).join('\n')}\n   자리: ${places[i]!.place}${termHint(r.facts.map((f) => f.quote).join(' '))}${voiceHint(r.facts.map((f) => f.quote).join(' '))}`),
