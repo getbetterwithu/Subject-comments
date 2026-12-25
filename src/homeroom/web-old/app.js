@@ -1060,7 +1060,7 @@
         fixed: !!it.fixed,
         paragraph: it.paragraph,
         title: q && !it.fixed ? q.title : it.title,
-        required: q && !it.fixed ? !!q.required : true,
+        required: q && !it.fixed ? !!q.required : !!it.required,
         competencies: q ? q.competencies : []
       };
     });
@@ -1147,7 +1147,7 @@
       var num = '<span class="q-num">' + (n + 1) + '번</span>';
       if (it.fixed) {
         return '<article class="q-card fixed">' +
-          '<div class="q-card-head">' + num + '<span class="chip">고정 · 필수</span></div>' +
+          '<div class="q-card-head">' + num + '<span class="chip">고정 · ' + (it.required ? '필수' : '선택') + '</span></div>' +
           '<div class="q-fixed-title">' + esc(it.title) + '</div>' +
         '</article>';
       }
@@ -1179,7 +1179,7 @@
 
     var topProbs = problems.filter(function (pr) { return pr.where === 'title' || pr.where === 'notice'; });
     var reqCount = items.filter(function (it) { return it.required; }).length;
-    var allRequired = items.every(function (it) { return it.required; });
+    var allRequired = items.every(function (it) { return it.fixed || it.required; });
 
     var makeArea;
     if (problems.length > 0) {
@@ -1232,7 +1232,7 @@
           '<div class="q-list-head">' +
             '<span class="sec-sub">필수 ' + reqCount + '문항 · 선택 ' + (items.length - reqCount) + '문항 (1~3번은 고정)</span>' +
             '<div style="display:flex;gap:6px;">' +
-              '<button type="button" class="btn sm" id="s2AllRequired"' + (allRequired ? ' disabled' : '') + '>모두 필수</button>' +
+              '<button type="button" class="btn sm" id="s2AllRequired"' + (allRequired ? ' disabled' : '') + '>바꿀 수 있는 문항 모두 필수</button>' +
               '<button type="button" class="btn sm" id="s2SaveSurvey">설문 저장</button>' +
             '</div>' +
           '</div>' +
@@ -1268,10 +1268,10 @@
       });
     });
     $('#s2AllRequired', host).addEventListener('click', async function () {
-      sv.questions.forEach(function (q) { q.required = true; });
+      sv.questions.forEach(function (q, i) { if (!fixedAt(i)) q.required = true; });
       state.surveyScriptData = null;
-      var res = await runAction('모든 문항을 필수로 바꾸는 중...', function () { return api.putSurvey(cv.id, sv); });
-      if (res) showToast('모든 문항을 필수로 바꿨습니다.');
+      var res = await runAction('바꿀 수 있는 문항을 모두 필수로 바꾸는 중...', function () { return api.putSurvey(cv.id, sv); });
+      if (res) showToast('바꿀 수 있는 문항을 모두 필수로 바꿨습니다.');
     });
     $$('[data-qmv]', host).forEach(function (b) {
       b.addEventListener('click', async function () {
