@@ -266,7 +266,7 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
 
     const material = judgeMessage(send, draft, guides);
     const [findings, grounding, quality] = await Promise.all([
-      Promise.resolve().then(() => [...programCheck(draft, ctx, banned), ...checkLinks(draft, rows, guides, writes > MAX_REWRITES), ...checkVoice(draft), ...checkBook(draft, writes > MAX_REWRITES)]),
+      Promise.resolve().then(() => [...programCheck(draft, ctx, banned), ...checkLinks(draft, rows, guides, writes > MAX_REWRITES, send.sources), ...checkVoice(draft), ...checkBook(draft, writes > MAX_REWRITES)]),
       ask<GroundingVerdict>(ai, { role: 'grounding', system: prompts.grounding, user: material }, timeoutMs, (r) => readGrounding(r, draft.sentences.length)),
       ask<QualityVerdict>(ai, { role: 'quality', system: prompts.quality, user: material }, timeoutMs, readQuality),
     ]);
@@ -308,7 +308,7 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
       for (const some of revived.length > kept.length ? [revived, kept] : [kept]) {
         if (!some.length) continue;
         const rest: Draft = { ...draft, sentences: some, competencies: [...new Set(some.map((s) => s.competency))] };
-        const again = [...programCheck(rest, ctx, banned), ...checkLinks(rest, rows, guides, true), ...checkVoice(rest), ...checkBook(rest, true)];
+        const again = [...programCheck(rest, ctx, banned), ...checkLinks(rest, rows, guides, true, send.sources), ...checkVoice(rest), ...checkBook(rest, true)];
         if (!hasBlock(again)) return passed(rest, [...again, ...notes], writes);
       }
       flaws.length -= found.length;

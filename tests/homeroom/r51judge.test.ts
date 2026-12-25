@@ -57,6 +57,47 @@ describe('A1: 판정표 문구는 고를 후보, 맞는 판단이 없으면 판�
   });
 });
 
+describe('A1: 판단 속 행동 말은 근거 답 원문 전체와 같은 행동의 다른 말까지 봄', () => {
+  const l07 = (text: string, judgment: string, answer: string, q: string, opt: { last?: boolean; withAnswer?: boolean } = {}) => {
+    const row: SkeletonRow = { competency: '협력·리더십', strength: 'once', facts: [{ source: 'q4', quote: q, competency: '협력·리더십', strength: 'once' }] };
+    const s = { role: 'strength1', text, sources: ['q4'], evidence: [{ source: 'q4', quote: q }], competency: '협력·리더십', judgment, strength: 'once' };
+    return checkLinks({ sentences: [s] } as unknown as Draft, [row], guides, opt.last ?? false, opt.withAnswer === false ? [] : [{ id: 'q4', text: answer }]).filter((f) => f.rule === 'L07');
+  };
+  it.each([
+    ['문제를 해결하는 모습을 보임', '모둠 발표 자료에서 틀린 계산을 찾아 고침', '모둠 발표 자료에서 틀린 계산을 찾아 고치며'],
+    ['스스로 점검하는 모습을 보임', '모둠 발표 자료를 제출 전에 한 줄씩 검토함', '모둠 발표 자료를 제출 전에 한 줄씩 검토하며'],
+    ['예의를 지키는 모습을 보임', '모둠 발표 때 다른 모둠에게 공손하게 질문함', '모둠 발표 때 다른 모둠에게 공손하게 질문하며'],
+  ])('같은 행동을 다른 말로 쓴 답은 막지 않음: %s', (j, q, front) => {
+    expect(l07(`${front} ${j}.`, j, `${q}.`, q, { withAnswer: false })).toEqual([]);
+  });
+  it('인용 조각 밖 원문에 있는 행동 말은 막지 않음', () => {
+    const answer = '반 행사 물건 값 계산이 달라 의견이 부딪힘. 영수증 목록을 같이 확인해 정리함. 다음부터는 한 사람이 모아 적기로 합의함.';
+    const q = '영수증 목록을 같이 확인해 정리함';
+    const j = '해결책을 찾는 모습을 보임';
+    const text = `영수증 목록을 같이 확인해 정리하며 ${j}.`;
+    expect(l07(text, j, answer, q)).toEqual([]);
+    // 원문을 넘기지 않으면 인용만 보므로 전처럼 막힘
+    expect(l07(text, j, answer, q, { withAnswer: false }).map((f) => f.level)).toEqual(['block']);
+  });
+  it('근거 어디에도 없는 행동 말은 여전히 막음', () => {
+    const answer = '쉬는 시간에 칠판을 지우고 분필을 채워 둠.';
+    const q = '칠판을 지우고 분필을 채워 둠';
+    const j = '예의 바른 태도로';
+    const found = l07(`${j} 쉬는 시간에 칠판을 지우고 분필을 채워 둠.`, j, answer, q);
+    expect(found.map((f) => [f.level, f.text])).toEqual([['block', j]]);
+    expect(found[0]!.reason).toContain('「예의」');
+  });
+  it('마지막 쓰기에서는 막지 않고 담임에게 쉬운 말로 알림', () => {
+    const answer = '쉬는 시간에 칠판을 지우고 분필을 채워 둠.';
+    const q = '칠판을 지우고 분필을 채워 둠';
+    const j = '예의 바른 태도로';
+    const found = l07(`${j} 쉬는 시간에 칠판을 지우고 분필을 채워 둠.`, j, answer, q, { last: true });
+    expect(found.map((f) => f.level)).toEqual(['warn']);
+    expect(found[0]!.reason).toContain('「예의」');
+    expect(found[0]!.reason).not.toContain('judgment');
+  });
+});
+
 describe('B2: 「~하는 모습을 보임」은 한 글에 둘까지', () => {
   const s = (text: string) => sentence(text, '');
   const four = [

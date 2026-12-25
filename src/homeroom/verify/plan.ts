@@ -235,23 +235,27 @@ function speaksOf(judgment: string, guide: CompetencyGuide): boolean {
  * 판정표 문구는 붙일 문장이 아니라 고를 후보임. 판단에 학생이 하지 않은 행동(해결책을 찾음, 점검함)이 들면 없는 일을 보탠 것임
  */
 const JUDGED_ACTS: [RegExp, RegExp][] = [
-  [/해결책|해결(?:하|해|함)/, /해결|대안|방법|합의|결정|정함|정했|정하/],
-  [/예의/, /예의|인사|존댓말|높임말|감사|고맙|죄송|사과|양보/],
-  [/점검/, /점검|확인|체크|살펴|살폈|살핌|검사|돌아보|돌아봄|표시/],
+  [/해결책|해결(?:하|해|함)/, /해결|대안|방법|합의|결정|정함|정했|정하|고침|고쳤|고치|고쳐|바로잡|수정|풀었|풀어|풂/],
+  [/예의/, /예의|인사|존댓말|높임말|감사|고맙|죄송|사과|양보|공손|정중|바른\s?말|고운\s?말/],
+  [/점검/, /점검|확인|체크|살펴|살폈|살핌|검사|돌아보|돌아봄|표시|검토|되짚|다시\s?(?:보|봄|봤|읽|셈|세어|세었)/],
   [/(?<![가-힣])(?:듣|들어\s?주|들으|들은|경청|귀\s?기울)/, /듣|들어|들었|들은|들으|들음|경청|귀/],
 ];
 /** 「~하는 모습을 보임」 꼴. 한 글에 둘까지(작업군51 B2) */
 const SHOWN_TAIL = /(?:모습|태도)[을를]\s(?:꾸준히\s)?보(?:임|이며|이고|여)/g;
 const MAX_SHOWN = 2;
 
-/** 문장마다 역량·근거·세기가 뼈대와 이어지는지. 뜻이 맞는지는 심사 AI가 봄. last: 마지막 쓰기라 끝맺음 되풀이는 담임에게 알리기만 함 */
-export function checkLinks(draft: Draft, rows: readonly SkeletonRow[], guides: readonly CompetencyGuide[], last = false): Finding[] {
+/**
+ * 문장마다 역량·근거·세기가 뼈대와 이어지는지. 뜻이 맞는지는 심사 AI가 봄.
+ * last: 마지막 쓰기라 끝맺음 되풀이와 판단 속 행동 말(L07)은 담임에게 알리기만 함.
+ * sources: 보낸 근거 답 원문. 판단 속 행동 말이 인용 밖 원문에 있어도 근거에 있는 것으로 봄
+ */
+export function checkLinks(draft: Draft, rows: readonly SkeletonRow[], guides: readonly CompetencyGuide[], last = false, sources: readonly { id: string; text: string }[] = []): Finding[] {
   const out: Finding[] = [];
   const guide = new Map(guides.map((g) => [g.name, g]));
   draft.sentences.forEach((s, sentence) => {
     const { competency, judgment, strength } = s as typeof s & JudgedSentence;
-    const put = (rule: string, reason: string, text = ''): void => {
-      out.push({ rule, level: 'block', reason, basis: '운영 규칙(판단과 근거)', text, start: 0, end: text.length, sentence });
+    const put = (rule: string, reason: string, text = '', level: Finding['level'] = 'block'): void => {
+      out.push({ rule, level, reason, basis: '운영 규칙(판단과 근거)', text, start: 0, end: text.length, sentence });
     };
     const text = flat(s.text);
     const said = flat(judgment).replace(/[.,]+$/, '');
@@ -273,10 +277,13 @@ export function checkLinks(draft: Draft, rows: readonly SkeletonRow[], guides: r
         const other = guides.find((g) => g.name !== competency && said.includes(g.name));
         put(other ? 'L03' : 'L01', other ? `판단은 「${other.name}」인데 역량은 「${competency}」입니다.` : `판단이 「${competency}」을 말하지 않습니다.`, said);
       }
-      const ground = (row?.facts ?? []).filter((f) => s.sources.includes(f.source)).map((f) => `${f.context ?? ''} ${f.quote}`).join(' ') + s.evidence.map((e) => ` ${e.quote}`).join('');
+      const ground = (row?.facts ?? []).filter((f) => s.sources.includes(f.source)).map((f) => `${f.context ?? ''} ${f.quote}`).join(' ') + s.evidence.map((e) => ` ${e.quote}`).join('') + sources.filter((x) => s.sources.includes(x.id)).map((x) => ` ${x.text}`).join('');
       for (const [act, inGround] of JUDGED_ACTS) {
         const m = act.exec(said);
-        if (m && !inGround.test(flat(ground))) put('L07', `판단의 「${m[0]}」은(는) 근거에 없는 행동입니다. 이 말을 빼고, 맞는 판단이 없으면 judgment를 빈 글로 두고 한 일로 맺습니다.`, said);
+        if (!m || inGround.test(flat(ground))) continue;
+        // 마지막 쓰기에서는 막지 않고 담임에게 알림(L05와 같음). 담임이 읽는 글이라 쉬운 말로 씀
+        if (last) put('L07', `「${m[0]}」은(는) 학생 답에 없는 행동일 수 있습니다. 답과 맞지 않으면 이 말을 빼 주세요.`, said, 'warn');
+        else put('L07', `판단의 「${m[0]}」은(는) 근거에 없는 행동입니다. 이 말을 빼고, 맞는 판단이 없으면 judgment를 빈 글로 두고 한 일로 맺습니다.`, said);
       }
     }
 
