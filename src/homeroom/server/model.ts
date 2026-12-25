@@ -396,7 +396,7 @@ export function draftProblem(c: ClassRec, s: StudentRec, p: Prepared): string | 
   if (memo && hasBlock(memo.findings)) return '메모에 쓸 수 없는 말이 있습니다. 메모를 고쳐 주세요.';
   const why = new Set(p.result.notReady);
   if (why.has('blocked')) return '고른 답에 쓸 수 없는 말이 있습니다. 그 답을 빼 주세요.';
-  if (why.has('name-check')) return '고른 답에 이름으로 보이는 말이 남아 있습니다. 3단계에서 정해 주세요.';
+  if (why.has('name-check')) return '고른 답에 이름으로 보이는 말이 남아 있습니다. 응답 올리기에서 이름인지 확인을 정해 주세요.';
   const b = budgetOf(c, s);
   if (!b.ok) return '이미 적은 다른 학기 글이 길어 새로 쓸 자리가 모자랍니다.';
   return null;
@@ -741,7 +741,7 @@ function draftView(c: ClassRec, s: StudentRec, st: ClassState) {
     status,
     weak: !!ok?.weak,
     weakReasons: ok?.weakReasons ?? [],
-    message: d?.message || (status === 'none' && s.draft ? '6단계에서 고른 답이 바뀌었습니다. 「초안 만들기」를 누르면 새로 씁니다.' : MESSAGE[status]),
+    message: d?.message || (status === 'none' && s.draft ? '항목·메모에서 고른 답이 바뀌었습니다. 「초안 만들기」를 누르면 새로 씁니다.' : MESSAGE[status]),
     questions: d?.questions ?? [],
     fixItems: (d?.fixItems ?? []).map((x) => ({ itemId: x.source, label: labelOf(c, x.source), reason: x.reason })),
     text,

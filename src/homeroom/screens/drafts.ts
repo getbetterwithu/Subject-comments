@@ -345,7 +345,7 @@ function render(root: HTMLElement): void {
   const sum = cv.summary;
   const list = sum.students;
   const gap = aiGap();
-  const gapCard = gap ? renderAiGap(gap, '초안 만들기', '글을 쓸 AI가 아직 없습니다. 설정에서 AI를 고른 뒤 초안을 만들 수 있습니다.') : '';
+  const gapCard = gap ? renderAiGap(gap, '초안 만들기') : '';
   if (!list.length) {
     root.innerHTML = html`${title}${banner()}${gapCard}<div class="card"><h3 class="h3">초안을 확인할 학생이 없습니다</h3><p class="lead">1단계 「응답 올리기」에서 설문 응답을 올리면 학생 초안이 여기에 나타납니다.</p></div>`.s;
     if (gap) bindAiGap(root, () => openSettings('ai'), () => view.redraw());

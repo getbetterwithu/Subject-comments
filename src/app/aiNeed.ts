@@ -47,12 +47,16 @@ export function aiGap(): AiGap | null {
   return { title: '연결된 AI가 없습니다', items: ['넣은 API 키: 없음', '이 컴퓨터에 설치한 앱: 아님'], local: false };
 }
 
-/** 오류 문구까지 보고 안내가 필요한지 판단(키 없음 오류인데 위에서 못 잡은 경우도 웹 안내로) */
+/** 지금 상태로 안내가 필요한지 판단(작업군51 C2). 지난 오류 글이 아니라 지금 쓸 AI가 있는지로 정하고, 설치 앱에서 상태를 아직 못 읽었을 때만 키 없음 오류를 안내로 돌려줌 */
 export function aiGapFor(errMsg = ''): AiGap | null {
   const gap = aiGap();
   if (gap) return gap;
   if (!isNoAiMessage(errMsg)) return null;
-  return { title: '연결된 AI가 없습니다', items: ['넣은 API 키: 없음'], local: false };
+  if (isMock() || hasDirectAi() || userKeys().length) return null;
+  // 설치 앱에서 AI 상태를 아직 읽지 못했으면 아직 쓸 수 있는지 모르므로 옛 안내 카드를 돌려줌
+  // (설치 앱의 local-bridge는 늘 있는 자리표시이므로 쓸 수 있다는 증거로 보지 않고 currentAiStatus로만 판단함)
+  if (isLocalApp() && !currentAiStatus()) return { title: '연결된 AI가 없습니다', items: ['넣은 API 키: 없음'], local: false };
+  return null;
 }
 
 /**

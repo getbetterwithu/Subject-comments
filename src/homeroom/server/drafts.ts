@@ -127,7 +127,7 @@ export class DraftQueue {
     const { c, s } = job;
     const p = prepare(c, s);
     // 나가기 바로 전에 한 번 더: 대기열에 넣을 때의 재료와 글자까지 같을 때만 보냄
-    if (basisOf(s, p) !== job.basis) return this.finish(job, { status: 'error', message: '6단계에서 고른 답이 바뀌었습니다. 다시 만들어 주세요.' });
+    if (basisOf(s, p) !== job.basis) return this.finish(job, { status: 'error', message: '항목·메모에서 고른 답이 바뀌었습니다. 다시 만들어 주세요.' });
     if (!p.result.send) {
       const why = draftProblem(c, s, p);
       if (why) {
