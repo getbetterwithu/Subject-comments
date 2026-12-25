@@ -77,10 +77,12 @@ describe('1. AI가 없을 때 무엇이 비었는지와 설정 단추', () => {
     expect(gap?.items).toContain('넣은 API 키: 없음');
     expect(isNoAiMessage('API 키가 없습니다')).toBe(true);
     expect(isNoAiMessage('클로드 키가 모두 막혔습니다(…)')).toBe(false);
+    // 키가 없을 때는 지난 오류가 아니어도 지금 상태로 안내
+    expect(aiGapFor('API 키가 없습니다')?.items).toContain('넣은 API 키: 없음');
     addKey({ name: '시험 키', value: 'sk-ant-fake-0000', kind: 'anthropic' });
     expect(aiGap()).toBeNull();
-    // 키가 있는데 키 없음 오류가 남아 있으면 그 오류로 안내
-    expect(aiGapFor('API 키가 없습니다')?.items).toContain('넣은 API 키: 없음');
+    // 작업군51 C2: 키를 넣은 뒤에는 지난 키 없음 오류가 남아 있어도 지금 상태를 보고 안내하지 않음
+    expect(aiGapFor('API 키가 없습니다')).toBeNull();
     clearKeys();
     setMock(true);
     expect(aiGap()).toBeNull();

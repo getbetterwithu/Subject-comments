@@ -386,7 +386,8 @@ describe('초안·내보내기', () => {
       await refreshAiStatus(true);
       mount(hrDraftsScreen);
       await flush();
-      expect(document.body.textContent).toContain('글을 쓸 AI가 아직 없습니다. 설정에서 AI를 고른 뒤 초안을 만들 수 있습니다.');
+      // 작업군51 C7: 세특과 같은 기본 안내 문구(지금 비어 있는 것은 아래 목록에 나옴)
+      expect(document.body.textContent).toContain('초안 만들기에는 AI가 필요합니다. 아래에서 빈 것을 채운 뒤 「다시 확인」을 눌러 주세요.');
       expect($('[data-ai-gap-settings]')).not.toBeNull();
       expect(document.body.textContent).toContain('클로드 코드: 설치 필요');
       // AI가 있으면 안내가 보이지 않음
@@ -394,7 +395,7 @@ describe('초안·내보내기', () => {
       await refreshAiStatus(true);
       mount(hrDraftsScreen);
       await flush();
-      expect(document.body.textContent).not.toContain('글을 쓸 AI가 아직 없습니다');
+      expect(document.body.textContent).not.toContain('초안 만들기에는 AI가 필요합니다');
       expect($('[data-ai-gap]')).toBeNull();
     } finally {
       Object.defineProperty(window, 'location', { value: orig, configurable: true });

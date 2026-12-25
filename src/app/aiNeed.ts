@@ -47,12 +47,9 @@ export function aiGap(): AiGap | null {
   return { title: '연결된 AI가 없습니다', items: ['넣은 API 키: 없음', '이 컴퓨터에 설치한 앱: 아님'], local: false };
 }
 
-/** 오류 문구까지 보고 안내가 필요한지 판단(키 없음 오류인데 위에서 못 잡은 경우도 웹 안내로) */
-export function aiGapFor(errMsg = ''): AiGap | null {
-  const gap = aiGap();
-  if (gap) return gap;
-  if (!isNoAiMessage(errMsg)) return null;
-  return { title: '연결된 AI가 없습니다', items: ['넣은 API 키: 없음'], local: false };
+/** 지금 상태로 안내가 필요한지 판단(작업군51 C2). 지난 오류 글은 보지 않고 지금 쓸 AI가 있는지로만 정함 */
+export function aiGapFor(_errMsg = ''): AiGap | null {
+  return aiGap();
 }
 
 /**
