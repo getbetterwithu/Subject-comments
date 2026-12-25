@@ -12,7 +12,7 @@ type Question = Survey['questions'][number];
 const isIdQuestion = (q: Question): boolean => NO.test(squeeze(q.title)) || NAME.test(squeeze(q.title));
 export const isRoleTitle = (title: string): boolean => ROLE.test(squeeze(title));
 /** 자료의 문항에 1인 1역이 없을 때 넣는 문항 */
-export const ROLE_QUESTION = { title: '올해 맡은 1인 1역은 무엇이었고, 그 일을 어떻게 해 왔나요?', required: true } as const;
+export const ROLE_QUESTION = { title: '올해 맡은 1인 1역은 무엇이었나요? 그 일을 하던 장면 하나를 골라 언제, 무엇을 했는지 적어 주세요.', required: true } as const;
 
 /** 선생님이 지우거나 순서·제목을 바꿀 수 없는 문항(학번·이름·1인 1역, 자료에 fixed로 적힌 것) */
 export function isFixedQuestion(q: Question): boolean {

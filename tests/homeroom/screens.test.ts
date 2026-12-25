@@ -289,7 +289,7 @@ describe('종합의견 1단계', () => {
     show('hrUpload');
     await until(() => !!$('#hrFile'));
     expect($('#screen .screen')!.classList.contains('body')).toBe(true);
-    const csv = '학번,이름,"올해 맡은 1인 1역은 무엇이었고, 그 일을 어떻게 해 왔나요?"\n90001,가나다,"1년 동안 우유 당번을 맡음."\n';
+    const csv = '학번,이름,"올해 맡은 1인 1역은 무엇이었나요? 그 일을 하던 장면 하나를 골라 언제, 무엇을 했는지 적어 주세요."\n90001,가나다,"1년 동안 우유 당번을 맡음."\n';
     const file = new File([csv], '응답.csv', { type: 'text/csv' });
     const input = $('#hrFile') as HTMLInputElement;
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
@@ -337,7 +337,7 @@ describe('241 학년·반 바꾸기', () => {
     await until(() => state().screen === 'hrQuestions' && hrView()?.settings.classNo === '9');
     const nine = hrView()!.id;
     // 앞 반에 응답을 넣어 둠
-    const csv = '학번,이름,"올해 맡은 1인 1역은 무엇이었고, 그 일을 어떻게 해 왔나요?"\n90001,가나다,"1년 동안 우유 당번을 맡음."\n';
+    const csv = '학번,이름,"올해 맡은 1인 1역은 무엇이었나요? 그 일을 하던 장면 하나를 골라 언제, 무엇을 했는지 적어 주세요."\n90001,가나다,"1년 동안 우유 당번을 맡음."\n';
     await hrApi.uploadResponses(nine, new File([csv], '응답.csv', { type: 'text/csv' }), false);
     show('hrClass');
     await until(() => state().screen === 'hrClass' && !!$('#hrClassNo'));
