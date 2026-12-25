@@ -12,7 +12,7 @@ type Question = Survey['questions'][number];
 const isIdQuestion = (q: Question): boolean => NO.test(squeeze(q.title)) || NAME.test(squeeze(q.title));
 export const isRoleTitle = (title: string): boolean => ROLE.test(squeeze(title));
 /** 자료의 문항에 1인 1역이 없을 때 넣는 문항 */
-export const ROLE_QUESTION = { title: '올해 맡은 1인 1역은 무엇이었나요? 그 일을 하던 장면 하나를 골라 언제, 무엇을 했는지 적어 주세요.', required: true } as const;
+export const ROLE_QUESTION = { title: '올해 맡은 1인 1역은 무엇이었나요? 그 일을 하던 장면 하나를 골라 언제, 무엇을 했는지 적어 주세요.', required: false } as const;
 
 /** 선생님이 지우거나 순서·제목을 바꿀 수 없는 문항(학번·이름·1인 1역, 자료에 fixed로 적힌 것) */
 export function isFixedQuestion(q: Question): boolean {
@@ -30,7 +30,7 @@ export interface FormItem {
 }
 
 /**
- * 학생 설문에 들어갈 문항 차례: 1 학번, 2 이름, 3 1인 1역(모두 필수, 고정) 다음에 나머지 문항.
+ * 학생 설문에 들어갈 문항 차례: 1 학번, 2 이름, 3 1인 1역(고정, 선택) 다음에 나머지 문항.
  * 문항 수와 제목은 자료(survey.questions)에서 읽음. 자료에 학번·이름·1인 1역이 있으면 그것을 씀.
  */
 export function formItems(s: Survey): FormItem[] {
@@ -38,7 +38,7 @@ export function formItems(s: Survey): FormItem[] {
   const head: FormItem[] = [
     { id: null, title: '학번', required: true, paragraph: false, fixed: true },
     { id: null, title: '이름', required: true, paragraph: false, fixed: true },
-    role ? { id: role.id, title: role.title, required: true, paragraph: true, fixed: true } : { id: null, ...ROLE_QUESTION, paragraph: true, fixed: true },
+    role ? { id: role.id, title: role.title, required: ROLE_QUESTION.required, paragraph: true, fixed: true } : { id: null, ...ROLE_QUESTION, paragraph: true, fixed: true },
   ];
   const rest = s.questions
     .filter((q) => q !== role && !isIdQuestion(q))

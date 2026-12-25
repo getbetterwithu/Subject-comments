@@ -966,24 +966,26 @@ describe('고정 문항과 1인 1역', () => {
       { id: 's3', short: '진로', title: '관심 있는 진로가 있나요?', help: '', competencies: [], required: false },
     ],
   };
-  it('학번·이름·1인 1역이 늘 1~3번이고 필수. 문항 수는 자료에서 읽음', () => {
+  it('학번·이름·1인 1역이 늘 1~3번이며 학번·이름만 필수. 문항 수는 자료에서 읽음', () => {
     const now = formItems(survey);
     // 기본 자료에는 1인 1역 문항이 들어 있어 학번·이름 두 칸만 더함(191c 8문항)
     expect(now).toHaveLength(survey.questions.length + 2);
     expect(now).toHaveLength(8);
-    expect(now.slice(0, 3).map((q) => [q.title, q.required, q.fixed])).toEqual([['학번', true, true], ['이름', true, true], [ROLE_QUESTION.title, true, true]]);
+    expect(now.slice(0, 3).map((q) => [q.title, q.required, q.fixed])).toEqual([['학번', true, true], ['이름', true, true], [ROLE_QUESTION.title, false, true]]);
     // 1인 1역 문항이 없는 옛 자료에는 고정 문항을 더해 넣음
     const old = { ...survey, questions: survey.questions.filter((q) => q.id !== 'q1') };
     expect(formItems(old)).toHaveLength(old.questions.length + 3);
+    expect(formItems(old)[2]).toMatchObject({ required: false, fixed: true });
     const next = formItems(eight);
     expect(next.map((q) => q.id)).toEqual([null, null, 's1', 's2', 's3']);
-    expect(next[2]).toMatchObject({ required: true, fixed: true, paragraph: true });
+    expect(next[2]).toMatchObject({ required: false, fixed: true, paragraph: true });
     // 자료에 학번·이름 문항이 있어도 두 번 넣지 않음
     const withIds = { ...eight, questions: [{ ...eight.questions[1]!, id: 'n', title: '학번' }, ...eight.questions] };
     expect(formItems(withIds).filter((q) => q.title === '학번')).toHaveLength(1);
   });
   it('문항 아래 보조설명은 설문에 넣지 않음', () => {
     const script = formScript(eight, '1학년 1반');
+    expect(script).toContain('.setTitle(' + JSON.stringify(eight.questions[0]!.title) + ').setRequired(false)');
     expect(script).not.toContain('setHelpText');
     expect(script).not.toContain('도움말');
     expect(JSON.stringify(buildFormPlan(eight, '1학년 1반'))).not.toContain('도움말');
@@ -998,10 +1000,11 @@ describe('고정 문항과 1인 1역', () => {
     expect(readResponses([HEAD.filter((h) => h !== survey.questions[0]!.title), ['', '', '90001', '갈유빈', '도움']], old).notices.join()).toContain('「1인 1역」 열이 없어');
     // 기본 설문(1인 1역이 q1 문항): 답으로 읽음
     expect(readResponses([HEAD, row('90001', '갈유빈', { q1: '우유 당번' })], survey).students[0]!.answers).toMatchObject({ q1: '우유 당번' });
+    expect(readResponses([HEAD, row('90001', '가', { q2: '친구를 도움' })], survey).students[0]!.answers).toEqual({ q2: '친구를 도움' });
     const asked = readResponses([['학번', '이름', ...eight.questions.map((q) => q.title)], ['1', '가', '칠판 당번을 맡음.', '', '']], eight);
     expect(asked.students[0]).toEqual({ no: '1', name: '가', answers: { s1: '칠판 당번을 맡음.' } });
   });
-  it('고정 문항은 자리를 바꾸거나 선택으로 바꿀 수 없음', async () => {
+  it('고정 문항은 자리를 바꿀 수 없고 1인 1역은 선택으로 유지함', async () => {
     const a = await open();
     const { json: c } = await a.send('POST', '/api/classes', {});
     a.store.classes.get(c.id)!.survey = structuredClone(eight);
@@ -1010,10 +1013,10 @@ describe('고정 문항과 1인 1역', () => {
     expect((await a.send('PUT', at, moved)).status).toBe(400);
     const loose = { ...eight, questions: eight.questions.map((q) => ({ ...q, title: q.id === 's1' ? '바꾼 제목' : q.title, required: false })) };
     const saved = (await a.send('PUT', at, loose)).json.survey.questions;
-    expect(saved[0]).toMatchObject({ title: eight.questions[0]!.title, required: true });
+    expect(saved[0]).toMatchObject({ title: eight.questions[0]!.title, required: false });
     // 「모두 필수」는 나머지 문항을 모두 필수로 저장함
     const all = { ...eight, questions: eight.questions.map((q) => ({ ...q, required: true })) };
-    expect((await a.send('PUT', at, all)).json.survey.questions.every((q: any) => q.required)).toBe(true);
+    expect((await a.send('PUT', at, all)).json.survey.questions.map((q: any) => q.required)).toEqual([false, true, true]);
   });
   it('글자 수는 반 설정값과 관계없이 300자', () => {
     const c = newClass('c', { level: 'ms', grade: 1, semester: '2학기', classNo: '1', charLimit: 500, hasPrevTerm: 'none' });
