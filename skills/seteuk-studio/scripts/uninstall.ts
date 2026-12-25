@@ -8,7 +8,7 @@
  * - 서버는 지우는 스크립트(%TEMP%)를 떼어 띄운 뒤 스스로 꺼진다. 스크립트는 서버가 끝나길 기다렸다가 휴지통으로 보낸다.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { win32 } from 'node:path';
@@ -36,6 +36,17 @@ export interface UninstallEnv {
   appDir: string;
   /** 바탕화면 폴더(없으면 바로가기는 건너뜀) */
   desktop: string | undefined;
+  /** 종합의견 반 자료 폴더(열린 저장소의 실제 자리, 없으면 dataDir() 값). 모르면 지우지 않음 */
+  dataDir: string | undefined;
+}
+
+/** 소문자·끝 \ 없는 win32 경로 */
+const norm = (p: string): string => wr(p).replace(/\\+$/, '').toLowerCase();
+/** a와 b가 같거나 한쪽이 다른 쪽 안에 있는지 */
+export function overlaps(a: string, b: string): boolean {
+  const x = norm(a);
+  const y = norm(b);
+  return x === y || x.startsWith(`${y}\\`) || y.startsWith(`${x}\\`);
 }
 
 export interface UninstallPlan {
@@ -84,11 +95,16 @@ export function planUninstall(env: UninstallEnv): PlanResult {
   for (const l of links) {
     if (!l.toLowerCase().endsWith('.lnk') || !LINK_NAMES.includes(win32.basename(l) as (typeof LINK_NAMES)[number])) return { ok: false, reason: 'bad-target' };
   }
+  // 반 자료가 지울 자리와 같거나 그 안·밖으로 겹치면 거절(HAENGTEUK_DATA를 설치 폴더 안에 둔 경우)
+  const data = (env.dataDir ?? '').trim();
+  if (!data || !win32.isAbsolute(data)) return { ok: false, reason: 'data-unknown' };
+  if ([root, ...dirs, ...links].some((t) => overlaps(t, data))) return { ok: false, reason: 'data-inside' };
   return { ok: true, plan: { root, dirs, links } };
 }
 
 /** 파워셸 작은따옴표 글 */
-const q = (s: string): string => `'${s.replace(/'/g, "''")}'`;
+// 파워셸은 ‘ ’ ‚ ‛도 작은따옴표로 읽으므로 같은 글자를 두 번 써서 막음
+export const q = (s: string): string => `'${s.replace(/['\u2018\u2019\u201A\u201B]/g, (c) => c + c)}'`;
 
 /** 서버(pid)가 끝나길 기다린 뒤 목록의 것만 휴지통으로 보내고 스스로 지우는 파워셸 스크립트 */
 export function cleanupScript(plan: UninstallPlan, pid: number): string {
@@ -102,6 +118,8 @@ export function cleanupScript(plan: UninstallPlan, pid: number): string {
     `$ServerPid = ${pid}`,
     // 목록이 비었거나 설치 폴더 밖이면 아무것도 지우지 않고 멈춤
     "if ([string]::IsNullOrWhiteSpace($Root) -or -not $Root.EndsWith('\\SeteukStudio')) { exit 2 }",
+    // 설치 폴더 자체가 연결 지점(정션·링크)이면 멈춤
+    "if ([IO.Directory]::Exists($Root) -and ((Get-Item -LiteralPath $Root -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 2 }",
     'foreach ($d in $Dirs) { if ([string]::IsNullOrWhiteSpace($d) -or -not $d.StartsWith($Root + \'\\\', [StringComparison]::OrdinalIgnoreCase)) { exit 2 } }',
     "foreach ($l in $Links) { if ([string]::IsNullOrWhiteSpace($l) -or -not $l.EndsWith('.lnk', [StringComparison]::OrdinalIgnoreCase)) { exit 2 } }",
     // 서버가 꺼질 때까지(최대 60초) 기다림. 그래도 켜져 있으면 아무것도 지우지 않음
@@ -110,16 +128,18 @@ export function cleanupScript(plan: UninstallPlan, pid: number): string {
     'Start-Sleep -Milliseconds 800',
     '$Bin = $false',
     'try { Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop; $Bin = $true } catch { }',
+    // 휴지통으로 보낼 수 없으면 아무것도 지우지 않음(영구 삭제는 하지 않음)
+    'if (-not $Bin) { exit 4 }',
     'function Remove-One([string]$Path, [bool]$IsDir) {',
     '  if ($IsDir) { if (-not [IO.Directory]::Exists($Path)) { return } } elseif (-not [IO.File]::Exists($Path)) { return }',
-    '  if ($Bin) {',
-    '    try {',
-    '      if ($IsDir) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($Path, [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin) }',
-    '      else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($Path, [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin) }',
-    '      return',
-    '    } catch { }',
-    '  }',
-    '  Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue',
+    // 연결 지점(정션·심볼릭 링크)이거나 그 안에 연결 지점이 있으면 건너뜀
+    '  if ((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { return }',
+    '  if ($IsDir -and (Get-ChildItem -LiteralPath $Path -Recurse -Force -Attributes ReparsePoint -ErrorAction SilentlyContinue | Select-Object -First 1)) { return }',
+    '  try {',
+    '    if ($IsDir) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($Path, [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin) }',
+    '    else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($Path, [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin) }',
+    '  } catch { }',
+    // 휴지통으로 못 보냈으면 그대로 둠
     '}',
     'foreach ($d in $Dirs) { Remove-One $d $true }',
     'foreach ($l in $Links) { Remove-One $l $false }',
@@ -158,16 +178,23 @@ export interface UninstallDeps {
   pid?: number;
   tmp?: string;
   /** 스크립트를 떼어 띄움(시험에서 바꿈) */
-  launch?: (scriptPath: string) => void;
+  launch?: (scriptPath: string) => Promise<void>;
   log?: (line: string) => void;
 }
 
-function launchDetached(scriptPath: string): void {
+/** 떼어 띄움. 실제로 시작되면 풀리고, 시작하지 못하면 실패 */
+function launchDetached(scriptPath: string): Promise<void> {
   const ps = wj(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const child = spawn(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], {
     cwd: tmpdir(), detached: true, stdio: 'ignore', windowsHide: true,
   });
-  child.unref();
+  return new Promise<void>((ok, fail) => {
+    child.once('error', fail);
+    child.once('spawn', () => {
+      child.unref();
+      ok();
+    });
+  });
 }
 
 async function readBody(req: IncomingMessage): Promise<string> {
@@ -203,7 +230,7 @@ export function handleUninstall(req: IncomingMessage, res: ServerResponse, path:
     reply(res, 415, { ok: false });
     return true;
   }
-  void readBody(req).then((text) => {
+  void readBody(req).then(async (text) => {
     let confirm: unknown;
     try {
       confirm = (JSON.parse(text) as { confirm?: unknown }).confirm;
@@ -217,12 +244,14 @@ export function handleUninstall(req: IncomingMessage, res: ServerResponse, path:
       deps.log?.(`지우기 거절: ${r.reason}`);
       return reply(res, 409, { ok: false, reason: r.reason });
     }
+    const file = wj(deps.tmp ?? tmpdir(), `seteuk-uninstall-${Date.now().toString(36)}.ps1`);
     try {
-      const file = wj(deps.tmp ?? tmpdir(), `seteuk-uninstall-${Date.now().toString(36)}.ps1`);
       // 윈도우 파워셸 5.1이 한글 경로를 바르게 읽도록 BOM을 붙임
       writeFileSync(file, `\uFEFF${cleanupScript(r.plan, deps.pid ?? process.pid)}`, 'utf8');
-      (deps.launch ?? launchDetached)(file);
+      await (deps.launch ?? launchDetached)(file);
     } catch {
+      // 띄우지 못하면 서버를 끄지 않고 실패로 답함
+      try { rmSync(file, { force: true }); } catch { /* 남아도 실행되지 않음 */ }
       deps.log?.('지우기 스크립트를 띄우지 못함');
       return reply(res, 500, { ok: false, reason: 'launch' });
     }

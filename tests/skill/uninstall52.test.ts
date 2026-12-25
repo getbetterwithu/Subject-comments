@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanupScript, handleUninstall, planUninstall, type UninstallEnv } from '../../skills/seteuk-studio/scripts/uninstall';
+import { cleanupScript, handleUninstall, planUninstall, q, type UninstallEnv } from '../../skills/seteuk-studio/scripts/uninstall';
 
 const onWin = process.platform === 'win32';
 
@@ -23,7 +23,7 @@ function fakeInstall(): void {
 }
 
 const env = (more: Partial<UninstallEnv> = {}): UninstallEnv => ({
-  platform: 'win32', localAppData: local, appDir: join(local, 'SeteukStudio', 'app'), desktop: desk, ...more,
+  platform: 'win32', localAppData: local, appDir: join(local, 'SeteukStudio', 'app'), desktop: desk, dataDir: join(local, 'haengteuk'), ...more,
 });
 
 beforeEach(() => {
@@ -66,6 +66,21 @@ describe.skipIf(!onWin)('planUninstall: 이상하면 아무것도 만들지 않�
     expect(r.plan.dirs.some((d) => d.includes('my-own-folder'))).toBe(false);
     expect(r.plan.links).toEqual([join(desk, '학생부 작업실.lnk'), join(desk, '세특 작업실.lnk')]);
   });
+  it('반 자료 폴더가 지울 자리와 겹치면 거절(대소문자·끝 \\ 무시)', () => {
+    fakeInstall();
+    expect(planUninstall(env({ dataDir: join(root, 'settings', 'haengteuk') }))).toEqual({ ok: false, reason: 'data-inside' });
+    expect(planUninstall(env({ dataDir: join(root, 'LOGS') + '\\' }))).toEqual({ ok: false, reason: 'data-inside' });
+    expect(planUninstall(env({ dataDir: join(root, 'new-0123abcd', 'x') }))).toEqual({ ok: false, reason: 'data-inside' });
+    expect(planUninstall(env({ dataDir: join(root, 'node') }))).toEqual({ ok: false, reason: 'data-inside' });
+    expect(planUninstall(env({ dataDir: root.toUpperCase() }))).toEqual({ ok: false, reason: 'data-inside' });
+    expect(planUninstall(env({ dataDir: local }))).toEqual({ ok: false, reason: 'data-inside' });
+    expect(planUninstall(env({ dataDir: undefined }))).toEqual({ ok: false, reason: 'data-unknown' });
+    expect(planUninstall(env({ dataDir: 'haengteuk' }))).toEqual({ ok: false, reason: 'data-unknown' });
+    // SeteukStudio 안이면 목록 밖 폴더라도 거절(빈 폴더면 SeteukStudio도 지우므로 넉넉히 막음)
+    expect(planUninstall(env({ dataDir: join(root, 'my-own-folder') }))).toEqual({ ok: false, reason: 'data-inside' });
+    // 설치 폴더와 나란한 이름(SeteukStudio2)은 겹치지 않음
+    expect(planUninstall(env({ dataDir: root + '2' })).ok).toBe(true);
+  });
   it('바탕화면을 모르면 바로가기는 건너뜀', () => {
     fakeInstall();
     const r = planUninstall(env({ desktop: undefined }));
@@ -87,6 +102,18 @@ describe.skipIf(!onWin)('cleanupScript: 목록의 경로만 담김', () => {
     expect(s.indexOf('Wait-Process')).toBeLessThan(s.indexOf('foreach ($d in $Dirs) { Remove-One'));
     expect(s).not.toContain('my-own-folder');
     expect(() => cleanupScript(r.plan, 0)).toThrow();
+  });
+  it('영구 삭제 없이 휴지통으로만 보내고 연결 지점은 건너뜀', () => {
+    const s = cleanupScript({ root: 'C:\\L\\SeteukStudio', dirs: ['C:\\L\\SeteukStudio\\app'], links: ['C:\\D\\학생부 작업실.lnk'] }, 7);
+    expect(s).not.toMatch(/Remove-Item[^\n]*-Recurse/);
+    expect(s).toContain('if (-not $Bin) { exit 4 }');
+    expect(s.match(/ReparsePoint/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(s.indexOf('exit 4')).toBeLessThan(s.indexOf('foreach ($d in $Dirs) { Remove-One'));
+  });
+  it('q(): 파워셸이 작은따옴표로 읽는 ‘ ’ ‚ ‛도 두 번 씀', () => {
+    expect(q("a'b")).toBe("'a''b'");
+    expect(q('a\u2018b\u2019c\u201Ad\u201Be')).toBe("'a\u2018\u2018b\u2019\u2019c\u201A\u201Ad\u201B\u201Be'");
+    expect(q('C:\\x\u2019; Remove-Item C:\\ ;\u2018')).toBe("'C:\\x\u2019\u2019; Remove-Item C:\\ ;\u2018\u2018'");
   });
   it('작은따옴표가 든 경로도 파워셸 글로 막힘 없이 들어감', () => {
     const s = cleanupScript({ root: "C:\\Users\\o'k\\AppData\\Local\\SeteukStudio", dirs: ["C:\\Users\\o'k\\AppData\\Local\\SeteukStudio\\app"], links: [] }, 7);
@@ -110,6 +137,7 @@ describe.skipIf(!onWin)('POST /api/uninstall', () => {
   let server: Server;
   let url = '';
   let launched: string[] = [];
+  let launchFails = false;
   let stopped = 0;
   let active = 0;
   let tmp = '';
@@ -117,6 +145,7 @@ describe.skipIf(!onWin)('POST /api/uninstall', () => {
 
   beforeEach(async () => {
     launched = [];
+    launchFails = false;
     stopped = 0;
     active = 0;
     tmp = join(base, 'Temp');
@@ -125,7 +154,10 @@ describe.skipIf(!onWin)('POST /api/uninstall', () => {
     server = createServer((req, res) => {
       const path = new URL(req.url ?? '/', 'http://x').pathname;
       if (!handleUninstall(req, res, path, {
-        env: () => env({ appDir }), active: () => active, stop: () => void stopped++, pid: 999, tmp, launch: (f) => void launched.push(f),
+        env: () => env({ appDir }), active: () => active, stop: () => void stopped++, pid: 999, tmp, launch: async (f) => {
+          if (launchFails) throw new Error('spawn ENOENT');
+          launched.push(f);
+        },
       })) { res.statusCode = 404; res.end(); }
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -161,6 +193,16 @@ describe.skipIf(!onWin)('POST /api/uninstall', () => {
     expect((await post({ confirm: 'uninstall' }, { 'x-seteuk-control': '1', 'content-type': 'application/json', origin: 'https://evil.example' })).status).toBe(403);
     expect(launched).toEqual([]);
     expect(stopped).toBe(0);
+  });
+  it('스크립트를 띄우지 못하면 실패로 답하고 서버를 끄지 않음', async () => {
+    fakeInstall();
+    launchFails = true;
+    const r = await post({ confirm: 'uninstall' });
+    expect(r.status).toBe(500);
+    expect(await r.json()).toEqual({ ok: false, reason: 'launch' });
+    await new Promise((ok) => setTimeout(ok, 120));
+    expect(stopped).toBe(0);
+    expect(readdirSync(tmp)).toEqual([]);
   });
   it('AI 요청이 진행 중이면 거절', async () => {
     fakeInstall();

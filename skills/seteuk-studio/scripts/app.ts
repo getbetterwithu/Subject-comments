@@ -14,6 +14,7 @@ import { dirname, join, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AiChoice, BACKENDS, extendCliPath, fileStore, openInstallWindow, openLoginWindow, pickBackend, shutdownBackends } from './backends';
 import { mountHomeroom, type HomeroomMount } from '../../../src/homeroom/mount';
+import { dataDir } from '../../../src/homeroom/server/store';
 import { busyMessage, installStop, serve } from './serve';
 import { focusAppWindow, resolveTrayIcon, startTray, type TrayHandle } from './tray';
 import { createFarewell } from './farewell';
@@ -244,6 +245,15 @@ function createLogger(home: string): (line: string) => void {
   };
 }
 
+/** 종합의견 반 자료 폴더. 정할 수 없으면 undefined(그러면 지우기를 거절함) */
+function homeroomData(): string | undefined {
+  try {
+    return dataDir(process.env, APP);
+  } catch {
+    return undefined;
+  }
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   process.title = '학생부 작업실';
@@ -338,7 +348,7 @@ async function main(): Promise<void> {
         })
         // 설정의 「학생부 작업실 지우기」(설치본에서만 됨)
         || handleUninstall(req, res, path, {
-          env: () => ({ platform: process.platform, localAppData: process.env.LOCALAPPDATA, appDir: APP, desktop: findDesktop() }),
+          env: () => ({ platform: process.platform, localAppData: process.env.LOCALAPPDATA, appDir: APP, desktop: findDesktop(), dataDir: hr?.root ?? homeroomData() }),
           active: () => (running?.bridge.activeCount ?? 0) + (hr?.activeCount() ?? 0),
           stop: () => stopWithSave(),
           log,

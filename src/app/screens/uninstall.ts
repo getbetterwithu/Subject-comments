@@ -1,6 +1,6 @@
 /**
  * 설정 「이 브라우저 정리」 아래의 「학생부 작업실 지우기」(설치한 윈도우 앱에서만 보임).
- * 1안 · 차분한 설정형: 설정 카드 → 확인 창 → 지우는 중 → 지웠습니다.
+ * 1안 · 차분한 설정형: 설정 카드 → 확인 창 → 지우는 중 → 지우기를 시작했습니다(서버가 꺼지지 않으면 지우지 못했습니다).
  * 서버(skills/seteuk-studio/scripts/uninstall.ts)가 지울 수 있다고 답할 때만 카드를 그린다.
  */
 import { APP_NAME } from '../appName';
@@ -82,10 +82,11 @@ export function openUninstallModal(): void {
     box.innerHTML = html`<h2 class="qr-modal-title" id="uninstallTitle">${APP_NAME}을 지우고 있습니다</h2>
       <p class="quit-modal-desc" role="status">설치된 프로그램 파일과 바로가기를 차례대로 정리하고 있습니다. 지우는 동안 창을 닫지 마세요. 보통 몇 초 안에 끝납니다.</p>`.s;
   };
-  const doneView = (): void => {
-    box.innerHTML = html`<h2 class="qr-modal-title" id="uninstallTitle">${APP_NAME}을 지웠습니다</h2>
-      <p class="quit-modal-desc">실행 중이던 ${APP_NAME}도 함께 종료되었습니다. 지운 파일은 휴지통에서 되살릴 수 있습니다.</p>
-      <div class="line col"><h4 class="set-h4">지운 것</h4>${list(REMOVED)}</div>
+  /** 서버가 꺼진 뒤: 지우기는 따로 도는 정리 작업이 마치므로 끝났다고 단정하지 않음 */
+  const startedView = (): void => {
+    box.innerHTML = html`<h2 class="qr-modal-title" id="uninstallTitle">지우기를 시작했습니다</h2>
+      <p class="quit-modal-desc" role="status">${APP_NAME}을 종료했습니다. 몇 초 뒤 바탕화면의 「${APP_NAME}」 바로가기가 사라지면 끝난 것입니다. 지우는 파일은 휴지통으로 옮겨지므로 필요하면 휴지통에서 되살릴 수 있습니다.</p>
+      <div class="line col"><h4 class="set-h4">지우는 것</h4>${list(REMOVED)}</div>
       <div class="line col"><h4 class="set-h4">남은 것과 있는 곳</h4>${list(KEPT)}</div>
       <p class="set-note">다시 쓰고 싶을 때는 안내받은 설치 파일을 두 번 누르면 언제든 다시 설치할 수 있습니다. 이 창은 이제 닫으셔도 됩니다.</p>
       <div class="quit-modal-btns"><button type="button" class="btn" data-act="un-cancel">닫기</button></div>`.s;
@@ -108,16 +109,22 @@ export function openUninstallModal(): void {
       close();
     }
   };
-  /** 서버가 꺼질 때까지(최대 약 15초) 기다림 */
-  const waitGone = async (): Promise<void> => {
-    for (let i = 0; i < 30; i++) {
+  /** 서버가 꺼질 때까지(최대 약 20초) 기다림. 꺼졌으면 true */
+  const waitGone = async (): Promise<boolean> => {
+    for (let i = 0; i < 40; i++) {
       await new Promise((r) => setTimeout(r, 500));
       try {
         await fetch('/api/version', { cache: 'no-store' });
       } catch {
-        return;
+        return true;
       }
     }
+    return false;
+  };
+  const failView = (): void => {
+    box.innerHTML = html`<h2 class="qr-modal-title" id="uninstallTitle">지우지 못했습니다</h2>
+      <p class="quit-modal-desc" role="alert">${APP_NAME}이 아직 켜져 있어 아무것도 지우지 않았습니다. ${APP_NAME}을 닫고 다시 해 주세요.</p>
+      <div class="quit-modal-btns"><button type="button" class="btn" data-act="un-cancel">닫기</button></div>`.s;
   };
   const run = async (): Promise<void> => {
     busy = true;
@@ -140,9 +147,10 @@ export function openUninstallModal(): void {
         : `${APP_NAME}을 지우지 못했습니다. 아무것도 지우지 않았습니다. 다시 눌러 주세요.`);
       return;
     }
-    await waitGone();
+    const gone = await waitGone();
     busy = false;
-    doneView();
+    if (gone) startedView();
+    else failView();
   };
 
   confirmView();
