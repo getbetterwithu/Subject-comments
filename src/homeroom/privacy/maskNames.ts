@@ -129,8 +129,10 @@ interface Hit {
   kind: Kind;
 }
 
-/** 사람을 부르는 꼴: 호칭, 「~이가」「~이」처럼 이름에 붙는 「이」, 부르는 「아·야」, 사람에게 붙는 「에게·한테·더러·께」 */
-const calledForm = (title: string | undefined, particle: string): boolean => !!title || /^(?:이|아|야|에게|한테|더러|께)/.test(particle);
+/** 사람을 부르는 꼴: 호칭, 「~이가」「~이」처럼 이름에 붙는 「이」, 부르는 「아·야」, 사람에게 붙는 「에게·한테·더러·께·랑·님·네」 */
+const CALLING_PARTICLE = /^(?:이|아|야|에게|한테|더러|께|랑|님|네)/;
+const CALLING_TITLE = new RegExp(`(?:이?\\s*(?:${TITLES})|님)(?:${CHAIN})?${END}|\\s+씨(?:${CHAIN})?${END}`);
+const calledForm = (title: string | undefined, particle: string): boolean => !!title || CALLING_PARTICLE.test(particle);
 
 /** 본인: 「가나다는 청소를 함」은 이름과 조사를 함께 빼고, 빼면 뜻이 바뀌는 자리(에게·과 …)는 「본인」으로 둠 */
 function selfReplacement(particle: string): string {
@@ -215,7 +217,7 @@ function rosterHits(text: string, opts: MaskOptions): Hit[] {
 const PHONE = new RegExp(`(?<![\\d-])(?:01[016789]|0[2-6]\\d?)[-.\\s]?\\d{3,4}[-.\\s]?\\d{4}(?![\\d-])(?<particle>${CHAIN})?${END}`, 'g');
 
 const NOT_NAME =
-  '친구|동생|선생|후배|선배|모두|서로|아이|부모|어른|상대|다른|주변|학생|짝꿍|반장|모둠|팀원|조원|이웃|누구|본인|자신|우리|가족|할머|할아|아버|어머|엄마|아빠|담임|동아리|학교|같은|전학|옆자|여러|사람|급우|학우|반원|부원|교사|담당자|사회자|발표자|진행자|관객|손님|주민|감독|심판|회장|임원|팀장|대표';
+  '친구|동생|선생|후배|선배|모두|서로|아이|부모|어른|상대|다른|주변|학생|짝꿍|반장|부반장|부장|조장|당번|위원|총무|구성원|참가자|모둠|팀원|조원|이웃|누구|본인|자신|우리|가족|할머|할아|아버|어머|엄마|아빠|담임|동아리|학교|같은|전학|옆자|여러|사람|급우|학우|반원|부원|교사|담당자|사회자|발표자|진행자|관객|손님|주민|감독|심판|회장|임원|팀장|대표';
 const SURNAMES = '김이박최정강조윤장임한오서신권황안송류홍전고문양손배백허유남심노하곽성차주우구';
 
 /** 영문으로 쓰지만 이름이 아닌 말. 여기 없으면 물음 */
@@ -225,8 +227,8 @@ const ENGLISH_WORDS =
 const SUSPECTS: readonly RegExp[] = [
   // 민준이에게, 서연한테만
   new RegExp(`${START}(?!${NOT_NAME})[가-힣]{2,4}?(?<particle>(?:에게|한테|이랑)(?:${CHAIN})?)${END}`, 'g'),
-  // 민준이가, 서연이네는
-  new RegExp(`${START}(?!${NOT_NAME}|사이|차이|높이|깊이|길이|종이|놀이|풀이|먹이|나이)[가-힣]{2}(?<particle>이(?:가|는|를|의|도|랑|와|네|에게|한테|만큼|보다|처럼)(?:${CHAIN})?)${END}`, 'g'),
+  // 민준이가, 서연이네는 (창닦이·손잡이 같은 낱말은 뺌)
+  new RegExp(`${START}(?!${NOT_NAME}|사이|차이|높이|깊이|길이|종이|놀이|풀이|먹이|나이|창닦이|손잡이|길잡이|책꽂이|눈높이|물놀이|줄놀이|해돋이|바람막이)[가-힣]{2}(?<particle>이(?:가|는|를|의|도|랑|와|네|에게|한테|만큼|보다|처럼)(?:${CHAIN})?)${END}`, 'g'),
   // 지훈 선배가
   new RegExp(`${START}(?!${NOT_NAME}|졸업|학년|부서|대학)(?<before>[가-힣]{2,3})\\s*(?<title>선배|후배|형|누나|언니|오빠|쌤)님?(?<particle>${CHAIN})?${END}`, 'g'),
   // 성+이름 선생님
@@ -300,6 +302,57 @@ export const nameStem = (text: string): string => {
   const m = new RegExp(`^(..+?)${CHAIN}$`).exec(text);
   return m ? m[1]! : text;
 };
+
+/** 사람을 부르는 꼴인지(호칭·~이가·~아·~야·~에게·~한테·~랑·~이랑·~님·~쌤 등). 같은 뿌리말 묶음에서 반드시 뺌 */
+export function isPersonCallingForm(text: string, stem?: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (CALLING_TITLE.test(trimmed)) return true;
+  const base = stem ?? nameStem(trimmed);
+  if (!base || !trimmed.startsWith(base)) return false;
+  const tail = trimmed.slice(base.length).trim();
+  return !!tail && CALLING_PARTICLE.test(tail);
+}
+
+/** 실제 명단의 성+이름(또는 성+이름에 조사가 붙은 꼴)에 해당하는지 */
+export function isRosterFullName(text: string, roster: readonly Pick<Student, 'name'>[]): boolean {
+  const compact = text.replace(/\s+/g, '');
+  if (!compact) return false;
+  const stem = nameStem(compact);
+  return roster.some((s) => {
+    const { full } = splitName(s.name);
+    return full.length >= 2 && (compact === full || stem === full || compact.startsWith(full));
+  });
+}
+
+export interface HeldNameItem {
+  studentId: string;
+  itemId: string;
+  text: string;
+  held?: boolean;
+  decision?: '' | 'mask' | 'not-name';
+}
+
+/**
+ * 같은 뿌리말을 공유하는 다른 held 낱말 목록을 찾음(자동으로 풀지 않고 담임 확인 목록으로만 씀).
+ * 사람을 부르는 꼴(~이가·~아·~야·~에게·~한테·~랑·~이랑·~님·~쌤 등)과 실제 명단 성+이름 꼴은 반드시 제외함.
+ */
+export function findSameStemHeld<T extends HeldNameItem>(
+  target: { text: string; studentId?: string; itemId?: string },
+  candidates: readonly T[],
+  roster: readonly Pick<Student, 'name'>[] = [],
+): T[] {
+  const raw = target.text.trim();
+  if (!raw || isRosterFullName(raw, roster) || isPersonCallingForm(raw)) return [];
+  const stem = nameStem(raw);
+  if (stem.length < 2) return [];
+  return candidates.filter((c) => {
+    if (!c.held || c.decision === 'not-name') return false;
+    if (target.studentId !== undefined && target.itemId !== undefined && c.studentId === target.studentId && c.itemId === target.itemId && c.text === target.text) return false;
+    if (isRosterFullName(c.text, roster) || isPersonCallingForm(c.text, stem)) return false;
+    return nameStem(c.text) === stem;
+  });
+}
 
 export function maskNames(text: string, opts: MaskOptions): MaskResult {
   const decided = new Map((opts.decisions ?? []).map((d) => [d.text, d.action]));
