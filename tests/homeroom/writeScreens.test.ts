@@ -574,10 +574,24 @@ describe('231 C: 상태 한 벌·한 명 보기·단추 옆 오류·근거 약�
     expect($('[data-item="q2"]').textContent).toContain('뺀 답');
   });
 
-  it('표현 정하기: 「다른 부분 표시」가 처음부터 켜짐(세특과 같은 기본값)', async () => {
+  it('표현 정하기: 「다른 부분 표시」의 기본값은 꺼짐이고, 켜고 끔 선택을 기억함(세특과 같음)', async () => {
     mount(hrToneScreen);
+    await flush();
+    expect($('.pr-list').classList.contains('show-diff')).toBe(false);
+    expect($('[data-act=diff]').getAttribute('aria-pressed')).toBe('false');
+    $('[data-act=diff]').click();
     await flush();
     expect($('.pr-list').classList.contains('show-diff')).toBe(true);
     expect($('[data-act=diff]').getAttribute('aria-pressed')).toBe('true');
+    // 다시 그려도 기억한 선택을 유지
+    mount(hrToneScreen);
+    await flush();
+    expect($('.pr-list').classList.contains('show-diff')).toBe(true);
+    // 시험 초기화는 저장값까지 정리하고 꺼짐으로 돌림
+    resetHrTone();
+    mount(hrToneScreen);
+    await flush();
+    expect($('.pr-list').classList.contains('show-diff')).toBe(false);
+    expect($('[data-act=diff]').getAttribute('aria-pressed')).toBe('false');
   });
 });

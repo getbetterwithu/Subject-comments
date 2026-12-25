@@ -82,6 +82,7 @@ describe('체험 처음부터 → 곧바로 첫 화면', () => {
     expect(upload).toHaveBeenCalledTimes(1);
     show('home');
     expect(state().screen).toBe('home');
+    vi.mocked(setHrView).mockClear();
     answer({ ...practice } as ClassView);
     await flush();
     expect(state().screen).toBe('home');

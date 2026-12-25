@@ -14,6 +14,7 @@ import {
   saveNow, setMetas, switchSession, type Session,
 } from './store';
 import { SAMPLES } from '../samples';
+import { subjectName } from '../forms/templates';
 
 export type { JobMeta, JobStage };
 export { DEMO_DRAFT_LIMIT } from './demoLimit';
@@ -60,7 +61,7 @@ export function exportBase(): string {
   const m = liveMeta();
   const d = new Date(m?.createdAt ?? Date.now());
   const day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  return ['세특', m?.kind === 'demo' ? '체험' : '', m?.subject || mySubject(), m?.classLabel ?? '', day, `${m?.version ?? 1}차`]
+  return ['세특', m?.kind === 'demo' ? '체험' : '', subjectName(m?.subject || mySubject()), m?.classLabel ?? '', day, `${m?.version ?? 1}차`]
     .map((x) => x.replace(/[\\/:*?"<>|\s]+/g, '')).filter(Boolean).join('_');
 }
 
@@ -76,6 +77,35 @@ export function currentJob(): JobMeta | null {
 
 /** 지금 연 작업이 체험인지 */
 export const isDemo = (): boolean => currentSession().kind === 'demo' || isDemoWork(currentSession().state.works.subj);
+
+/**
+ * 체험 세션을 대기열(inLine) 안에서 저장(leave)을 기다린 뒤 닫고 빈 실제 작업으로 돌림(체험 기록은 보존).
+ * kind === 'demo'인 세션만 닫으며, 복원할 실제 작업과 조건(shouldRestore)이 맞으면 그 작업으로 돌림.
+ */
+export function closeDemoSession(o?: {
+  restoreId?: string;
+  shouldRestore?: (empty: Session) => boolean;
+  /** 비동기 전환 직전 화면 id를 이어 받아 'start'로 튀지 않게 함 */
+  keepScreen?: () => ScreenId | null;
+}): Promise<Session | null> {
+  return inLine(async () => {
+    if (currentSession().kind !== 'demo') return null;
+    await leave();
+    if (currentSession().kind !== 'demo') return null;
+    const nextState = emptyState(settings().maskDefault);
+    const keep = o?.keepScreen?.();
+    if (keep) nextState.screen = keep;
+    const empty = newSession(nextState);
+    switchSession(empty);
+    const restoreId = o?.restoreId;
+    if (restoreId && (!o.shouldRestore || o.shouldRestore(empty))) {
+      await reloadJobs();
+      const exists = jobMetas().some((x) => !x.removedAt && x.kind === 'real' && x.id === restoreId);
+      if (exists && (!o.shouldRestore || o.shouldRestore(empty))) await open(restoreId);
+    }
+    return currentSession();
+  });
+}
 
 /** 표본이 들어 있는 과목 */
 export const demoSubjects = (): string[] => SAMPLES.map((s) => s.subject);

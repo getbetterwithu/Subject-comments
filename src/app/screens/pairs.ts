@@ -4,6 +4,7 @@ import type { ToneWork, Work } from '../../types';
 import { copyOf } from '../copy';
 import { registerScreen, refresh, refreshNav, setStepNext, show, openSettings, type StepNext } from '../router';
 import { aiGap, aiGapFor, bindAiGap, isNoAiMessage, renderAiGap } from '../aiNeed';
+import { local } from '../safeStorage';
 import { state, tab, update, work } from '../store';
 import {
   PAIRS_BUSY, TONE_BUSY, allPicked, decideTone, diffWords, ensureFixedPairs, isPairPicked, makePairs, pickPair, takeReadyPairs, toneError, toneStale, type WordPart,
@@ -11,7 +12,31 @@ import {
 import { aiLoad, fitText, html, isBusy, on, CONFIRM_MS, sizeText, type Safe } from '../ui';
 import { mergeIntoSamples, pasteCells, pasteNote, sortCells } from './tone.logic';
 
-let showDiff = true;
+const DIFF_KEY = 'seteuk.pairs.showDiff';
+function readShowDiff(): boolean {
+  try {
+    return local().getItem(DIFF_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function writeShowDiff(v: boolean): void {
+  try {
+    local().setItem(DIFF_KEY, v ? '1' : '0');
+  } catch {
+    /* 저장소를 쓰지 못하면 이번 화면에서만 유지 */
+  }
+}
+let showDiff = readShowDiff();
+/** 시험용: 다른 부분 표시 선택을 기본(꺼짐)으로 돌림 */
+export function resetPairsDiff(): void {
+  showDiff = false;
+  try {
+    local().removeItem(DIFF_KEY);
+  } catch {
+    /* 저장소 정리 실패 무시 */
+  }
+}
 let pastOpen = false;
 let pasteMsg = '';
 let ownOpenNo: number | null = null;
@@ -154,6 +179,7 @@ registerScreen({
     on(root, 'click', '[data-act="check"]', goCheck);
     on(root, 'click', '[data-act="diff"]', (b) => {
       showDiff = !showDiff;
+      writeShowDiff(showDiff);
       b.setAttribute('aria-pressed', String(showDiff));
       root.querySelector('.pr-list')?.classList.toggle('show-diff', showDiff);
     });

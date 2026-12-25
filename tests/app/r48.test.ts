@@ -239,7 +239,7 @@ describe('5. 문장 고르기 진행 막대가 두 줄 머리글 아래에 붙�
   it('고정 62px 대신 머리글 높이(--topbar-h)를 따름', () => {
     const css = readFileSync(resolve('src/app/screens/pairs.css'), 'utf8');
     expect(css).not.toMatch(/\.pr-bar\s*\{[^}]*top:\s*62px/);
-    expect(css).toMatch(/\.pr-bar\s*\{[^}]*top:\s*calc\(var\(--topbar-h/);
+    expect(css).toMatch(/\.pr-bar\s*\{[^}]*top:\s*var\(--topbar-h/);
     const router = readFileSync(resolve('src/app/router.ts'), 'utf8');
     expect(router).toContain("setProperty('--topbar-h'");
   });
@@ -346,5 +346,31 @@ describe('Aside 확인 반영: 화면에 보이는 과목 표기 「기술·가�
     const modal = document.querySelector('#subjModal')?.textContent ?? '';
     expect(modal).toContain('지금 열린 「기술·가정」 작업');
     expect(modal).not.toContain('「기술가정」');
+  });
+
+  it('응답 올리기 저장값은 원 열쇠 「기술가정」을 유지하고 표시·내보내기에서만 「기술·가정」으로 보임(C3)', async () => {
+    setMock(true);
+    show('upload');
+    const techTpl = templateOf('기술가정')!;
+    const aoa = [
+      ['응답일시', '참여자', '자신의 학번과 이름을 쓰시오.(*)', ...techTpl.items.map((it) => it.write.question)],
+      ['2026-12-01 09:00:00', '1', '30101 가상하나', ...techTpl.items.map(() => '모둠 활동에서 설계도를 비교하고 재료를 골라 작품을 완성했음')],
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '설문');
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    await takeFile(new File([buf], '응답.xlsx'), 'subj');
+    expect(work().survey!.title).toBe('기술가정');
+    expect(templateOf(work().survey!.title)?.subject).toBe('기술가정');
+    expect(document.querySelector<HTMLInputElement>('[data-act="title"]')?.value).toBe('기술·가정');
+    expect(summarize('subj', work()).input.subjectName).toBe('기술·가정');
+    // 표시 이름(기술·가정)으로 저장돼 있던 설문 위에 다시 올려도 같은 과목으로 봄
+    update((w) => {
+      w.survey!.title = '기술·가정';
+      w.activities = [...(w.activities ?? []), '기술 작품 설계'];
+    });
+    await takeFile(new File([buf], '응답.xlsx'), 'subj');
+    expect(work().survey!.title).toBe('기술가정');
+    expect(work().activities).toContain('기술 작품 설계');
   });
 });

@@ -22,6 +22,8 @@ import { setMock } from '../../src/app/ai';
 import { templateOf } from '../../src/forms/templates';
 import { clearAll, emptyState, replaceState, state, update } from '../../src/app/store';
 import { clearKeys } from '../../src/app/keyStore';
+import { createJob, currentJob, isDemo, listJobs, startDemo } from '../../src/app/jobs';
+import { _resetPreDemoJobForTest, rememberPreDemoJob } from '../../src/app/jobAction';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s);
 
@@ -180,5 +182,49 @@ describe('작업군46 2안 실제 화면', () => {
       $('[data-home-start="seteuk"]')!.click();
       expect(['units', 'questions']).toContain(state().screen);
     }
+  });
+
+  it('체험 중 대문으로 나가면 체험을 끝내 「종료」가 보이고, 체험 기록은 남으며, 세특 1단계에 체험 띠가 남지 않음(C6)', async () => {
+    setLocalCsp(true);
+    mountShell($('#app')!);
+    _resetPreDemoJobForTest();
+    const demo = await startDemo('한문');
+    show('cup');
+    expect(isDemo()).toBe(true);
+    expect($('#demoTopBadge')?.classList.contains('hide')).toBe(false);
+    expect($('#quitBtn')?.classList.contains('hide')).toBe(true);
+
+    show('home');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(isDemo()).toBe(false);
+    expect($('#quitBtn')?.classList.contains('hide')).toBe(false);
+    expect(listJobs().some((j) => j.id === demo.id && j.kind === 'demo')).toBe(true);
+
+    $('[data-home-start="seteuk"]')!.click();
+    expect(state().screen).toBe('subject');
+    expect($('#demoTopBadge')?.classList.contains('hide')).toBe(true);
+    expect($('#exitDemoBtn')?.classList.contains('hide')).toBe(true);
+  });
+
+  it('대문으로 나간 뒤 비동기 복원 전에 다른 화면으로 옮기면 이전 실제 작업으로 덮어쓰지 않음(경합 방지)', async () => {
+    setLocalCsp(true);
+    mountShell($('#app')!);
+    _resetPreDemoJobForTest();
+    const prev = await createJob({ subject: '한문' });
+    update((w) => {
+      w.activities = ['이전 활동'];
+    });
+    rememberPreDemoJob();
+    await startDemo('한문');
+    show('cup');
+
+    // 대문으로 나간 직후 곧바로 세특 1단계로 이동(비동기 복원이 끝나기 전)
+    show('home');
+    $('[data-home-start="seteuk"]')!.click();
+    expect(state().screen).toBe('subject');
+    await new Promise((r) => setTimeout(r, 40));
+    expect(state().screen).toBe('subject');
+    expect(currentJob()?.id).not.toBe(prev.id);
+    expect(isDemo()).toBe(false);
   });
 });

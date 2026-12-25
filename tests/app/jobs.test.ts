@@ -300,6 +300,8 @@ describe('차수', () => {
     const d = new Date();
     const day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
     expect(jobs.exportBase()).toBe(`세특_한문_1학년3반_${day}_1차`);
+    await jobs.createJob({ subject: '기술가정' });
+    expect(jobs.exportBase()).toBe(`세특_기술·가정_${day}_1차`);
   });
 });
 
@@ -659,6 +661,30 @@ describe('체험', () => {
     expect(f).not.toHaveBeenCalled();
     store.importJson(store.exportJson());
     expect(jobs.isDemo()).toBe(true);
+  });
+
+  it('closeDemoSession은 대기열에서 저장 후 체험 세션만 닫고(기록 보존), 체험 표본이 든 real 세션은 닫지 않으며, 복원 조건 거짓이면 복원하지 않음', async () => {
+    const real = await jobs.createJob({ subject: '한문' });
+    update((w) => void (w.survey = survey('한문')));
+    await saveNow();
+    const demo = await jobs.startDemo('한문');
+    update((w) => void (student(w, 0).draft = '저장되어야 할 체험 글'));
+    // 대기열 안에서 저장 후 빈 실제 세션으로 바꾸고, shouldRestore가 false면 real을 복원하지 않음
+    const closed = await jobs.closeDemoSession({ restoreId: real.id, shouldRestore: () => false });
+    expect(closed).not.toBeNull();
+    expect(jobs.currentJob()).toBeNull();
+    expect(jobs.isDemo()).toBe(false);
+    expect((await raw(demo.id))!.works.subj.students['0']!.draft).toBe('저장되어야 할 체험 글');
+    expect(jobs.listJobs().some((j) => j.id === demo.id && j.kind === 'demo')).toBe(true);
+
+    // 체험 표본 시트가 들어 있더라도 kind === 'real'인 세션은 닫지 않음
+    await jobs.createJob({ subject: '과학' });
+    update((w) => void (w.survey = { ...survey('과학'), table: demoTable(sampleOf('과학')!) }));
+    expect(store.currentSession().kind).toBe('real');
+    expect(jobs.isDemo()).toBe(true);
+    const keepId = jobs.currentJob()!.id;
+    expect(await jobs.closeDemoSession()).toBeNull();
+    expect(jobs.currentJob()?.id).toBe(keepId);
   });
 });
 

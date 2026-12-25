@@ -69,6 +69,19 @@ function scriptArea(sc: Script): Safe {
   return html`<p class="fm-lead" role="status">붙여 넣기 글을 준비하고 있습니다.</p>`;
 }
 
+/** 구글 로그인 실패·만들기 실패 뒤에 실패 문구 바로 아래에 두는 대안(세특 formMake.ts와 같은 뜻·쉬운 말) */
+function fallbackBox(): Safe {
+  return html`<div class="fm-fallback" id="hr-fallback" role="group" aria-labelledby="hr-fallback-t">
+    <p class="fm-fallback-lead" id="hr-fallback-t"><b>로그인 없이 만드는 방법</b>: Apps Script 글을 복사해 구글 Apps Script에 붙여 넣고 실행합니다. 고치신 문항이 그대로 들어갑니다.</p>
+    <p class="fm-fallback-warn">미리 알림: 이 방법으로 만들면 설문이 바로 <b>게시</b>되고 <b>응답 받기가 켜집니다</b>.</p>
+    <div class="fm-actions">
+      <button type="button" class="btn primary" data-hr-act="copyscript-near">Apps Script 글 복사</button>
+      <button type="button" class="btn" data-hr-act="jump-script">전체 글과 설명 보기</button>
+      <span class="fm-said" role="status" aria-live="polite"></span>
+    </div>
+  </div>`;
+}
+
 function render(root: HTMLElement): void {
   root.classList.add('body');
   if (!ensureHr(root, '설문 만들기')) return;
@@ -108,7 +121,7 @@ function render(root: HTMLElement): void {
         <button type="button" class="${done ? 'btn' : 'btn primary'}" data-hr-act="make" ${canMake ? '' : raw('disabled')}>${done ? '내 구글 계정에 설문 다시 만들기' : '내 구글 계정에 설문 만들기'}</button>
         <button type="button" class="btn" data-go="hrQuestions">문항 다시 고치기</button>
       </div>
-      ${err ? html`<p class="fm-warn" role="alert">${err}</p>` : ''}
+      ${err ? html`<p class="fm-warn" role="alert" id="hrMakeErr">${err}</p>${!problems.length && sc && !('error' in sc) ? fallbackBox() : ''}` : ''}
       ${note ? html`<p class="fm-status" role="status">${note}</p>` : ''}
     </section>
     <section class="fm-card">
@@ -143,6 +156,10 @@ function render(root: HTMLElement): void {
       // 화면 전체를 다시 그리지 않고 이 칸만 채움(단추 옆 알림이 지워지지 않게)
       const box = host.querySelector<HTMLElement>('#hrScriptBox');
       if (box?.isConnected && script?.key === key) box.innerHTML = scriptArea(script).s;
+      const errEl = host.querySelector<HTMLElement>('#hrMakeErr');
+      if (errEl?.isConnected && script?.key === key && !('error' in script) && !host.querySelector('#hr-fallback')) {
+        errEl.insertAdjacentHTML('afterend', fallbackBox().s);
+      }
     });
   }
 
@@ -150,6 +167,15 @@ function render(root: HTMLElement): void {
   on(host, 'click', '[data-hr-act="copyscript"]', (b) => {
     const text = host.querySelector<HTMLTextAreaElement>('#hrScript')?.value ?? '';
     void copyNear(b, (t) => copyImpl(t), text, '붙여 넣기 글을 복사했습니다.');
+  });
+  on(host, 'click', '[data-hr-act="copyscript-near"]', (b) => {
+    const text = host.querySelector<HTMLTextAreaElement>('#hrScript')?.value || (script?.key === key && !('error' in script) ? script.script : '');
+    void copyNear(b, (t) => copyImpl(t), text, '붙여 넣기 글을 복사했습니다. 차례대로 만들어 주세요.');
+  });
+  on(host, 'click', '[data-hr-act="jump-script"]', () => {
+    const area = host.querySelector<HTMLTextAreaElement>('#hrScript');
+    area?.scrollIntoView?.({ block: 'center' });
+    area?.focus();
   });
 
   on(host, 'click', '[data-hr-act="make"]', (b) => {
