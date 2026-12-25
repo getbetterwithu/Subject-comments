@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanupScript, handleUninstall, planUninstall, q, type UninstallEnv } from '../../skills/seteuk-studio/scripts/uninstall';
+import { SCREEN_WAIT_MS, SCRIPT_WAIT_SEC } from '../../src/app/uninstallWait';
 
 const onWin = process.platform === 'win32';
 
@@ -109,6 +110,14 @@ describe.skipIf(!onWin)('cleanupScript: 목록의 경로만 담김', () => {
     expect(s).toContain('if (-not $Bin) { exit 4 }');
     expect(s.match(/ReparsePoint/g)?.length).toBeGreaterThanOrEqual(3);
     expect(s.indexOf('exit 4')).toBeLessThan(s.indexOf('foreach ($d in $Dirs) { Remove-One'));
+  });
+  it('스크립트는 화면보다 먼저 기다리기를 그만둠(화면의 「지우지 못했습니다」가 참)', () => {
+    expect(SCRIPT_WAIT_SEC).toBe(15);
+    expect(SCREEN_WAIT_MS).toBe(20_000);
+    expect(SCRIPT_WAIT_SEC * 1000).toBeLessThan(SCREEN_WAIT_MS);
+    const s = cleanupScript({ root: 'C:\\L\\SeteukStudio', dirs: [], links: [] }, 7);
+    expect(s).toContain(`Wait-Process -Id $ServerPid -Timeout ${SCRIPT_WAIT_SEC} `);
+    expect(s).not.toContain('-Timeout 60');
   });
   it('q(): 파워셸이 작은따옴표로 읽는 ‘ ’ ‚ ‛도 두 번 씀', () => {
     expect(q("a'b")).toBe("'a''b'");

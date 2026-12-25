@@ -13,6 +13,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { win32 } from 'node:path';
 import { CONTROL_HEADER, isLocalOrSameOrigin, reply } from './versionControl';
+import { SCRIPT_WAIT_SEC } from '../../../src/app/uninstallWait';
 
 const wj = win32.join;
 const wr = win32.resolve;
@@ -122,8 +123,8 @@ export function cleanupScript(plan: UninstallPlan, pid: number): string {
     "if ([IO.Directory]::Exists($Root) -and ((Get-Item -LiteralPath $Root -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 2 }",
     'foreach ($d in $Dirs) { if ([string]::IsNullOrWhiteSpace($d) -or -not $d.StartsWith($Root + \'\\\', [StringComparison]::OrdinalIgnoreCase)) { exit 2 } }',
     "foreach ($l in $Links) { if ([string]::IsNullOrWhiteSpace($l) -or -not $l.EndsWith('.lnk', [StringComparison]::OrdinalIgnoreCase)) { exit 2 } }",
-    // 서버가 꺼질 때까지(최대 60초) 기다림. 그래도 켜져 있으면 아무것도 지우지 않음
-    'try { Wait-Process -Id $ServerPid -Timeout 60 -ErrorAction Stop } catch { }',
+    // 서버가 꺼질 때까지(화면보다 짧게) 기다림. 그래도 켜져 있으면 아무것도 지우지 않음
+    `try { Wait-Process -Id $ServerPid -Timeout ${SCRIPT_WAIT_SEC} -ErrorAction Stop } catch { }`,
     'if (Get-Process -Id $ServerPid -ErrorAction SilentlyContinue) { exit 3 }',
     'Start-Sleep -Milliseconds 800',
     '$Bin = $false',

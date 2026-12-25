@@ -8,6 +8,7 @@ import { isLocalApp } from '../aiChoice';
 import { trackModal } from '../navHistory';
 import { html, on, type Safe } from '../ui';
 import { bindArchive, fileSave } from './archive';
+import { SCREEN_POLL_MS, SCREEN_WAIT_MS } from '../uninstallWait';
 
 /** null: 아직 모름 */
 let available: boolean | null = null;
@@ -109,10 +110,10 @@ export function openUninstallModal(): void {
       close();
     }
   };
-  /** 서버가 꺼질 때까지(최대 약 20초) 기다림. 꺼졌으면 true */
+  /** 서버가 꺼질 때까지(최대 SCREEN_WAIT_MS, 스크립트보다 김) 기다림. 꺼졌으면 true */
   const waitGone = async (): Promise<boolean> => {
-    for (let i = 0; i < 40; i++) {
-      await new Promise((r) => setTimeout(r, 500));
+    for (let waited = 0; waited < SCREEN_WAIT_MS; waited += SCREEN_POLL_MS) {
+      await new Promise((r) => setTimeout(r, SCREEN_POLL_MS));
       try {
         await fetch('/api/version', { cache: 'no-store' });
       } catch {
