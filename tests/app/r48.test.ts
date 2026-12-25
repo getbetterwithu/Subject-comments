@@ -348,7 +348,7 @@ describe('Aside 확인 반영: 화면에 보이는 과목 표기 「기술·가�
     expect(modal).not.toContain('「기술가정」');
   });
 
-  it('응답 올리기 추정 제목과 같은 과목 비교가 「기술·가정」으로 일관되게 처리됨(C3)', async () => {
+  it('응답 올리기 저장값은 원 열쇠 「기술가정」을 유지하고 표시·내보내기에서만 「기술·가정」으로 보임(C3)', async () => {
     setMock(true);
     show('upload');
     const techTpl = templateOf('기술가정')!;
@@ -360,14 +360,17 @@ describe('Aside 확인 반영: 화면에 보이는 과목 표기 「기술·가�
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '설문');
     const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
     await takeFile(new File([buf], '응답.xlsx'), 'subj');
-    expect(work().survey!.title).toBe('기술·가정');
-    // 예전 열쇠 이름(기술가정)으로 저장돼 있던 설문 위에 다시 올려도 같은 과목으로 봄
+    expect(work().survey!.title).toBe('기술가정');
+    expect(templateOf(work().survey!.title)?.subject).toBe('기술가정');
+    expect(document.querySelector<HTMLInputElement>('[data-act="title"]')?.value).toBe('기술·가정');
+    expect(summarize('subj', work()).input.subjectName).toBe('기술·가정');
+    // 표시 이름(기술·가정)으로 저장돼 있던 설문 위에 다시 올려도 같은 과목으로 봄
     update((w) => {
-      w.survey!.title = '기술가정';
+      w.survey!.title = '기술·가정';
       w.activities = [...(w.activities ?? []), '기술 작품 설계'];
     });
     await takeFile(new File([buf], '응답.xlsx'), 'subj');
-    expect(work().survey!.title).toBe('기술·가정');
+    expect(work().survey!.title).toBe('기술가정');
     expect(work().activities).toContain('기술 작품 설계');
   });
 });

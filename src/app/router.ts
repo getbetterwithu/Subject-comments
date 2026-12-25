@@ -652,12 +652,18 @@ export function show(id: ScreenId): void {
   if (id === 'home') {
     if (isPracticeView(hrView())) setHrView(null);
     if (isDemo()) {
-      leaveDemoForHome(() => {
-        if (host?.querySelector('[data-screen="home"]')) {
-          setScreenQuiet('home');
-          drawChrome();
-        }
-      });
+      void leaveDemoForHome(
+        () => {
+          if (host?.querySelector('[data-screen="home"]')) {
+            setScreenQuiet('home');
+            refresh();
+          } else if (host) {
+            drawChrome();
+          }
+        },
+        () => !!host?.querySelector('[data-screen="home"]'),
+        () => (host?.querySelector('.screen') as HTMLElement | null)?.dataset.screen as ScreenId | null ?? null,
+      );
     }
   }
   const g = groupOf(id);

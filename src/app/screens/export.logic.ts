@@ -1,6 +1,7 @@
 /** 내보내기의 순수 계산: 받을 줄, 숫자 요약, 다시 볼 학생 */
 import type { Tab, Work } from '../../types';
 import { copyOf } from '../copy';
+import { subjectName } from '../../forms/templates';
 import type { ExportInput } from '../../export/xlsx';
 import { ruleCheck, limitBytes, fidelityOf, noRoom } from '../workLogic';
 import { shouldSkipDraft } from '../../survey/fidelity';
@@ -49,7 +50,7 @@ export const thinLabelOf = (t: ThinStudent): string => t.name || t.studentId || 
 
 export function summarize(kind: Tab, w: Work, date: Date = new Date()): ExportSummary {
   const list = w.survey?.detected.students ?? [];
-  const title = w.survey?.title.trim() || copyOf(kind).defaultTitle;
+  const title = subjectName(w.survey?.title.trim() || '') || copyOf(kind).defaultTitle;
   const limit = limitBytes(kind, w);
   const thin: ThinStudent[] = [];
   let noDraft = 0;

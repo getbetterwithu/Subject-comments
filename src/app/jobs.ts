@@ -78,12 +78,33 @@ export function currentJob(): JobMeta | null {
 /** 지금 연 작업이 체험인지 */
 export const isDemo = (): boolean => currentSession().kind === 'demo' || isDemoWork(currentSession().state.works.subj);
 
-/** 체험 세션을 끝내고 빈 실제 작업으로 돌림. 체험 기록 자체는 지우지 않음 */
-export function closeDemoSession(): void {
-  if (!isDemo()) return;
-  const s = currentSession();
-  if (s.dirty) void flushCurrent();
-  switchSession(newSession(emptyState(settings().maskDefault)));
+/**
+ * 체험 세션을 대기열(inLine) 안에서 저장(leave)을 기다린 뒤 닫고 빈 실제 작업으로 돌림(체험 기록은 보존).
+ * kind === 'demo'인 세션만 닫으며, 복원할 실제 작업과 조건(shouldRestore)이 맞으면 그 작업으로 돌림.
+ */
+export function closeDemoSession(o?: {
+  restoreId?: string;
+  shouldRestore?: (empty: Session) => boolean;
+  /** 비동기 전환 직전 화면 id를 이어 받아 'start'로 튀지 않게 함 */
+  keepScreen?: () => ScreenId | null;
+}): Promise<Session | null> {
+  return inLine(async () => {
+    if (currentSession().kind !== 'demo') return null;
+    await leave();
+    if (currentSession().kind !== 'demo') return null;
+    const nextState = emptyState(settings().maskDefault);
+    const keep = o?.keepScreen?.();
+    if (keep) nextState.screen = keep;
+    const empty = newSession(nextState);
+    switchSession(empty);
+    const restoreId = o?.restoreId;
+    if (restoreId && (!o.shouldRestore || o.shouldRestore(empty))) {
+      await reloadJobs();
+      const exists = jobMetas().some((x) => !x.removedAt && x.kind === 'real' && x.id === restoreId);
+      if (exists && (!o.shouldRestore || o.shouldRestore(empty))) await open(restoreId);
+    }
+    return currentSession();
+  });
 }
 
 /** 표본이 들어 있는 과목 */

@@ -77,16 +77,16 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
     }
     const prevWork = curState.works[t];
     const titleFromFile = (questions: typeof detected.questions, name: string): string =>
-      subjectName(matchSurveyTemplate(questions, knownForms, curState.formId)?.subject || guessTitle(name.replace(/\s*\(구글 시트\)$/, '')));
-    const inferredTitle = subjectName(tplMatch?.subject || guessTitle(fileName.replace(/\s*\(구글 시트\)$/, '')));
+      matchSurveyTemplate(questions, knownForms, curState.formId)?.subject || guessTitle(name.replace(/\s*\(구글 시트\)$/, ''));
+    const inferredTitle = tplMatch?.subject || guessTitle(fileName.replace(/\s*\(구글 시트\)$/, ''));
     const editedTitle =
       editedTitleFor[t] && editedTitleFor[t] === prevWork.survey && prevWork.survey.title.trim()
         ? prevWork.survey.title.trim()
         : '';
     // 작업군48 딥시크 검토: 과목이 바뀌었는지는 선생님이 고친 제목이 아니라 앞 파일과 새 파일에서 읽은 과목으로 판단.
-    // 선생님이 제목을 고치지 않았으면 예전처럼 지금 제목과 비교
-    const prevBasis = prevWork.survey ? (editedTitle ? titleFromFile(prevWork.survey.detected.questions, prevWork.survey.fileName) : subjectName(prevWork.survey.title.trim())) : '';
-    const otherSubject = !!prevWork.survey && (prevBasis !== inferredTitle || (!inferredTitle && prevWork.survey.fileName !== fileName));
+    // 선생님이 제목을 고치지 않았으면 예전처럼 지금 제목과 비교(내부 저장·비교는 원 열쇠 기준)
+    const prevBasis = prevWork.survey ? (editedTitle ? titleFromFile(prevWork.survey.detected.questions, prevWork.survey.fileName) : prevWork.survey.title.trim()) : '';
+    const otherSubject = !!prevWork.survey && (subjectName(prevBasis) !== subjectName(inferredTitle) || (!inferredTitle && prevWork.survey.fileName !== fileName));
     // 과목이 바뀌면 앞 과목에서 고친 제목은 따라오지 않음
     const teacherKeptTitle = otherSubject ? '' : editedTitle;
     const slice: SurveySlice = {
@@ -192,7 +192,7 @@ function dropMessages(t: Tab): Safe {
   }${p
     ? html`<div class="up-confirm" role="alert"><span>「${p.name}」로 바꾸면 지금 초안·선택 결과가 지워집니다.</span><span class="grow"></span><button type="button" class="btn" data-act="dropCancel">취소</button><button type="button" class="btn danger" data-act="dropConfirm">초안 지우고 다른 파일</button></div>`
     : ''}${pt && work().survey === pt.forSurvey
-    ? html`<div class="up-confirm" id="toneCarry" role="region" aria-label="전에 정한 표현 이어 쓰기"><span>「${pt.title}」에서 전에 확정한 표현이 있습니다. 기본은 새로 고르기입니다.</span><span class="grow"></span><button type="button" class="btn primary" data-act="toneNew">새로 고르기</button><button type="button" class="btn" data-act="toneKeep">전에 정한 표현을 이어 쓰기</button></div>`
+    ? html`<div class="up-confirm" id="toneCarry" role="region" aria-label="전에 정한 표현 이어 쓰기"><span>「${subjectName(pt.title)}」에서 전에 확정한 표현이 있습니다. 기본은 새로 고르기입니다.</span><span class="grow"></span><button type="button" class="btn primary" data-act="toneNew">새로 고르기</button><button type="button" class="btn" data-act="toneKeep">전에 정한 표현을 이어 쓰기</button></div>`
     : ''}`;
 }
 
@@ -421,7 +421,7 @@ function loadedView(sv: SurveySlice, t: Tab, acts: string[]): Safe {
         <div class="up-card">
           <div class="label">기록 정보</div>
           <div class="stack">
-            <input class="input" data-act="title" value="${sv.title}" aria-label="${name}" placeholder="${name}">
+            <input class="input" data-act="title" value="${subjectName(sv.title)}" aria-label="${name}" placeholder="${name}">
             <div class="row">${t === 'subj'
               ? html`<button type="button" class="toggle ${sv.level === 'middle' ? 'on' : ''}" data-act="level" aria-pressed="${sv.level === 'middle' ? 'true' : 'false'}"><span class="sw"></span>중학교</button><button type="button" class="toggle ${sv.common ? 'on' : ''}" data-act="common" aria-pressed="${sv.common}"><span class="sw"></span>1·2학기 합산(통년·공통과목)</button>`
               : ''}<span style="flex:1"></span><span id="limitChip">${limitChip(sv, t)}</span></div>

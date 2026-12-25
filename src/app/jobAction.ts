@@ -6,6 +6,7 @@
  */
 import type { ScreenId } from '../types';
 import { closeDemoSession, currentJob, demoSubjects, listJobs, openJob, restartDemo, startDemo } from './jobs';
+import { currentSession } from './store';
 
 /** 체험 자료가 없는 과목(예: 철학)은 과목 소재가 적은 이 과목의 샘플 응답으로 체험함(241) */
 export const COMMON_DEMO_SUBJECT = '진로';
@@ -165,25 +166,38 @@ export function exitDemoToPreviousJob(
     return;
   }
   preDemoJobId = null;
-  closeDemoSession();
-  onShow('start');
+  void runJobAction({
+    key: 'job:switch',
+    trigger,
+    errorText: '체험을 닫지 못했습니다. 다시 눌러 주세요.',
+    run: () => closeDemoSession(),
+    onSuccess: () => onShow('start'),
+  });
 }
 
 /**
- * 대문으로 나갈 때: 체험 기록은 지우지 않고 체험 상태를 바로 끝냄.
- * 앞서 열던 실제 작업이 있으면 뒤에서 다시 열어 둠(onRestored에서 대문 상태 유지).
+ * 대문으로 나갈 때: 체험 기록은 지우지 않고 대기열 안에서 저장 후 체험 세션을 끝냄.
+ * 아직 대문이고 새로 바꾼 빈 세션 그대로일 때만 앞서 열던 실제 작업으로 복원(경합 방지).
  */
-export function leaveDemoForHome(onRestored?: () => void): void {
+export function leaveDemoForHome(
+  onRestored?: () => void,
+  isStillHome?: () => boolean,
+  keepScreen?: () => ScreenId | null,
+): Promise<boolean> {
   const prevId = preDemoJobId;
   preDemoJobId = null;
-  const exists = prevId ? listJobs().some((j) => j.kind === 'real' && j.id === prevId) : false;
-  closeDemoSession();
-  if (!prevId || !exists) return;
-  void runJobAction({
+  return runJobAction({
     key: 'job:switch',
-    errorText: '내 작업으로 돌아가지 못했습니다. 다시 눌러 주세요.',
-    run: () => openJob(prevId),
-    onSuccess: () => onRestored?.(),
+    errorText: '체험을 닫지 못했습니다. 다시 눌러 주세요.',
+    run: () =>
+      closeDemoSession({
+        restoreId: prevId ?? undefined,
+        shouldRestore: (empty) => currentSession() === empty && (!isStillHome || isStillHome()),
+        keepScreen,
+      }),
+    onSuccess: (next) => {
+      if (next) onRestored?.();
+    },
   });
 }
 
