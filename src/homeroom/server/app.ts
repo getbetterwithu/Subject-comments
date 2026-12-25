@@ -382,21 +382,32 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
       const items = findSameStemHeld({ text, studentId, itemId }, nameChecks(c), c.students);
       return { stem: nameStem(text), items };
     }],
-    /* C11: 담임이 눈으로 확인하고 확정한 항목들만 한 번에 저장 */
+    /* C11: 담임이 눈으로 확인하고 확정한 항목들만 저장 직전 자격·뿌리말·결정 상태를 다시 검증해 원자적으로 저장 */
     ['POST', '/api/classes/:c/names/batch', (x) => {
       const c = classOf(x);
       const action = oneOf(x.body.action, ['mask', 'not-name'], '이름 확인');
       if (!Array.isArray(x.body.items) || !x.body.items.length) throw bad('저장할 항목이 없습니다.');
       if (x.body.items.length > 200) throw bad('한 번에 저장할 수 있는 항목 수를 넘었습니다.');
-      const entries: { cell: Cell | StudentRec['memo']; text: string }[] = [];
+      const keyOf = (sid: string, itemId: string, text: string): string => `${sid}|${itemId}|${text}`;
+      const liveChecks = nameChecks(c);
+      const liveMap = new Map(liveChecks.map((n) => [keyOf(n.studentId, n.itemId, n.text), n]));
+      const entries: { key: string; cell: Cell | StudentRec['memo']; text: string }[] = [];
+      const seen = new Set<string>();
+      let anchorText = '';
+      let anchorStem = '';
+      let eligibleGroup: Set<string> | null = null;
       for (const raw of x.body.items as unknown[]) {
         const it = (raw ?? {}) as Json;
         const sid = textIn(it.studentId, '학생 번호', 100);
         const s = c.students.find((y) => y.id === sid);
         if (!s) throw new Refusal(404, 'no-student', '학생을 찾지 못했습니다. 화면을 새로 고쳐 주세요.');
-        const cell = cellAt(s, it.itemId);
+        const itemId = textIn(it.itemId, '칸 번호', 100);
+        const cell = cellAt(s, itemId);
         const text = textIn(it.text, '말', 100);
         if (!text || !cell.text.includes(text)) throw conflict('changed', '그 칸의 글이 바뀌었습니다. 다시 확인해 주세요.');
+        const k = keyOf(sid, itemId, text);
+        if (seen.has(k)) continue;
+        seen.add(k);
         if (action === 'not-name') {
           if (isRosterFullName(text, c.students) || isPersonCallingForm(text)) {
             throw conflict('protected-name', '실제 명단 성+이름이나 사람을 부르는 꼴은 한 번에 그대로 둘 수 없습니다.');
@@ -406,7 +417,23 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
           const blockedMask = masked.masks.some((m) => !m.held && cell.text.slice(m.start, m.end) === text);
           if (blockedMask) throw conflict('protected-name', '명단 이름이나 사람을 부르는 꼴은 한 번에 그대로 둘 수 없습니다.');
         }
-        entries.push({ cell, text });
+        const live = liveMap.get(k);
+        if (!live) throw conflict('changed', '이름 확인 대상이 바뀌었습니다. 화면을 새로 고쳐 다시 확인해 주세요.');
+        if (live.decision) throw conflict('changed', '이미 다른 결정으로 바뀐 항목이 있어 저장하지 않았습니다. 화면을 새로 고쳐 다시 확인해 주세요.');
+        const stem = nameStem(text);
+        if (!anchorText) {
+          anchorText = text;
+          anchorStem = stem;
+          if (action === 'not-name') {
+            eligibleGroup = new Set(findSameStemHeld({ text: anchorText }, liveChecks, c.students).map((n) => keyOf(n.studentId, n.itemId, n.text)));
+          }
+        } else if (stem !== anchorStem) {
+          throw conflict('group-mismatch', '서로 다른 뿌리말이 섞여 있어 한 번에 저장할 수 없습니다.');
+        }
+        if (action === 'not-name' && (!eligibleGroup || !eligibleGroup.has(k))) {
+          throw conflict('group-mismatch', '같은 뿌리말 묶음 자격이 맞지 않는 항목이 있어 저장하지 않았습니다.');
+        }
+        entries.push({ key: k, cell, text });
       }
       for (const { cell, text } of entries) {
         cell.decisions = [...cell.decisions.filter((d) => d.text !== text), { text, action }];

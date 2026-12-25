@@ -189,7 +189,7 @@ function nameCheckSection(cv: ClassView, sid: string): Safe {
   const groupBox = gp
     ? html`<div class="card soft" data-name-group-box style="margin-top:10px" role="region" aria-label="같은 뿌리말 묶음 확인">
         <strong>「${nameStem(gp.target.text)}」과 같은 뿌리말이 들어간 미리 가린 말 ${gp.related.length}건이 더 있습니다.</strong>
-        <p class="rk-note">사람을 부르는 꼴(~이가·~아·~야·~에게·~한테·~랑·~이랑·~님·~쌤 등)과 명단 성+이름은 뺐습니다. 눈으로 확인한 뒤 함께 그대로 둘 항목을 고르세요.</p>
+        <p class="rk-note">사람을 부르는 꼴(~이가·~아·~야·~에게·~한테·~랑·~이랑·~님·~쌤 등)과 명단 성+이름은 뺐습니다. 기본은 모두 해제되어 있으니, 눈으로 확인한 뒤 함께 그대로 둘 항목만 직접 체크하세요.</p>
         <div style="margin:8px 0">${gp.related.map((r, ri) => {
           const k = nameItemKey(r);
           return html`<label style="display:block;margin:6px 0"><input type="checkbox" data-group-pick="${ri}" ${gp.checked.has(k) ? 'checked' : ''}> <strong>${r.label}</strong> — 「${r.text}」 (→ 「${r.replacement}」) <span class="dim">${r.before}</span></label>`;
@@ -559,11 +559,11 @@ function render(root: HTMLElement): void {
     const items = namesOfStudent(cv, s.id);
     const target = items[Number(idxStr)];
     if (!target) return;
-    if (action === 'not-name' && target.held) {
+    if (action === 'not-name' && target.held && !target.decision) {
       const roster = cv.summary.students.map((st) => ({ name: st.name }));
       const related = findSameStemHeld(target, cv.names ?? [], roster);
       if (related.length > 0) {
-        groupPrompt = { classId: cv.id, target, related, checked: new Set(related.map(nameItemKey)) };
+        groupPrompt = { classId: cv.id, target, related, checked: new Set() };
         return view.redraw();
       }
     }

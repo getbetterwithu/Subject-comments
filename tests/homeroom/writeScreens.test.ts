@@ -642,10 +642,15 @@ describe('작업군51 묶음 2(A4·C11): 초안 화면 「이름인지 확인」
     expect(box.textContent).toContain('노을을');
     expect(box.textContent).not.toContain('노을이가');
 
-    // 두 번째 항목(노을을)은 체크 해제하고 확정 → 노을과 노을과만 저장됨
-    const secondPick = $<HTMLInputElement>('[data-group-pick="1"]');
-    secondPick.checked = false;
-    secondPick.dispatchEvent(new Event('change', { bubbles: true }));
+    // 기본은 모두 체크 해제(0건) 상태여야 함
+    const picks = [...box.querySelectorAll<HTMLInputElement>('[data-group-pick]')];
+    expect(picks).toHaveLength(2);
+    expect(picks.filter((p) => p.checked)).toHaveLength(0);
+
+    // 첫 번째 항목(노을과)만 직접 체크하고 확정 → 선택한 노을과 노을과만 전송됨(노을을은 미전송)
+    const firstPick = $<HTMLInputElement>('[data-group-pick="0"]');
+    firstPick.checked = true;
+    firstPick.dispatchEvent(new Event('change', { bubbles: true }));
     $('[data-name-group="apply"]').click();
     await flush();
     expect(decided).toEqual([

@@ -217,7 +217,17 @@ function rosterHits(text: string, opts: MaskOptions): Hit[] {
 const PHONE = new RegExp(`(?<![\\d-])(?:01[016789]|0[2-6]\\d?)[-.\\s]?\\d{3,4}[-.\\s]?\\d{4}(?![\\d-])(?<particle>${CHAIN})?${END}`, 'g');
 
 const NOT_NAME =
-  '친구|동생|선생|후배|선배|모두|서로|아이|부모|어른|상대|다른|주변|학생|짝꿍|반장|부반장|부장|조장|당번|위원|총무|구성원|참가자|모둠|팀원|조원|이웃|누구|본인|자신|우리|가족|할머|할아|아버|어머|엄마|아빠|담임|동아리|학교|같은|전학|옆자|여러|사람|급우|학우|반원|부원|교사|담당자|사회자|발표자|진행자|관객|손님|주민|감독|심판|회장|임원|팀장|대표';
+  '친구|동생|선생|후배|선배|모두|서로|아이|부모|어른|상대|다른|주변|학생|짝꿍|반장|모둠|팀원|조원|이웃|누구|본인|자신|우리|가족|할머|할아|아버|어머|엄마|아빠|담임|동아리|학교|같은|전학|옆자|여러|사람|급우|학우|반원|부원|교사|담당자|사회자|발표자|진행자|관객|손님|주민|감독|심판|회장|임원|팀장|대표';
+/** 직책·역할 낱말은 뒤에 끝·들·맞는 조사만 붙을 때만 뺌(「조장우」「조장훈」「위원준」「부장혁」 같은 성+이름은 절대 빼지 않음) */
+const CLOSED_ROLE = '부반장|부장|조장|당번|위원|구성원';
+const OPEN_ROLE = '총무|참가자';
+const CLOSED_ROLE_PARTICLE =
+  '(?:에게서|한테서|에게|한테|더러|이랑|하고|처럼|보다|부터|까지|마저|조차|만큼|밖에|대로|마다|같이|같은|커녕|이라는|이라고|이라서|이라며|이라도|이란|이라|이나|이든|이며|이고|이지만|인데|인지|이었|께서|에서|으로|에|께|과)(?:은|는|도|만|부터|까지)?|(?:이|은|을|의|도|만|쯤|뿐)';
+const OPEN_ROLE_PARTICLE =
+  '(?:에게서|한테서|에게|한테|더러|랑|하고|처럼|보다|부터|까지|마저|조차|만큼|밖에|대로|마다|같이|같은|커녕|라는|라고|라서|라며|라도|란|라|나|든|며|고|지만|인데|인지|였|께서|에서|로|에|께|와)(?:은|는|도|만|부터|까지)?|(?:가|는|를|의|도|만|쯤|뿐)';
+const ROLE_NOT_NAME =
+  `(?:${CLOSED_ROLE})(?:님)?(?:들)?(?:${CLOSED_ROLE_PARTICLE})?(?![가-힣])|(?:${OPEN_ROLE})(?:님)?(?:들(?:${CLOSED_ROLE_PARTICLE})?|(?:${OPEN_ROLE_PARTICLE})?)(?![가-힣])`;
+const NOT_NAME_GUARD = `${NOT_NAME}|${ROLE_NOT_NAME}`;
 const SURNAMES = '김이박최정강조윤장임한오서신권황안송류홍전고문양손배백허유남심노하곽성차주우구';
 
 /** 영문으로 쓰지만 이름이 아닌 말. 여기 없으면 물음 */
@@ -226,13 +236,13 @@ const ENGLISH_WORDS =
 
 const SUSPECTS: readonly RegExp[] = [
   // 민준이에게, 서연한테만
-  new RegExp(`${START}(?!${NOT_NAME})[가-힣]{2,4}?(?<particle>(?:에게|한테|이랑)(?:${CHAIN})?)${END}`, 'g'),
+  new RegExp(`${START}(?!${NOT_NAME_GUARD})[가-힣]{2,4}?(?<particle>(?:에게|한테|이랑)(?:${CHAIN})?)${END}`, 'g'),
   // 민준이가, 서연이네는 (창닦이·손잡이 같은 낱말은 뺌)
-  new RegExp(`${START}(?!${NOT_NAME}|사이|차이|높이|깊이|길이|종이|놀이|풀이|먹이|나이|창닦이|손잡이|길잡이|책꽂이|눈높이|물놀이|줄놀이|해돋이|바람막이)[가-힣]{2}(?<particle>이(?:가|는|를|의|도|랑|와|네|에게|한테|만큼|보다|처럼)(?:${CHAIN})?)${END}`, 'g'),
+  new RegExp(`${START}(?!${NOT_NAME_GUARD}|사이|차이|높이|깊이|길이|종이|놀이|풀이|먹이|나이|창닦이|손잡이|길잡이|책꽂이|눈높이|물놀이|줄놀이|해돋이)[가-힣]{2}(?<particle>이(?:가|는|를|의|도|랑|와|네|에게|한테|만큼|보다|처럼)(?:${CHAIN})?)${END}`, 'g'),
   // 지훈 선배가
-  new RegExp(`${START}(?!${NOT_NAME}|졸업|학년|부서|대학)(?<before>[가-힣]{2,3})\\s*(?<title>선배|후배|형|누나|언니|오빠|쌤)님?(?<particle>${CHAIN})?${END}`, 'g'),
+  new RegExp(`${START}(?!${NOT_NAME_GUARD}|졸업|학년|부서|대학)(?<before>[가-힣]{2,3})\\s*(?<title>선배|후배|형|누나|언니|오빠|쌤)님?(?<particle>${CHAIN})?${END}`, 'g'),
   // 성+이름 선생님
-  new RegExp(`${START}(?!${NOT_NAME})(?<before>[${SURNAMES}][가-힣]{2})\\s*(?<title>선생님)(?<particle>${CHAIN})?${END}`, 'g'),
+  new RegExp(`${START}(?!${NOT_NAME_GUARD})(?<before>[${SURNAMES}][가-힣]{2})\\s*(?<title>선생님)(?<particle>${CHAIN})?${END}`, 'g'),
   // Sophia 옆에서, James네, minsu한테, Emma Lee
   new RegExp(`(?<![A-Za-z0-9])(?!(?:${ENGLISH_WORDS})(?![A-Za-z]))[A-Za-z]{2,}(?:\\s[A-Z][a-z]+)*(?:(?<particle>${CHAIN})${END})?`, 'gi'),
   // K양, J군
@@ -248,7 +258,7 @@ const NICKNAMES: readonly { re: RegExp; keep: string }[] = [
   { re: new RegExp(`(?<![가-힣])(?:별명|애칭|별칭|닉네임|일명)\\s*:?\\s*['"‘“「]?(?!(?:때문|짓|부르|불|하나|대신|없|있|많|생|덕분|이야기|놀이))[가-힣A-Za-z0-9]{2,8}['"’”」]?`, 'g'), keep: '친구' },
 ];
 
-const NOT_NAME_WORD = new RegExp(`^(?:${NOT_NAME})`);
+const NOT_NAME_WORD = new RegExp(`^(?:${NOT_NAME_GUARD})`);
 /** SUSPECTS 가운데 성+이름 꼴이 뚜렷한 것: 「박도윤 선생님께」 */
 const FULL_TEACHER = SUSPECTS[3]!;
 
@@ -347,7 +357,7 @@ export function findSameStemHeld<T extends HeldNameItem>(
   const stem = nameStem(raw);
   if (stem.length < 2) return [];
   return candidates.filter((c) => {
-    if (!c.held || c.decision === 'not-name') return false;
+    if (!c.held || !!c.decision) return false;
     if (target.studentId !== undefined && target.itemId !== undefined && c.studentId === target.studentId && c.itemId === target.itemId && c.text === target.text) return false;
     if (isRosterFullName(c.text, roster) || isPersonCallingForm(c.text, stem)) return false;
     return nameStem(c.text) === stem;

@@ -30,6 +30,13 @@ describe('A4: 반에 흔한 일반 낱말 오탐 완화(이름 유출 없음)', 
     '준비를 챙겨와 모둠을 도움.',
     '발표에서 적극성이 보인다는 말을 들음.',
     '부장들에게 일정 변경을 먼저 알림.',
+    '조장이 역할을 나누어 진행함.',
+    '조장은 회의 결과를 정리함.',
+    '조장에게 준비물을 전달함.',
+    '위원들에게 안내문을 나눔.',
+    '당번에게 칠판 지우개를 건넴.',
+    '총무에게 영수증을 넘김.',
+    '참가자들에게 순서를 알림.',
     '축제 장기자랑 준비를 맡아 진행함.',
     '장기자랑을 앞두고 순서를 정리함.',
     '다 같이 하자는 의견을 먼저 냄.',
@@ -65,8 +72,19 @@ describe('A4: 반에 흔한 일반 낱말 오탐 완화(이름 유출 없음)', 
     ['영자는 칠판을 닦음.', '영자는'],
     ['순자는 자료를 모음.', '순자는'],
     ['연두에게 설명해 줌.', '연두에게'],
+    ['조장우에게 물어봤다', '조장우에게'],
+    ['조장훈은 발표했다', '조장훈은'],
+    ['위원준이가 도왔다', '위원준이가'],
+    ['부장혁이가 도왔다', '부장혁이가'],
+    ['박서준에게 물어봤다', '박서준에게'],
+    ['조장서에게 물어봤다', '조장서에게'],
+    ['조장도에게 물어봤다', '조장도에게'],
   ])('유출 방지: 명단 밖 성+이름과 이름 꼴은 계속 잡아냄: %s', (text, suspect) => {
     expect(guess(text).suspects.map((s) => s.text)).toContain(suspect);
+  });
+
+  it('유출 방지: 기본 가림(명단 대조)에서도 「박서준에게」 같은 명단 밖 성+이름은 참고 목록에 오름', () => {
+    expect(basic('박서준에게 물어봤다').suspects.map((s) => s.text)).toContain('박서준에게');
   });
 });
 
@@ -98,6 +116,7 @@ describe('C11: 같은 뿌리말 묶음 후보(사람 부름 꼴·명단 성+이�
       { studentId: 'a', itemId: 'q2', text: '노을과', held: true, decision: '' as const },
       { studentId: 'b', itemId: 'q1', text: '노을을', held: true, decision: '' as const },
       { studentId: 'b', itemId: 'q2', text: '노을은', held: true, decision: 'not-name' as const },
+      { studentId: 'b', itemId: 'q12', text: '노을의', held: true, decision: 'mask' as const },
       // 아래 항목들은 억지로 held: true로 들어오더라도 안전하게 제외되어야 함
       { studentId: 'b', itemId: 'q3', text: '노을이가', held: true, decision: '' as const },
       { studentId: 'b', itemId: 'q4', text: '노을아', held: true, decision: '' as const },
@@ -257,6 +276,74 @@ describe('서버 API: A4 구체적 이름 경고 + C11 묶음 조회·확정 일
     // 사람 부름 꼴과 명단 성+이름은 끝까지 가려져 있음
     expect(v1.outgoing.find((x: any) => x.itemId === 'q3').text).toBe('친구가 발표를 도왔고 친구와 함께 정리함.');
     expect(v2.outgoing.find((x: any) => x.itemId === 'q2').text).toBe('친구에게 공책을 빌려주고 친구님께 자료를 전함.');
+  });
+
+  it('C11 batch 원자적 재검증: ①이미 다른 결정으로 바뀐 항목 포함 ②다른 뿌리말·보호 대상 혼합 시 전체 거절·무변경', async () => {
+    const a = await open();
+    const { json: created } = await a.send('POST', '/api/classes', { grade: 2, classNo: '9' });
+    const at = `/api/classes/${created.id}`;
+    const data = csv(
+      row('91001', '강민준', {
+        q1: '노을 사진을 찍어 게시판에 붙임.',
+        q2: '저녁 노을과 하늘을 수채화로 그림.',
+        q3: '노을이가 발표를 도왔고 변노을과 함께 정리함.',
+      }),
+      row('91002', '윤서연', {
+        q1: '창밖 노을을 바라보며 시를 씀.',
+        q2: '여름 바다를 주제로 포스터를 그림.',
+      }),
+      row('91003', '변노을', { q1: '우유 당번을 맡음.' }),
+      row('91004', '김바다', { q1: '칠판을 닦음.' }),
+    );
+    const up = await a.send('POST', `${at}/responses?name=atomic.csv`, data, 'application/octet-stream');
+    expect(up.status).toBe(200);
+    const [s1, s2] = up.json.summary.students.map((x: any) => x.id) as [string, string];
+
+    // ②-a 다른 뿌리말(노을 + 바다를)이 섞이면 409 group-mismatch로 전체 거절·무변경
+    const mixedStem = await a.send('POST', `${at}/names/batch`, {
+      action: 'not-name',
+      items: [
+        { studentId: s1, itemId: 'q1', text: '노을' },
+        { studentId: s2, itemId: 'q2', text: '바다를' },
+      ],
+    });
+    expect(mixedStem.status).toBe(409);
+    expect(mixedStem.json.error.code).toBe('group-mismatch');
+    expect((await a.send('GET', `${at}/students/${s1}`)).json.student.outgoing.find((x: any) => x.itemId === 'q1').text).toBe('친구 사진을 찍어 게시판에 붙임.');
+    expect((await a.send('GET', `${at}/students/${s2}`)).json.student.outgoing.find((x: any) => x.itemId === 'q2').text).toBe('여름 친구를 주제로 포스터를 그림.');
+
+    // ②-b 정상 held 항목과 보호 대상(노을이가 / 변노을과)이 함께 들어와도 409 protected-name으로 전체 거절·무변경
+    const mixedProtected = await a.send('POST', `${at}/names/batch`, {
+      action: 'not-name',
+      items: [
+        { studentId: s1, itemId: 'q1', text: '노을' },
+        { studentId: s1, itemId: 'q3', text: '노을이가' },
+      ],
+    });
+    expect(mixedProtected.status).toBe(409);
+    expect(mixedProtected.json.error.code).toBe('protected-name');
+    expect((await a.send('GET', `${at}/students/${s1}`)).json.student.outgoing.find((x: any) => x.itemId === 'q1').text).toBe('친구 사진을 찍어 게시판에 붙임.');
+
+    // ① 다른 창에서 s1:q2:노을과가 이미 mask로 결정된 뒤 batch not-name 요청 → 409 changed, s1:q1·s2:q1도 무변경
+    const decidedMask = await a.send('POST', `${at}/students/${s1}/names`, { itemId: 'q2', text: '노을과', action: 'mask' });
+    expect(decidedMask.status).toBe(200);
+    const staleBatch = await a.send('POST', `${at}/names/batch`, {
+      action: 'not-name',
+      items: [
+        { studentId: s1, itemId: 'q1', text: '노을' },
+        { studentId: s1, itemId: 'q2', text: '노을과' },
+        { studentId: s2, itemId: 'q1', text: '노을을' },
+      ],
+    });
+    expect(staleBatch.status).toBe(409);
+    expect(staleBatch.json.error.code).toBe('changed');
+    // 어느 항목도 덮어쓰거나 풀지 않았음
+    const cvAfter = (await a.send('GET', at)).json;
+    const findName = (sid: string, itemId: string, text: string) =>
+      cvAfter.names.find((n: any) => n.studentId === sid && n.itemId === itemId && n.text === text);
+    expect(findName(s1, 'q1', '노을').decision).toBe('');
+    expect(findName(s1, 'q2', '노을과').decision).toBe('mask');
+    expect(findName(s2, 'q1', '노을을').decision).toBe('');
   });
 
   it('A4: C06 이름 경고 문구에 어느 말인지·몇 번째 문장인지·누를 단추가 구체적으로 담김', async () => {

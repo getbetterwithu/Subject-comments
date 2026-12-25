@@ -34,7 +34,7 @@ const COMMON = set(`
   시연 도형 손수건 가서 나서 해서 보지 주지 나온 보일 가진 정한 인한 지정한 이나 아니 이란 아주 보아 보태 여기서 기재 정정 승인 보안 유형 규정 성별 지정 진보 위원 소지 정규 보건 연중 구성 우수한 유용 보유 수용 공정 선별 연결 편성 변경 인재 건의 조리 상승 연한 해제 시안 경연 경진 모범상 조건 지우지 먼저 함께 많이 자주 같이 직접 다시 계속 바로 모든 새로 따로
   전반 후반 원래 세서 움직 움직이 가려 다투 살피 단순 단원 합의 일상 기존 휴식 리듬 기구 절약 희망 분야 조율 조정 설정 탐색 정해진 한결같이
   찬성 뒷문 앞문 선반 미루 이라 원하 정하 전하 변하 통하 향하 피하 구하 권하 강하 심하 말하 편하 행하 대하 아니라 이러 그러 어쩌 기다림 서서 쌓이 알리 예민
-  부장 장기자랑 분필 창닦이 찾아 챙기 챙겨 챙기는 하자는 쓰자는
+  장기자랑 분필 창닦이 찾아 챙기 챙겨 챙기는 하자는 쓰자는
 `);
 
 /** 글자 짝으로는 이름인지 알기 어려운 이름 */
@@ -78,6 +78,15 @@ function isNameLike(word: string, chain: string): boolean {
   if (/^..[하되]$/.test(word) && COMMON.has(word.slice(0, 2))) return false; // 이해하는, 정리되는
   if (/^는/.test(chain) && word.length === 3 && /[하되으]려$/.test(word)) return false; // 전하려는, 찾으려는
   if (isUsualName(word)) return true;
+  // 「부장혁이가」「위원준이를」처럼 성+2글자(받침 있음)+이+(조사) 꼴은 사람 이름으로 봄
+  if (
+    word.length === 3 &&
+    SURNAME.has(word[0]!) &&
+    closed(word) &&
+    !VERB_END.has(word[2]!) &&
+    !/[닦깎꽂잡넓]/.test(word[2]!) &&
+    /^이(?:가|는|를|의|도|랑|와|네|에게|한테|만큼|보다|처럼)/.test(chain)
+  ) return true;
   // 이름에 드물게 쓰는 글자여도 WIDE 앞이면 물음. 풀이말 꼴은 뺌
   if (!WIDE.test(chain) || (word.length === 3 && !SURNAME.has(word[0]!)) || word.length > 3) return false;
   // 「찾아와」 「가져와」 「챙겨와」
