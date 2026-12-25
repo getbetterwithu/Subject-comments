@@ -8,10 +8,14 @@ import './hr.css';
 import { registerScreen, setStepNext, show, openSettings, type Screen } from '../../app/router';
 import { aiGap, bindAiGap, renderAiGap } from '../../app/aiNeed';
 import { download, fitText, html, on, type Safe } from '../../app/ui';
-import { HrError, type ExportView, type StudentView, type Summary, type WeakMark } from '../api';
+import { HrError, hrApi, type ClassView, type ExportView, type StudentView, type Summary, type WeakMark } from '../api';
+import { HR_PREFIX } from '../paths';
+import { findSameStemHeld, nameStem } from '../privacy/maskNames';
 import { act, banner, dropIfStale, errAt, forgetFailed, hr, hrCall, loadStudent, messageOf, notReady, redrawer, take } from './hrState';
 
 type Row = Summary['students'][number];
+type NameCheckItem = ClassView['names'][number];
+type ProblemItem = StudentView['draft']['problems'][number] & { nameItemId?: string; nameText?: string };
 type Filter = 'all' | 'issue' | 'unchecked' | 'checked' | 'pending';
 
 /** 요약을 다시 받는 간격(쓰는 중인 학생이 있을 때) */
@@ -28,6 +32,8 @@ let exportView: ExportView | null = null;
 let exportError = '';
 /** 근거 부족 학생에게 적던 메모(다시 그려도 남게) */
 let memoDraft: { sid: string; text: string } | null = null;
+/** C11: 같은 뿌리말 미리 가린 말 묶음 확인 상태(자동 해제하지 않고 담임 확인을 기다림) */
+let groupPrompt: { classId: string; target: NameCheckItem; related: NameCheckItem[]; checked: Set<string> } | null = null;
 /** 아직 저장하지 않은 고친 글 */
 let pending: { classId: string; sid: string; text: string } | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -41,6 +47,24 @@ const WEAK_ASK = '이 학생에 대해 기억나는 장면이 있으면 한 줄�
 /** 통과한 초안이 근거 약함인지. 서버 weak 칸을 따르고, 없으면(옛 서버) fewAnswers로 미룸 */
 const rowWeak = (x: Row): boolean => x.draft === 'ok' && ((x as Row & WeakMark).weak ?? x.fewAnswers);
 const draftWeak = (s: StudentView): boolean => s.draft.status === 'ok' && ((s.draft as StudentView['draft'] & WeakMark).weak ?? s.fewAnswers);
+
+const nameItemKey = (x: Pick<NameCheckItem, 'studentId' | 'itemId' | 'text'>): string => `${x.studentId}|${x.itemId}|${x.text}`;
+const namesOfStudent = (cv: ClassView, sid: string): NameCheckItem[] => (cv.names ?? []).filter((x) => x.studentId === sid);
+const pendingNamesOf = (cv: ClassView, sid: string): NameCheckItem[] =>
+  namesOfStudent(cv, sid).filter((x) => (x.held && x.decision !== 'not-name') || (!x.held && !x.decision));
+const iga = (word: string): string => {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 === 0 ? '가' : '이';
+};
+/** 옛 서버·모의 응답의 막연한 C06 문구도 어느 말인지와 누를 단추가 드러나게 보완 */
+function formatProblemText(text: string): string {
+  const m = /^(?:「([^」]+)」\s*)?사람 이름인지 확인이 필요합니다\.?$/.exec(text.trim());
+  if (!m) return text;
+  const word = m[1]?.trim();
+  return word
+    ? `「${word}」${iga(word)} 사람 이름인지 확인해 주세요. 이름이 아니면 「그대로 두기」를 누르세요.`
+    : '사람 이름인지 확인해 주세요. 이름이 아니면 「그대로 두기」를 누르세요.';
+}
 
 const matches = (s: Row): boolean => {
   if (filter === 'checked' && !(s.draft === 'ok' && s.checked)) return false;
@@ -113,38 +137,90 @@ async function startPending(fresh: boolean): Promise<void> {
   }
 }
 
-function card(st: Row, limit: number): Safe {
+function card(st: Row, limit: number, pendingNames: readonly NameCheckItem[]): Safe {
   const who = html`<strong>${st.no} ${st.name}</strong><span style="flex:1"></span>`;
+  const nameChip = pendingNames.length ? html`<span class="chip warn">이름인지 확인</span>` : '';
+  const heldFirst = pendingNames.find((x) => x.held);
+  const nameNote = pendingNames.length
+    ? html`<p class="rk-note">${
+        heldFirst
+          ? `이름인지 확인: 「${heldFirst.text}」을 「${heldFirst.replacement}」로 미리 가렸습니다${pendingNames.length > 1 ? ` 외 ${pendingNames.length - 1}건` : ''}. 보통 낱말이면 열어 「보통 낱말」을 누르세요.`
+          : `이름인지 확인: 「${pendingNames[0]!.text}」${pendingNames.length > 1 ? ` 외 ${pendingNames.length - 1}건` : ''} — 열어 확인해 주세요.`
+      }</p>`
+    : '';
   if (st.draft === 'ok') {
     const can = st.canCheck || st.checked;
     return html`<article class="card hr-draft" data-card="${st.id}">
-        <div class="title-row">${who}${rowWeak(st) ? html`<span class="chip warn">${WEAK}</span>` : ''}<label class="${can ? '' : 'dim'}"><input type="checkbox" class="check" data-check="${st.id}" ${st.checked ? 'checked' : ''} ${can ? '' : 'disabled'}> 읽고 확인함</label></div>
+        <div class="title-row">${who}${nameChip}${rowWeak(st) ? html`<span class="chip warn">${WEAK}</span>` : ''}<label class="${can ? '' : 'dim'}"><input type="checkbox" class="check" data-check="${st.id}" ${st.checked ? 'checked' : ''} ${can ? '' : 'disabled'}> 읽고 확인함</label></div>
         <p>${st.text}</p>
+        ${nameNote}
         ${st.problem ? html`<p class="err">${st.problem}</p>` : ''}
         <footer><span class="num${st.chars > limit ? ' over-txt' : ''}">${st.chars} / ${limit}자</span><button type="button" class="btn sm" data-open="${st.id}">글 고치기</button></footer>
       </article>`;
   }
-  if (st.draft === 'writing') return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}<span class="dim">쓰는 중…</span></div><p class="dim">초안을 쓰는 중입니다.</p></article>`;
+  if (st.draft === 'writing') return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}${nameChip}<span class="dim">쓰는 중…</span></div><p class="dim">초안을 쓰는 중입니다.</p>${nameNote}</article>`;
   if (st.draft === 'none') {
-    return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}<span class="chip">아직 없음</span></div><p class="dim">아직 초안이 없습니다.</p>
+    return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}${nameChip}<span class="chip">아직 없음</span></div><p class="dim">아직 초안이 없습니다.</p>${nameNote}
       <footer><span></span><button type="button" class="btn sm" data-make="${st.id}">이 학생 초안 만들기</button></footer>${errAt(`make:${st.id}`)}</article>`;
   }
   if (st.draft === 'insufficient') {
-    return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}<span class="chip warn">${WEAK}</span></div>
-      <p>쓸 만한 답이 거의 없어 초안을 쓰지 않았습니다. 기억나는 장면을 한 줄 적으면 그것으로 만듭니다.</p>
+    return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}${nameChip}<span class="chip warn">${WEAK}</span></div>
+      <p>쓸 만한 답이 거의 없어 초안을 쓰지 않았습니다. 기억나는 장면을 한 줄 적으면 그것으로 만듭니다.</p>${nameNote}
       <footer><span></span><button type="button" class="btn sm" data-open="${st.id}">장면 적기</button></footer></article>`;
   }
-  return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}<span class="chip warn">${FAIL[st.draft] ?? '확인 필요'}</span></div>
-    <p>초안을 보이지 않습니다. 무엇이 걸렸는지 보고 다시 만들 수 있습니다.</p>
+  return html`<article class="card soft hr-draft" data-card="${st.id}"><div class="title-row">${who}${nameChip}<span class="chip warn">${FAIL[st.draft] ?? '확인 필요'}</span></div>
+    <p>초안을 보이지 않습니다. 무엇이 걸렸는지 보고 다시 만들 수 있습니다.</p>${nameNote}
     <footer><span></span><button type="button" class="btn sm" data-open="${st.id}">자세히 보기</button></footer></article>`;
 }
 
-function listView(sum: Summary, shown: Row[]): Safe {
-  const c7 = sum.counts7;
+function listView(cv: ClassView, shown: Row[]): Safe {
+  const c7 = cv.summary.counts7;
   const pct = c7.total ? Math.round((c7.ok / c7.total) * 100) : 0;
   const notes = [c7.writing ? '한 번에 3명씩 쓰는 중' : '', c7.insufficient ? `근거 부족 ${c7.insufficient}명` : ''].filter(Boolean).join(' · ');
   return html`<div class="card prog" style="margin-bottom:12px"><span class="fig">${c7.ok} <span>/ ${c7.total}명 완성</span></span><span class="bar" style="flex:1;width:auto"><i style="width:${pct}%"></i></span><span class="dim">${notes}</span></div>
-    ${shown.length ? html`<div class="hr-drafts">${shown.map((s) => card(s, c7.charLimit || 300))}</div>` : html`<p class="dim">해당 학생 없음</p>`}`;
+    ${shown.length ? html`<div class="hr-drafts">${shown.map((s) => card(s, c7.charLimit || 300, pendingNamesOf(cv, s.id)))}</div>` : html`<p class="dim">해당 학생 없음</p>`}`;
+}
+
+/** 종합의견 초안 상세 화면의 「이름인지 확인」·「보통 낱말」 구역 + C11 같은 뿌리말 묶음 확인 */
+function nameCheckSection(cv: ClassView, sid: string): Safe {
+  const items = namesOfStudent(cv, sid);
+  if (!items.length) return html``;
+  const gp = groupPrompt && groupPrompt.classId === cv.id && groupPrompt.target.studentId === sid ? groupPrompt : null;
+  const groupBox = gp
+    ? html`<div class="card soft" data-name-group-box style="margin-top:10px" role="region" aria-label="같은 뿌리말 묶음 확인">
+        <strong>「${nameStem(gp.target.text)}」과 같은 뿌리말이 들어간 미리 가린 말 ${gp.related.length}건이 더 있습니다.</strong>
+        <p class="rk-note">사람을 부르는 꼴(~이가·~아·~야·~에게·~한테·~랑·~이랑·~님·~쌤 등)과 명단 성+이름은 뺐습니다. 기본은 모두 해제되어 있으니, 눈으로 확인한 뒤 함께 그대로 둘 항목만 직접 체크하세요.</p>
+        <div style="margin:8px 0">${gp.related.map((r, ri) => {
+          const k = nameItemKey(r);
+          return html`<label style="display:block;margin:6px 0"><input type="checkbox" data-group-pick="${ri}" ${gp.checked.has(k) ? 'checked' : ''}> <strong>${r.label}</strong> — 「${r.text}」 (→ 「${r.replacement}」) <span class="dim">${r.before}</span></label>`;
+        })}</div>
+        <div class="btns">
+          <button type="button" class="btn sm primary" data-name-group="apply">선택한 항목 함께 그대로 두기</button>
+          <button type="button" class="btn sm" data-name-group="only">이 항목만 그대로 두기</button>
+          <button type="button" class="btn sm" data-name-group="cancel">취소</button>
+        </div>
+      </div>`
+    : '';
+  return html`<section class="card soft" data-draft-names style="margin-bottom:10px">
+    <div class="title-row"><strong>이름인지 확인</strong><span class="chip">${items.length}건</span></div>
+    <p class="rk-note">우리 반 학생 이름과 같아 미리 가린 낱말이 보통 낱말이면(예: 노을 사진) 「보통 낱말(그대로 두기)」을 누르세요. 같은 뿌리말이 반 안에 더 있으면 목록을 먼저 보여 드립니다.</p>
+    ${items.map((x, i) => html`<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line, #e2e8f0)">
+      <div class="title-row"><span><strong>${x.label}</strong></span>${
+        x.decision === 'not-name'
+          ? html`<span class="chip">보통 낱말로 그대로 둠</span>`
+          : x.held || x.decision === 'mask'
+            ? html`<span class="chip acc">「${x.replacement}」로 가림</span>`
+            : html`<span class="chip warn">「${x.text}」</span>`
+      }</div>
+      ${x.held ? html`<p class="rk-note">우리 반 학생 이름과 같은 말이라 미리 가렸습니다(「${x.text}」). 이름이 아니면 「보통 낱말(그대로 두기)」을 누르세요.</p>` : ''}
+      <p style="margin:4px 0">${x.decision === 'not-name' ? x.before : x.held || x.decision === 'mask' ? x.after : x.before}</p>
+      <div class="btns">
+        <button type="button" class="btn sm ${x.decision === 'mask' || (x.held && !x.decision) ? 'primary' : ''}" data-draft-name="${i}:mask">가리기 (→ ${x.replacement})</button>
+        <button type="button" class="btn sm ${x.decision === 'not-name' ? 'primary' : ''}" data-draft-name="${i}:not-name">보통 낱말 (그대로 두기)</button>
+      </div>
+    </div>`)}
+    ${groupBox}
+  </section>`;
 }
 
 /** 근거가 얇을 때 선생님께 묻는 칸 하나(선택). 학생 말을 옮기지 않음 */
@@ -207,7 +283,16 @@ function okCard(s: StudentView): Safe {
         <p class="rk-note">글을 고치면 「읽고 확인함」 표시가 풀리니 다시 확인해 주세요.</p>
         <textarea class="big" id="hrDraftText" rows="6" aria-label="초안">${d.text}</textarea>
         ${d.overLimit ? html`<p class="err">글자 수(${d.charLimit}자) 또는 이 학생 합계(${d.limitBytes}바이트)를 넘어 「읽고 확인함」과 내보내기에서 빠집니다. 글자를 줄여 주세요.</p>` : d.exportProblem ? html`<p class="err">${d.exportProblem}</p>` : ''}
-        ${problems.map(({ p, i }) => html`<div class="title-row"><span class="${p.level === 'block' && !p.dismissed ? 'err' : 'dim'}">${p.dismissed ? '[해제됨] ' : ''}${p.text}</span>${p.key ? html`<span style="flex:1"></span><button type="button" class="btn sm" data-dismiss="${i}">${p.dismissed ? '다시 켜기' : '잘못 걸림'}</button>` : ''}</div>`)}
+        ${problems.map(({ p, i }) => {
+          const item = p as ProblemItem;
+          return html`<div class="title-row"><span class="${item.level === 'block' && !item.dismissed ? 'err' : 'dim'}">${item.dismissed ? '[해제됨] ' : ''}${formatProblemText(item.text)}</span>${
+            item.key
+              ? html`<span style="flex:1"></span><button type="button" class="btn sm" data-dismiss="${i}">${item.dismissed ? '다시 켜기' : '잘못 걸림'}</button>`
+              : item.nameItemId && item.nameText
+                ? html`<span style="flex:1"></span><button type="button" class="btn sm" data-c06-keep="${item.nameItemId}" data-c06-text="${item.nameText}">그대로 두기</button>`
+                : ''
+          }</div>`;
+        })}
         ${d.previousText ? html`<div class="card soft"><strong>다시 만들기 전 글</strong><p>${d.previousText}</p></div>` : ''}
         <div class="btns" style="margin-top:12px">
           <button type="button" class="btn sm" data-act="restore" ${d.canRestore ? '' : 'disabled'}>처음 초안으로 되돌리기</button>
@@ -288,19 +373,19 @@ function render(root: HTMLElement): void {
   const dotOf = (x: Row): string => (x.issue || FAIL[x.draft] || x.draft === 'insufficient' || rowWeak(x) || (x.draft === 'ok' && !!x.problem) ? 'warn' : x.draft === 'ok' ? 'ok' : 'none');
 
   let main: Safe;
-  if (!detailOpen) main = listView(sum, shown);
+  if (!detailOpen) main = listView(cv, shown);
   else {
     const d = s?.draft;
     const head = s
       ? html`<div class="title-row" style="margin-bottom:10px"><h3 class="h3">${s.no} ${s.name}</h3>${
           d?.status === 'ok' ? html`<span class="chip ${d.checked ? 'acc' : 'warn'}">${d.checked ? '읽고 확인함' : '읽고 확인 전'}</span>` : ''
-        }${draftWeak(s) ? html`<span class="chip warn">${WEAK}</span>` : ''}<span style="flex:1"></span><button type="button" class="btn sm" data-act="prev" ${idx <= 0 ? 'disabled' : ''}>← 이전</button><button type="button" class="btn sm" data-act="next" ${idx < 0 || idx >= list.length - 1 ? 'disabled' : ''}>다음 →</button></div>`
+        }${pendingNamesOf(cv, s.id).length ? html`<span class="chip warn">이름인지 확인</span>` : ''}${draftWeak(s) ? html`<span class="chip warn">${WEAK}</span>` : ''}<span style="flex:1"></span><button type="button" class="btn sm" data-act="prev" ${idx <= 0 ? 'disabled' : ''}>← 이전</button><button type="button" class="btn sm" data-act="next" ${idx < 0 || idx >= list.length - 1 ? 'disabled' : ''}>다음 →</button></div>`
       : '';
     main = html`<div class="work-layout">
         <aside class="work-roster-panel"><span class="roster-legend" aria-hidden="true"><span><i class="dot ok"></i>통과</span><span><i class="dot warn"></i>확인할 곳</span><span><i class="dot none"></i>초안 없음</span></span><div class="roster" role="group" aria-label="학생">${shown.map(
           (x) => html`<button type="button" class="tile${x.id === activeId ? ' sel' : ''}" data-stu="${x.id}"><i class="dot ${dotOf(x)}" aria-hidden="true"></i><span class="stu-nm">${x.no} ${x.name}</span>${x.draft === 'ok' && x.checked ? html`<span class="chip acc stu-st">확인</span>` : ''}</button>`,
         )}</div></aside>
-        <div class="detail-col">${s ? html`${head}${d!.status === 'ok' ? okCard(s) : stateCard(s)}` : html`<div class="card"><p class="lead" role="status">학생 초안을 불러오는 중입니다…</p></div>`}</div>
+        <div class="detail-col">${s ? html`${head}${nameCheckSection(cv, s.id)}${d!.status === 'ok' ? okCard(s) : stateCard(s)}` : html`<div class="card"><p class="lead" role="status">학생 초안을 불러오는 중입니다…</p></div>`}</div>
       </div>`;
   }
 
@@ -348,6 +433,7 @@ function render(root: HTMLElement): void {
     hr.draftsStudent = sid;
     detailOpen = true;
     memoDraft = null;
+    groupPrompt = null;
     forgetFailed();
     // 열 때마다 그 학생을 새로 받음(앞 단계에서 받아 둔 옛 값을 쓰지 않게)
     hr.students.delete(sid);
@@ -435,9 +521,83 @@ function render(root: HTMLElement): void {
     await flushDraft();
     detailOpen = false;
     memoDraft = null;
+    groupPrompt = null;
     view.redraw();
   });
   if (!detailOpen || !s) return;
+
+  const applyNameDecisions = async (items: readonly { studentId: string; itemId: string; text: string }[], action: 'mask' | 'not-name'): Promise<void> => {
+    if (!items.length || hr.busy) return;
+    if (!(await flushDraft())) return view.redraw();
+    const res = await act('이름 확인을 저장하는 중입니다…', async () => {
+      if (items.length > 1 && hrCall() === hrApi) {
+        const r = await fetch(`${HR_PREFIX}/classes/${encodeURIComponent(id)}/names/batch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, items: items.map(({ studentId, itemId, text }) => ({ studentId, itemId, text })) }),
+        });
+        const data = (await r.json().catch(() => null)) as ClassView & { error?: { message?: string; code?: string } } | null;
+        if (!r.ok || !data) throw new HrError(data?.error?.message || `서버 요청에 실패했습니다. (상태 ${r.status})`, r.status, data?.error?.code || '');
+        return data;
+      }
+      for (const it of items) await hrCall().decideName(id, it.studentId, { itemId: it.itemId, text: it.text, action });
+      return hrCall().getClass(id);
+    }, view.redraw);
+    if (!res) return;
+    groupPrompt = null;
+    hr.notice = action === 'not-name'
+      ? items.length > 1
+        ? `선택한 ${items.length}건을 보통 낱말로 그대로 두었습니다.`
+        : `「${items[0]!.text}」을 보통 낱말로 그대로 두었습니다.`
+      : `「${items[0]!.text}」을 가리기로 저장했습니다.`;
+    void loadStudent(s.id, view.redraw);
+    view.redraw();
+  };
+
+  on(root, 'click', '[data-draft-name]', (b) => {
+    const [idxStr, action] = b.dataset.draftName!.split(':') as [string, 'mask' | 'not-name'];
+    const items = namesOfStudent(cv, s.id);
+    const target = items[Number(idxStr)];
+    if (!target) return;
+    if (action === 'not-name' && target.held && !target.decision) {
+      const roster = cv.summary.students.map((st) => ({ name: st.name }));
+      const related = findSameStemHeld(target, cv.names ?? [], roster);
+      if (related.length > 0) {
+        groupPrompt = { classId: cv.id, target, related, checked: new Set() };
+        return view.redraw();
+      }
+    }
+    groupPrompt = null;
+    void applyNameDecisions([target], action);
+  });
+  on(root, 'change', '[data-group-pick]', (b) => {
+    if (!groupPrompt) return;
+    const item = groupPrompt.related[Number(b.dataset.groupPick)];
+    if (!item) return;
+    const k = nameItemKey(item);
+    if ((b as HTMLInputElement).checked) groupPrompt.checked.add(k);
+    else groupPrompt.checked.delete(k);
+  });
+  on(root, 'click', '[data-name-group]', (b) => {
+    const mode = b.dataset.nameGroup;
+    const gp = groupPrompt;
+    if (!gp) return;
+    if (mode === 'cancel') {
+      groupPrompt = null;
+      return view.redraw();
+    }
+    if (mode === 'only') return void applyNameDecisions([gp.target], 'not-name');
+    if (mode === 'apply') {
+      const picked = gp.related.filter((r) => gp.checked.has(nameItemKey(r)));
+      return void applyNameDecisions([gp.target, ...picked], 'not-name');
+    }
+  });
+  on(root, 'click', '[data-c06-keep]', (b) => {
+    const itemId = b.dataset.c06Keep;
+    const text = b.dataset.c06Text;
+    if (!itemId || !text) return;
+    void applyNameDecisions([{ studentId: s.id, itemId, text }], 'not-name');
+  });
 
   on(root, 'click', '[data-act=prev]', () => idx > 0 && void openStudent(list[idx - 1]!.id));
   on(root, 'click', '[data-act=next]', () => idx >= 0 && idx < list.length - 1 && void openStudent(list[idx + 1]!.id));
@@ -548,6 +708,7 @@ export function resetHrDrafts(): void {
   exportView = null;
   exportError = '';
   memoDraft = null;
+  groupPrompt = null;
   pending = null;
   if (saveTimer) clearTimeout(saveTimer);
   if (pollTimer) clearTimeout(pollTimer);

@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { DEFAULTS, type Survey } from '../ai/knowledge';
 import { aiFailure, isAiId, isChoiceError, type AiId, type AiLink } from '../ai/link';
 import { rewriteTone, sampleOf, toneProblem } from '../ai/tone';
+import { findSameStemHeld, isPersonCallingForm, isRosterFullName, maskNames, nameStem } from '../privacy/maskNames';
 import { COMPETENCIES, isCompetency } from '../rules/competencies';
 import type { Finding } from '../rules/types';
 import { DraftQueue } from './drafts';
@@ -10,7 +11,7 @@ import { FileError, readTable } from './files';
 import { createForm, GOOGLE_SCOPES, GoogleError, isClientId, readClientId, readSheet, saveClientId, tokenIn, type FetchLike } from './google';
 import { bad, conflict, createListener, Download, Refusal, type Ctx, type Json, type Listener, type Route } from './http';
 import {
-  classCard, className, classView, draftStatus, exportCsv, exportView, findingsOf, newClass, newStudent,
+  classCard, className, classView, draftStatus, exportCsv, exportView, findingsOf, nameChecks, newClass, newStudent,
   isCurrentBasis, otherPhrases, prepare, ranksByCount, recordForm, restyleOf, stateOf, studentView, styleBasisOf, summaryView, type Cell, type ClassRec, type ClassState, type Settings, type StudentRec,
 } from './model';
 import type { Store } from './store';
@@ -65,6 +66,41 @@ function surveyIn(b: Json, old: Survey): Survey {
   return { title: textIn(b.title, '설문 제목', 200).trim() || old.title, notice: textIn(b.notice, '안내 문구', 1000).trim(), questions };
 }
 
+const iga = (word: string): string => {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 === 0 ? '가' : '이';
+};
+
+/** C06 이름 경고 문구를 어느 말인지·몇 번째 문장인지·누를 단추가 드러나게 다듬고, 안전하게 「그대로 두기」할 수 있는 칸을 찾음 */
+function enrichStudentView(c: ClassRec, s: StudentRec, st: ClassState) {
+  const sv = studentView(c, s, st);
+  const findings = st.findings.get(s.id) ?? [];
+  if (!findings.length || !sv.draft.problems.length) return sv;
+  const findItemWith = (word: string): string | undefined => {
+    for (const q of c.survey.questions) if (s.cells[q.id]?.text.includes(word)) return q.id;
+    if (s.memo.text.includes(word)) return 'M1';
+    return undefined;
+  };
+  const problems = sv.draft.problems.map((p, i) => {
+    const f = i < findings.length ? findings[i] : undefined;
+    if (!f || f.rule !== 'C06') return p;
+    const word = f.text.trim();
+    const sent = f.sentence !== undefined ? `(${f.sentence + 1}번째 문장)` : '';
+    if (f.level === 'warn') {
+      const text = word
+        ? `「${word}」${iga(word)} 사람 이름인지 확인해 주세요${sent}. 이름이 아니면 「그대로 두기」를 누르세요.`
+        : `사람 이름인지 확인해 주세요${sent}. 이름이 아니면 「그대로 두기」를 누르세요.`;
+      const itemId = word && !isRosterFullName(word, c.students) && !isPersonCallingForm(word) ? findItemWith(word) : undefined;
+      return itemId ? { ...p, text, nameItemId: itemId, nameText: word } : { ...p, text };
+    }
+    const text = word
+      ? `「${word}」${iga(word)} 사람 이름으로 보입니다${sent}. 사람 이름이면 초안에서 지워 주세요.`
+      : `사람 이름으로 보입니다${sent}. 초안에서 확인해 주세요.`;
+    return { ...p, text };
+  });
+  return { ...sv, draft: { ...sv.draft, problems } };
+}
+
 export interface AppOptions {
   store: Store;
   ai: AiLink;
@@ -103,7 +139,7 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
   const wholeReply = (c: ClassRec, more: object = {}): object => ({ ...classView(c, settle(c)), formItems: formItems(c.survey), ...more });
   const reply = (c: ClassRec, s: StudentRec): object => {
     const st = settle(c);
-    return { student: studentView(c, s, st), summary: summaryView(c, st) };
+    return { student: enrichStudentView(c, s, st), summary: summaryView(c, st) };
   };
   const cellAt = (s: StudentRec, itemId: unknown): Cell | StudentRec['memo'] => {
     const x = itemId === 'M1' || itemId === 'memo' ? s.memo : typeof itemId === 'string' && Object.hasOwn(s.cells, itemId) ? s.cells[itemId] : undefined;
@@ -293,7 +329,7 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
     ['GET', '/api/classes/:c/students/:s', (x) => {
       const { c, s } = studentOf(x);
       const st = stateOf(c);
-      return { student: studentView(c, s, st), summary: summaryView(c, st) };
+      return { student: enrichStudentView(c, s, st), summary: summaryView(c, st) };
     }],
     ['PATCH', '/api/classes/:c/students/:s', (x) => {
       const { c, s } = studentOf(x);
@@ -335,6 +371,74 @@ export function createApp({ store, ai, webDir, google = {} }: AppOptions): { ser
       if (!text || !cell.text.includes(text)) throw conflict('changed', '그 칸의 글이 바뀌었습니다. 다시 확인해 주세요.');
       cell.decisions = [...cell.decisions.filter((d) => d.text !== text), { text, action }];
       return reply(c, s);
+    }],
+    /* C11: 같은 뿌리말을 공유하는 다른 held 낱말 목록 조회(사람을 부르는 꼴·명단 성+이름 제외, 자동 해제 안 함) */
+    ['POST', '/api/classes/:c/names/related', (x) => {
+      const c = classOf(x);
+      const text = textIn(x.body.text, '말', 100).trim();
+      if (!text) throw bad('확인할 말이 비어 있습니다.');
+      const studentId = typeof x.body.studentId === 'string' ? x.body.studentId : undefined;
+      const itemId = typeof x.body.itemId === 'string' ? x.body.itemId : undefined;
+      const items = findSameStemHeld({ text, studentId, itemId }, nameChecks(c), c.students);
+      return { stem: nameStem(text), items };
+    }],
+    /* C11: 담임이 눈으로 확인하고 확정한 항목들만 저장 직전 자격·뿌리말·결정 상태를 다시 검증해 원자적으로 저장 */
+    ['POST', '/api/classes/:c/names/batch', (x) => {
+      const c = classOf(x);
+      const action = oneOf(x.body.action, ['mask', 'not-name'], '이름 확인');
+      if (!Array.isArray(x.body.items) || !x.body.items.length) throw bad('저장할 항목이 없습니다.');
+      if (x.body.items.length > 200) throw bad('한 번에 저장할 수 있는 항목 수를 넘었습니다.');
+      const keyOf = (sid: string, itemId: string, text: string): string => `${sid}|${itemId}|${text}`;
+      const liveChecks = nameChecks(c);
+      const liveMap = new Map(liveChecks.map((n) => [keyOf(n.studentId, n.itemId, n.text), n]));
+      const entries: { key: string; cell: Cell | StudentRec['memo']; text: string }[] = [];
+      const seen = new Set<string>();
+      let anchorText = '';
+      let anchorStem = '';
+      let eligibleGroup: Set<string> | null = null;
+      for (const raw of x.body.items as unknown[]) {
+        const it = (raw ?? {}) as Json;
+        const sid = textIn(it.studentId, '학생 번호', 100);
+        const s = c.students.find((y) => y.id === sid);
+        if (!s) throw new Refusal(404, 'no-student', '학생을 찾지 못했습니다. 화면을 새로 고쳐 주세요.');
+        const itemId = textIn(it.itemId, '칸 번호', 100);
+        const cell = cellAt(s, itemId);
+        const text = textIn(it.text, '말', 100);
+        if (!text || !cell.text.includes(text)) throw conflict('changed', '그 칸의 글이 바뀌었습니다. 다시 확인해 주세요.');
+        const k = keyOf(sid, itemId, text);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        if (action === 'not-name') {
+          if (isRosterFullName(text, c.students) || isPersonCallingForm(text)) {
+            throw conflict('protected-name', '실제 명단 성+이름이나 사람을 부르는 꼴은 한 번에 그대로 둘 수 없습니다.');
+          }
+          // 명단 가림 결과에서 held가 아닌 확실한 가림(sure/auto)은 일괄 해제에서 막음
+          const masked = maskNames(cell.text, { roster: c.students, selfId: s.id });
+          const blockedMask = masked.masks.some((m) => !m.held && cell.text.slice(m.start, m.end) === text);
+          if (blockedMask) throw conflict('protected-name', '명단 이름이나 사람을 부르는 꼴은 한 번에 그대로 둘 수 없습니다.');
+        }
+        const live = liveMap.get(k);
+        if (!live) throw conflict('changed', '이름 확인 대상이 바뀌었습니다. 화면을 새로 고쳐 다시 확인해 주세요.');
+        if (live.decision) throw conflict('changed', '이미 다른 결정으로 바뀐 항목이 있어 저장하지 않았습니다. 화면을 새로 고쳐 다시 확인해 주세요.');
+        const stem = nameStem(text);
+        if (!anchorText) {
+          anchorText = text;
+          anchorStem = stem;
+          if (action === 'not-name') {
+            eligibleGroup = new Set(findSameStemHeld({ text: anchorText }, liveChecks, c.students).map((n) => keyOf(n.studentId, n.itemId, n.text)));
+          }
+        } else if (stem !== anchorStem) {
+          throw conflict('group-mismatch', '서로 다른 뿌리말이 섞여 있어 한 번에 저장할 수 없습니다.');
+        }
+        if (action === 'not-name' && (!eligibleGroup || !eligibleGroup.has(k))) {
+          throw conflict('group-mismatch', '같은 뿌리말 묶음 자격이 맞지 않는 항목이 있어 저장하지 않았습니다.');
+        }
+        entries.push({ key: k, cell, text });
+      }
+      for (const { cell, text } of entries) {
+        cell.decisions = [...cell.decisions.filter((d) => d.text !== text), { text, action }];
+      }
+      return wholeReply(c, { applied: entries.length });
     }],
 
     /* 7단계 */

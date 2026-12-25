@@ -595,3 +595,82 @@ describe('231 C: 상태 한 벌·한 명 보기·단추 옆 오류·근거 약�
     expect($('[data-act=diff]').getAttribute('aria-pressed')).toBe('false');
   });
 });
+
+describe('작업군51 묶음 2(A4·C11): 초안 화면 「이름인지 확인」·「보통 낱말」과 같은 뿌리말 묶음 확인', () => {
+  it('카드와 상세 보기에 「이름인지 확인」·「보통 낱말」이 보이고, 같은 뿌리말은 확인 목록을 거친 뒤에만 저장함', async () => {
+    srv.studs[1]!.draft = 'ok';
+    srv.studs[1]!.text = '친구 사진을 찍어 게시판에 붙임.';
+    srv.studs[2]!.draft = 'ok';
+    srv.studs[2]!.text = '창밖 친구를 보며 시를 씀.';
+    const decided: { sid: string; itemId: string; text: string; action: string }[] = [];
+    const names = [
+      { studentId: 's1', itemId: 'q1', label: '99201 가온별 (1번 문항)', before: '노을 사진을 찍어 게시판에 붙임.', after: '친구 사진을 찍어 게시판에 붙임.', text: '노을', replacement: '친구', held: true, decision: '' as '' | 'mask' | 'not-name' },
+      { studentId: 's1', itemId: 'q2', label: '99201 가온별 (2번 문항)', before: '저녁 노을과 구름을 그림.', after: '저녁 친구와 구름을 그림.', text: '노을과', replacement: '친구와', held: true, decision: '' as '' | 'mask' | 'not-name' },
+      { studentId: 's2', itemId: 'q1', label: '99202 나린솔 (1번 문항)', before: '창밖 노을을 보며 시를 씀.', after: '창밖 친구를 보며 시를 씀.', text: '노을을', replacement: '친구를', held: true, decision: '' as '' | 'mask' | 'not-name' },
+      // 사람을 부르는 꼴은 혹시 목록에 들어와도 묶음 확인에서 반드시 빠져야 함
+      { studentId: 's3', itemId: 'q1', label: '99203 다온하 (1번 문항)', before: '노을이가 발표를 도움.', after: '친구가 발표를 도움.', text: '노을이가', replacement: '친구가', held: true, decision: '' as '' | 'mask' | 'not-name' },
+    ];
+    const baseGetClass = srv.api.getClass;
+    const baseGetStudent = srv.api.getStudent;
+    (srv.api as unknown as { getClass: unknown }).getClass = async (id: string) => {
+      const cv = await baseGetClass(id);
+      return { ...cv, names: names.map((x) => ({ ...x })) };
+    };
+    (srv.api as unknown as { getStudent: unknown }).getStudent = async (id: string, sid: string) => {
+      const r = await baseGetStudent(id, sid);
+      if (sid === 's1') {
+        r.student.draft.problems = [
+          { key: null, level: 'warn', text: '「가로와」 사람 이름인지 확인이 필요합니다.', dismissed: false },
+        ];
+      }
+      return r;
+    };
+    (srv.api as unknown as { decideName: unknown }).decideName = async (_id: string, sid: string, p: { itemId: string; text: string; action: 'mask' | 'not-name' }) => {
+      decided.push({ sid, ...p });
+      const hit = names.find((x) => x.studentId === sid && x.itemId === p.itemId && x.text === p.text);
+      if (hit) hit.decision = p.action;
+      return baseGetStudent('c1', sid);
+    };
+
+    mount(hrDraftsScreen);
+    await flush();
+    // 반 전체 카드에 「이름인지 확인」 칩과 안내가 보임
+    expect($('[data-card="s1"]').textContent).toContain('이름인지 확인');
+    expect($('[data-card="s1"]').textContent).toContain('노을');
+
+    // 학생 상세 보기 열기
+    $('[data-open="s1"]').click();
+    await flush();
+    expect($('[data-draft-names]').textContent).toContain('이름인지 확인');
+    expect($('[data-draft-names]').textContent).toContain('보통 낱말 (그대로 두기)');
+    // 옛 C06 막연 문구도 구체 문구로 보임
+    expect(document.body.textContent).toContain('「가로와」가 사람 이름인지 확인해 주세요. 이름이 아니면 「그대로 두기」를 누르세요.');
+
+    // 「노을」의 「보통 낱말 (그대로 두기)」 클릭 → 자동 저장하지 않고 확인 목록을 먼저 띄움
+    $('[data-draft-name="0:not-name"]').click();
+    await flush();
+    expect(decided).toHaveLength(0);
+    const box = $('[data-name-group-box]');
+    expect(box).not.toBeNull();
+    expect(box.textContent).toContain('노을과');
+    expect(box.textContent).toContain('노을을');
+    expect(box.textContent).not.toContain('노을이가');
+
+    // 기본은 모두 체크 해제(0건) 상태여야 함
+    const picks = [...box.querySelectorAll<HTMLInputElement>('[data-group-pick]')];
+    expect(picks).toHaveLength(2);
+    expect(picks.filter((p) => p.checked)).toHaveLength(0);
+
+    // 첫 번째 항목(노을과)만 직접 체크하고 확정 → 선택한 노을과 노을과만 전송됨(노을을은 미전송)
+    const firstPick = $<HTMLInputElement>('[data-group-pick="0"]');
+    firstPick.checked = true;
+    firstPick.dispatchEvent(new Event('change', { bubbles: true }));
+    $('[data-name-group="apply"]').click();
+    await flush();
+    expect(decided).toEqual([
+      { sid: 's1', itemId: 'q1', text: '노을', action: 'not-name' },
+      { sid: 's1', itemId: 'q2', text: '노을과', action: 'not-name' },
+    ]);
+    expect(document.querySelector('[data-name-group-box]')).toBeNull();
+  });
+});

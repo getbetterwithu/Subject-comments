@@ -300,6 +300,36 @@ describe('학생부 작업실 스킬', () => {
     expect(html).toContain('&lt;b&gt;과학');
     expect(html).toMatch(/default-src 'none'/);
   });
+
+  it('C3: 화면 없이 돌리기 결과 HTML에 「이름인지 확인 / 보통 낱말」 확인 길과 CSP 해시가 들어가며 학생 실명은 노출되지 않음', () => {
+    const html = buildHtml({
+      title: '국어', date: new Date(2026, 11, 25), limit: 1500, target: 1500, common: true, activities: [],
+      guide: { commit: 'abc1234', generatedAt: '2026-12-25', intact: true, drift: [] },
+      results: [{
+        no: 4,
+        status: '선생님 확인 1건',
+        draft: '표○○와 지역 말의 차이를 정리하여 발표함.',
+        bytes: 60,
+        autoFixed: 0,
+        rounds: 0,
+        calls: 2,
+        checks: ['사람 이름인지 확인: 「표○○」(1번째 문장) — 사람 이름이면 그 자리를 지워 주세요. 흔한 낱말이면 「보통 낱말」을 누르면 원래 말로 돌아옵니다.'],
+        fixes: [],
+        activities: [],
+        answers: [],
+        note: '',
+      }],
+    });
+    expect(html).toContain('이름인지 확인 (보통 낱말 지정)');
+    expect(html).toContain('data-plain-row="4" data-plain-mask="표○○"');
+    expect(html).toContain('보통 낱말로 코멘트에 넣기');
+    expect(html).toContain('--notes');
+    // 인라인 스크립트 SHA-256이 CSP와 정확히 일치함
+    const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
+    const expectedHash = createHash('sha256').update(script, 'utf8').digest('base64');
+    expect(html).toContain(`script-src 'sha256-${expectedHash}'`);
+    expect(leaks(html)).toBe(0);
+  });
 });
 
 describe('화면 연결부의 개인정보 보호', () => {
