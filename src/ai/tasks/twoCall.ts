@@ -8,6 +8,8 @@
 import { BANNED_NOTE, plainWords } from '../../rules/bannedWords';
 import { checkText, niceBytes } from '../../rules/check';
 import { checkQuality } from '../../rules/qualityRules';
+import { moseupFrameOverflow } from '../../rules/judgment';
+import { paddingProblem } from '../../rules/naturalFlow';
 import { sizeRange } from '../../rules/activityUse';
 import { wordSimilarity } from '../../rules/overlap';
 import { fixSpelling } from '../../rules/spelling';
@@ -204,7 +206,7 @@ export const twoCallGenerateTask: TaskDef<TwoCallGenerateInput, TwoCallGenerateO
 - 역량 순서 상위부터 장면 ${limit}개까지 고르고 장면마다 한 문장으로 쓴다(총 ${limit}문장 안팎). 응답이 짧아 쓸 거리가 적으면 억지로 늘리지 말고 있는 만큼만 짧게 쓴다.
 - 문장마다 [학생이 한 일과 알아낸 것 → 드러난 역량/교사의 판단]을 한 문장에 담는다. 판단 구절(judgment)은 한 일의 숫자·물건을 복창하지 않고 그 일이 보여 준 성질로 맺는다.
 - 판단 구절은 응답에 적힌 말이 보여 주는 만큼만 쓴다. 학생이 무엇이 변했다고만 적었으면 「~을 알아챔」「~에 주목함」까지 쓰고, 왜 그런지나 원리를 이해했다(「~의 영향을 이해함」「~에 관한 이해가 드러남」)고 넓히지 않는다. 답이 짧을수록 더 좁게 쓴다.
-- 모든 문장은 명사형 어미(~함, ~임, ~음, ~보임, ~드러남 등)로 끝내고 끝에 마침표(.)를 찍으며, 문장마다 끝말을 달리한다. 주어(학생 A 등)·가운뎃점·번호·특수문자 금지. ${NAME_QUOTES}
+- 모든 문장은 명사형 어미(~함, ~임, ~음, ~보임, ~드러남 등)로 끝내고 끝에 마침표(.)를 찍으며, 문장마다 끝말을 달리한다. 「~하는 모습을 보임」은 한 글에 한 번까지만 쓰고 나머지는 한 일 자체로 끝낸다(~함, ~찾음, ~고침). 「돋보임」, 「꼼꼼함」처럼 답에 적힌 행동보다 큰 평가 말로 바꾸지 않는다. 주어(학생 A 등)·가운뎃점·번호·특수문자 금지. ${NAME_QUOTES}
 - 설문 말투(‘~라고 답함’, ‘~라고 적음’) 금지. ${BANNED_NOTE}
 - 쓸 만한 배움·행동·생각이 전혀 없을 때만 enough=false와 reason을 적고 sentences는 비운다. 짧아도 쓸 내용이 하나라도 있으면 enough=true.`,
       user: [
@@ -303,6 +305,10 @@ export async function runTwoCall(
   let finalItems: TwoCallSentence[] = [];
   let openIssues: VerifyIssue[] = [];
   let insufficientReason = '';
+  /** 작업군51: 1바퀴 글이 응답보다 크게 길거나 「모습을 보임」이 3번 이상이면 2바퀴에서 통째로 다시 쓰게 하고, 그 2바퀴가 비면 이 글로 돌아옴 */
+  let rewriteBackup: TwoCallSentence[] = [];
+  const answerBytes = niceBytes(input.student.answers.map((a) => a.text).join(' '));
+  const fallback = (): TwoCallSentence[] => (keptItems.length ? keptItems : rewriteBackup);
 
   for (let round = 1; round <= 2; round++) {
     const tGen = Date.now();
@@ -316,8 +322,8 @@ export async function runTwoCall(
         continue;
       }
       // 2바퀴가 끊겨도 1바퀴 통과분은 살림
-      if (round === 2 && keptItems.length && canRescue(err)) {
-        finalItems = keptItems;
+      if (round === 2 && fallback().length && canRescue(err)) {
+        finalItems = fallback();
         break;
       }
       throw err;
@@ -326,8 +332,9 @@ export async function runTwoCall(
     if (!gen.enough) {
       insufficientReason = gen.reason || '학생 응답에 세특에 쓸 내용이 충분하지 않음';
       roundLogs.push({ round, genMs, verifyMs: 0, genCount: 0, droppedCount: 0, bytesAfter: 0, codeIssues: [], verifyIssues: [] });
-      if (keptItems.length) {
-        finalItems = keptItems;
+      if (fallback().length) {
+        finalItems = fallback();
+        insufficientReason = '';
         break;
       }
       return {
@@ -436,9 +443,24 @@ export async function runTwoCall(
     // 단, 2바퀴 검증이 응답에 없는 말(지어냄)로 걸러 낸 문장은 되살리지 않음. 다 빠지면 근거 부족으로 돌려줌
     const restored = surviving.length ? [] : keptItems.filter((_, k) => !fabricatedKept.has(k));
     if (!surviving.length && keptItems.length && !restored.length) insufficientReason = '다시 맞대어 보니 학생 응답에 없는 내용이 있어 남길 문장이 없습니다.';
-    finalItems = surviving.length ? surviving : restored;
+    finalItems = surviving.length ? surviving : restored.length ? restored : rewriteBackup;
+    if (finalItems.length && finalItems === rewriteBackup) insufficientReason = '';
     keptItems = finalItems;
     openIssues = nextOpen;
+
+    // 작업군51 B1·B2: 1바퀴 글이 응답보다 크게 길어졌거나(평가 말로 부풀림) 「~하는 모습을 보임」이 3번 이상이면,
+    // 통과 문장을 지키지 않고 2바퀴에서 한 번만 통째로 다시 씀. 이때는 하한·빠진 장면으로 늘리라고 하지 않음
+    if (round === 1 && surviving.length) {
+      // 부풀림 검사는 「매우 짧음」에만: 「중간」은 하한까지 응답으로 채우는 설계라(아래 underMin) 두 지시가 부딪힘
+      const padded = tier === 'veryThin' ? paddingProblem(bytesAfter, answerBytes, input.targetBytes) : null;
+      const moseup = moseupFrameOverflow(surviving.map((s) => s.text));
+      if (padded || moseup) {
+        rewriteBackup = surviving;
+        keptItems = [];
+        feedback = [...nextFeedback, ...(padded ? [padded] : []), ...(moseup ? [moseup] : [])];
+        continue;
+      }
+    }
 
     // 2바퀴 필요 여부: 0문장이거나, 하한 미만(단, 매우 짧은 답은 억지 재시도 금지)이거나, 상한 초과이거나, 학생이 답한 장면이 빠짐
     const underMin = tier !== 'veryThin' && bytesAfter < minBytes;

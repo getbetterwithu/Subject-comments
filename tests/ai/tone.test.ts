@@ -332,7 +332,9 @@ describe('자연스러움이 말투보다 먼저', () => {
     expect(src('카드뉴스를 만들어 물 빠짐을 알림.')).not.toContain('뉴스');
     expect(src('뉴스를 보고 물 빠짐을 알아봄.')).toContain('뉴스');
     const { tone: _, ...old } = d;
-    expect(draftTask.build(old as DraftInput).user).not.toMatch(/보기에서 고른 답|이 학생의 분량/);
+    expect(draftTask.build(old as DraftInput).user).not.toContain('보기에서 고른 답');
+    // 작업군51 B1: 말투를 정하지 않은 글에도 적은 분량을 알림(하한에 맞추려고 부풀리지 않게)
+    expect(draftTask.build(old as DraftInput).user).toContain('## 이 학생의 분량');
   });
 
   it('미리보기: 토막 문장과 자료에 없는 「설명함」은 다시 쓸 이유, 자료가 없으면 서술어는 보지 않음', () => {

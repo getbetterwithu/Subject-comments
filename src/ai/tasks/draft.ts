@@ -7,7 +7,7 @@ import { activityMissingReason, MAX_ACTIVITIES_PER_DRAFT, meansProblems, renderM
 import { checkQuality, shortSentenceIssues, SHORT_SENTENCE_CHARS, splitSentences as qualitySplit } from '../../rules/qualityRules';
 import { copiedChoices, flowProblems, paddingProblem, ungroundedTelling } from '../../rules/naturalFlow';
 import { compareTone, compareToneTargets, measureTone, renderToneProfile, splitSentences as toneSplit } from '../../rules/toneMatch';
-import { type JudgedUnit, linkProblems } from '../../rules/judgment';
+import { type JudgedUnit, linkProblems, moseupFrameOverflow } from '../../rules/judgment';
 import {
   type SchoolInfo, type ComplianceItem, type Question, type SoftProblems, type StudentResponses, type TaskDef, type WritingMode,
   CUMULATIVE_REQUEST_RULES, checkCompliance, compName, cleanList, clubBodyProblems, complianceSchema, intArr, modeFocus, modeName, modeTerms,
@@ -296,6 +296,12 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
   const toneOwners = pieceOwners(out.sentences, toneSplit);
   const toneSentences = out.sentences.flatMap((s) => toneSplit(s.text));
   const once: string[] = [];
+  // 작업군51 B1: 응답이 목표보다 적은데 글이 응답보다 크게 길어졌으면(평가 말로 부풀림) 말투를 정하지 않았어도 한 번 다시 쓰게 함
+  const padded = paddingProblem(niceBytes(draftText(out)), materialBytes(input), input.targetBytes);
+  if (padded) once.push(padded);
+  // 작업군51 B2: 「~하는 모습을 보임」은 한 글에 2번까지(넘으면 한 번만 다시 씀)
+  const moseup = moseupFrameOverflow(toneSentences);
+  if (moseup) once.push(moseup);
   if (input.tone) {
     // 기계처럼 읽히는 자리와 응답에 없는 「설명함」을 말투보다 먼저 봄. 한 번만 다시 쓰게 함
     once.push(...[
@@ -304,8 +310,6 @@ export function draftSoftCheck(out: DraftOutput, input: DraftInput): SoftProblem
     ].map((m) => remapSentenceNo(m, toneOwners, out.sentences)));
     // 글은 멀쩡하고 반에서 겹치면 작업 표의 「겹치는 문장」이 알리므로, 다시 쓰게 하지 않고 기록만 함
     note.push(...copiedChoices(toneSentences, splitAnswers(input).chosen).map((m) => remapSentenceNo(m, toneOwners, out.sentences)));
-    const padded = paddingProblem(niceBytes(draftText(out)), materialBytes(input), input.targetBytes);
-    if (padded) once.push(padded);
     // 결정한 말투: 확신이 높거나 보통인 규칙만 한 번 다시 쓰게 하고, 한 번만 물은 축은 기록만
     const remap = (m: string): string => remapSentenceNo(m, toneOwners, out.sentences);
     const firm = compareToneTargets(toneTargets(input.tone), toneSentences);
@@ -445,7 +449,7 @@ export const draftTask: TaskDef<DraftInput, DraftOutput> = {
 
 ## 교사의 판단
 - 판단은 그 역량이 이 학생에게서 어떤 모습으로 드러났는지를 그 장면의 근거에 기대어 쓴 구절이다(「조건을 하나씩 바꾸어 원인을 좁혀 가는 탐구력을 보임」, 「자료의 차이를 끝까지 따지는 학생으로」). 이름만 붙인 빈말(「뛰어난 탐구력을 보임」, 「적극적인 태도가 돋보임」)은 쓰지 않는다.
-- 한 장면에서 한 번 본 것은 「~하는 모습을 보임」처럼 쓰고, 늘, 항상, 꾸준히 같은 말을 쓰지 않는다. 응답에 여러 번 되풀이된 것만 「~하는 학생으로」처럼 쓴다. 탁월함, 매우 뛰어남처럼 근거보다 큰 말은 쓰지 않는다.
+- 한 장면에서 한 번 본 것은 한 일 자체로 끝내거나(「~함」, 「~찾음」, 「~고침」, 「~짚어 냄」) 「~하는 ○○을 보임」처럼 쓰고, 늘, 항상, 꾸준히 같은 말을 쓰지 않는다. 「~하는 모습을 보임」은 한 글에 한 번까지만 쓰고 문장마다 같은 끝으로 맺지 않는다. 답에 적힌 행동보다 큰 평가 말(꼼꼼함, 돋보임, ~하는 태도)을 붙이지 않는다. 답이 짧으면 한 일만 쓰고 짧게 끝낸다. 응답에 여러 번 되풀이된 것만 「~하는 학생으로」처럼 쓴다. 탁월함, 매우 뛰어남처럼 근거보다 큰 말은 쓰지 않는다.
 - 한 일만 늘어놓은 문장, 판단만 있고 한 일이 없는 문장은 쓰지 않는다.
 
 ## 분량과 짜임
@@ -504,8 +508,9 @@ ${CUMULATIVE_REQUEST_RULES}
         `## 문항\n${renderQuestions(input.questions)}`,
         `## 학생 응답\n${input.tone && input.questions.some((q) => q.choice) ? renderSplit(input) : renderStudent(input.student)}`,
         renderUnitHints(input.unitHints),
-        input.tone && materialBytes(input) < input.targetBytes
-          ? `## 이 학생의 분량\n응답이 모두 ${materialBytes(input)}바이트로 목표보다 적다. 목표와 허용 범위에 맞추지 말고 응답보다 길지 않게 쓴다.`
+        // 작업군51 B1: 말투를 정하지 않은 글(화면 없이 돌리기 포함)에도 같은 안내. 모자란 분량은 작업 표의 「분량 부족」 줄이 선생님에게 알림
+        materialBytes(input) < input.targetBytes
+          ? `## 이 학생의 분량\n응답이 모두 ${materialBytes(input)}바이트로 목표보다 적다. 목표와 허용 범위에 맞추지 말고 응답보다 길지 않게 쓴다. 하한보다 짧아도 된다. 분량을 채우려고 평가 말(꼼꼼함, 돋보임, ~하는 태도)을 덧붙이지 않는다.`
           : '',
         `## 요청 목록(모두 지킬 것, 1번이 가장 오래됨)\n${renderRequests(reqs)}` +
           (own.length ? `\n(뒤의 ${own.length}개는 이 학생 「다시 만들기」에서 선생님이 한 지시)` : ''),

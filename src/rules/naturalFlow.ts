@@ -159,10 +159,12 @@ export function copiedChoices(sentences: readonly string[], chosen: readonly str
 
 /** 자료보다 이만큼 넘게 길어지면 늘여 쓴 것(고르기 답처럼 짧은 말은 문장이 되며 조금 길어짐) */
 export const PADDING_RATIO = 1.3;
+/** 작업군51: 이보다 짧은 글은 늘여 쓴 것으로 보지 않음(낱말 하나뿐인 답도 한 문장으로 쓰면 응답의 몇 배가 됨) */
+export const PADDING_MIN_BYTES = 150;
 
 /** 응답이 목표 분량보다 적은 학생의 글이 응답보다 훨씬 길어졌는지(바이트) */
 export function paddingProblem(draftBytes: number, materialBytes: number, targetBytes: number): string | null {
-  if (!materialBytes || materialBytes >= targetBytes || draftBytes <= materialBytes * PADDING_RATIO) return null;
+  if (!materialBytes || materialBytes >= targetBytes || draftBytes <= materialBytes * PADDING_RATIO || draftBytes <= PADDING_MIN_BYTES) return null;
   return `글(${draftBytes}바이트)이 학생 응답(${materialBytes}바이트)보다 크게 길어짐. 되풀이한 말과 응답에 없는 풀이를 빼고 짧게 쓸 것`;
 }
 

@@ -121,6 +121,19 @@ export function repeatsAction(judgment: string, facts: readonly string[]): boole
 export const MAX_MOSEUP_COUNT = 2;
 /** 「~모습을 보임/돋보임/드러남/드러냄/나타남/엿보임/보여 줌」 공통 틀 */
 export const MOSEUP_FRAME_RE = /모습(?:을|이)\s*(?:보임|돋보임|드러남|드러냄|나타남|엿보임|보여\s*줌|보여줌)\.?$/;
+/**
+ * 작업군51 B2: 「~하는 모습을 보임」 같은 틀이 한 글에 MAX_MOSEUP_COUNT(2)번을 넘으면 다시 쓰게 할 사유.
+ * 쓰는 지시의 목표는 0~1번이고, 검사는 2번까지 받아 재시도를 덜 부름. 금지어로 만들지는 않음
+ */
+export function moseupFrameOverflow(texts: readonly string[]): string | null {
+  const framed = moseupFramedNos(texts);
+  if (framed.length <= MAX_MOSEUP_COUNT) return null;
+  return `${framed.join(', ')}번 문장이 모두 「~하는 모습(을/이) 보임」 꼴로 끝남(한 글에 ${MAX_MOSEUP_COUNT}번까지). 한 번만 남기고 나머지는 한 일 자체로 끝낼 것(~함, ~찾음, ~고침). 「돋보임」, 「꼼꼼함이 드러남」처럼 더 큰 평가 말로 바꾸지 않음`;
+}
+/** 「~모습(을/이) 보임」 틀로 끝나는 문장 번호(1부터). 모든 경로가 MOSEUP_FRAME_RE 하나로 셈 */
+export function moseupFramedNos(texts: readonly string[]): number[] {
+  return texts.flatMap((t, i) => (MOSEUP_FRAME_RE.test(t.trim()) ? [i + 1] : []));
+}
 /** 한 글에 「~점/강점 + 판단어」 맺음 틀 허용 상한(271b #1, 265g: 271a 검토대로 1번을 쓰기·글감·품질 검사·말투 지시의 단일 기준으로) */
 export const MAX_JEOM_COUNT = 1;
 
@@ -351,7 +364,7 @@ export interface RepeatedEndingOptions {
 
 /**
  * 판단을 맺은 문장이 잇달아 같은 끝말로 끝나거나, 한 글에 「모습」이 3번 이상 나오거나,
- * 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀이 두 문장 이상 되풀이되거나,
+ * 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀이 세 문장 이상 되풀이되거나(작업군51: 2번까지 받음),
  * 「~점/강점 + 판단어」 틀이 2번 이상 되풀이되거나,
  * 같은 「판단 명사 + 서술어」 짝이나 판단 명사가 2번 이상 나오거나(「눈」, 「감각」 등),
  * 그 밖의 문장이 같은 평가 맺음말(뚜렷함·돋보임 등)을 두 번 씀. 문제 없으면 빈 목록
@@ -364,7 +377,10 @@ export function repeatedEndingProblems(
   const p: string[] = [];
   const ends = texts.map(judgmentEnding);
   const consecutive = new Set<number>();
+  // 작업군51 B2: 「~모습을 보임」 틀끼리 이어진 것은 아래 moseupFrameOverflow(2번까지)가 맡으므로 여기서 짚지 않음
+  const framedSet = new Set(moseupFramedNos(texts).map((n) => n - 1));
   for (let i = 1; i < ends.length; i++) {
+    if (framedSet.has(i) && framedSet.has(i - 1)) continue;
     if (ends[i] && ends[i] === ends[i - 1]) consecutive.add(i);
     if (ends[i] && ends[i] === ends[i - 1]) p.push(`${i}번과 ${i + 1}번 문장이 모두 「${ends[i]}」으로 끝남. 뒤 문장은 끝말만 바꾸지 말고 문장 짜임을 달리할 것(판단을 「~하는 학생으로,」나 「~을 바탕으로」처럼 문장 앞에 세우지 않음)`);
   }
@@ -372,10 +388,9 @@ export function repeatedEndingProblems(
   if (moseupCount > MAX_MOSEUP_COUNT) {
     p.push(`한 글에 「모습」이 ${moseupCount}번 나옴(${MAX_MOSEUP_COUNT}번까지). 판단 어휘를 돌려 쓰지 말고 한 일의 끝맺음과 문장 짜임을 다양하게 바꿀 것`);
   }
-  const framed = texts.flatMap((t, i) => (MOSEUP_FRAME_RE.test(t.trim()) ? [i + 1] : []));
-  if (framed.length >= 2) {
-    p.push(`${framed.join(', ')}번 문장이 모두 「~모습(을/이) 보임·돋보임·드러남·나타남」 틀을 씀. 끝말만 바꾸지 말고 문장 짜임을 다르게 쓸 것`);
-  }
+  // 작업군51 B2: 「~모습을 보임」 틀은 모든 경로가 같은 기준(2번까지 받고 3번째부터 짚음)
+  const frameOverflow = moseupFrameOverflow(texts);
+  if (frameOverflow) p.push(frameOverflow);
   const jeomFramed = texts.flatMap((t, i) => (JEOM_FRAME_RE.test(t.trim()) ? [i + 1] : []));
   if (jeomFramed.length > MAX_JEOM_COUNT) {
     p.push(`${jeomFramed.join(', ')}번 문장이 모두 「~점/강점 + 판단어」 틀을 씀(${MAX_JEOM_COUNT}번까지). 끝말만 바꾸지 말고 한 일로 맺거나 문장 짜임을 다르게 쓸 것`);
