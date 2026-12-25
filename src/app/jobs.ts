@@ -14,6 +14,7 @@ import {
   saveNow, setMetas, switchSession, type Session,
 } from './store';
 import { SAMPLES } from '../samples';
+import { subjectName } from '../forms/templates';
 
 export type { JobMeta, JobStage };
 export { DEMO_DRAFT_LIMIT } from './demoLimit';
@@ -60,7 +61,7 @@ export function exportBase(): string {
   const m = liveMeta();
   const d = new Date(m?.createdAt ?? Date.now());
   const day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  return ['세특', m?.kind === 'demo' ? '체험' : '', m?.subject || mySubject(), m?.classLabel ?? '', day, `${m?.version ?? 1}차`]
+  return ['세특', m?.kind === 'demo' ? '체험' : '', subjectName(m?.subject || mySubject()), m?.classLabel ?? '', day, `${m?.version ?? 1}차`]
     .map((x) => x.replace(/[\\/:*?"<>|\s]+/g, '')).filter(Boolean).join('_');
 }
 
@@ -76,6 +77,14 @@ export function currentJob(): JobMeta | null {
 
 /** 지금 연 작업이 체험인지 */
 export const isDemo = (): boolean => currentSession().kind === 'demo' || isDemoWork(currentSession().state.works.subj);
+
+/** 체험 세션을 끝내고 빈 실제 작업으로 돌림. 체험 기록 자체는 지우지 않음 */
+export function closeDemoSession(): void {
+  if (!isDemo()) return;
+  const s = currentSession();
+  if (s.dirty) void flushCurrent();
+  switchSession(newSession(emptyState(settings().maskDefault)));
+}
 
 /** 표본이 들어 있는 과목 */
 export const demoSubjects = (): string[] => SAMPLES.map((s) => s.subject);

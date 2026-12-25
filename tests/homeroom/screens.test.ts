@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/app/screens/start';
 import '../../src/app/screens/settings';
 import { resetHomeForTest } from '../../src/app/screens/home';
@@ -25,6 +25,7 @@ import { state } from '../../src/app/store';
 import type { AiLink } from '../../src/homeroom/ai/link';
 import { createApp } from '../../src/homeroom/server/app';
 import { hrApi } from '../../src/homeroom/api';
+import * as hrGoogle from '../../src/homeroom/google';
 import { Store } from '../../src/homeroom/server/store';
 import { hrView, resetHrForTest } from '../../src/homeroom/session';
 
@@ -278,6 +279,40 @@ describe('종합의견 1단계', () => {
     $('#fm-qr-big')!.click();
     expect($('#qrModal svg.qr-svg')).not.toBeNull();
     $('#qrModalClose')!.click();
+  });
+
+  it('설문 만들기: 구글 로그인 실패 시 실패 문구 바로 아래에 Apps Script 글 복사 대안과 사전 알림이 보임(C5)', async () => {
+    const readySpy = vi.spyOn(hrGoogle, 'hrGoogleReady').mockReturnValue(true);
+    const tokenSpy = vi.spyOn(hrGoogle, 'formToken').mockRejectedValue(new Error('팝업이 막혀 구글 로그인 창을 열지 못했습니다.'));
+    try {
+      mountShell($('#app')!);
+      show('hrClass');
+      await until(() => !!$('[data-hr-act="start"]') && !!$('#hrClassNo'));
+      ($('#hrClassNo') as HTMLInputElement).value = '7';
+      $('#hrClassNo')!.dispatchEvent(new Event('input', { bubbles: true }));
+      $('[data-hr-act="start"]')!.click();
+      await until(() => state().screen === 'hrQuestions');
+      show('hrSurvey');
+      await until(() => state().screen === 'hrSurvey' && !!$('#hrScript'));
+      const makeBtn = $('[data-hr-act="make"]') as HTMLButtonElement;
+      expect(makeBtn.disabled).toBe(false);
+      makeBtn.click();
+      await until(() => !!$('#hrMakeErr'));
+      const warn = $('#hrMakeErr')!;
+      expect(warn.textContent).toContain('팝업');
+      const box = warn.nextElementSibling as HTMLElement | null;
+      expect(box?.id).toBe('hr-fallback');
+      expect(box?.textContent).toContain('게시');
+      expect(box?.textContent).toContain('응답 받기가 켜집니다');
+      const copied: string[] = [];
+      setHrCopyForTest(async (t) => void copied.push(t));
+      box!.querySelector<HTMLButtonElement>('[data-hr-act="copyscript-near"]')!.click();
+      await until(() => copied.length === 1);
+      expect(copied[0]).toBe(($('#hrScript') as HTMLTextAreaElement).value);
+    } finally {
+      readySpy.mockRestore();
+      tokenSpy.mockRestore();
+    }
   });
 
   it('응답 파일을 올리면 학생이 들어오고, 이미 올린 반은 바꾸기 전에 물음', async () => {

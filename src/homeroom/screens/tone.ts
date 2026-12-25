@@ -4,13 +4,29 @@
  */
 import '../../app/screens/pairs.css';
 import { registerScreen, setStepNext, type Screen } from '../../app/router';
+import { local } from '../../app/safeStorage';
 import { fitText, html, on, type Safe } from '../../app/ui';
 import { judgmentPreference, judgmentVotes } from '../ai/tone';
 import type { TonePair } from '../ai/knowledge';
 import { act, banner, hr, hrCall, notReady, redrawer } from './hrState';
 
-/** 다른 부분 표시: 세특 문장 고르기(pairs.ts)와 같은 기본값(켜짐) */
-let showDiff = true;
+const DIFF_KEY = 'hr.tone.showDiff';
+function readShowDiff(): boolean {
+  try {
+    return local().getItem(DIFF_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function writeShowDiff(v: boolean): void {
+  try {
+    local().setItem(DIFF_KEY, v ? '1' : '0');
+  } catch {
+    /* 저장소를 쓰지 못하면 이번 화면에서만 유지 */
+  }
+}
+/** 다른 부분 표시: 세특 문장 고르기(pairs.ts)와 같은 기본값(꺼짐), 선택을 기억 */
+let showDiff = readShowDiff();
 /** 말로 다듬기 요청 칸(다시 그려도 남게) */
 let note = '';
 /** 확정 전에 고쳐 쓴 본보기(다시 그려도 남게). 반이 바뀌면 버림 */
@@ -108,6 +124,7 @@ function render(root: HTMLElement): void {
   });
   on(root, 'click', '[data-act=diff]', () => {
     showDiff = !showDiff;
+    writeShowDiff(showDiff);
     view.redraw();
   });
   const ta = root.querySelector<HTMLTextAreaElement>('#hrToneSample')!;
@@ -155,7 +172,12 @@ export function registerHrTone(): void {
 }
 /** 시험용 */
 export function resetHrTone(): void {
-  showDiff = true;
+  showDiff = false;
+  try {
+    local().removeItem(DIFF_KEY);
+  } catch {
+    /* 저장소 정리 실패 무시 */
+  }
   note = '';
   sampleEdit = null;
 }

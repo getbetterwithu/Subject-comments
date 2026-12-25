@@ -6,7 +6,7 @@ import { askAiChoice } from './aiGate';
 import { currentJob, demoSubjects, isDemo, mySubject, onJobs, setMySubject } from './jobs';
 import { subjectOf } from './jobStore';
 import { subjectName } from '../forms/templates';
-import { exitDemoToPreviousJob, restartOpenDemo, runJobAction } from './jobAction';
+import { exitDemoToPreviousJob, leaveDemoForHome, restartOpenDemo, runJobAction } from './jobAction';
 import { quitApp } from './quitSave';
 import { activeAiLabel, onAiPickerChange, refreshAiStatus } from './screens/aiPicker';
 import { state, update, hasSurvey, hasAnyWork, isDirty, saveNow, setScreenQuiet, onSaved, tab, saveBlock, work } from './store';
@@ -648,6 +648,17 @@ export function show(id: ScreenId): void {
     if (g === 'form' && screens.has('units') && !canOpen('questions') && canOpen('units')) id = 'units';
     else if (g === 'form') id = screens.has('subject') ? 'subject' : 'start';
     else id = !hasSurvey() ? 'upload' : screens.has('work') ? 'work' : 'upload';
+  }
+  if (id === 'home') {
+    if (isPracticeView(hrView())) setHrView(null);
+    if (isDemo()) {
+      leaveDemoForHome(() => {
+        if (host?.querySelector('[data-screen="home"]')) {
+          setScreenQuiet('home');
+          drawChrome();
+        }
+      });
+    }
   }
   const g = groupOf(id);
   if (g) lastGroup = g;

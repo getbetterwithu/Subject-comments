@@ -1,7 +1,7 @@
 // 문장 고르기 · 말투 확인 화면과 초안 연결. 합성 자료만 씀.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/app/screens/upload';
-import '../../src/app/screens/pairs';
+import { resetPairsDiff } from '../../src/app/screens/pairs';
 import '../../src/app/screens/toneCheck';
 import '../../src/app/screens/work';
 import { mountShell, refresh } from '../../src/app/router';
@@ -59,6 +59,7 @@ const pickAll = (side: 'a' | 'b' = 'a'): void => $$(`.pr-opt[data-side="${side}"
 
 beforeEach(async () => {
   await clearAll();
+  resetPairsDiff();
   replaceState(emptyState(true));
   setMock(true);
   setMockDelay(0);
@@ -181,13 +182,22 @@ describe('문장 고르기', () => {
     expect(($('[data-act="check"]') as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('다른 부분 표시를 켜고 끔', async () => {
+  it('다른 부분 표시의 기본값은 꺼짐이고, 켜고 끔 선택을 기억함', async () => {
     await readyPairs();
-    const was = $('.pr-list')!.classList.contains('show-diff');
+    expect($('.pr-list')!.classList.contains('show-diff')).toBe(false);
+    expect($('[data-act="diff"]')!.getAttribute('aria-pressed')).toBe('false');
     $('[data-act="diff"]')!.click();
-    expect($('.pr-list')!.classList.contains('show-diff')).toBe(!was);
+    expect($('.pr-list')!.classList.contains('show-diff')).toBe(true);
+    expect($('[data-act="diff"]')!.getAttribute('aria-pressed')).toBe('true');
+    // 화면을 다시 그려도 선택한 상태를 유지
+    open('pairs');
+    expect($('.pr-list')!.classList.contains('show-diff')).toBe(true);
+    expect($('[data-act="diff"]')!.getAttribute('aria-pressed')).toBe('true');
     $('[data-act="diff"]')!.click();
-    expect($('[data-act="diff"]')!.getAttribute('aria-pressed')).toBe(String(was));
+    expect($('.pr-list')!.classList.contains('show-diff')).toBe(false);
+    expect($('[data-act="diff"]')!.getAttribute('aria-pressed')).toBe('false');
+    open('pairs');
+    expect($('.pr-list')!.classList.contains('show-diff')).toBe(false);
     const [x, y] = diffWords('잎을 재고 표를 그림.', '잎을 잼. 표를 그림.');
     expect(x.filter((p) => p.diff).map((p) => p.text)).toEqual(['재고']);
     expect(y.filter((p) => p.diff).map((p) => p.text)).toEqual(['잼.']);

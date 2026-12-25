@@ -5,7 +5,7 @@
  * - 체험에 들어가기 전의 실제 작업을 기억해 「내 작업으로 돌아가기」가 그 작업으로 돌아가게 한다.
  */
 import type { ScreenId } from '../types';
-import { currentJob, demoSubjects, listJobs, openJob, restartDemo, startDemo } from './jobs';
+import { closeDemoSession, currentJob, demoSubjects, listJobs, openJob, restartDemo, startDemo } from './jobs';
 
 /** 체험 자료가 없는 과목(예: 철학)은 과목 소재가 적은 이 과목의 샘플 응답으로 체험함(241) */
 export const COMMON_DEMO_SUBJECT = '진로';
@@ -165,7 +165,26 @@ export function exitDemoToPreviousJob(
     return;
   }
   preDemoJobId = null;
+  closeDemoSession();
   onShow('start');
+}
+
+/**
+ * 대문으로 나갈 때: 체험 기록은 지우지 않고 체험 상태를 바로 끝냄.
+ * 앞서 열던 실제 작업이 있으면 뒤에서 다시 열어 둠(onRestored에서 대문 상태 유지).
+ */
+export function leaveDemoForHome(onRestored?: () => void): void {
+  const prevId = preDemoJobId;
+  preDemoJobId = null;
+  const exists = prevId ? listJobs().some((j) => j.kind === 'real' && j.id === prevId) : false;
+  closeDemoSession();
+  if (!prevId || !exists) return;
+  void runJobAction({
+    key: 'job:switch',
+    errorText: '내 작업으로 돌아가지 못했습니다. 다시 눌러 주세요.',
+    run: () => openJob(prevId),
+    onSuccess: () => onRestored?.(),
+  });
 }
 
 export function _resetPreDemoJobForTest(): void {

@@ -22,6 +22,7 @@ import { setMock } from '../../src/app/ai';
 import { templateOf } from '../../src/forms/templates';
 import { clearAll, emptyState, replaceState, state, update } from '../../src/app/store';
 import { clearKeys } from '../../src/app/keyStore';
+import { isDemo, listJobs, startDemo } from '../../src/app/jobs';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s);
 
@@ -180,5 +181,25 @@ describe('작업군46 2안 실제 화면', () => {
       $('[data-home-start="seteuk"]')!.click();
       expect(['units', 'questions']).toContain(state().screen);
     }
+  });
+
+  it('체험 중 대문으로 나가면 체험을 끝내 「종료」가 보이고, 체험 기록은 남으며, 세특 1단계에 체험 띠가 남지 않음(C6)', async () => {
+    setLocalCsp(true);
+    mountShell($('#app')!);
+    const demo = await startDemo('한문');
+    show('cup');
+    expect(isDemo()).toBe(true);
+    expect($('#demoTopBadge')?.classList.contains('hide')).toBe(false);
+    expect($('#quitBtn')?.classList.contains('hide')).toBe(true);
+
+    show('home');
+    expect(isDemo()).toBe(false);
+    expect($('#quitBtn')?.classList.contains('hide')).toBe(false);
+    expect(listJobs().some((j) => j.id === demo.id && j.kind === 'demo')).toBe(true);
+
+    $('[data-home-start="seteuk"]')!.click();
+    expect(state().screen).toBe('subject');
+    expect($('#demoTopBadge')?.classList.contains('hide')).toBe(true);
+    expect($('#exitDemoBtn')?.classList.contains('hide')).toBe(true);
   });
 });

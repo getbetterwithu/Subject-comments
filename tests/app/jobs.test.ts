@@ -300,6 +300,8 @@ describe('차수', () => {
     const d = new Date();
     const day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
     expect(jobs.exportBase()).toBe(`세특_한문_1학년3반_${day}_1차`);
+    await jobs.createJob({ subject: '기술가정' });
+    expect(jobs.exportBase()).toBe(`세특_기술·가정_${day}_1차`);
   });
 });
 

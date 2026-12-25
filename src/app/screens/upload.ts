@@ -10,6 +10,7 @@ import { driveAvailable } from '../../drive/config';
 import { readSheetResponses } from '../driveFlow';
 import { createJob, currentJob, isDemo, readSavedForms } from '../jobs';
 import { byteLimit, niceBytes, toleratedMax, toleratedMin } from '../../rules/check';
+import { subjectName } from '../../forms/templates';
 import { ai } from '../ai';
 import {
   guessTitle, matchSurveyTemplate, extractActivityNamesFromQuestions, applyTemplateChoiceKinds, changeRole, needsCheck, roleChoiceOf, ROLE_CHOICES, ROLE_LABEL,
@@ -76,15 +77,15 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
     }
     const prevWork = curState.works[t];
     const titleFromFile = (questions: typeof detected.questions, name: string): string =>
-      matchSurveyTemplate(questions, knownForms, curState.formId)?.subject || guessTitle(name.replace(/\s*\(구글 시트\)$/, ''));
-    const inferredTitle = tplMatch?.subject || guessTitle(fileName.replace(/\s*\(구글 시트\)$/, ''));
+      subjectName(matchSurveyTemplate(questions, knownForms, curState.formId)?.subject || guessTitle(name.replace(/\s*\(구글 시트\)$/, '')));
+    const inferredTitle = subjectName(tplMatch?.subject || guessTitle(fileName.replace(/\s*\(구글 시트\)$/, '')));
     const editedTitle =
       editedTitleFor[t] && editedTitleFor[t] === prevWork.survey && prevWork.survey.title.trim()
         ? prevWork.survey.title.trim()
         : '';
     // 작업군48 딥시크 검토: 과목이 바뀌었는지는 선생님이 고친 제목이 아니라 앞 파일과 새 파일에서 읽은 과목으로 판단.
     // 선생님이 제목을 고치지 않았으면 예전처럼 지금 제목과 비교
-    const prevBasis = prevWork.survey ? (editedTitle ? titleFromFile(prevWork.survey.detected.questions, prevWork.survey.fileName) : prevWork.survey.title.trim()) : '';
+    const prevBasis = prevWork.survey ? (editedTitle ? titleFromFile(prevWork.survey.detected.questions, prevWork.survey.fileName) : subjectName(prevWork.survey.title.trim())) : '';
     const otherSubject = !!prevWork.survey && (prevBasis !== inferredTitle || (!inferredTitle && prevWork.survey.fileName !== fileName));
     // 과목이 바뀌면 앞 과목에서 고친 제목은 따라오지 않음
     const teacherKeptTitle = otherSubject ? '' : editedTitle;
@@ -105,7 +106,7 @@ async function takeTable(load: () => Promise<{ name: string; table: SheetTable }
       const prev = s.works[t];
       const prevTitle = prev.survey?.title.trim() ?? '';
       const nextTitle = slice.title.trim();
-      const sameSubject = !!prevTitle && !!nextTitle && prevTitle === nextTitle;
+      const sameSubject = !!prevTitle && !!nextTitle && subjectName(prevTitle) === subjectName(nextTitle);
       const prevApplied = prev.pairs?.applied;
       pendingTone[t] = sameSubject && prev.pairs && prevApplied
         ? { title: nextTitle, toneWork: structuredClone({ ...prev.pairs, decision: prevApplied, confirmed: true, applied: prevApplied }), forSurvey: slice }
