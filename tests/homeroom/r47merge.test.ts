@@ -19,10 +19,11 @@ describe('속마음을 행동의 원인으로 세우는 꼴을 쓰지 않음', (
   it('문단속 한 가지에 붙던 넓은 판단(「학급의 약속과 절차」)을 좁힘', () => {
     expect(guides.flatMap((g) => g.wording_once).some((w) => w.includes('학급의 약속과 절차'))).toBe(false);
   });
-  it('한 번 한 일은 행동을 앞에 두는 자리를 받고, 자리 안내가 「~마음이 있어」를 권하지 않음', () => {
+  it('한 번 한 일은 행동을 앞에 두거나 「~태도로」를 짧게 앞에 두고 한 일로 맺으며, 자리 안내가 「~마음이 있어」를 권하지 않음', () => {
+    // 작업군51 B2: 「~모습을 보임」이 반 전체에 몰리지 않게, 반 안의 차례에 따라 두 자리를 엇갈려 줌
     for (const variant of [0, 1, 2, 3]) {
       const lines = placeLines(writerMessage(send, { grade: 1, variant }, [row('배려·공감', 'once', 'q3')], guides));
-      expect(lines[0]).toMatch(/자리: 행동을 앞에/);
+      expect(lines[0]).toMatch(variant % 2 ? /「~하는 태도로」로 짧게 두고 바로 이어 행동으로 맺음/ : /자리: 행동을 앞에/);
       expect(lines[0]).not.toContain('마음이 있어」나');
     }
   });

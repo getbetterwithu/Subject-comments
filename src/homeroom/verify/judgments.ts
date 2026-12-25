@@ -28,8 +28,9 @@ export class JudgmentBook {
     for (const w of written) this.set(w.id, w.judgments);
   }
 
-  /** 이 학생이 쓰는 판단. 앞서 적은 것은 지움 */
+  /** 이 학생이 쓰는 판단. 앞서 적은 것은 지움. 판단을 뺀 문장(빈 글)은 적지 않음 */
   set(id: string, judgments: readonly string[]): void {
+    judgments = judgments.filter((j) => flat(j));
     if (judgments.length) this.byStudent.set(id, [...judgments]);
     else this.byStudent.delete(id);
   }
@@ -44,12 +45,12 @@ export class JudgmentBook {
 
   /** 겹치지 않는 판단은 이 학생 것으로 맡아 두고, 다른 글과 겹치는 문장의 차례를 돌려줌 */
   claim(id: string, judgments: readonly string[]): number[] {
-    const clash = judgments.flatMap((j, i) => (this.taken(id, j) ? [i] : []));
+    const clash = judgments.flatMap((j, i) => (flat(j) && this.taken(id, j) ? [i] : []));
     this.set(id, judgments.filter((_, i) => !clash.includes(i)));
     return clash;
   }
 
-  /** 아직 쓰지 않은 문구를 셋까지. 부를 때마다 앞에 오는 문구를 바꿈 */
+  /** 아직 쓰지 않은 문구를 셋까지. 부를 때마다 앞에 오는 문구를 바꿈. 한 번 쓰기 차례에는 한 번만 부름(pipeline의 offered) */
   offer(id: string, guide: CompetencyGuide, strength: Strength): string[] {
     const all = strength === 'repeated' ? guide.wording_repeated : guide.wording_once;
     const free = all.filter((w) => !this.taken(id, w));

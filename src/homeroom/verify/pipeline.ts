@@ -178,10 +178,19 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
   if (!rows.length) return noScene(['고른 답과 메모에서 쓸 수 있는 행동을 찾지 못했습니다.', ...plan.skipped.map((s) => `${s.source}: ${s.reason}`)], 0);
   const book = input.judgments;
   const me = input.context.selfId;
-  const offer = (row: SkeletonRow, guide: CompetencyGuide): string[] => book!.offer(me, guide, row.strength);
+  /** 이번 쓰기 차례에 보인 후보. 겹침 안내와 다시 쓰기 지시문이 같은 후보를 보도록 한 차례에 한 번만 돌림 */
+  let offered = new Map<string, string[]>();
+  const offer = (row: SkeletonRow, guide: CompetencyGuide): string[] => {
+    const key = `${guide.name} ${row.strength}`;
+    const got = offered.get(key) ?? book!.offer(me, guide, row.strength);
+    offered.set(key, got);
+    return got;
+  };
   const first = writerMessage(send, info, rows, guides, book && offer);
   /** 같은 반의 다른 글과 겹치는 판단. 고쳐 쓸 차례가 남았을 때만 막고, 끝까지 겹치면 담임에게 알리기만 함 */
   const checkBook = (draft: Draft, last: boolean): Finding[] => {
+    // 다시 쓸 차례가 시작됨. 장부의 최신 상태로 후보를 한 번 새로 받음
+    if (!last) offered = new Map();
     const js = (draft.sentences as (Draft['sentences'][number] & JudgedSentence)[]).map((s) => s.judgment);
     const clash = book?.claim(me, js) ?? [];
     if (last) book?.set(me, js);
@@ -202,7 +211,7 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
   const retry = (found: readonly Flaw[], reply: string, write: number): void => {
     feedback = [...new Set(found.map(flawLine))];
     flaws.push(...found.map(({ type, by, rule }) => ({ write, type, by, ...(rule ? { rule } : {}) })));
-    // 겹침으로 다시 쓸 때는 장부의 최신 상태로 후보와 자리 안내를 다시 짬.
+    // 겹침으로 다시 쓸 때는 장부의 최신 상태로 후보와 자리 안내를 다시 짬. 후보는 겹침 안내에서 받은 것과 같은 벌(offered)
     const prompt = book && found.some((f) => f.rule === 'L09')
       ? writerMessage(send, info, rows, guides, offer)
       : first;
@@ -257,7 +266,7 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
 
     const material = judgeMessage(send, draft, guides);
     const [findings, grounding, quality] = await Promise.all([
-      Promise.resolve().then(() => [...programCheck(draft, ctx, banned), ...checkLinks(draft, rows, guides), ...checkVoice(draft), ...checkBook(draft, writes > MAX_REWRITES)]),
+      Promise.resolve().then(() => [...programCheck(draft, ctx, banned), ...checkLinks(draft, rows, guides, writes > MAX_REWRITES, send.sources), ...checkVoice(draft), ...checkBook(draft, writes > MAX_REWRITES)]),
       ask<GroundingVerdict>(ai, { role: 'grounding', system: prompts.grounding, user: material }, timeoutMs, (r) => readGrounding(r, draft.sentences.length)),
       ask<QualityVerdict>(ai, { role: 'quality', system: prompts.quality, user: material }, timeoutMs, readQuality),
     ]);
@@ -299,7 +308,7 @@ async function writeAndCheck(input: VerifyInput): Promise<VerifyResult> {
       for (const some of revived.length > kept.length ? [revived, kept] : [kept]) {
         if (!some.length) continue;
         const rest: Draft = { ...draft, sentences: some, competencies: [...new Set(some.map((s) => s.competency))] };
-        const again = [...programCheck(rest, ctx, banned), ...checkLinks(rest, rows, guides), ...checkVoice(rest), ...checkBook(rest, true)];
+        const again = [...programCheck(rest, ctx, banned), ...checkLinks(rest, rows, guides, true, send.sources), ...checkVoice(rest), ...checkBook(rest, true)];
         if (!hasBlock(again)) return passed(rest, [...again, ...notes], writes);
       }
       flaws.length -= found.length;
