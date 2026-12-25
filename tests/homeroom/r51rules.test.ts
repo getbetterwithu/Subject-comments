@@ -33,11 +33,24 @@ describe('A2 학생에게 불리한 말', () => {
     // 학생 답 칸(보내기 전)에서는 짜증·다툼을 단점으로 보지 않음. 다툼을 풀어 준 장면이 많기 때문
     expect(checkWords('친구들이 다툴 때 양쪽 말을 들어 줌.', { stage: 'input' })).toEqual([]);
   });
-  it('달라진 일도 메모도 없는 지각은 지금처럼 막고, 지각하지 않으려 한 일은 단점이 아님', () => {
-    const ctx2 = { ...ctx, targetMax: 0, sources: [...sources, { id: 'q7', text: '지각을 함.' }] };
-    expect(checkDraft(one(S('지각을 함.', 'q7', '지각을 함')), ctx2).map((f) => [f.rule, f.level])).toEqual([['C04', 'block']]);
+  it('지각·까먹음·깜빡함·잊어버림은 확인(warn)으로만 알리고 막지 않음. 지각하지 않으려 한 일은 단점이 아님', () => {
+    const ctx2 = {
+      ...ctx,
+      targetMax: 0,
+      sources: [...sources, { id: 'q7', text: '지각을 함.' }, { id: 'q8', text: '친구가 깜빡한 준비물을 빌려줌.' }, { id: 'q9', text: '숙제를 잊어버린 짝에게 범위를 알려 줌.' }, { id: 'q10', text: '친구가 깜빡하고 못 챙긴 준비물을 빌려줌.' }],
+    };
+    const of = (s: DraftSentence) => checkDraft(one(s), ctx2).map((f) => [f.rule, f.level]);
+    expect(of(S('지각을 함.', 'q7', '지각을 함'))).toEqual([['W03', 'warn']]);
+    expect(of(S('친구가 깜빡한 준비물을 빌려줌.', 'q8', '친구가 깜빡한 준비물을 빌려줌'))).toEqual([]);
+    expect(of(S('친구가 깜빡하고 못 챙긴 준비물을 빌려줌.', 'q10', '깜빡하고 못 챙긴 준비물을 빌려줌'))).toEqual([['W03', 'warn']]);
+    expect(of(S('숙제를 잊어버린 짝에게 범위를 알려 줌.', 'q9', '숙제를 잊어버린 짝에게 범위를 알려 줌'))).toEqual([['W03', 'warn']]);
     expect(checkWords('지각하지 않으려고 알람을 맞춤.', { stage: 'input' })).toEqual([]);
     expect(checkWords('준비물을 까먹지 않도록 적어 둠.', { stage: 'input' })).toEqual([]);
+  });
+  it('예전부터 있던 단점 말은 달라진 일도 메모도 없으면 지금처럼 막음', () => {
+    const ctx3 = { ...ctx, targetMax: 0, sources: [...sources, { id: 'q7', text: '수업 시간에 산만함.' }, { id: 'q8', text: '모둠 활동에 소극적임.' }] };
+    expect(checkDraft(one(S('수업 시간에 산만함.', 'q7', '수업 시간에 산만함')), ctx3).map((f) => [f.rule, f.level])).toEqual([['C04', 'block']]);
+    expect(checkDraft(one(S('모둠 활동에 소극적임.', 'q8', '모둠 활동에 소극적임')), ctx3).map((f) => [f.rule, f.level])).toEqual([['C04', 'block']]);
   });
 });
 

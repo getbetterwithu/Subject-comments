@@ -56,6 +56,8 @@ const AFTER = /이후|2학기|점점|점차|차츰|이제|나중|그\s*뒤|\d+�
 const HARSH = /짜증|(?<![가-힣])화(?:를|가)?\s*(?:내|냈|냄|났|나서)|다투(?!지\s*않)|다퉜|다툼|싸우(?!지\s*않)|싸웠|싸움|\d[\d,]*\s*원(?![가-힣])|(?<![가-힣])(?:천|만)\s*원(?![가-힣])/g;
 /** 단점 문장에 붙은 횟수 */
 const OFTEN = /(?<![가-힣])(?:자주|매번|번번이|툭하면|여러\s*번|몇\s*번)|\d+\s*번(?!째)/g;
+/** W03에 나중에 보탠 말(지각·까먹음·깜빡함·잊어버림). 「친구가 깜빡한 준비물」처럼 학생 단점이 아닐 때가 많아 확인(warn)으로만 알리고 C04로 막지 않음 */
+const SOFT_FLAW = /지각|까먹|깜빡|잊어버/;
 const HARSH_REASON = '학생에게 불리하게 읽힐 수 있는 말입니다. 횟수·금액·다툼·감정을 낮추는 말은 빼고, 달라진 뒤의 행동을 남겨 주세요.';
 
 /** 답의 모든 문장이 단점으로 끝나고 달라진 일이 없는지(「칠판 지우기 가끔 까먹음」). 이런 답만으로는 초안 문장을 쓰기 어려움 */
@@ -301,7 +303,7 @@ export function checkDraft(draft: Draft, ctx: DraftContext): Finding[] {
     const found = checkWords(s.text, { stage: 'draft', schoolWords: ctx.schoolWords });
     for (const f of found) {
       if (f.rule === 'W13' || (f.rule === 'W04' && mine.includes(f.text))) continue;
-      const weak = f.rule === 'W03' && !s.sources.some(isMemoId) && !(BEFORE.test(mine) && AFTER.test(mine));
+      const weak = f.rule === 'W03' && !SOFT_FLAW.test(f.text) && !s.sources.some(isMemoId) && !(BEFORE.test(mine) && AFTER.test(mine));
       out.push({ ...f, ...(weak ? { rule: 'C04', level: 'block', reason: '담임 메모나 나아진 변화가 없는 단점입니다.' } : {}), sentence: i });
     }
     // 달라진 일이 있어 통과한 단점이라도 다툼·감정 낮춤말·금액, 단점에 붙은 횟수는 확인(warn)으로 알림. 변화 자체는 끈기·성장의 근거라 막지 않음
