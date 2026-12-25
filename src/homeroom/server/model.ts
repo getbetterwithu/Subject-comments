@@ -6,10 +6,10 @@ import { prepareForAi, type NotReady, type PreparedText, type PrepareResult } fr
 import { yearBudget, type Budget } from '../rules/budget';
 import { checkClass, type ClassFinding } from '../rules/classCheck';
 import { COMPETENCIES, isCompetency, type Competency } from '../rules/competencies';
-import { checkDraft, isBareAnswer, type Draft } from '../rules/draft';
+import { checkDraft, flawOnly, isBareAnswer, W10_SHORT, type Draft } from '../rules/draft';
 import { blockersOf, canDismiss, decideExport, dismissKey, type ExportDecision } from '../rules/exportGate';
 import { charCount, flat, niceBytes } from '../rules/text';
-import { isEmptyAnswer, lowEffortOf } from '../rules/lowEffort';
+import { isEmptyAnswer, isVagueAnswer, lowEffortOf } from '../rules/lowEffort';
 import { hasBlock, type Finding } from '../rules/types';
 import { checkBanned } from '../verify/banned';
 import { sameJudgment } from '../verify/judgments';
@@ -344,8 +344,11 @@ export function prepare(c: ClassRec, s: StudentRec): Prepared {
   const keepPrevious = !s.selected && !!s.draft && s.draft.basis === keyOf(previousRun, previousAll);
   const initial = all;
   const selected = s.selected ? s.selected.filter((id) => ids.includes(id)) : initial;
-  /** 5단계가 쓸 수 있는 장면이 있는 답. 빈 답과 역할 이름만 있는 답은 장면이 아님 */
-  const scene = (t: string): boolean => !isEmptyAnswer(t) && !isBareAnswer(t);
+  /**
+   * 5단계가 쓸 수 있는 장면이 있는 답. 빈 답, 역할 이름만 있는 답, 활동 이름에 빈말만 붙은 답(「청소 열심히 함」),
+   * 달라진 일 없이 단점만 적힌 답(초안에서 C04로 막힘)은 장면이 아님. 미리 알리는 데만 쓰고 기본 선택은 바꾸지 않음
+   */
+  const scene = (t: string): boolean => !isEmptyAnswer(t) && !isBareAnswer(t) && !isVagueAnswer(t) && !flawOnly(t);
   const few = !scene(s.memo.text) && !selected.some((id) => !items.get(id)?.locked && scene(textOf(id)));
   const oldBasis = !s.selected && (keepPrevious || legacy) && s.draft!.basis !== keyOf(allRun, all) ? s.draft!.basis : undefined;
   const more = { order, top, low, few, initial, ...(oldBasis ? { oldBasis } : {}) };
@@ -442,6 +445,17 @@ export function sizeOf(_c: ClassRec, s: StudentRec, text: string): Size {
   return { chars, totalBytes, limitBytes: charLimit * 3, over: chars > charLimit || totalBytes > charLimit * 3 };
 }
 
+/** 검사로 뺀 답의 사유. verify/pipeline.ts가 unused에 적는 글과 같음 */
+const DROPPED = '검사에 걸려 뺌';
+
+/** 답이 적어서가 아니라 검사로 뺀 답 때문에 짧아진 글이면, 메모를 보태라고 하지 않고 뺀 답을 보게 함 */
+function shortByCheck(c: ClassRec, d: SavedDraft, f: Finding): Finding {
+  if (f.rule !== 'W10' || f.reason !== W10_SHORT) return f;
+  const labels = [...new Set((d.unused ?? []).filter((x) => x.reason === DROPPED).map((x) => labelOf(c, x.source)))];
+  if (!labels.length) return f;
+  return { ...f, reason: `검사에 걸린 문장을 빼서 글이 짧아졌습니다(뺀 근거: ${labels.join(', ')}). 아래 「글에 들지 않은 근거」를 보고, 필요하면 글을 직접 고쳐 주세요. 짧은 글도 내보낼 수 있습니다.` };
+}
+
 export function findingsOf(c: ClassRec, s: StudentRec, d: SavedDraft): Finding[] {
   const size = sizeOf(c, s, d.text);
   const limit: Finding[] = size.over
@@ -450,7 +464,7 @@ export function findingsOf(c: ClassRec, s: StudentRec, d: SavedDraft): Finding[]
           ? `${CHAR_LIMIT}자를 ${size.chars - CHAR_LIMIT}자 넘었습니다. 줄여 주세요.`
           : `학년 한도 ${size.limitBytes}바이트를 ${size.totalBytes - size.limitBytes}바이트 넘었습니다. 줄여 주세요.` }]
     : [];
-  return [...limit, ...(d.text === d.original ? d.warnings : recheck(c, s, d))];
+  return [...limit, ...(d.text === d.original ? d.warnings.map((f) => shortByCheck(c, d, f)) : recheck(c, s, d))];
 }
 
 export interface Overlap {

@@ -61,6 +61,7 @@ function detail(s: StudentView, idx: number, total: number): Safe {
         </div>
         <p class="rk-note">학생의 응답은 모두 선택된 상태입니다. 선생님이 판단하실 때 해당하지 않는 내용은 제외시켜 주세요.</p>
         ${s.problem ? html`<p class="err">${s.problem}</p>` : ''}
+        ${s.fewAnswers && s.items.length ? html`<p class="rk-note" role="note">고른 답에 한 일이 드러난 장면이 적어 초안이 짧거나 안 나올 수 있습니다. 보신 장면이 있으면 오른쪽 관찰 메모에 언제, 무엇을 했는지 한 줄 적어 주세요. 뺀 답 가운데 한 일이 적힌 답이 있으면 다시 골라도 됩니다.</p>` : ''}
         ${itemCards(s)}
       </section>
       <aside class="card">
